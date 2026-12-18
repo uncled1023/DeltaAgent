@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>Delta</title>
+<link rel="icon" href="img/delta.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/delta.css">
+<link rel="stylesheet" href="css/panel.css">
+<script type="module" src="js/panel.js"></script>
+</head>
+<!-- The desktop app's panel (desktop/): the website's chat without its frame. The app shows Delta itself, beside this. -->
+<body class="panel">
+<header class="panel-bar">
+  <span class="panel-title">Delta</span>
+  <button class="btn ghost small icon-only" id="settings" type="button" aria-label="This computer's settings" title="Settings" hidden></button>
+  <button class="btn ghost small icon-only" id="open-website" type="button" aria-label="Open Delta's window" title="Open Delta's window"></button>
+  <button class="btn ghost small icon-only" id="close" type="button" aria-label="Close" title="Close (Esc)"></button>
+</header>
+<main id="main"></main>
+</body>
+</html>

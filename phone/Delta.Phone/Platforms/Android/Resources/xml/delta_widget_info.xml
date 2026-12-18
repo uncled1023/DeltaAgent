@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Today widget (DeltaWidget). home_screen|keyguard: the same widget can go on the home screen (Niagara or any
+  launcher) and on the lock screen (Android 16 QPR2+: Settings → Display & touch → Widgets on lock screen).
+  Resizable both ways; it shows more rows as it gets taller. updatePeriodMillis is only the fallback (30 minutes, the
+  system's minimum): the app pushes fresh content itself (DeltaWidgetUpdater).
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="70dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/delta_widget"
+    android:initialKeyguardLayout="@layout/delta_widget"
+    android:previewLayout="@layout/delta_widget"
+    android:description="@string/delta_widget_description"
+    android:widgetCategory="home_screen|keyguard" />

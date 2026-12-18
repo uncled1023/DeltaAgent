@@ -1,0 +1,18 @@
+<metadata>
+  <!-- Nicer C# namespaces than Com.Garmin.Android.Connectiq.* -->
+  <attr path="/api/package[@name='com.garmin.android.connectiq']" name="managedName">Garmin.CIQ</attr>
+  <attr path="/api/package[@name='com.garmin.android.connectiq.exception']" name="managedName">Garmin.CIQ.Exceptions</attr>
+  <attr path="/api/package[@name='com.garmin.android.connectiq.adb']" name="managedName">Garmin.CIQ.Adb</attr>
+
+  <!--
+    Internal wire-format serialization. Its generic MonkeyType<T> hierarchy doesn't
+    bind cleanly and app code never needs it (the SDK converts to/from
+    java.util.Map/List/String/Integer... for us), so drop it from the C# surface.
+    The Java classes are still in the AAR and used internally at runtime.
+  -->
+  <remove-node path="/api/package[@name='com.garmin.monkeybrains.serialization']" />
+  <remove-node path="/api/package[@name='com.garmin.android.connectiq']/class[@name='IQMessageHelper']" />
+
+  <!-- Protected accessor returning a package-private BroadcastReceiver. -->
+  <remove-node path="/api/package[@name='com.garmin.android.connectiq']/class[@name='ConnectIQ']/method[@name='getMessageReceiver']" />
+</metadata>

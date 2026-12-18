@@ -1,0 +1,32 @@
+<!-- @dsCard group="Actions" height=200 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
+<style>
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: "Material Symbols Rounded"; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+<style>
+  .row { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+  .chip { height: var(--control-sm); padding: 0 14px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: 500 14px/20px var(--font-sans); display: inline-flex; align-items: center; gap: var(--space-1); }
+  .chip .ms { font-size: 18px; }
+  .chip.on { background: var(--accent); color: var(--on-accent); }
+  .status { height: 24px; padding: 0 10px; border-radius: var(--radius-full); font: 600 12px/16px var(--font-sans); display: inline-flex; align-items: center; }
+  .ok { background: var(--success-soft); color: var(--success); } .warn { background: var(--warning-soft); color: var(--warning); } .bad { background: var(--danger-soft); color: var(--danger); }
+  .tool { height: 24px; padding: 0 8px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: 500 12px/16px var(--font-sans); display: inline-flex; align-items: center; gap: 4px; }
+  .tool .ms { font-size: 14px; }
+  .att { height: 48px; padding: 4px 10px 4px 4px; border-radius: var(--radius-md); background: var(--surface-raised); display: inline-flex; align-items: center; gap: var(--space-2); font: 400 14px/20px var(--font-sans); }
+  .thumb { width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--tone-teal); display: grid; place-items: center; color: var(--tone-teal-ink); }
+  .thumb.doc { background: var(--tone-blue); color: var(--tone-blue-ink); }
+  .x { font-size: 18px; color: var(--ink-secondary); }
+</style>
+<div class="stage col" style="align-items:flex-start">
+  <div class="row"><span class="chip">What's my day look like?</span><span class="chip">Who do I owe a reply?</span></div>
+  <div class="row"><span class="chip"><span class="ms">screen_share</span>Ask about Chrome</span><span class="chip on"><span class="ms">check</span>Asking about Chrome</span></div>
+  <div class="row"><span class="status ok">Online</span><span class="status warn">Needs you</span><span class="status bad">Overdue</span>
+    <span class="tool"><span class="ms">event</span>calendar</span><span class="tool"><span class="ms">search</span>web</span></div>
+  <div class="row"><span class="att"><span class="thumb"></span>photo<span class="ms x">close</span></span><span class="att"><span class="thumb doc"><span class="ms">description</span></span>itinerary.pdf<span class="ms x">close</span></span></div>
+</div>

@@ -1,0 +1,20 @@
+# Delta
+- id: delta_reminder_alarms
+  alias: 'Delta: reminder alarms'
+  description: Turns calendar reminders made by Delta into a phone alarm
+    the day before they're due.
+  triggers:
+  - trigger: calendar
+    event: start
+    entity_id: calendar.jordan_example_com
+    offset: '-22:00:00'
+  conditions:
+  - condition: template
+    value_template: '{{ ''Delta reminder'' in (trigger.calendar_event.description
+      or '''') }}'
+  actions:
+  - action: script.phone_set_alarm
+    data:
+      time: '{{ as_datetime(trigger.calendar_event.start).strftime(''%H:%M'') }}'
+      label: '{{ trigger.calendar_event.summary }}'
+  mode: queued

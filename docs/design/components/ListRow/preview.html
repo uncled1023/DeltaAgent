@@ -1,0 +1,27 @@
+<!-- @dsCard group="Containers" height=230 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
+<style>
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: "Material Symbols Rounded"; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+<style>
+  .card { background: var(--surface); border-radius: var(--radius-lg); }
+  .li { display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: 8px var(--space-4); }
+  .av { width: var(--control-md); height: var(--control-md); border-radius: var(--radius-full); display: grid; place-items: center; font: 700 14px/1 var(--font-sans); flex: none; }
+  .tx { flex: 1; min-width: 0; } .t { font: 400 16px/24px var(--font-sans); } .s { font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  .ch { color: var(--ink-muted); }
+  .st { height: 24px; padding: 0 10px; border-radius: var(--radius-full); background: var(--danger-soft); color: var(--danger); font: 600 12px/24px var(--font-sans); }
+  .div { height: 1px; background: var(--hairline); margin-left: 72px; }
+</style>
+<div class="stage"><div class="card" style="width:360px;padding:6px 0">
+  <div class="li"><span class="av" style="background:var(--tone-teal);color:var(--tone-teal-ink)">NQ</span><div class="tx"><div class="t">Reply to Nora Quill</div><div class="s">Vendor contract renewal</div></div><span class="ms ch">chevron_right</span></div>
+  <div class="div"></div>
+  <div class="li"><span class="av" style="background:var(--tone-amber);color:var(--tone-amber-ink)"><span class="ms">mail</span></span><div class="tx"><div class="t">Drop off the library books</div><div class="s">Due yesterday</div></div><span class="st">Overdue</span></div>
+  <div class="div"></div>
+  <div class="li"><span class="av" style="background:var(--tone-purple);color:var(--tone-purple-ink)"><span class="ms">menu_book</span></span><div class="tx"><div class="t">Notebook</div><div class="s">What Delta knows and remembers</div></div><span class="ms ch">chevron_right</span></div>
+</div></div>

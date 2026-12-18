@@ -1,0 +1,38 @@
+<!-- @dsCard group="Dialogs" height=420 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
+<style>
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: "Material Symbols Rounded"; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+<style>
+  .bed { display: flex; gap: var(--space-4); align-items: flex-end; padding: var(--space-5); min-height: 380px; box-sizing: border-box; background: var(--veil); flex-wrap: wrap; }
+  .sheet { width: 300px; background: var(--surface-raised); border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding: 10px var(--space-5) var(--space-5); box-shadow: var(--shadow-float); display: flex; flex-direction: column; gap: var(--space-2); }
+  .grab { width: 36px; height: 4px; border-radius: var(--radius-full); background: var(--hairline); align-self: center; margin-bottom: var(--space-3); }
+  .headline { font: 600 17px/24px var(--font-sans); margin-bottom: 4px; }
+  .secondary { font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); margin-bottom: var(--space-3); }
+  .opt { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; font: 400 16px/24px var(--font-sans); }
+  .b { width: var(--control-md); height: var(--control-md); border-radius: var(--radius-full); display: grid; place-items: center; }
+  .btn { height: var(--control-lg); border: 0; border-radius: var(--radius-full); font: 600 16px/24px var(--font-sans); cursor: pointer; }
+  .destructive { background: var(--danger-fill); color: var(--on-accent); }
+  .tertiary { background: transparent; color: var(--accent-text); }
+</style>
+<div class="bed">
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="headline">Show Delta</div>
+    <div class="opt"><span class="b" style="background:var(--tone-blue);color:var(--tone-blue-ink)"><span class="ms">photo_camera</span></span>Take a photo</div>
+    <div class="opt"><span class="b" style="background:var(--tone-teal);color:var(--tone-teal-ink)"><span class="ms">photo_library</span></span>Choose photos</div>
+    <div class="opt"><span class="b" style="background:var(--tone-purple);color:var(--tone-purple-ink)"><span class="ms">folder</span></span>Choose a file</div>
+  </div>
+  <div class="sheet confirm">
+    <div class="grab"></div>
+    <div class="headline">Forget "Felix's flight"?</div>
+    <div class="secondary">Delta removes this topic and its messages. This can't be undone.</div>
+    <button class="btn destructive">Forget topic</button><button class="btn tertiary">Cancel</button>
+  </div>
+</div>

@@ -1,0 +1,264 @@
+// Delta's website: the frame (sidebar on wide screens, tabs along the bottom on phones), signing in, and the
+// pages, each its own module loaded the first time it's opened: Today (the home page, as in the app), Chat, Loops, Trips,
+// Notes, Shopping, Packages, Money, Notebook, Settings, and the evening review.
+import { api, h, icon, dialog, onSignedOut, SignedOut } from './ui.js';
+import { createOrb } from './orb.js';
+
+const $ = id => document.getElementById(id);
+const root = document.documentElement;
+
+// ---- the screen and the on-screen keyboard -------------------------------------------------------
+// The frame is exactly the visible part of the page (the visual viewport) and never scrolls itself: each page
+// scrolls inside it. With the keyboard up that's the space above the keyboard (Chrome shrinks the page for it;
+// Safari doesn't, so the frame follows the visual viewport there), and the bottom tabs step aside.
+
+const vv = window.visualViewport;
+let tallest = 0, width = innerWidth;
+
+function typing() {
+  const a = document.activeElement;
+  return !!a && (a.tagName === 'TEXTAREA' || a.isContentEditable || (a.tagName === 'INPUT' && !/^(button|checkbox|radio|submit|range|color|file)$/.test(a.type)));
+}
+
+function fit() {
+  const zoomed = vv && vv.scale > 1.05;  // pinch zoom shrinks the visual viewport too: that's not a keyboard
+  const height = vv && !zoomed ? vv.height : innerHeight;
+  if (innerWidth !== width) { width = innerWidth; tallest = 0; }  // turned: measure again
+  if (!typing()) tallest = Math.max(tallest, height);
+  root.style.setProperty('--vh', `${Math.round(height)}px`);
+  root.style.setProperty('--vtop', `${Math.round(vv && !zoomed ? vv.offsetTop : 0)}px`);
+  root.classList.toggle('keyboard', typing() && tallest - height > 120);
+}
+
+vv?.addEventListener('resize', fit);
+vv?.addEventListener('scroll', fit);
+addEventListener('resize', fit);
+addEventListener('focusin', () => setTimeout(fit, 50));
+addEventListener('focusout', () => setTimeout(fit, 50));
+// A window resized while the tab was in the background doesn't always say so: measure again whenever the page's
+// box changes and when the tab comes back.
+new ResizeObserver(fit).observe(root);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) fit(); });
+// Safari scrolls the page to show a focused field even when nothing needs to move; the frame is fixed, so put it back.
+addEventListener('scroll', () => { if (scrollY) scrollTo(0, 0); });
+fit();
+
+for (const slot of document.querySelectorAll('[data-icon]')) slot.replaceWith(icon(slot.dataset.icon, 22));
+
+// ---- starting up ---------------------------------------------------------------------------------
+
+/**
+ * Who's signed in. app: this is Delta's window in the desktop app, signed in as that computer (the app adds its token to
+ * every call): there's no signing in or out here, and the few things only a password sign-in may do are on the website.
+ */
+export const session = { me: null, app: false };
+
+/** The desktop app around this page (Delta's window), or null in a browser. */
+export const host = globalThis.chrome?.webview ?? null;
+
+async function start() {
+  onSignedOut(() => {
+    if (session.app) host.postMessage({ type: 'unpaired' });  // the app says so, and offers to pair again
+    else showAuth('login', 'You were signed out. Sign in again.');
+  });
+  try {
+    const setup = await api('GET', '/setup');
+    if (setup.needsSetup) { showAuth('setup'); return; }
+    session.me = await api('GET', '/me');
+    session.app = !!host && session.me.device?.kind === 'pc' && !!session.me.device.owner;
+    if (!session.me.username && !session.app) { showAuth('login'); return; }
+    showApp();
+    if (session.app) host.postMessage({ type: 'loaded' });
+  } catch (e) {
+    showAuth('login', e instanceof SignedOut ? '' : e.message);
+  }
+}
+
+async function showApp() {
+  $('view-auth').hidden = true;
+  authOrb?.stop();
+  $('app').hidden = false;
+  $('who').textContent = session.me?.username ?? (session.app ? session.me.device.name : '');
+  $('sidebar-sign-out').hidden = session.app;
+  // Not set up yet (no model key, or no Personal): the guide, rather than an empty Today.
+  if (!location.hash || location.hash === '#today') {
+    const p = await api('GET', '/setup/progress').catch(() => null);
+    if (p && (!p.deltaKey || !p.personal.exists)) history.replaceState(null, '', '#settings/setup');
+  }
+  route();
+  // The other pages load while nothing else is happening, so opening one later is instant.
+  (window.requestIdleCallback ?? (f => setTimeout(f, 1500)))(() => Object.values(PAGES).forEach(p => p.load().catch(() => {})));
+  refreshBadge();
+  // The match key reaches every workspace (quietly, on an approved browser).
+  // This browser's key, so it's on the list to approve as soon as it's signed in; and the match key reaches every workspace
+  // (quietly, on an approved browser).
+  (window.requestIdleCallback ?? (f => setTimeout(f, 3000)))(() => import('./seal.js')
+    .then(async seal => { await seal.registerNow(); await seal.shareMatchKey(); }).catch(() => {}));
+}
+
+// ---- pages ----------------------------------------------------------------------------------------
+
+const page = (title, load) => ({ title, load: () => (page.cache[title] ??= load()) });
+page.cache = {};
+const PAGES = {
+  today: page('Today', () => import('./today.js')),
+  chat: page('Chat', () => import('./chat.js')),
+  loops: page('Loops', () => import('./loops.js')),
+  trips: page('Trips', () => import('./trips.js')),
+  notes: page('Notes', () => import('./notes.js')),
+  shopping: page('Shopping', () => import('./shopping.js')),
+  packages: page('Packages', () => import('./packages.js')),
+  money: page('Money', () => import('./money.js')),
+  notebook: page('Notebook', () => import('./notebook.js')),
+  settings: page('Settings', () => import('./settings.js')),
+  review: page('Evening review', () => import('./review.js')),  // from Today's evening wrap-up
+};
+
+const mounted = {};  // name → { module, section }
+let current = null;
+
+addEventListener('hashchange', route);
+
+async function route() {
+  if ($('app').hidden) return;
+  // The guide lives in Settings now (#setup was its own page).
+  if (location.hash === '#setup') history.replaceState(null, '', '#settings/setup');
+  const [name, ...rest] = location.hash.replace(/^#/, '').split('/');
+  const view = PAGES[name] ? name : 'today';
+  for (const a of document.querySelectorAll('#nav a')) {
+    if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+  $('nav-more').classList.toggle('current', MORE.some(m => m.view === view));
+  document.title = view === 'today' ? 'Delta' : `${PAGES[view].title} · Delta`;
+  let entry = mounted[view];
+  if (!entry) {
+    const section = h('section', { class: `view view-${view}`, attrs: { 'aria-label': PAGES[view].title } });
+    $('main').append(section);
+    let module;
+    try {
+      module = await PAGES[view].load();
+    } catch (e) {
+      section.replaceChildren(h('p', { class: 'empty bad', text: `Couldn't load this page: ${e.message}` }));
+      module = { show() {} };
+    }
+    module.mount?.(section, { refreshBadge, signOut, session });
+    entry = mounted[view] = { module, section };
+  }
+  if (current && current !== view) {
+    mounted[current].section.hidden = true;
+    mounted[current].module.hide?.();
+  }
+  $('main').classList.toggle('fill', view === 'chat');
+  entry.section.hidden = false;
+  current = view;
+  entry.module.show?.(rest.map(decodeURIComponent));
+}
+
+// ---- More (phones): the pages that don't fit along the bottom, as in the app's More menu --------------------
+
+const MORE = [
+  { view: 'notes', icon: 'note', title: 'Notes', sub: 'Meetings, conversations, notes, documents and photos you saved' },
+  { view: 'shopping', icon: 'shopping', title: 'Shopping', sub: 'The list by store, what you usually buy by now' },
+  { view: 'packages', icon: 'package', title: 'Packages', sub: "On the way, at the post office, today's mail" },
+  { view: 'money', icon: 'money', title: 'Money', sub: 'Cash plan, cards, promotions, what recurs' },
+  { view: 'notebook', icon: 'notebook', title: 'Notebook', sub: 'What Delta knows and remembers' },
+  { view: 'settings', icon: 'settings', title: 'Settings', sub: 'Account, devices, model, briefs, bridges and more' },
+];
+let waitingPackages = 0;
+
+$('nav-more').addEventListener('click', () => {
+  let close;
+  dialog({
+    title: 'More',
+    closer: c => { close = c; },
+    body: [h('div', { class: 'reasons' }, ...MORE.map(m => h('a', { class: 'reason', href: `#${m.view}`, onclick: () => close() },
+      icon(m.icon, 22),
+      h('span', { class: 'reason-text' }, h('span', { class: 'item-title', text: m.title }),
+        h('span', { class: 'hint', text: m.view === 'packages' && waitingPackages ? `${waitingPackages} waiting at the post office` : m.sub })))))],
+  });
+});
+
+/** The number of things you owe, on the Loops tab. */
+async function refreshBadge() {
+  try {
+    const loops = await api('GET', '/loops?direction=mine');
+    $('loops-badge').hidden = loops.length === 0;
+    $('loops-badge').textContent = loops.length > 99 ? '99+' : String(loops.length);
+    // Packages: how many are waiting at the post office (they go back if nobody picks them up).
+    const packages = await api('GET', '/packages?days=0');
+    const waiting = packages.packages.filter(p => p.waiting).length;
+    waitingPackages = waiting;
+    for (const badge of [$('packages-badge'), $('more-badge')]) {
+      badge.hidden = waiting === 0;
+      badge.textContent = String(waiting);
+    }
+  } catch { /* a badge is a nicety */ }
+}
+
+// ---- the account: first-run setup and sign-in -------------------------------------------------------
+
+let authOrb = null;
+
+function browserName() {
+  const ua = navigator.userAgent;
+  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox'
+    : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS'
+    : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+  return os ? `${browser} on ${os}` : browser;
+}
+
+/** mode: 'setup' (no account yet: create it) or 'login'. */
+function showAuth(mode, message = '') {
+  $('app').hidden = true;
+  $('view-auth').hidden = false;
+  for (const { module } of Object.values(mounted)) module.signedOut?.();
+  authOrb ??= createOrb($('auth-orb'));
+  authOrb.start();
+  authOrb.setState('idle');
+  $('setup-form').hidden = mode !== 'setup';
+  $('login-form').hidden = mode !== 'login';
+  $(mode === 'setup' ? 'setup-status' : 'login-status').textContent = message;
+  $(mode === 'setup' ? 'setup-user' : 'login-user').focus();
+}
+
+/** Sends the form; on success the session cookie is set and the app opens. */
+async function signIn(path, body, button, status) {
+  button.disabled = true;
+  status.textContent = path === '/setup' ? 'Creating the account…' : 'Signing in…';
+  authOrb.setState('thinking');
+  try {
+    session.me = await api('POST', path, { ...body, browser: browserName() });
+    authOrb.setState('happy');
+    for (const input of document.querySelectorAll('#view-auth input')) input.value = '';
+    status.textContent = '';
+    setTimeout(showApp, 600);
+  } catch (err) {
+    authOrb.setState('error');
+    status.textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$('setup-form').addEventListener('submit', e => {
+  e.preventDefault();
+  if ($('setup-pass').value !== $('setup-pass2').value) { $('setup-status').textContent = "The passwords don't match."; return; }
+  signIn('/setup', { username: $('setup-user').value.trim(), password: $('setup-pass').value }, $('setup-button'), $('setup-status'));
+});
+
+$('login-form').addEventListener('submit', e => {
+  e.preventDefault();
+  signIn('/login', { username: $('login-user').value.trim(), password: $('login-pass').value }, $('login-button'), $('login-status'));
+});
+
+async function signOut() {
+  if (session.app) return;  // the computer stays paired: unpairing is in its own settings
+  try { await api('POST', '/logout'); } catch { /* signed out either way */ }
+  session.me = null;
+  showAuth('login', 'Signed out.');
+}
+
+$('sidebar-sign-out').addEventListener('click', signOut);
+
+start();

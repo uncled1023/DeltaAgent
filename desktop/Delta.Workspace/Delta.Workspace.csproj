@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A workspace on a computer that isn't Delta's server (docs/workspaces.md, "On a laptop"): one file that installs itself
+       for the signed-in person, runs the workspace with no window, and shows how it is when opened. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>DeltaWorkspace</AssemblyName>
+    <RootNamespace>Delta.Laptop</RootNamespace>
+    <Version>1.0.5</Version>
+    <Product>Delta workspace</Product>
+    <ApplicationIcon>delta.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Delta.Agent is a program too; this one carries it as a library. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\delta\Delta.Agent\Delta.Agent.csproj" />
+  </ItemGroup>
+
+  <!-- What the workspace reads from its own folder, written there when it's installed. Its settings file is its own:
+       Delta's has the household's addresses and calendars in it, which don't belong on another computer. -->
+  <ItemGroup>
+    <EmbeddedResource Include="app\appsettings.json" LogicalName="app/appsettings.json" />
+    <EmbeddedResource Include="..\..\delta\Delta.Agent\specialists\*.md" LogicalName="app/specialists/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Delta.Agent's own files (the website, Delta's settings, scripts) stay out of the published program. -->
+  <Target Name="NoDeltaFiles" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_DeltaFile Include="@(ResolvedFileToPublish)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(RelativePath)', '^(wwwroot|scripts|specialists)[\\/]|^appsettings|staticwebassets|^Delta\.Agent\.(pdb|runtimeconfig\.json|deps\.json)$'))" />
+      <ResolvedFileToPublish Remove="@(_DeltaFile)" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Delta.Desktop.Tests" />
+  </ItemGroup>
+
+</Project>

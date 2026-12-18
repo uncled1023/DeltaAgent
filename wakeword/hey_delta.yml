@@ -1,0 +1,145 @@
+# Training config for Delta's wake word. Read by train_hey_delta.py (same keys as openWakeWord's
+# examples/custom_model.yml). Paths are relative to the work folder passed on the command line.
+
+model_name: "hey_delta"
+
+target_phrase:
+  - "hey delta"
+
+# Things that should NOT wake Delta, on top of the sound-alikes generated automatically.
+# "delta" on its own is already a negative (partial phrases are). These cover the other
+# assistants, the airline, and phrases one sound away.
+custom_negative_phrases:
+  - "hey google"
+  - "okay google"
+  - "hey siri"
+  - "alexa"
+  - "hey jarvis"
+  - "delta airlines"
+  - "my delta flight"
+  - "the delta variant"
+  - "the river delta"
+  - "delta force"
+  - "hey della"
+  - "hey stella"
+  - "hey bella"
+  - "hey dealer"
+  - "hey dad"
+  - "hey there"
+  - "hey delilah"
+  - "hey del"
+  - "a delta"
+  - "health data"
+  - "hey dalton"
+  - "hey belt"
+  - "hey melt"
+  - "they'll tell ya"
+  - "hey that's delta"
+  - "hello"
+  - "hey"
+
+# Hard negatives: generated as their own set with a fixed share of every training batch (mixed
+# into the 50,000 automatic sound-alikes above, each phrase appeared about once, and the first
+# model woke on "the delta" 40% of the time). Mostly the word "delta" in other company, plus
+# near-misses of "hey delta".
+hard_negative_phrases:
+  - "delta"
+  - "the delta"
+  - "a delta"
+  - "delta airlines"
+  - "I'm flying Delta"
+  - "my Delta flight got delayed"
+  - "Delta Dental"
+  - "the delta variant"
+  - "the river delta"
+  - "the Mississippi delta"
+  - "Delta Force"
+  - "alpha bravo charlie delta"
+  - "delta echo foxtrot"
+  - "what's the delta between them"
+  - "ask Delta about it"
+  - "I told Delta"
+  - "okay so Delta said"
+  - "hey dalton"
+  - "hey della"
+  - "hey delia"
+  - "hey dell"
+  - "hey del taco"
+  - "Del Taco"
+  - "hey delt"
+  - "hey belta"
+  - "hey melda"
+  - "hey stella"
+  - "hey dale"
+  - "hey dolly"
+  - "hey daddy"
+  - "hey doctor"
+  - "hey, I'll tell ya"
+  - "hey, tell her"
+  - "they don't"
+  - "hey there"
+  - "hey google"
+  - "hey siri"
+  - "alexa"
+  - "hey jarvis"
+  - "hey"
+  - "hey, hey"
+  - "health data"
+n_hard_negative: 25000
+n_hard_negative_val: 2500
+
+# Real audio as negatives too (not only as background noise): the AudioSet clips prepare_data.py
+# converted (~11 h of speech, TV, music and noise).
+negative_audio_paths:
+  - "data/audioset_16k"
+
+# Your own voice (train_hey_delta.py --personal): the phone's "Teach it your voice" takes, pulled
+# from Android/data/com.deltaagent.phone/files/wakeword-voice, and the listener's own
+# recordings ("Keep recordings for tuning", files/wakeword). One take of each style is held out
+# for testing. Recordings Whisper hears "hey delta" in are listed in room_exclude_file so they
+# never become negatives.
+personal:
+  voice_dir: "voice"
+  holdout: ["normal_08", "quiet_04", "far_04", "fast_04"]
+  repeats: 1000
+  room_dir: "phone_recordings"
+  room_exclude_file: "room_has_wake_word.txt"
+
+# Synthetic clips (LibriTTS-R generator, ~900 voices mixed pairwise).
+n_samples: 50000
+n_samples_val: 5000
+tts_batch_size: 50
+max_speakers: 800  # later speakers had little data and sound artificial
+augmentation_batch_size: 16
+augmentation_rounds: 2
+
+generator_model: "piper-sample-generator/models/en_US-libritts_r-medium.pt"
+output_dir: "runs"
+
+rir_paths:
+  - "data/mit_rirs"
+background_paths:
+  - "data/audioset_16k"
+background_paths_duplication_rate:
+  - 1
+
+false_positive_validation_data_path: "data/validation_set_features.npy"
+feature_data_files:
+  "ACAV100M_sample": "data/openwakeword_features_ACAV100M_2000_hrs_16bit.npy"
+
+batch_n_per_class:
+  "ACAV100M_sample": 1024
+  "audioset_negative": 128
+  "adversarial_negative": 50
+  "hard_negative": 60
+  "room_negative": 64
+  "user_negative": 40
+  "user_positive": 40
+  "positive": 80
+
+model_type: "dnn"
+layer_size: 64
+
+steps: 50000
+max_negative_weight: 1500
+target_false_positives_per_hour: 0.2

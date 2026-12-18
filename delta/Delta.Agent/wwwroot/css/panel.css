@@ -1,0 +1,18 @@
+/* The desktop app's panel (panel.html): the chat in a small window. The app's own window has the rounded
+   corners, and an edge in this same color. */
+body.panel { background: var(--bg1); display: flex; flex-direction: column; height: 100dvh; }
+.panel-bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 10px 4px 18px; app-region: drag; user-select: none; }
+.panel-bar button { app-region: no-drag; }
+.panel-title { flex: 1; font: 700 15px/20px var(--font); }
+.panel #main { flex: 1; min-height: 0; }
+.panel .view-chat { height: 100%; }
+.panel .chat-head { padding: 4px 18px 6px; }
+.panel .chat:not(.empty) .greeting { display: none; }
+.panel .chat.empty .greeting { font-size: 24px; line-height: 30px; }
+.panel .thread-inner { padding: 8px 18px 12px; }
+.panel .composer-box { padding: 6px 12px 12px; }
+.panel .talk { margin-left: 0; }
+.panel .talk.on { background: var(--act); color: var(--act-ink); }
+.panel .composer { gap: 4px; }
+.panel .composer.talking { border-color: rgba(143, 157, 255, .6); }
+.hearing { padding: 0 8px 8px; color: var(--text2); font-size: 13px; line-height: 18px; }

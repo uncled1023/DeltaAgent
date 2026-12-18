@@ -1,0 +1,18 @@
+<!-- @dsCard group="Dialogs" height=110 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
+<style>
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: "Material Symbols Rounded"; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+<style>
+  .toast { height: 48px; padding: 0 8px 0 16px; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--shadow-float); display: inline-flex; align-items: center; gap: var(--space-2); font: 400 14px/20px var(--font-sans); }
+  .toast .ms { font-size: 20px; }
+  .toast button { border: 0; background: transparent; color: var(--accent-text); font: 600 14px/20px var(--font-sans); height: 36px; padding: 0 12px; border-radius: var(--radius-full); cursor: pointer; }
+</style>
+<div class="stage"><div class="toast"><span class="ms" style="color:var(--success)">check_circle</span><span>Marked done</span><button>Undo</button></div>
+<div class="toast"><span class="ms" style="color:var(--accent-text)">alarm</span><span>Reminder set for 7:00 AM</span></div></div>

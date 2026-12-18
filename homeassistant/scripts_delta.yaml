@@ -1,0 +1,231 @@
+# Delta: phone control through the HA companion app (exposed to Assist).
+phone_set_alarm:
+  alias: 'Phone: set alarm'
+  description: Sets a one-time alarm in the Clock app on the user's phone. It rings
+    at the next occurrence of the time (within 24 hours). Use for 'set an alarm' /
+    'wake me up at'.
+  icon: mdi:alarm
+  mode: parallel
+  fields:
+    time:
+      name: Time
+      description: Alarm time, 24-hour HH:MM (e.g. 06:30 or 18:05)
+      required: true
+      selector:
+        time: {}
+    label:
+      name: Label
+      description: Optional alarm label
+      required: false
+      selector:
+        text: {}
+  sequence:
+  - variables:
+      t: '{{ today_at(time) }}'
+  - action: notify.mobile_app_phone
+    data:
+      message: command_activity
+      data:
+        intent_action: android.intent.action.SET_ALARM
+        intent_package_name: com.google.android.deskclock
+        intent_extras: android.intent.extra.alarm.HOUR:{{ as_datetime(t).hour }}:int,android.intent.extra.alarm.MINUTES:{{
+          as_datetime(t).minute }}:int,android.intent.extra.alarm.SKIP_UI:true:boolean{%
+          if label | default('') | length > 0 %},android.intent.extra.alarm.MESSAGE:{{
+          label | urlencode }}:String.urlencoded{% endif %}
+  - variables:
+      result:
+        alarm: '{{ as_datetime(t).strftime(''%-I:%M %p'') }}'
+  - stop: Alarm set
+    response_variable: result
+phone_set_timer:
+  alias: 'Phone: set timer'
+  description: Starts a countdown timer in the Clock app on the phone. Give minutes
+    and/or seconds.
+  icon: mdi:timer-outline
+  mode: parallel
+  fields:
+    minutes:
+      name: Minutes
+      description: Whole minutes (e.g. 10 for '10 minutes')
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 1440
+          mode: box
+    seconds:
+      name: Seconds
+      description: Seconds (e.g. 90 for '90 seconds', 30 for 'half a minute')
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 86400
+          mode: box
+    label:
+      name: Label
+      description: Optional timer label
+      required: false
+      selector:
+        text: {}
+  sequence:
+  - variables:
+      length: '{{ ((minutes | default(0) | float(0)) * 60 + (seconds | default(0)
+        | float(0))) | round | int }}'
+  - if:
+    - condition: template
+      value_template: '{{ length | int <= 0 }}'
+    then:
+    - variables:
+        result:
+          error: Give the timer a length.
+    - stop: No length
+      response_variable: result
+  - action: notify.mobile_app_phone
+    data:
+      message: command_activity
+      data:
+        intent_action: android.intent.action.SET_TIMER
+        intent_package_name: com.google.android.deskclock
+        intent_extras: android.intent.extra.alarm.LENGTH:{{ length }}:int,android.intent.extra.alarm.SKIP_UI:true:boolean{%
+          if label | default('') | length > 0 %},android.intent.extra.alarm.MESSAGE:{{
+          label | urlencode }}:String.urlencoded{% endif %}
+  - variables:
+      result:
+        seconds: '{{ length }}'
+  - stop: Timer started
+    response_variable: result
+phone_remind:
+  alias: 'Phone: remind me'
+  description: Reminds the user to do something at a date and time. Within 23 hours
+    it sets a labelled alarm on the phone; later reminders go on the Google calendar
+    and become an alarm the day before. Also adds it to the Reminders list.
+  icon: mdi:bell-ring-outline
+  mode: parallel
+  fields:
+    task:
+      name: Task
+      description: What to be reminded about
+      required: true
+      selector:
+        text: {}
+    when:
+      name: When
+      description: Local date and time, YYYY-MM-DD HH:MM
+      required: true
+      selector:
+        datetime: {}
+  sequence:
+  - variables:
+      due: '{{ strptime((when | string | replace(''T'', '' ''))[:16], ''%Y-%m-%d %H:%M'').replace(tzinfo=now().tzinfo).isoformat()
+        }}'
+  - variables:
+      secs: '{{ (as_datetime(due) - now()).total_seconds() | int }}'
+      nice: '{{ as_datetime(due).strftime(''%a %b %-d, %-I:%M %p'') }}'
+  - if:
+    - condition: template
+      value_template: '{{ secs | int <= 0 }}'
+    then:
+    - variables:
+        result:
+          error: That time has already passed.
+    - stop: Past
+      response_variable: result
+  - action: todo.add_item
+    target:
+      entity_id: todo.reminders
+    data:
+      item: '{{ task }}'
+      due_datetime: '{{ as_datetime(due).strftime(''%Y-%m-%d %H:%M:%S'') }}'
+  - if:
+    - condition: template
+      value_template: '{{ secs | int <= 23 * 3600 }}'
+    then:
+    - action: script.phone_set_alarm
+      data:
+        time: '{{ as_datetime(due).strftime(''%H:%M'') }}'
+        label: '{{ task }}'
+    - variables:
+        result:
+          method: alarm
+          when: '{{ nice }}'
+    else:
+    - action: calendar.create_event
+      target:
+        entity_id: calendar.jordan_example_com
+      data:
+        summary: '{{ task }}'
+        description: Delta reminder
+        start_date_time: '{{ as_datetime(due).strftime(''%Y-%m-%d %H:%M:%S'') }}'
+        end_date_time: '{{ (as_datetime(due) + timedelta(minutes=15)).strftime(''%Y-%m-%d
+          %H:%M:%S'') }}'
+    - variables:
+        result:
+          method: calendar
+          when: '{{ nice }}'
+  - stop: Reminder set
+    response_variable: result
+phone_do_not_disturb:
+  alias: 'Phone: do not disturb'
+  description: Turns Do Not Disturb on the user's phone on or off.
+  icon: mdi:minus-circle-outline
+  mode: single
+  fields:
+    state:
+      name: State
+      description: on or off
+      required: true
+      selector:
+        select:
+          options:
+          - 'on'
+          - 'off'
+  sequence:
+  - action: notify.mobile_app_phone
+    data:
+      message: command_dnd
+      data:
+        command: '{{ ''priority_only'' if state == ''on'' else ''off'' }}'
+phone_ringer_mode:
+  alias: 'Phone: ringer mode'
+  description: Sets the user's phone ringer to normal (ring), vibrate or silent.
+  icon: mdi:volume-vibrate
+  mode: single
+  fields:
+    mode:
+      name: Mode
+      description: normal, vibrate or silent
+      required: true
+      selector:
+        select:
+          options:
+          - normal
+          - vibrate
+          - silent
+  sequence:
+  - action: notify.mobile_app_phone
+    data:
+      message: command_ringer_mode
+      data:
+        command: '{{ mode }}'
+phone_flashlight:
+  alias: 'Phone: flashlight'
+  description: Turns the flashlight on the user's phone on or off.
+  icon: mdi:flashlight
+  mode: single
+  fields:
+    state:
+      name: State
+      description: on or off
+      required: true
+      selector:
+        select:
+          options:
+          - 'on'
+          - 'off'
+  sequence:
+  - action: notify.mobile_app_phone
+    data:
+      message: command_flashlight
+      data:
+        command: '{{ ''turn_on'' if state == ''on'' else ''turn_off'' }}'

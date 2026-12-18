@@ -1,0 +1,129 @@
+/* Delta — generated from tokens.json */
+:root, [data-theme="night"] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme="day"] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: "Sora", "Figtree", system-ui, sans-serif;
+  --font-sans: "Figtree", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-icons: "Material Symbols Rounded";
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }

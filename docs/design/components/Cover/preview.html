@@ -1,0 +1,28 @@
+<!-- @dsCard height=300 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500&family=Sora:wght@600&display=swap">
+<style>
+  body { margin: 0; background: var(--ground); }
+  .cover { position: relative; width: 960px; height: 300px; overflow: hidden; background: var(--ground); }
+  svg { position: absolute; left: 480px; top: 0; }
+  .deep { fill: var(--ground-deep); } .accent { fill: var(--accent); } .cyan { fill: var(--orb-cyan); } .violet { fill: var(--orb-violet); } .surface { fill: var(--surface-alt); }
+  .ring { fill: none; stroke: var(--orb-glow); stroke-width: 4; } .ring.thin { stroke-width: 2; opacity: .7; }
+  .name { position: absolute; left: 48px; bottom: 76px; font: 600 120px/.92 var(--font-display); color: var(--ink); letter-spacing: -0.02em; }
+  .tag { position: absolute; left: 52px; bottom: 44px; max-width: 420px; font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); }
+</style>
+<div class="cover">
+  <svg width="480" height="300" viewBox="0 0 480 300" aria-hidden="true">
+    <!-- blocks: ground-deep slab 240x300 (bleeds right), accent disc r=96, orb-cyan pill 160x52 (rx 26 = radius-full), orb-violet disc r=40, surface-alt pill 120x40 -->
+    <!-- arrangement: one tall slab bleeding off the right edge with round satellites, like the orb floating over the night gradient -->
+    <!-- pattern: concentric ring arcs (the orb's double ring) from radius-full circles: "a literal motif" row, because Delta's identity is the ringed orb -->
+    <!-- scales: gaps space-6 (24) and space-8 (32), stroke 4/2, radii radius-full for every pill and disc -->
+    <rect class="deep" x="240" y="0" width="240" height="300"/>
+    <circle class="accent" cx="248" cy="150" r="96"/>
+    <circle class="ring" cx="248" cy="150" r="120"/>
+    <circle class="ring thin" cx="248" cy="150" r="144"/>
+    <rect class="cyan" x="56" y="32" width="160" height="52" rx="26"/>
+    <circle class="violet" cx="400" cy="64" r="40"/>
+    <rect class="surface" x="320" y="236" width="120" height="40" rx="20"/>
+  </svg>
+  <div class="name">Delta</div>
+  <div class="tag">A calm, logical assistant that lives in the night sky: one bright orb, everything else quiet.</div>
+</div>

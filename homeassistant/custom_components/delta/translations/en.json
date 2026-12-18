@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Pair with Delta",
+        "description": "On Delta's website, open Settings and choose Pair a new device. Enter the six-digit code it shows (good for 10 minutes).",
+        "data": {
+          "url": "Delta's address",
+          "code": "Pairing code"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Pair with Delta again",
+        "description": "Delta no longer accepts Home Assistant's token (it may have been removed on the website). Make a new code on Delta's website (Settings, Pair a new device) and enter it here.",
+        "data": {
+          "code": "Pairing code"
+        }
+      }
+    },
+    "error": {
+      "invalid_code": "Delta didn't accept that code. Codes work once and expire after 10 minutes; make a new one.",
+      "cannot_connect": "Can't reach Delta at that address."
+    },
+    "abort": {
+      "already_configured": "Delta is already set up.",
+      "reauth_successful": "Paired with Delta again."
+    }
+  }
+}

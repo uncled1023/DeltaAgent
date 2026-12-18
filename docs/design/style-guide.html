@@ -1,0 +1,2401 @@
+<!doctype html>
+<html data-theme="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delta Design System</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600&display=swap">
+<style>
+/* Delta — generated from tokens.json */
+:root, [data-theme="night"] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme="day"] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: "Sora", "Figtree", system-ui, sans-serif;
+  --font-sans: "Figtree", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-icons: "Material Symbols Rounded";
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 400 15px/23px var(--font-sans); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px max(16px, env(safe-area-inset-left, 0px)) 64px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+  header h1 { font: 600 22px/28px var(--font-display); margin: 0; }
+  .toggle { height: 36px; padding: 0 16px; border: 0; border-radius: 9999px; background: var(--accent-soft); color: var(--accent-text); font: 600 14px/20px var(--font-sans); cursor: pointer; }
+  .cover { width: 100%; aspect-ratio: 960 / 300; border: 0; border-radius: 24px; display: block; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 8px; }
+  nav a { color: var(--accent-text); text-decoration: none; font: 500 14px/20px var(--font-sans); background: var(--surface); padding: 6px 12px; border-radius: 9999px; }
+  h2 { font: 600 22px/28px var(--font-display); margin: 40px 0 12px; }
+  h3 { font: 600 17px/24px var(--font-sans); margin: 20px 0 6px; }
+  p, li { max-width: 70ch; } code { font-size: 13px; background: var(--surface-alt); padding: 1px 6px; border-radius: 6px; }
+  .readme { background: var(--surface); border-radius: 24px; padding: 8px 24px 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .sw { display: flex; gap: 12px; background: var(--surface); border-radius: 16px; padding: 12px; align-items: flex-start; }
+  .chipc { width: 40px; height: 40px; border-radius: 12px; flex: none; outline: 1px solid var(--hairline); }
+  .sn { font: 600 13px/18px var(--font-sans); } .su { font: 400 12px/17px var(--font-sans); color: var(--ink-secondary); }
+  .tr { background: var(--surface); border-radius: 16px; padding: 14px 16px; margin-bottom: 8px; }
+  .rd { background: var(--surface); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .rd span { display: block; width: 100%; height: 56px; background: var(--accent-soft); }
+  .cg { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+  @media (max-width: 800px) { .cg { grid-template-columns: minmax(0, 1fr); } }
+  .guide { background: var(--surface); border-radius: 24px; padding: 4px 20px 12px; font-size: 14px; line-height: 21px; }
+  .pv { width: 100%; border: 0; border-radius: 24px; background: var(--ground); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Delta Design System</h1><button class="toggle" id="theme">Show Day</button></header>
+  <iframe class="cover" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard height=300 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500&amp;family=Sora:wght@600&amp;display=swap&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); }
+  .cover { position: relative; width: 960px; height: 300px; overflow: hidden; background: var(--ground); }
+  svg { position: absolute; left: 480px; top: 0; }
+  .deep { fill: var(--ground-deep); } .accent { fill: var(--accent); } .cyan { fill: var(--orb-cyan); } .violet { fill: var(--orb-violet); } .surface { fill: var(--surface-alt); }
+  .ring { fill: none; stroke: var(--orb-glow); stroke-width: 4; } .ring.thin { stroke-width: 2; opacity: .7; }
+  .name { position: absolute; left: 48px; bottom: 76px; font: 600 120px/.92 var(--font-display); color: var(--ink); letter-spacing: -0.02em; }
+  .tag { position: absolute; left: 52px; bottom: 44px; max-width: 420px; font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); }
+&lt;/style&gt;
+&lt;div class=&quot;cover&quot;&gt;
+  &lt;svg width=&quot;480&quot; height=&quot;300&quot; viewBox=&quot;0 0 480 300&quot; aria-hidden=&quot;true&quot;&gt;
+    &lt;!-- blocks: ground-deep slab 240x300 (bleeds right), accent disc r=96, orb-cyan pill 160x52 (rx 26 = radius-full), orb-violet disc r=40, surface-alt pill 120x40 --&gt;
+    &lt;!-- arrangement: one tall slab bleeding off the right edge with round satellites, like the orb floating over the night gradient --&gt;
+    &lt;!-- pattern: concentric ring arcs (the orb&#x27;s double ring) from radius-full circles: &quot;a literal motif&quot; row, because Delta&#x27;s identity is the ringed orb --&gt;
+    &lt;!-- scales: gaps space-6 (24) and space-8 (32), stroke 4/2, radii radius-full for every pill and disc --&gt;
+    &lt;rect class=&quot;deep&quot; x=&quot;240&quot; y=&quot;0&quot; width=&quot;240&quot; height=&quot;300&quot;/&gt;
+    &lt;circle class=&quot;accent&quot; cx=&quot;248&quot; cy=&quot;150&quot; r=&quot;96&quot;/&gt;
+    &lt;circle class=&quot;ring&quot; cx=&quot;248&quot; cy=&quot;150&quot; r=&quot;120&quot;/&gt;
+    &lt;circle class=&quot;ring thin&quot; cx=&quot;248&quot; cy=&quot;150&quot; r=&quot;144&quot;/&gt;
+    &lt;rect class=&quot;cyan&quot; x=&quot;56&quot; y=&quot;32&quot; width=&quot;160&quot; height=&quot;52&quot; rx=&quot;26&quot;/&gt;
+    &lt;circle class=&quot;violet&quot; cx=&quot;400&quot; cy=&quot;64&quot; r=&quot;40&quot;/&gt;
+    &lt;rect class=&quot;surface&quot; x=&quot;320&quot; y=&quot;236&quot; width=&quot;120&quot; height=&quot;40&quot; rx=&quot;20&quot;/&gt;
+  &lt;/svg&gt;
+  &lt;div class=&quot;name&quot;&gt;Delta&lt;/div&gt;
+  &lt;div class=&quot;tag&quot;&gt;A calm, logical assistant that lives in the night sky: one bright orb, everything else quiet.&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;" title="Cover"></iframe>
+  <nav><a href="#rules">Rules</a><a href="#colour">Colour</a><a href="#type">Type</a><a href="#shape">Corners</a><a href="#Orb">Orb</a><a href="#InputBar">InputBar</a><a href="#Message">Message</a><a href="#Button">Button</a><a href="#IconButton">IconButton</a><a href="#Chip">Chip</a><a href="#Card">Card</a><a href="#ListRow">ListRow</a><a href="#Badge">Badge</a><a href="#Sheet">Sheet</a><a href="#Toast">Toast</a><a href="#Banner">Banner</a></nav>
+  <h2 id="rules">Rules</h2>
+  <div class="readme"><p>Delta is a personal assistant, named after the calm, logical AI in Red vs Blue. Its look follows that character: a deep night-sky ground, quiet flat surfaces, and one bright thing on screen, the orb. Build every screen of the Delta app (MAUI) and its assistant overlay from these rules.</p>
+<h3>Voice</h3>
+<ul>
+<li>Speak to the user as &quot;you&quot;; Delta is &quot;I&quot; only in its own replies. Short, plain sentences.</li>
+<li>Say what happened or what to do: &quot;Reminder set for 7:00&quot;, &quot;Messenger needs you to log in&quot;. Errors say what failed and how to fix it.</li>
+<li>Sentence case everywhere (&quot;Show earlier conversations&quot;), no exclamation marks, no emoji.</li>
+<li>Status under the orb is a present participle: &quot;Listening&quot;, &quot;Checking your calendar&quot;, &quot;Answering&quot;.</li>
+</ul>
+<h3>Colour</h3>
+<ul>
+<li>Night is the primary theme; Day mirrors it. Use only tokens: never a literal colour in app code.</li>
+<li>Pages that hold a conversation (chat, overlay) sit on a vertical gradient <code>ground-top</code> → <code>ground</code> → <code>ground-deep</code>. List pages (Today, Loops, Trips, More) use flat <code>ground</code>.</li>
+<li>Cards are <code>surface</code>; things lifted off them (input pill, sheets, user bubbles in Night) are <code>surface-raised</code>; pressed and tray fills are <code>surface-alt</code>. Tell layers apart by these steps of lightness, not borders.</li>
+<li>Delta blue has two jobs: <code>accent</code> as a fill (with <code>on-accent</code> text) and <code>accent-text</code> as text or icons on dark/light grounds. Soft fills use <code>accent-soft</code> with <code>accent-text</code>.</li>
+<li>Category colour comes from the <code>tone-*</code> pairs (fill + ink): blue events &amp; weather, amber email &amp; what you owe, teal travel, purple waiting &amp; memory, pink people &amp; birthdays, green tasks &amp; done.</li>
+<li>Status uses <code>success</code>, <code>warning</code>, <code>danger</code> (+ <code>-soft</code> fills) and always carries a word or icon. <code>danger-fill</code> is the stop button and destructive confirms.</li>
+<li>The orb keeps its own colours (<code>orb-*</code>) in both themes.</li>
+<li>Every text colour meets 4.5:1 on the grounds its token note names, in both themes.</li>
+</ul>
+<h3>Type</h3>
+<ul>
+<li>Headings and numbers in Sora (<code>--font-display</code>): <code>greeting</code>, <code>title</code>, <code>metric</code> (tabular figures). Everything else in Figtree (<code>--font-sans</code>): <code>headline</code>, <code>body</code>, <code>body-strong</code>, <code>secondary</code>, <code>caption</code>, <code>label</code>.</li>
+<li>Delta&#x27;s replies and messages are <code>body</code> (16/24). Card titles <code>headline</code>. Subtitles and chip labels <code>secondary</code>. Times and tool chips <code>caption</code>. Eyebrows <code>label</code>, uppercase, at most one per card.</li>
+<li>Bundle both families as TTFs in the app (<code>Resources/Fonts</code>) with the aliases <code>Display</code> and <code>Sans</code>.</li>
+</ul>
+<h3>Shape</h3>
+<ul>
+<li>Anything you tap is fully round: <code>radius-full</code> for buttons, icon buttons, chips, the input pill&#x27;s action, toggles.</li>
+<li>Containers: <code>radius-lg</code> (24) for cards, grouped lists and the glass answer card; <code>radius-xl</code> (30) for the input pill and the top corners of sheets; <code>radius-md</code> (16) for panels inside a card and attachment chips; <code>radius-sm</code> (10) for thumbnails. <code>radius-xs</code> only for a bubble&#x27;s tail corner.</li>
+<li>Never square corners, never 8px &quot;default&quot; corners.</li>
+</ul>
+<h3>Space and size</h3>
+<ul>
+<li>4px grid: <code>space-1</code> … <code>space-8</code>. Page gutter and card padding <code>space-4</code>; hero cards <code>space-5</code>; <code>space-3</code> between cards; <code>space-6</code> between sections.</li>
+<li>Touch targets at least <code>control-md</code> (44). The main action is <code>control-lg</code> (52). Chips are <code>control-sm</code> (36).</li>
+</ul>
+<h3>Depth and motion</h3>
+<ul>
+<li>Cards cast no shadow. Only floating things use <code>shadow-float</code>: the input pill, sheets, toasts, the overlay&#x27;s round buttons.</li>
+<li>Motion is quick and quiet: 150–250ms, ease-out in, ease-in out. Sheets rise 220ms; toasts slide 180ms; the orb moves continuously and eases colour over ~0.4s.</li>
+<li>Respect reduced motion: the orb holds a still frame, sheets fade instead of sliding.</li>
+</ul>
+<h3>Dialogs</h3>
+<ul>
+<li>Never use Android&#x27;s stock dialogs, popup menus or action sheets. Every choice or confirmation is a <code>Sheet</code> (bottom sheet on <code>veil</code>).</li>
+<li>Choices: a <code>Sheet</code> of rows with tone badges. Confirmations: a <code>Sheet</code> with a primary (or <code>danger-fill</code>) button that names the action, and a tertiary &quot;Cancel&quot;.</li>
+<li>Quick feedback after an action is a <code>Toast</code>. Persistent problems are a <code>Banner</code>.</li>
+</ul>
+<h3>The orb</h3>
+<ul>
+<li>Delta&#x27;s identity. Centre it: <code>orb-hero</code> (220) alone mid-screen with the greeting for a fresh conversation and in the overlay; <code>orb-stage</code> (130) top-centre once a conversation is going. Never put it in a card or give it a background.</li>
+<li>Its state shows what Delta is doing (see <code>Orb</code>); the status line under it says it in words. Tap the orb to talk.</li>
+</ul>
+<h3>Iconography</h3>
+<ul>
+<li>Material Symbols Rounded, weight 400, 24px (20px in chips and buttons, 14px in tool chips), ligature names (<code>mic</code>, <code>send</code>, <code>event</code>). Icons take <code>ink</code>, <code>ink-secondary</code>, <code>accent-text</code> or a tone ink, never a literal colour.</li>
+<li>Icon-only buttons (headers, tray) carry accessible labels; tray buttons never show text beside the icon.</li>
+<li>No emoji in the UI; the only symbol in text is &quot;📎&quot; in the chat history note for attachments.</li>
+</ul>
+<h3>Components</h3>
+<p><code>Orb</code>, <code>Button</code>, <code>IconButton</code>, <code>Chip</code>, <code>Card</code>, <code>ListRow</code>, <code>Sheet</code>, <code>Toast</code>, <code>InputBar</code>, <code>Message</code>, <code>Banner</code>, <code>Badge</code>. Each component&#x27;s guidelines say what it takes and when to use it.</p></div>
+  <h2 id="colour">Colour</h2>
+  <div class="grid"><div class="sw"><span class="chipc" style="background:var(--ground-top)"></span><div><div class="sn">ground-top</div><div class="su">Top of the page gradient (chat, overlay veil). Never a surface for text on its own.</div></div></div><div class="sw"><span class="chipc" style="background:var(--ground)"></span><div><div class="sn">ground</div><div class="su">Page ground: the middle of the gradient and flat pages (Today, Loops, More).</div></div></div><div class="sw"><span class="chipc" style="background:var(--ground-deep)"></span><div><div class="sn">ground-deep</div><div class="su">Bottom of the page gradient: the deep indigo Delta lives in.</div></div></div><div class="sw"><span class="chipc" style="background:var(--surface)"></span><div><div class="sn">surface</div><div class="su">Cards and grouped lists on the ground.</div></div></div><div class="sw"><span class="chipc" style="background:var(--surface-raised)"></span><div><div class="sn">surface-raised</div><div class="su">Things lifted off a card or the ground: the input pill, bottom sheets, user bubbles in night.</div></div></div><div class="sw"><span class="chipc" style="background:var(--surface-alt)"></span><div><div class="sn">surface-alt</div><div class="su">Round tray buttons, segmented controls, hover/pressed fill of surface.</div></div></div><div class="sw"><span class="chipc" style="background:var(--glass)"></span><div><div class="sn">glass</div><div class="su">Translucent card over the overlay veil (the answer card). Only on veil or gradient.</div></div></div><div class="sw"><span class="chipc" style="background:var(--veil)"></span><div><div class="sn">veil</div><div class="su">Scrim behind the overlay and bottom sheets.</div></div></div><div class="sw"><span class="chipc" style="background:var(--hairline)"></span><div><div class="sn">hairline</div><div class="su">Dividers inside a card, the input pill border in day. Never around cards in night.</div></div></div><div class="sw"><span class="chipc" style="background:var(--ink)"></span><div><div class="sn">ink</div><div class="su">Primary text and icons on ground, surface, surface-raised and glass.</div></div></div><div class="sw"><span class="chipc" style="background:var(--ink-secondary)"></span><div><div class="sn">ink-secondary</div><div class="su">Secondary text (subtitles, status under the orb) on ground and surface.</div></div></div><div class="sw"><span class="chipc" style="background:var(--ink-muted)"></span><div><div class="sn">ink-muted</div><div class="su">Timestamps, placeholders, disabled labels on ground and surface. Never for anything that must be read to act.</div></div></div><div class="sw"><span class="chipc" style="background:var(--accent)"></span><div><div class="sn">accent</div><div class="su">Delta blue as a FILL: primary buttons, the mic/send button, selected chips. Text on it is on-accent.</div></div></div><div class="sw"><span class="chipc" style="background:var(--on-accent)"></span><div><div class="sn">on-accent</div><div class="su">Text and icons on accent and danger fills.</div></div></div><div class="sw"><span class="chipc" style="background:var(--accent-text)"></span><div><div class="sn">accent-text</div><div class="su">Delta blue as TEXT or an icon on ground and surface: links, tertiary buttons, chip labels.</div></div></div><div class="sw"><span class="chipc" style="background:var(--accent-soft)"></span><div><div class="sn">accent-soft</div><div class="su">Soft accent fill: suggestion chips, secondary buttons, tool chips, user bubbles in day. Text on it is accent-text.</div></div></div><div class="sw"><span class="chipc" style="background:var(--success)"></span><div><div class="sn">success</div><div class="su">Success text and icons (Online, Done) on surface and success-soft.</div></div></div><div class="sw"><span class="chipc" style="background:var(--success-soft)"></span><div><div class="sn">success-soft</div><div class="su">Fill of success chips and banners.</div></div></div><div class="sw"><span class="chipc" style="background:var(--warning)"></span><div><div class="sn">warning</div><div class="su">Warning text and icons (Needs you) on surface and warning-soft.</div></div></div><div class="sw"><span class="chipc" style="background:var(--warning-soft)"></span><div><div class="sn">warning-soft</div><div class="su">Fill of warning chips and banners.</div></div></div><div class="sw"><span class="chipc" style="background:var(--danger)"></span><div><div class="sn">danger</div><div class="su">Danger text and icons (Overdue, errors) on surface and danger-soft.</div></div></div><div class="sw"><span class="chipc" style="background:var(--danger-soft)"></span><div><div class="sn">danger-soft</div><div class="su">Fill of danger chips and banners.</div></div></div><div class="sw"><span class="chipc" style="background:var(--danger-fill)"></span><div><div class="sn">danger-fill</div><div class="su">The red STOP button while listening, destructive confirm buttons. Text on it is on-accent.</div></div></div><div class="sw"><span class="chipc" style="background:var(--focus)"></span><div><div class="sn">focus</div><div class="su">Focus ring: 2px solid, 2px offset, on every interactive element.</div></div></div><div class="sw"><span class="chipc" style="background:var(--orb-idle)"></span><div><div class="sn">orb-idle</div><div class="su">Orb base colour at rest. The orb keeps its colours in both themes.</div></div></div><div class="sw"><span class="chipc" style="background:var(--orb-thinking)"></span><div><div class="sn">orb-thinking</div><div class="su">Orb base while thinking.</div></div></div><div class="sw"><span class="chipc" style="background:var(--orb-happy)"></span><div><div class="sn">orb-happy</div><div class="su">Orb base for a done action (alarm set, note saved).</div></div></div><div class="sw"><span class="chipc" style="background:var(--orb-concerned)"></span><div><div class="sn">orb-concerned</div><div class="su">Orb base when something needs the user.</div></div></div><div class="sw"><span class="chipc" style="background:var(--orb-offline)"></span><div><div class="sn">orb-offline</div><div class="su">Orb base when Delta cannot be reached.</div></div></div><div class="sw"><span class="chipc" style="background:var(--tone-blue)"></span><div><div class="sn">tone-blue</div><div class="su">Badge fill: events, weather.</div></div></div><div class="sw"><span class="chipc" style="background:var(--tone-amber)"></span><div><div class="sn">tone-amber</div><div class="su">Badge fill: email, &quot;you owe&quot;.</div></div></div><div class="sw"><span class="chipc" style="background:var(--tone-teal)"></span><div><div class="sn">tone-teal</div><div class="su">Badge fill: travel, trips.</div></div></div><div class="sw"><span class="chipc" style="background:var(--tone-purple)"></span><div><div class="sn">tone-purple</div><div class="su">Badge fill: waiting on, memory.</div></div></div><div class="sw"><span class="chipc" style="background:var(--tone-pink)"></span><div><div class="sn">tone-pink</div><div class="su">Badge fill: birthdays, people.</div></div></div><div class="sw"><span class="chipc" style="background:var(--tone-green)"></span><div><div class="sn">tone-green</div><div class="su">Badge fill: tasks, done.</div></div></div></div>
+  <h2 id="type">Type</h2>
+  <div class="tr"><div class="greeting">Good evening, Jordan</div><div class="su">greeting · 30px/36px · 600 · The greeting under the hero orb and on Today.</div></div><div class="tr"><div class="title">Orlando FL</div><div class="su">title · 22px/28px · 600 · Page titles and the one big line of a card (a trip, a flight).</div></div><div class="tr"><div class="metric">45°</div><div class="su">metric · 40px/44px · 600 · Big numbers: temperature, countdowns, counts. Tabular figures.</div></div><div class="tr"><div class="headline">Needs you</div><div class="su">headline · 17px/24px · 600 · Card titles, sheet titles, list-row titles that lead.</div></div><div class="tr"><div class="body">The parade airs Thursday, December 10, 7 to 9 p.m.</div><div class="su">body · 16px/24px · 400 · Delta&#x27;s replies, messages, list-row titles.</div></div><div class="tr"><div class="body-strong">Reply to Nora Quill</div><div class="su">body-strong · 16px/24px · 600 · Emphasis inside body, button labels.</div></div><div class="tr"><div class="secondary">Vendor contract renewal</div><div class="su">secondary · 14px/20px · 400 · Subtitles, the status under the orb, chip labels.</div></div><div class="tr"><div class="caption">9:48 PM · calendar</div><div class="su">caption · 12px/16px · 500 · Timestamps, tool chips, metadata.</div></div><div class="tr"><div class="label">NEXT TRIP</div><div class="su">label · 11px/14px · 700 · Eyebrows above a card&#x27;s content. Uppercase, sparingly.</div></div>
+  <h2 id="shape">Corners</h2>
+  <div class="grid"><div class="rd"><span style="border-radius:var(--radius-sm)"></span><div class="sn">radius-sm</div><div class="su">10px</div></div><div class="rd"><span style="border-radius:var(--radius-md)"></span><div class="sn">radius-md</div><div class="su">16px</div></div><div class="rd"><span style="border-radius:var(--radius-xs)"></span><div class="sn">radius-xs</div><div class="su">6px</div></div><div class="rd"><span style="border-radius:var(--radius-lg)"></span><div class="sn">radius-lg</div><div class="su">24px</div></div><div class="rd"><span style="border-radius:var(--radius-xl)"></span><div class="sn">radius-xl</div><div class="su">30px</div></div><div class="rd"><span style="border-radius:var(--radius-full)"></span><div class="sn">radius-full</div><div class="su">9999px</div></div></div>
+  <section class="comp" id="Orb"><h2>Orb</h2><div class="cg"><div class="guide"><p>Delta itself: a glass sphere with coloured light drifting inside, a beating heart, a luminous double ring, and a wave ring while it listens or speaks. It is the one bright thing on screen and always sits centred.</p>
+<p><strong>Placement</strong>: <code>orb-hero</code> (220px) alone in the middle of the screen with the greeting below it (a fresh conversation, the overlay); <code>orb-stage</code> (130px) top-centre with the status under it once a conversation is going; 30px inline in the Today ask bar. Never in a card, never with a background or border, never cropped (its glow stays inside its own square).</p>
+<p><strong>States</strong> (colour and motion, eased over ~0.4s): idle (blues drifting, slow breath), listening (cyan; the ring swells with your voice), thinking (violet; two arcs circling, sparks), speaking (ripples pulsing with the words), happy (green bounce after an action), concerned (amber), offline (grey and still), error (red flicker, then idle).</p>
+<p><strong>Status line</strong>: <code>secondary</code> <code>ink-secondary</code> under the orb, saying what Delta is doing in plain words (&quot;Listening&quot;, &quot;Checking your calendar&quot;, &quot;Answering&quot;).</p>
+<p><strong>Rules</strong>: tap the orb to talk (or stop); keep 60fps when large, 30fps when small; respect reduced motion (hold a still frame).</p></div><iframe class="pv" style="height:400px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Delta&quot; height=380 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: &quot;Material Symbols Rounded&quot;; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: &quot;liga&quot;; -webkit-font-feature-settings: &quot;liga&quot;; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+&lt;/style&gt;
+&lt;style&gt;
+  .wrap { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-5); background: linear-gradient(var(--ground-top), var(--ground) 55%, var(--ground-deep)); }
+  .status { font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  .states { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; margin-top: var(--space-3); }
+  .states button { height: var(--control-sm); padding: 0 14px; border: 0; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: 500 14px/20px var(--font-sans); cursor: pointer; }
+  .states button[aria-pressed=&quot;true&quot;] { background: var(--accent); color: var(--on-accent); }
+&lt;/style&gt;
+&lt;div class=&quot;wrap&quot;&gt;
+  &lt;canvas id=&quot;orb&quot; width=&quot;440&quot; height=&quot;440&quot; style=&quot;width:220px;height:220px&quot; aria-label=&quot;Delta&#x27;s orb&quot;&gt;&lt;/canvas&gt;
+  &lt;div class=&quot;status&quot;&gt;Here for you&lt;/div&gt;
+  &lt;div class=&quot;states&quot;&gt;
+    &lt;button data-state=&quot;idle&quot; aria-pressed=&quot;true&quot;&gt;Idle&lt;/button&gt;&lt;button data-state=&quot;listening&quot;&gt;Listening&lt;/button&gt;&lt;button data-state=&quot;thinking&quot;&gt;Thinking&lt;/button&gt;
+    &lt;button data-state=&quot;speaking&quot;&gt;Speaking&lt;/button&gt;&lt;button data-state=&quot;happy&quot;&gt;Happy&lt;/button&gt;&lt;button data-state=&quot;offline&quot;&gt;Offline&lt;/button&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+&lt;script&gt;
+const cv = document.getElementById(&#x27;orb&#x27;), ctx = cv.getContext(&#x27;2d&#x27;);
+const css = n =&gt; getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const P = {
+  idle: [&#x27;--orb-idle&#x27;,&#x27;--orb-glow&#x27;,&#x27;--orb-cyan&#x27;,&#x27;--orb-violet&#x27;], listening: [&#x27;--orb-cyan&#x27;,&#x27;#66d9e8&#x27;,&#x27;#3bc9db&#x27;,&#x27;--orb-glow&#x27;],
+  thinking: [&#x27;--orb-thinking&#x27;,&#x27;#b197fc&#x27;,&#x27;--orb-thinking-hot&#x27;,&#x27;#4c6ef5&#x27;], speaking: [&#x27;#3b5bdb&#x27;,&#x27;--orb-glow&#x27;,&#x27;#15aabf&#x27;,&#x27;--orb-violet&#x27;],
+  happy: [&#x27;--orb-happy&#x27;,&#x27;#63e6be&#x27;,&#x27;#94d82d&#x27;,&#x27;#3bc9db&#x27;], offline: [&#x27;--orb-offline&#x27;,&#x27;#adb5bd&#x27;,&#x27;#868e96&#x27;,&#x27;#6c757d&#x27;] };
+let state = &#x27;idle&#x27;, since = 0, cols = null;
+const hex = c =&gt; { c = c.startsWith(&#x27;--&#x27;) ? css(c) : c; c = c.replace(&#x27;#&#x27;,&#x27;&#x27;); return [0,2,4].map(i =&gt; parseInt(c.substr(i,2),16)); };
+const mix = (a,b,k) =&gt; a.map((v,i) =&gt; v + (b[i]-v)*k);
+const rgba = (c,a) =&gt; `rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
+function glow(x,y,r,c,a){ const g = ctx.createRadialGradient(x,y,0,x,y,r); g.addColorStop(0,rgba(c,a)); g.addColorStop(.45,rgba(c,a*.4)); g.addColorStop(1,rgba(c,0)); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); }
+function frame(ms){
+  const t = ms/1000, s = cv.width, cx = s/2, cy = s/2;
+  const target = P[state].map(hex); cols = cols ? cols.map((c,i)=&gt;mix(c,target[i],.08)) : target;
+  const [c0,c1,c2,c3] = cols; ctx.clearRect(0,0,s,s);
+  const lv = state===&#x27;listening&#x27; ? .5+.5*Math.sin(t*5)*Math.sin(t*1.7) : 0, sp = state===&#x27;speaking&#x27; ? .5+.5*Math.sin(t*7.3)*Math.sin(t*2.9) : 0;
+  const core = s*.27*(1+.03*Math.sin(t*1.4)+.14*lv+.06*sp+(state===&#x27;happy&#x27;?.14*Math.exp(-(t-since)*3.2)*Math.abs(Math.sin((t-since)*9)):0));
+  glow(cx,cy,Math.min(core*2.2,s/2),c1,state===&#x27;offline&#x27;?.18:.42);
+  const ringR = core*1.42; ctx.lineCap=&#x27;round&#x27;;
+  if (state===&#x27;thinking&#x27;){ const a=t*4.2%6.283, b=-t*3%6.283; ctx.lineWidth=core*.07; ctx.strokeStyle=rgba(c1,.95); ctx.beginPath(); ctx.arc(cx,cy,ringR,a,a+2.1); ctx.stroke(); ctx.strokeStyle=rgba(c2,.9); ctx.beginPath(); ctx.arc(cx,cy,ringR*1.13,b,b+1.4); ctx.stroke(); }
+  else { ctx.lineWidth=core*.045; ctx.strokeStyle=rgba(c1,state===&#x27;offline&#x27;?.25:.4); ctx.beginPath(); ctx.arc(cx,cy,ringR,0,7); ctx.stroke();
+    if (state!==&#x27;offline&#x27;){ const a=t*(state===&#x27;listening&#x27;?2.8:.8)%6.283; ctx.lineWidth=core*.07; for(let i=0;i&lt;12;i++){ ctx.strokeStyle=rgba(mix(c1,[255,255,255],.4),.95*(1-i/12)); ctx.beginPath(); ctx.arc(cx,cy,ringR,a-(i+1)*.145,a-i*.145); ctx.stroke(); } } }
+  ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,core,0,7); ctx.clip();
+  const bg = ctx.createRadialGradient(cx,cy-core*.1,0,cx,cy,core*1.2); bg.addColorStop(0,rgba(mix(c0,[0,0,0],.55),1)); bg.addColorStop(1,rgba(mix(c0,[0,0,0],.88),1)); ctx.fillStyle=bg; ctx.fillRect(0,0,s,s);
+  ctx.globalCompositeOperation=&#x27;screen&#x27;; const k = state===&#x27;offline&#x27;?0:(.35+.9*(state===&#x27;thinking&#x27;?1.3:state===&#x27;idle&#x27;?.35:1));
+  [[0,1.1,.8,.78,c0],[2.1,.7,1.3,.72,c1],[4.2,1.5,.9,.66,c2],[1.05,.9,1.7,.6,c3]].forEach(([p,wx,wy,sz,c])=&gt;glow(cx+core*.5*Math.sin(t*k*wx+p),cy+core*.5*Math.cos(t*k*wy+p*1.3),core*sz,c,.9));
+  glow(cx,cy,core*(.32+.05*Math.sin(t*2.2)+.25*lv+.12*sp)*1.6,mix(c1,[255,255,255],.6),state===&#x27;offline&#x27;?.25:.85);
+  ctx.globalCompositeOperation=&#x27;source-over&#x27;;
+  const hl = ctx.createRadialGradient(cx-core*.3,cy-core*.6,0,cx-core*.3,cy-core*.6,core*.5); hl.addColorStop(0,&#x27;rgba(255,255,255,.5)&#x27;); hl.addColorStop(1,&#x27;rgba(255,255,255,0)&#x27;); ctx.fillStyle=hl; ctx.fillRect(0,0,s,s);
+  ctx.restore(); ctx.lineWidth=core*.035; ctx.strokeStyle=rgba(mix(c1,[255,255,255],.5),state===&#x27;offline&#x27;?.3:.6); ctx.beginPath(); ctx.arc(cx,cy,core,0,7); ctx.stroke();
+  if (!matchMedia(&#x27;(prefers-reduced-motion: reduce)&#x27;).matches) requestAnimationFrame(frame);
+}
+document.querySelectorAll(&#x27;[data-state]&#x27;).forEach(b =&gt; b.onclick = () =&gt; { state = b.dataset.state; since = performance.now()/1000;
+  document.querySelectorAll(&#x27;[data-state]&#x27;).forEach(x =&gt; x.setAttribute(&#x27;aria-pressed&#x27;, x===b)); if (matchMedia(&#x27;(prefers-reduced-motion: reduce)&#x27;).matches) requestAnimationFrame(frame); });
+requestAnimationFrame(frame);
+&lt;/script&gt;
+&lt;/body&gt;&lt;/html&gt;" title="Orb preview"></iframe></div></section><section class="comp" id="InputBar"><h2>InputBar</h2><div class="cg"><div class="guide"><p>How you talk to Delta, in the chat and the overlay: a lifted pill with &quot;+&quot;, the text field, and one round action.</p>
+<p><strong>Anatomy</strong>: <code>surface-raised</code> pill, <code>radius-xl</code>, <code>shadow-float</code>, padding 6px; &quot;+&quot; ghost <code>IconButton</code> (28px glyph) on the left; field in <code>body</code> 17px, placeholder &quot;Ask Delta&quot; in <code>ink-muted</code>; the <code>action</code> IconButton on the right (mic → send → stop). Suggestion chips sit in a row above it; attachment chips above those.</p>
+<p><strong>Behaviour</strong>: &quot;+&quot; opens the tray (camera, photos, files as round <code>tray</code> buttons) and turns into a close icon; while listening the field shows your words as you speak and the action turns red with stop.</p>
+<p><strong>Rules</strong>: never a rectangular or underlined field; one action button, never separate mic and send.</p></div><iframe class="pv" style="height:220px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Inputs&quot; height=200 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: &quot;Material Symbols Rounded&quot;; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: &quot;liga&quot;; -webkit-font-feature-settings: &quot;liga&quot;; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+&lt;/style&gt;
+&lt;style&gt;
+  .row { display: flex; gap: var(--space-2); }
+  .chip { height: var(--control-sm); padding: 0 14px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: 500 14px/36px var(--font-sans); white-space: nowrap; }
+  .bar { display: flex; align-items: center; gap: 4px; padding: 6px; background: var(--surface-raised); border-radius: var(--radius-xl); box-shadow: var(--shadow-float); }
+  .plus { width: var(--control-md); text-align: center; font-size: 28px; color: var(--ink-secondary); }
+  .ph, .txt { flex: 1; font: 400 17px/24px var(--font-sans); } .ph { color: var(--ink-muted); }
+  .act { width: var(--control-lg); height: var(--control-lg); border-radius: var(--radius-full); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+  .act.stop { background: var(--danger-fill); }
+&lt;/style&gt;
+&lt;div class=&quot;stage col&quot; style=&quot;align-items:stretch;width:380px&quot;&gt;
+  &lt;div class=&quot;row&quot;&gt;&lt;span class=&quot;chip&quot;&gt;What&#x27;s my day look like?&lt;/span&gt;&lt;span class=&quot;chip&quot;&gt;When&#x27;s my next trip?&lt;/span&gt;&lt;/div&gt;
+  &lt;div class=&quot;bar&quot;&gt;&lt;span class=&quot;ms plus&quot;&gt;add&lt;/span&gt;&lt;span class=&quot;ph&quot;&gt;Ask Delta&lt;/span&gt;&lt;span class=&quot;act&quot;&gt;&lt;span class=&quot;ms&quot;&gt;mic&lt;/span&gt;&lt;/span&gt;&lt;/div&gt;
+  &lt;div class=&quot;bar&quot;&gt;&lt;span class=&quot;ms plus&quot;&gt;add&lt;/span&gt;&lt;span class=&quot;txt&quot;&gt;What&#x27;s the weather in Orlando&lt;/span&gt;&lt;span class=&quot;act stop&quot;&gt;&lt;span class=&quot;ms&quot;&gt;stop&lt;/span&gt;&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;" title="InputBar preview"></iframe></div></section><section class="comp" id="Message"><h2>Message</h2><div class="cg"><div class="guide"><p>A turn in the conversation. Your words are a soft bubble on the right; Delta&#x27;s are plain text on the page, full width, with tool chips and the time under them.</p>
+<p><strong>You</strong>: <code>surface-raised</code> (night) / <code>accent-soft</code> (day) bubble, <code>ink</code> text in <code>body</code>, corners <code>radius-lg</code> with the bottom-right corner <code>radius-xs</code> (the tail); max width 300px; time in <code>caption</code> <code>ink-muted</code> under it, right-aligned.</p>
+<p><strong>Delta</strong>: no bubble and no avatar (the orb above is Delta); <code>body</code> in <code>ink</code>; light markdown only (bold, italic, bullets); tool chips and the time in one row underneath.</p>
+<p><strong>Thinking</strong>: a line of <code>secondary</code> <code>ink-muted</code> italic (&quot;Checking your calendar…&quot;) while the orb shows thinking; replaced by the reply as it streams.</p>
+<p><strong>Rules</strong>: no names or avatars on turns; topics are separated by a centred <code>caption</code> pill on <code>surface-alt</code>.</p></div><iframe class="pv" style="height:350px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Conversation&quot; height=330 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: &quot;Material Symbols Rounded&quot;; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: &quot;liga&quot;; -webkit-font-feature-settings: &quot;liga&quot;; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+&lt;/style&gt;
+&lt;style&gt;
+  .conv { padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); background: linear-gradient(var(--ground-top), var(--ground-deep)); }
+  .you { align-self: flex-end; max-width: 300px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .bub { background: var(--surface-raised); border-radius: var(--radius-lg) var(--radius-lg) var(--radius-xs) var(--radius-lg); padding: 11px 16px; font: 400 16px/24px var(--font-sans); }
+  [data-theme=&quot;day&quot;] .bub { background: var(--accent-soft); }
+  .time { font: 500 12px/16px var(--font-sans); color: var(--ink-muted); }
+  .delta { max-width: 420px; } .txt { font: 400 16px/24px var(--font-sans); }
+  .meta { display: flex; gap: var(--space-2); align-items: center; margin-top: 6px; }
+  .tool { height: 24px; padding: 0 8px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: 500 12px/24px var(--font-sans); display: inline-flex; align-items: center; gap: 4px; }
+  .tool .ms { font-size: 14px; }
+  .thinking { font: italic 400 14px/20px var(--font-sans); color: var(--ink-muted); }
+  .topic { align-self: center; background: var(--surface-alt); color: var(--ink-secondary); border-radius: var(--radius-full); padding: 4px 12px; font: 600 12px/16px var(--font-sans); }
+&lt;/style&gt;
+&lt;div class=&quot;conv&quot;&gt;
+  &lt;div class=&quot;you&quot;&gt;&lt;div class=&quot;bub&quot;&gt;When does the Winter Lights Parade air this year?&lt;/div&gt;&lt;div class=&quot;time&quot;&gt;9:48 PM&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;delta&quot;&gt;&lt;div class=&quot;txt&quot;&gt;It&#x27;s &lt;b&gt;Winter Lights Parade&lt;/b&gt;, Thursday, December 10, from 7 to 9 p.m. Want a reminder?&lt;/div&gt;
+    &lt;div class=&quot;meta&quot;&gt;&lt;span class=&quot;tool&quot;&gt;&lt;span class=&quot;ms&quot;&gt;search&lt;/span&gt;web&lt;/span&gt;&lt;span class=&quot;time&quot;&gt;9:48 PM&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;thinking&quot;&gt;Checking your calendar…&lt;/div&gt;
+  &lt;div class=&quot;topic&quot;&gt;Felix&#x27;s game night · Thu Nov 19&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;" title="Message preview"></iframe></div></section><section class="comp" id="Button"><h2>Button</h2><div class="cg"><div class="guide"><p>Pill buttons for actions inside cards, sheets and settings: primary (filled Delta blue), secondary (soft), tertiary (text) and destructive.</p>
+<p><strong>Use</strong></p>
+<ul>
+<li><code>primary</code> for the one action a card or sheet exists for (&quot;Save&quot;, &quot;Set reminder&quot;). At most one per view.</li>
+<li><code>secondary</code> beside a primary, or alone when the action is optional (&quot;Connect&quot;, &quot;Show earlier&quot;).</li>
+<li><code>tertiary</code> for low-weight actions and &quot;Cancel&quot; in sheets.</li>
+<li><code>destructive</code> only to confirm something that can&#x27;t be undone (&quot;Forget topic&quot;), always in a confirmation sheet.</li>
+</ul>
+<p><strong>Anatomy</strong>: height <code>control-lg</code> (52px) or <code>control-sm</code> (36px) for compact; <code>radius-full</code>; label in <code>body-strong</code>; optional leading Material Symbol at 20px. Primary: <code>accent</code> fill, <code>on-accent</code> label. Secondary: <code>accent-soft</code> fill, <code>accent-text</code> label. Tertiary: no fill, <code>accent-text</code>. Destructive: <code>danger-fill</code>, <code>on-accent</code>.</p>
+<p><strong>States</strong>: pressed darkens the fill by one step (<code>surface-alt</code> for tertiary); disabled at 40% opacity; busy shows the label with a small spinner, never a blank button.</p>
+<p><strong>Don&#x27;t</strong>: stack two primaries; use square or 8px corners; put buttons on the orb stage; use buttons for the mic or send (that&#x27;s <code>IconButton</code>).</p></div><iframe class="pv" style="height:190px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Actions&quot; height=170 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: &quot;Material Symbols Rounded&quot;; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: &quot;liga&quot;; -webkit-font-feature-settings: &quot;liga&quot;; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+&lt;/style&gt;
+&lt;style&gt;
+  .row { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; }
+  .btn { height: var(--control-lg); padding: 0 22px; border: 0; border-radius: var(--radius-full); font: 600 16px/24px var(--font-sans); display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+  .btn .ms { font-size: 20px; }
+  .btn.sm { height: var(--control-sm); padding: 0 16px; font-size: 14px; }
+  .primary { background: var(--accent); color: var(--on-accent); }
+  .secondary { background: var(--accent-soft); color: var(--accent-text); }
+  .tertiary { background: transparent; color: var(--accent-text); }
+  .tertiary:hover { background: var(--surface-alt); }
+  .destructive { background: var(--danger-fill); color: var(--on-accent); }
+  .btn:disabled { opacity: .4; cursor: default; }
+&lt;/style&gt;
+&lt;div class=&quot;stage&quot;&gt;
+  &lt;div class=&quot;col&quot;&gt;
+    &lt;div class=&quot;row&quot;&gt;&lt;button class=&quot;btn primary&quot;&gt;&lt;span class=&quot;ms&quot;&gt;alarm_add&lt;/span&gt;Set reminder&lt;/button&gt;&lt;button class=&quot;btn secondary&quot;&gt;Show earlier&lt;/button&gt;&lt;/div&gt;
+    &lt;div class=&quot;row&quot;&gt;&lt;button class=&quot;btn tertiary&quot;&gt;Cancel&lt;/button&gt;&lt;button class=&quot;btn destructive&quot;&gt;Forget topic&lt;/button&gt;&lt;button class=&quot;btn primary&quot; disabled&gt;Saved&lt;/button&gt;&lt;/div&gt;
+    &lt;div class=&quot;row&quot;&gt;&lt;button class=&quot;btn primary sm&quot;&gt;Connect&lt;/button&gt;&lt;button class=&quot;btn secondary sm&quot;&gt;Skip&lt;/button&gt;&lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;" title="Button preview"></iframe></div></section><section class="comp" id="IconButton"><h2>IconButton</h2><div class="cg"><div class="guide"><p>Round buttons that are just an icon: the primary action (mic / send / stop), ghost buttons in headers, and the tray buttons behind &quot;+&quot;.</p>
+<p><strong>Kinds</strong></p>
+<ul>
+<li><code>action</code> — <code>control-lg</code> (52px) circle, <code>accent</code> fill, <code>on-accent</code> icon. One per input bar. It is a mic when there&#x27;s nothing to send, send when there is, and becomes <code>danger-fill</code> with a stop icon while listening.</li>
+<li><code>ghost</code> — <code>control-md</code> (44px), no fill, <code>ink-secondary</code> icon; <code>surface-alt</code> when pressed. Headers (history, new conversation), &quot;+&quot;, close.</li>
+<li><code>tray</code> — 56px circle, <code>surface-alt</code> fill, <code>accent-text</code> icon, <code>shadow-float</code> when over the veil. Camera, photos, files.</li>
+</ul>
+<p><strong>Rules</strong>: always round (<code>radius-full</code>); icon 24px Material Symbols Rounded (28px for &quot;+&quot;); every icon button has an accessible label; never add a text label beside a tray button.</p></div><iframe class="pv" style="height:140px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Actions&quot; height=120 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: &quot;Material Symbols Rounded&quot;; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: &quot;liga&quot;; -webkit-font-feature-settings: &quot;liga&quot;; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+&lt;/style&gt;
+&lt;style&gt;
+  .ib { border: 0; border-radius: var(--radius-full); display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+  .action { width: var(--control-lg); height: var(--control-lg); background: var(--accent); color: var(--on-accent); }
+  .stop { background: var(--danger-fill); }
+  .ghost { width: var(--control-md); height: var(--control-md); background: transparent; color: var(--ink-secondary); }
+  .ghost:hover { background: var(--surface-alt); }
+  .tray { width: 56px; height: 56px; background: var(--surface-alt); color: var(--accent-text); box-shadow: var(--shadow-float); }
+&lt;/style&gt;
+&lt;div class=&quot;stage&quot;&gt;
+  &lt;button class=&quot;ib action&quot; aria-label=&quot;Talk&quot;&gt;&lt;span class=&quot;ms&quot;&gt;mic&lt;/span&gt;&lt;/button&gt;
+  &lt;button class=&quot;ib action&quot; aria-label=&quot;Send&quot;&gt;&lt;span class=&quot;ms&quot;&gt;send&lt;/span&gt;&lt;/button&gt;
+  &lt;button class=&quot;ib action stop&quot; aria-label=&quot;Stop&quot;&gt;&lt;span class=&quot;ms&quot;&gt;stop&lt;/span&gt;&lt;/button&gt;
+  &lt;button class=&quot;ib ghost&quot; aria-label=&quot;Earlier conversations&quot;&gt;&lt;span class=&quot;ms&quot;&gt;history&lt;/span&gt;&lt;/button&gt;
+  &lt;button class=&quot;ib ghost&quot; aria-label=&quot;Add&quot;&gt;&lt;span class=&quot;ms&quot; style=&quot;font-size:28px&quot;&gt;add&lt;/span&gt;&lt;/button&gt;
+  &lt;button class=&quot;ib tray&quot; aria-label=&quot;Camera&quot;&gt;&lt;span class=&quot;ms&quot;&gt;photo_camera&lt;/span&gt;&lt;/button&gt;
+  &lt;button class=&quot;ib tray&quot; aria-label=&quot;Photos&quot;&gt;&lt;span class=&quot;ms&quot;&gt;photo_library&lt;/span&gt;&lt;/button&gt;
+  &lt;button class=&quot;ib tray&quot; aria-label=&quot;Files&quot;&gt;&lt;span class=&quot;ms&quot;&gt;folder&lt;/span&gt;&lt;/button&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;" title="IconButton preview"></iframe></div></section><section class="comp" id="Chip"><h2>Chip</h2><div class="cg"><div class="guide"><p>Small pills: suggestions (&quot;What&#x27;s my day look like?&quot;), toggles (&quot;Ask about Chrome&quot;), status (&quot;Online&quot;, &quot;Overdue&quot;), tool chips under a reply, and attachment chips.</p>
+<p><strong>Kinds</strong></p>
+<ul>
+<li><code>suggestion</code> — <code>control-sm</code> height, <code>accent-soft</code> fill, <code>accent-text</code> label in <code>secondary</code>. Tapping sends or fills the input.</li>
+<li><code>toggle</code> — like suggestion with a leading icon; selected = <code>accent</code> fill, <code>on-accent</code> label, check icon.</li>
+<li><code>status</code> — compact (24px), <code>success-soft</code>/<code>warning-soft</code>/<code>danger-soft</code> fill with the matching text colour. Always a word, never colour alone.</li>
+<li><code>tool</code> — 24px, <code>accent-soft</code> fill, 13px icon + <code>caption</code> label (&quot;calendar&quot;, &quot;web&quot;).</li>
+<li><code>attachment</code> — <code>surface-raised</code> fill, 40px thumbnail at <code>radius-sm</code>, name, close icon.</li>
+</ul>
+<p><strong>Rules</strong>: <code>radius-full</code>; chips sit in one scrolling row, never wrapping into a wall; <code>space-2</code> between chips.</p></div><iframe class="pv" style="height:220px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Actions&quot; height=200 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: &quot;Material Symbols Rounded&quot;; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: &quot;liga&quot;; -webkit-font-feature-settings: &quot;liga&quot;; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+&lt;/style&gt;
+&lt;style&gt;
+  .row { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+  .chip { height: var(--control-sm); padding: 0 14px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: 500 14px/20px var(--font-sans); display: inline-flex; align-items: center; gap: var(--space-1); }
+  .chip .ms { font-size: 18px; }
+  .chip.on { background: var(--accent); color: var(--on-accent); }
+  .status { height: 24px; padding: 0 10px; border-radius: var(--radius-full); font: 600 12px/16px var(--font-sans); display: inline-flex; align-items: center; }
+  .ok { background: var(--success-soft); color: var(--success); } .warn { background: var(--warning-soft); color: var(--warning); } .bad { background: var(--danger-soft); color: var(--danger); }
+  .tool { height: 24px; padding: 0 8px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: 500 12px/16px var(--font-sans); display: inline-flex; align-items: center; gap: 4px; }
+  .tool .ms { font-size: 14px; }
+  .att { height: 48px; padding: 4px 10px 4px 4px; border-radius: var(--radius-md); background: var(--surface-raised); display: inline-flex; align-items: center; gap: var(--space-2); font: 400 14px/20px var(--font-sans); }
+  .thumb { width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--tone-teal); display: grid; place-items: center; color: var(--tone-teal-ink); }
+  .thumb.doc { background: var(--tone-blue); color: var(--tone-blue-ink); }
+  .x { font-size: 18px; color: var(--ink-secondary); }
+&lt;/style&gt;
+&lt;div class=&quot;stage col&quot; style=&quot;align-items:flex-start&quot;&gt;
+  &lt;div class=&quot;row&quot;&gt;&lt;span class=&quot;chip&quot;&gt;What&#x27;s my day look like?&lt;/span&gt;&lt;span class=&quot;chip&quot;&gt;Who do I owe a reply?&lt;/span&gt;&lt;/div&gt;
+  &lt;div class=&quot;row&quot;&gt;&lt;span class=&quot;chip&quot;&gt;&lt;span class=&quot;ms&quot;&gt;screen_share&lt;/span&gt;Ask about Chrome&lt;/span&gt;&lt;span class=&quot;chip on&quot;&gt;&lt;span class=&quot;ms&quot;&gt;check&lt;/span&gt;Asking about Chrome&lt;/span&gt;&lt;/div&gt;
+  &lt;div class=&quot;row&quot;&gt;&lt;span class=&quot;status ok&quot;&gt;Online&lt;/span&gt;&lt;span class=&quot;status warn&quot;&gt;Needs you&lt;/span&gt;&lt;span class=&quot;status bad&quot;&gt;Overdue&lt;/span&gt;
+    &lt;span class=&quot;tool&quot;&gt;&lt;span class=&quot;ms&quot;&gt;event&lt;/span&gt;calendar&lt;/span&gt;&lt;span class=&quot;tool&quot;&gt;&lt;span class=&quot;ms&quot;&gt;search&lt;/span&gt;web&lt;/span&gt;&lt;/div&gt;
+  &lt;div class=&quot;row&quot;&gt;&lt;span class=&quot;att&quot;&gt;&lt;span class=&quot;thumb&quot;&gt;&lt;/span&gt;photo&lt;span class=&quot;ms x&quot;&gt;close&lt;/span&gt;&lt;/span&gt;&lt;span class=&quot;att&quot;&gt;&lt;span class=&quot;thumb doc&quot;&gt;&lt;span class=&quot;ms&quot;&gt;description&lt;/span&gt;&lt;/span&gt;itinerary.pdf&lt;span class=&quot;ms x&quot;&gt;close&lt;/span&gt;&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;" title="Chip preview"></iframe></div></section><section class="comp" id="Card"><h2>Card</h2><div class="cg"><div class="guide"><p>The container for one thing on a page: a section of Today, a booking, a settings group. Flat <code>surface</code> on the ground, <code>radius-lg</code>, padding <code>space-4</code> (<code>space-5</code> for hero cards).</p>
+<p><strong>Kinds</strong></p>
+<ul>
+<li><code>card</code> — <code>surface</code>, no border, no shadow. Title in <code>headline</code>, optional eyebrow in <code>label</code> (<code>ink-secondary</code>).</li>
+<li><code>tinted</code> — a hero card in a tone (<code>tone-blue</code> for weather, <code>tone-teal</code> for the next trip), text in the tone&#x27;s ink. One tinted card per screen region.</li>
+<li><code>glass</code> — <code>glass</code> over the veil or gradient only (the overlay&#x27;s answer card). <code>radius-lg</code>, padding <code>space-5</code>.</li>
+</ul>
+<p><strong>Rules</strong>: cards are told apart from the ground by lightness, never by borders (night) or shadows; tapping a card opens what it&#x27;s about (whole card is the target unless it holds rows, then each row is); <code>space-3</code> between stacked cards; never nest a card in a card (use <code>surface-raised</code> panels at <code>radius-md</code> instead).</p></div><iframe class="pv" style="height:320px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Containers&quot; height=300 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: &quot;Material Symbols Rounded&quot;; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: &quot;liga&quot;; -webkit-font-feature-settings: &quot;liga&quot;; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+&lt;/style&gt;
+&lt;style&gt;
+  .card { background: var(--surface); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: 4px; }
+  .label { font: 700 11px/14px var(--font-sans); letter-spacing: .08em; color: var(--ink-secondary); margin-bottom: 4px; }
+  .headline { font: 600 17px/24px var(--font-sans); }
+  .secondary { font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  .title { font: 600 22px/28px var(--font-display); }
+  .rel { align-self: flex-start; margin-top: 8px; height: 24px; padding: 0 10px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: 600 12px/24px var(--font-sans); }
+  .tint { background: var(--tone-teal); }
+  .glassbed { width: 300px; padding: var(--space-4); border-radius: var(--radius-lg); background: linear-gradient(var(--ground-top), var(--ground-deep)); }
+  .glass { background: var(--glass); border-radius: var(--radius-lg); padding: var(--space-5); font: 400 16px/24px var(--font-sans); }
+&lt;/style&gt;
+&lt;div class=&quot;stage&quot; style=&quot;align-items:flex-start&quot;&gt;
+  &lt;div class=&quot;card&quot; style=&quot;width:280px&quot;&gt;
+    &lt;div class=&quot;label&quot;&gt;UP NEXT&lt;/div&gt;
+    &lt;div class=&quot;headline&quot;&gt;Planning Meeting&lt;/div&gt;
+    &lt;div class=&quot;secondary&quot;&gt;6:30 – 7:30 PM · Zoom&lt;/div&gt;
+    &lt;span class=&quot;rel&quot;&gt;in 42 min&lt;/span&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;card tint&quot; style=&quot;width:220px&quot;&gt;
+    &lt;div class=&quot;label&quot; style=&quot;color:var(--tone-teal-ink)&quot;&gt;NEXT TRIP&lt;/div&gt;
+    &lt;div class=&quot;title&quot;&gt;Orlando FL&lt;/div&gt;
+    &lt;div class=&quot;secondary&quot; style=&quot;color:var(--ink)&quot;&gt;Feb 7 – Feb 10&lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;glassbed&quot;&gt;&lt;div class=&quot;glass&quot;&gt;The parade airs Thursday, December 10, from 7 to 9 p.m. on channel 4.&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;" title="Card preview"></iframe></div></section><section class="comp" id="ListRow"><h2>ListRow</h2><div class="cg"><div class="guide"><p>A row in a grouped list: a leading badge or avatar, a title, an optional subtitle, and a trailing chevron, chip or switch. Rows live inside a <code>Card</code>, separated by <code>hairline</code> dividers inset to the text.</p>
+<p><strong>Anatomy</strong>: min height 56px; badge <code>control-md</code> circle in a tone (<code>tone-*</code> fill, <code>tone-*-ink</code> icon) or an initials avatar; title <code>body</code>, subtitle <code>secondary</code>; trailing <code>chevron_right</code> in <code>ink-muted</code>.</p>
+<p><strong>Rules</strong>: the whole row is the tap target and opens its source (the email in Gmail, the conversation in Messages); avatars use the person&#x27;s initials on a tone picked from their name, never a photo placeholder; overdue items add a <code>status</code> chip, not red text.</p></div><iframe class="pv" style="height:250px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Containers&quot; height=230 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: &quot;Material Symbols Rounded&quot;; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: &quot;liga&quot;; -webkit-font-feature-settings: &quot;liga&quot;; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+&lt;/style&gt;
+&lt;style&gt;
+  .card { background: var(--surface); border-radius: var(--radius-lg); }
+  .li { display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: 8px var(--space-4); }
+  .av { width: var(--control-md); height: var(--control-md); border-radius: var(--radius-full); display: grid; place-items: center; font: 700 14px/1 var(--font-sans); flex: none; }
+  .tx { flex: 1; min-width: 0; } .t { font: 400 16px/24px var(--font-sans); } .s { font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  .ch { color: var(--ink-muted); }
+  .st { height: 24px; padding: 0 10px; border-radius: var(--radius-full); background: var(--danger-soft); color: var(--danger); font: 600 12px/24px var(--font-sans); }
+  .div { height: 1px; background: var(--hairline); margin-left: 72px; }
+&lt;/style&gt;
+&lt;div class=&quot;stage&quot;&gt;&lt;div class=&quot;card&quot; style=&quot;width:360px;padding:6px 0&quot;&gt;
+  &lt;div class=&quot;li&quot;&gt;&lt;span class=&quot;av&quot; style=&quot;background:var(--tone-teal);color:var(--tone-teal-ink)&quot;&gt;TH&lt;/span&gt;&lt;div class=&quot;tx&quot;&gt;&lt;div class=&quot;t&quot;&gt;Reply to Nora Quill&lt;/div&gt;&lt;div class=&quot;s&quot;&gt;Vendor contract renewal&lt;/div&gt;&lt;/div&gt;&lt;span class=&quot;ms ch&quot;&gt;chevron_right&lt;/span&gt;&lt;/div&gt;
+  &lt;div class=&quot;div&quot;&gt;&lt;/div&gt;
+  &lt;div class=&quot;li&quot;&gt;&lt;span class=&quot;av&quot; style=&quot;background:var(--tone-amber);color:var(--tone-amber-ink)&quot;&gt;&lt;span class=&quot;ms&quot;&gt;mail&lt;/span&gt;&lt;/span&gt;&lt;div class=&quot;tx&quot;&gt;&lt;div class=&quot;t&quot;&gt;Drop off the library books&lt;/div&gt;&lt;div class=&quot;s&quot;&gt;Due yesterday&lt;/div&gt;&lt;/div&gt;&lt;span class=&quot;st&quot;&gt;Overdue&lt;/span&gt;&lt;/div&gt;
+  &lt;div class=&quot;div&quot;&gt;&lt;/div&gt;
+  &lt;div class=&quot;li&quot;&gt;&lt;span class=&quot;av&quot; style=&quot;background:var(--tone-purple);color:var(--tone-purple-ink)&quot;&gt;&lt;span class=&quot;ms&quot;&gt;menu_book&lt;/span&gt;&lt;/span&gt;&lt;div class=&quot;tx&quot;&gt;&lt;div class=&quot;t&quot;&gt;Notebook&lt;/div&gt;&lt;div class=&quot;s&quot;&gt;What Delta knows and remembers&lt;/div&gt;&lt;/div&gt;&lt;span class=&quot;ms ch&quot;&gt;chevron_right&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;" title="ListRow preview"></iframe></div></section><section class="comp" id="Badge"><h2>Badge</h2><div class="cg"><div class="guide"><p>A round icon in a category tone, an initials avatar, or a metric tile: the small colour that tells kinds apart at a glance.</p>
+<p><strong>Badges</strong>: <code>control-md</code> circle, <code>tone-*</code> fill, <code>tone-*-ink</code> 20px icon. Tones by kind: blue = events &amp; weather, amber = email &amp; what you owe, teal = travel, purple = waiting &amp; memory, pink = birthdays &amp; people, green = tasks &amp; done.</p>
+<p><strong>Avatars</strong>: initials in <code>body-strong</code> on a tone picked from the name (stable per person).</p>
+<p><strong>Metric tiles</strong>: <code>tone-*</code> fill, <code>radius-lg</code>, number in <code>metric</code> in the tone&#x27;s ink, label in <code>secondary</code> <code>ink</code>. Three in a row.</p></div><iframe class="pv" style="height:220px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Data&quot; height=200 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: &quot;Material Symbols Rounded&quot;; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: &quot;liga&quot;; -webkit-font-feature-settings: &quot;liga&quot;; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+&lt;/style&gt;
+&lt;style&gt;
+  .row { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+  .bd { width: var(--control-md); height: var(--control-md); border-radius: var(--radius-full); display: grid; place-items: center; }
+  .bd .ms { font-size: 20px; } .av { font: 600 15px/1 var(--font-sans); }
+  .mt { width: 120px; border-radius: var(--radius-lg); padding: var(--space-4); }
+  .n { font: 600 40px/44px var(--font-display); font-variant-numeric: tabular-nums; } .l { font: 400 14px/20px var(--font-sans); color: var(--ink); }
+&lt;/style&gt;
+&lt;div class=&quot;stage col&quot; style=&quot;align-items:flex-start&quot;&gt;
+  &lt;div class=&quot;row&quot;&gt;
+    &lt;span class=&quot;bd&quot; style=&quot;background:var(--tone-blue);color:var(--tone-blue-ink)&quot;&gt;&lt;span class=&quot;ms&quot;&gt;event&lt;/span&gt;&lt;/span&gt;
+    &lt;span class=&quot;bd&quot; style=&quot;background:var(--tone-amber);color:var(--tone-amber-ink)&quot;&gt;&lt;span class=&quot;ms&quot;&gt;mail&lt;/span&gt;&lt;/span&gt;
+    &lt;span class=&quot;bd&quot; style=&quot;background:var(--tone-teal);color:var(--tone-teal-ink)&quot;&gt;&lt;span class=&quot;ms&quot;&gt;luggage&lt;/span&gt;&lt;/span&gt;
+    &lt;span class=&quot;bd&quot; style=&quot;background:var(--tone-purple);color:var(--tone-purple-ink)&quot;&gt;&lt;span class=&quot;ms&quot;&gt;hourglass&lt;/span&gt;&lt;/span&gt;
+    &lt;span class=&quot;bd&quot; style=&quot;background:var(--tone-pink);color:var(--tone-pink-ink)&quot;&gt;&lt;span class=&quot;ms&quot;&gt;cake&lt;/span&gt;&lt;/span&gt;
+    &lt;span class=&quot;bd&quot; style=&quot;background:var(--tone-green);color:var(--tone-green-ink)&quot;&gt;&lt;span class=&quot;ms&quot;&gt;task_alt&lt;/span&gt;&lt;/span&gt;
+    &lt;span class=&quot;bd av&quot; style=&quot;background:var(--tone-teal);color:var(--tone-teal-ink)&quot;&gt;MC&lt;/span&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;row&quot;&gt;
+    &lt;div class=&quot;mt&quot; style=&quot;background:var(--tone-amber)&quot;&gt;&lt;div class=&quot;n&quot; style=&quot;color:var(--tone-amber-ink)&quot;&gt;49&lt;/div&gt;&lt;div class=&quot;l&quot;&gt;You owe&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;mt&quot; style=&quot;background:var(--tone-purple)&quot;&gt;&lt;div class=&quot;n&quot; style=&quot;color:var(--tone-purple-ink)&quot;&gt;18&lt;/div&gt;&lt;div class=&quot;l&quot;&gt;Waiting on&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;mt&quot; style=&quot;background:var(--tone-teal)&quot;&gt;&lt;div class=&quot;n&quot; style=&quot;color:var(--tone-teal-ink)&quot;&gt;5&lt;/div&gt;&lt;div class=&quot;l&quot;&gt;To reply&lt;/div&gt;&lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;" title="Badge preview"></iframe></div></section><section class="comp" id="Sheet"><h2>Sheet</h2><div class="cg"><div class="guide"><p>Delta&#x27;s dialog: a bottom sheet over the <code>veil</code>. It replaces every stock Android dialog and action sheet (no white popups).</p>
+<p><strong>Kinds</strong></p>
+<ul>
+<li><code>choices</code> — a title in <code>headline</code>, then rows (icon badge + label) for each option; tapping one acts and closes. Used for &quot;+&quot; in chat, &quot;Track something&quot;, a loop&#x27;s actions.</li>
+<li><code>confirm</code> — title, one or two lines of <code>secondary</code>, then a full-width primary (or destructive) button and a tertiary &quot;Cancel&quot;. Used before anything that can&#x27;t be undone.</li>
+<li><code>form</code> — a title and up to three fields; the primary button saves.</li>
+</ul>
+<p><strong>Anatomy</strong>: <code>surface-raised</code>, top corners <code>radius-xl</code>, <code>shadow-float</code>, a 36×4px <code>hairline</code> grab handle centred at the top, padding <code>space-5</code>, bottom padding includes the gesture bar. Rises in 220ms ease-out; dismisses by swipe down, tapping the veil, or back.</p>
+<p><strong>Rules</strong>: one sheet at a time; never more than six choices (use a page); the destructive button names the action (&quot;Forget topic&quot;), never &quot;OK&quot;.</p></div><iframe class="pv" style="height:440px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Dialogs&quot; height=420 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: &quot;Material Symbols Rounded&quot;; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: &quot;liga&quot;; -webkit-font-feature-settings: &quot;liga&quot;; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+&lt;/style&gt;
+&lt;style&gt;
+  .bed { display: flex; gap: var(--space-4); align-items: flex-end; padding: var(--space-5); min-height: 380px; box-sizing: border-box; background: var(--veil); flex-wrap: wrap; }
+  .sheet { width: 300px; background: var(--surface-raised); border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding: 10px var(--space-5) var(--space-5); box-shadow: var(--shadow-float); display: flex; flex-direction: column; gap: var(--space-2); }
+  .grab { width: 36px; height: 4px; border-radius: var(--radius-full); background: var(--hairline); align-self: center; margin-bottom: var(--space-3); }
+  .headline { font: 600 17px/24px var(--font-sans); margin-bottom: 4px; }
+  .secondary { font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); margin-bottom: var(--space-3); }
+  .opt { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; font: 400 16px/24px var(--font-sans); }
+  .b { width: var(--control-md); height: var(--control-md); border-radius: var(--radius-full); display: grid; place-items: center; }
+  .btn { height: var(--control-lg); border: 0; border-radius: var(--radius-full); font: 600 16px/24px var(--font-sans); cursor: pointer; }
+  .destructive { background: var(--danger-fill); color: var(--on-accent); }
+  .tertiary { background: transparent; color: var(--accent-text); }
+&lt;/style&gt;
+&lt;div class=&quot;bed&quot;&gt;
+  &lt;div class=&quot;sheet&quot;&gt;
+    &lt;div class=&quot;grab&quot;&gt;&lt;/div&gt;
+    &lt;div class=&quot;headline&quot;&gt;Show Delta&lt;/div&gt;
+    &lt;div class=&quot;opt&quot;&gt;&lt;span class=&quot;b&quot; style=&quot;background:var(--tone-blue);color:var(--tone-blue-ink)&quot;&gt;&lt;span class=&quot;ms&quot;&gt;photo_camera&lt;/span&gt;&lt;/span&gt;Take a photo&lt;/div&gt;
+    &lt;div class=&quot;opt&quot;&gt;&lt;span class=&quot;b&quot; style=&quot;background:var(--tone-teal);color:var(--tone-teal-ink)&quot;&gt;&lt;span class=&quot;ms&quot;&gt;photo_library&lt;/span&gt;&lt;/span&gt;Choose photos&lt;/div&gt;
+    &lt;div class=&quot;opt&quot;&gt;&lt;span class=&quot;b&quot; style=&quot;background:var(--tone-purple);color:var(--tone-purple-ink)&quot;&gt;&lt;span class=&quot;ms&quot;&gt;folder&lt;/span&gt;&lt;/span&gt;Choose a file&lt;/div&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;sheet confirm&quot;&gt;
+    &lt;div class=&quot;grab&quot;&gt;&lt;/div&gt;
+    &lt;div class=&quot;headline&quot;&gt;Forget &quot;Felix&#x27;s flight&quot;?&lt;/div&gt;
+    &lt;div class=&quot;secondary&quot;&gt;Delta removes this topic and its messages. This can&#x27;t be undone.&lt;/div&gt;
+    &lt;button class=&quot;btn destructive&quot;&gt;Forget topic&lt;/button&gt;&lt;button class=&quot;btn tertiary&quot;&gt;Cancel&lt;/button&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;" title="Sheet preview"></iframe></div></section><section class="comp" id="Toast"><h2>Toast</h2><div class="cg"><div class="guide"><p>A short confirmation that floats above the input bar for 3 seconds: &quot;Reminder set for 7:00&quot;, &quot;Marked done · Undo&quot;.</p>
+<p><strong>Anatomy</strong>: <code>surface-raised</code> pill (<code>radius-full</code>), <code>shadow-float</code>, a 20px icon in <code>success</code> or <code>accent-text</code>, label in <code>secondary</code> <code>ink</code>, optional tertiary action (&quot;Undo&quot;) in <code>accent-text</code>. Slides up 180ms, fades out 150ms.</p>
+<p><strong>Rules</strong>: one at a time; never for errors that need action (use a <code>Banner</code> or a <code>confirm</code> Sheet); words say what happened in the past tense.</p></div><iframe class="pv" style="height:130px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Dialogs&quot; height=110 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: &quot;Material Symbols Rounded&quot;; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: &quot;liga&quot;; -webkit-font-feature-settings: &quot;liga&quot;; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+&lt;/style&gt;
+&lt;style&gt;
+  .toast { height: 48px; padding: 0 8px 0 16px; border-radius: var(--radius-full); background: var(--surface-raised); box-shadow: var(--shadow-float); display: inline-flex; align-items: center; gap: var(--space-2); font: 400 14px/20px var(--font-sans); }
+  .toast .ms { font-size: 20px; }
+  .toast button { border: 0; background: transparent; color: var(--accent-text); font: 600 14px/20px var(--font-sans); height: 36px; padding: 0 12px; border-radius: var(--radius-full); cursor: pointer; }
+&lt;/style&gt;
+&lt;div class=&quot;stage&quot;&gt;&lt;div class=&quot;toast&quot;&gt;&lt;span class=&quot;ms&quot; style=&quot;color:var(--success)&quot;&gt;check_circle&lt;/span&gt;&lt;span&gt;Marked done&lt;/span&gt;&lt;button&gt;Undo&lt;/button&gt;&lt;/div&gt;
+&lt;div class=&quot;toast&quot;&gt;&lt;span class=&quot;ms&quot; style=&quot;color:var(--accent-text)&quot;&gt;alarm&lt;/span&gt;&lt;span&gt;Reminder set for 7:00 AM&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;" title="Toast preview"></iframe></div></section><section class="comp" id="Banner"><h2>Banner</h2><div class="cg"><div class="guide"><p>A full-width notice at the top of a page for something that needs attention: a message bridge needs re-pairing, background reading is on the local model.</p>
+<p><strong>Anatomy</strong>: <code>warning-soft</code> (or <code>danger-soft</code>, <code>accent-soft</code> for info) fill, <code>radius-lg</code>, padding <code>space-4</code>; 24px icon and title in <code>headline</code> in the matching ink; one line of <code>secondary</code>; &quot;Tap to fix&quot; only when tapping actually fixes it.</p>
+<p><strong>Rules</strong>: at most two banners on a page; never for success (use a <code>Toast</code>).</p></div><iframe class="pv" style="height:220px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+:root, [data-theme=&quot;night&quot;] {
+  --ground-top: #05060a;
+  --ground: #070b1c;
+  --ground-deep: #13235e;
+  --surface: #151a27;
+  --surface-raised: #1e2433;
+  --surface-alt: #262d42;
+  --glass: #161b2ae0;
+  --veil: #04060ebf;
+  --hairline: #2c313c;
+  --ink: #eceef3;
+  --ink-secondary: #a7adbb;
+  --ink-muted: #8a91a3;
+  --accent: #4263eb;
+  --on-accent: #ffffff;
+  --accent-text: #9db0ff;
+  --accent-soft: #24305e;
+  --success: #5fd49b;
+  --success-soft: #173a2a;
+  --warning: #f2c25b;
+  --warning-soft: #3d2f12;
+  --danger: #ff8a80;
+  --danger-soft: #3f1d1d;
+  --danger-fill: #e03131;
+  --focus: #9db0ff;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #1f2a55;
+  --tone-blue-ink: #9db0ff;
+  --tone-amber: #3a2c10;
+  --tone-amber-ink: #f7c15c;
+  --tone-teal: #11352e;
+  --tone-teal-ink: #62d6be;
+  --tone-purple: #2c2250;
+  --tone-purple-ink: #bca6ff;
+  --tone-pink: #45172a;
+  --tone-pink-ink: #ff9ec4;
+  --tone-green: #16351f;
+  --tone-green-ink: #7fdb9e;
+  --shadow-float: 0 8px 24px rgba(0,0,0,0.40);
+}
+[data-theme=&quot;day&quot;] {
+  --ground-top: #ffffff;
+  --ground: #f3f5ff;
+  --ground-deep: #d6deff;
+  --surface: #ffffff;
+  --surface-raised: #eef1fa;
+  --surface-alt: #e3e8f7;
+  --glass: #ffffffdb;
+  --veil: #04060e8c;
+  --hairline: #e2e5ec;
+  --ink: #14161c;
+  --ink-secondary: #5b6170;
+  --ink-muted: #626878;
+  --accent: #3b5bdb;
+  --on-accent: #ffffff;
+  --accent-text: #3b5bdb;
+  --accent-soft: #e3e9ff;
+  --success: #17734a;
+  --success-soft: #e3f5ec;
+  --warning: #8f5600;
+  --warning-soft: #fff2d9;
+  --danger: #c13232;
+  --danger-soft: #fde7e7;
+  --danger-fill: #d32f2f;
+  --focus: #3b5bdb;
+  --orb-idle: #364fc7;
+  --orb-glow: #91a7ff;
+  --orb-cyan: #22b8cf;
+  --orb-violet: #9775fa;
+  --orb-thinking: #7048e8;
+  --orb-thinking-hot: #e64980;
+  --orb-happy: #0ca678;
+  --orb-concerned: #e8590c;
+  --orb-offline: #495057;
+  --tone-blue: #e7ecff;
+  --tone-blue-ink: #3b5bdb;
+  --tone-amber: #fff1d6;
+  --tone-amber-ink: #8f5600;
+  --tone-teal: #d9f4ee;
+  --tone-teal-ink: #0b6e5c;
+  --tone-purple: #eee7ff;
+  --tone-purple-ink: #6a45c9;
+  --tone-pink: #ffe4ee;
+  --tone-pink-ink: #a8285e;
+  --tone-green: #e2f5e7;
+  --tone-green-ink: #1f7a43;
+  --shadow-float: 0 8px 24px rgba(20,30,80,0.14);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-xs: 6px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+  --radius-full: 9999px;
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --orb-stage: 130px;
+  --orb-hero: 220px;
+  --font-display: &quot;Sora&quot;, &quot;Figtree&quot;, system-ui, sans-serif;
+  --font-sans: &quot;Figtree&quot;, system-ui, &quot;Segoe UI&quot;, Roboto, sans-serif;
+  --font-icons: &quot;Material Symbols Rounded&quot;;
+}
+.greeting { font-family: var(--font-display); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 600; }
+.metric { font-family: var(--font-display); font-size: 40px; line-height: 44px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Feedback&quot; height=200 --&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
+&lt;style&gt;
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: &quot;Material Symbols Rounded&quot;; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: &quot;liga&quot;; -webkit-font-feature-settings: &quot;liga&quot;; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+&lt;/style&gt;
+&lt;style&gt;
+  .banner { display: flex; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-lg); align-items: flex-start; }
+  .h { font: 600 15px/22px var(--font-sans); } .s { font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  .warn { background: var(--warning-soft); } .warn .ms, .warn .h { color: var(--warning); }
+  .info { background: var(--accent-soft); } .info .ms, .info .h { color: var(--accent-text); }
+&lt;/style&gt;
+&lt;div class=&quot;stage col&quot; style=&quot;align-items:stretch;width:420px&quot;&gt;
+  &lt;div class=&quot;banner warn&quot;&gt;&lt;span class=&quot;ms&quot;&gt;warning&lt;/span&gt;&lt;div&gt;&lt;div class=&quot;h&quot;&gt;Messenger needs you to log in&lt;/div&gt;&lt;div class=&quot;s&quot;&gt;Tap to fix&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;banner info&quot;&gt;&lt;span class=&quot;ms&quot;&gt;info&lt;/span&gt;&lt;div&gt;&lt;div class=&quot;h&quot;&gt;Background reading is on the local model&lt;/div&gt;&lt;div class=&quot;s&quot;&gt;Claude takes over again at midnight.&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;" title="Banner preview"></iframe></div></section>
+</div>
+<script>
+  const btn = document.getElementById('theme');
+  btn.onclick = () => {
+    const day = document.documentElement.dataset.theme !== 'day';
+    const theme = day ? 'day' : 'night';
+    document.documentElement.dataset.theme = theme;
+    btn.textContent = day ? 'Show Night' : 'Show Day';
+    document.querySelectorAll('iframe').forEach(f => { try { f.contentDocument.documentElement.dataset.theme = theme; } catch (e) {} });
+  };
+</script>
+</body>
+</html>

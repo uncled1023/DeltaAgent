@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delta Loops</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=block">
+<style>
+  :root { color-scheme: dark; --page: #0b0c10; --ink: #eceef3; --muted: #9aa1b4;
+    --bg1: #0c1024; --bg2: #141a3d; --bg3: #1f2760; --text: #eef0ff; --text2: #aab2d8; --text3: #7a83b3;
+    --card: #1b2148; --chip: #252d5c; --chip-ink: #cdd5ff; --act: #8f9dff; --act-ink: #10164a;
+    --hero: #c7d2ff; --hero-ink: #18205a; --warn: #ffd98a; --bad: #ff9a9a; --good: #7ee8c0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/22px Roboto, system-ui, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1 { font: 600 24px/30px system-ui; margin: 0 0 6px; }
+  h2.sec { font: 600 20px/26px system-ui; margin: 44px 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 24px; max-width: 76ch; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 28px; justify-items: center; }
+  .opt { width: 340px; display: flex; flex-direction: column; gap: 10px; }
+  .opt h3 { font: 600 17px/22px system-ui; margin: 0; }
+  .opt p { margin: 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+  .ms { font-family: "Material Symbols Rounded"; font-style: normal; line-height: 1; display: inline-block; font-feature-settings: "liga"; font-size: 20px; font-variation-settings: "FILL" 1; }
+  .phone { position: relative; width: 340px; height: 720px; border-radius: 44px; overflow: hidden; border: 8px solid #1b1e27; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: linear-gradient(175deg, var(--bg1), var(--bg2) 55%, var(--bg3)); color: var(--text); }
+  .status { display: flex; justify-content: space-between; font: 700 12px/16px system-ui; opacity: .8; padding: 12px 22px 0; }
+  .body { flex: 1; overflow: hidden; padding: 6px 14px 0; display: flex; flex-direction: column; gap: 10px; }
+  .title { font: 700 22px/28px system-ui; padding: 6px 4px 0; display: flex; justify-content: space-between; align-items: center; }
+  .title .ms { font-size: 24px; color: var(--text2); }
+  /* segmented control */
+  .seg { display: flex; background: #141a3d; border-radius: 16px; padding: 4px; gap: 4px; box-shadow: inset 0 1px 2px rgba(0,0,0,.35); }
+  .seg span { flex: 1; text-align: center; padding: 7px 0; border-radius: 12px; font: 700 13px/18px system-ui; color: var(--text2); }
+  .seg span.on { background: var(--act); color: var(--act-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.45); }
+  .seg b { font-weight: 700; opacity: .7; margin-left: 4px; }
+  .chips { display: flex; gap: 6px; overflow: hidden; }
+  .chip { white-space: nowrap; height: 30px; padding: 0 12px; border-radius: 15px; font: 700 12px/30px system-ui; background: var(--chip); color: var(--chip-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+  .chip.on { background: var(--hero); color: var(--hero-ink); }
+  .card { background: var(--card); border-radius: 22px; box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 2px 6px rgba(0,0,0,.25), 0 12px 26px rgba(0,0,0,.3); }
+  .sechead { font: 700 11px/14px system-ui; letter-spacing: .08em; color: var(--text3); padding: 4px 6px 0; display: flex; justify-content: space-between; }
+  .sechead.bad { color: var(--bad); }
+  .av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font: 700 14px/1 system-ui; flex: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 3px 8px rgba(0,0,0,.25); }
+  .ico { width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; flex: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 3px 8px rgba(0,0,0,.25); }
+  .ico .ms { font-size: 18px; }
+  .row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; }
+  .row + .row { border-top: 1px solid rgba(255,255,255,.06); }
+  .grow { flex: 1; min-width: 0; }
+  .t { font: 700 14px/19px system-ui; }
+  .w { font: 400 13px/18px system-ui; color: var(--text); }
+  .m { font: 400 12px/16px system-ui; color: var(--text3); margin-top: 3px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .pill { font: 700 11px/18px system-ui; padding: 0 8px; border-radius: 9px; background: var(--chip); color: var(--chip-ink); }
+  .pill.bad { background: #3e2045; color: var(--bad); }
+  .pill.warn { background: #3a3048; color: var(--warn); }
+  .ellip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .check { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #3a4380; flex: none; margin-top: 4px; }
+  .tabs { display: flex; gap: 10px; padding: 8px 14px 18px; background: #1b2148; border-top: 1px solid rgba(255,255,255,.07); }
+  .tabs span { flex: 1; text-align: center; padding: 6px 0; border-radius: 14px; background: #252d5c; font: 400 10px/14px system-ui; color: var(--text2); }
+  .tabs span .ms { display: block; margin: 0 auto 1px; font-size: 18px; }
+  .tabs span.on { background: var(--act); color: var(--act-ink); }
+  .fab { position: absolute; right: 18px; bottom: 86px; width: 52px; height: 52px; border-radius: 19px; display: grid; place-items: center; background: var(--act); color: var(--act-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 8px 18px rgba(110,125,255,.45); }
+  .fab .ms { font-size: 26px; }
+  .swipe { position: relative; }
+  .swipe .under { position: absolute; inset: 0; border-radius: 22px; background: #173b45; display: flex; align-items: center; padding-left: 20px; color: var(--good); font: 700 13px system-ui; gap: 6px; }
+  .swipe .card { transform: translateX(84px); }
+  /* person group */
+  .pg .head { display: flex; gap: 12px; align-items: center; padding: 12px 14px 4px; }
+  .pg .item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 14px 8px 64px; }
+  .pg .item .ms { font-size: 16px; color: var(--text3); margin-top: 2px; }
+  .pg .item:last-child { padding-bottom: 14px; }
+  /* sheet + page */
+  .scrim { position: absolute; inset: 0; background: rgba(5,7,18,.55); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--card); border-radius: 28px 28px 0 0; padding: 10px 18px 22px; box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 -10px 30px rgba(0,0,0,.4); display: flex; flex-direction: column; gap: 14px; }
+  .handle { width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); margin: 0 auto; }
+  .ask { font: 600 19px/25px system-ui; }
+  .src { display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: #222a5a; border-radius: 18px; }
+  .src .t { font-size: 13px; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn { height: 46px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 7px; font: 700 14px/1 system-ui; background: var(--chip); color: var(--chip-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.07); }
+  .btn.primary { background: var(--act); color: var(--act-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 6px 16px rgba(110,125,255,.35); }
+  .btn.wide { grid-column: span 2; }
+  .btn .ms { font-size: 18px; }
+  .new { font: 700 9px/14px system-ui; letter-spacing: .06em; padding: 0 5px; border-radius: 6px; background: #ffd98a; color: #5a3a00; margin-left: 4px; }
+  .kv { display: flex; justify-content: space-between; font: 400 13px/18px system-ui; padding: 10px 14px; }
+  .kv + .kv { border-top: 1px solid rgba(255,255,255,.06); }
+  .kv span:first-child { color: var(--text3); }
+  .topbar { display: flex; align-items: center; gap: 12px; padding: 6px 4px 0; }
+  .topbar .ms { font-size: 24px; color: var(--text2); }
+  .legend { color: var(--muted); font-size: 13px; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Open loops</h1>
+  <p class="lead">Three ways to show the list, then the detail as a pull-up sheet or a full page. Same top for all three: a "You owe / Waiting on" switch and source chips (replacing the dropdown), and a + button to add one. Swipe right on any loop for done, left for won't do, with undo.</p>
+
+  <div class="grid">
+    <!-- A: urgency sections, check circles -->
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>2:41</span><span>5G · 82%</span></div>
+      <div class="body">
+        <div class="title">Loops <span class="ms">search</span></div>
+        <div class="seg"><span class="on">You owe <b>51</b></span><span>Waiting on <b>17</b></span></div>
+        <div class="chips"><span class="chip on">All</span><span class="chip">Email</span><span class="chip">Meetings</span><span class="chip">Texts</span><span class="chip">Noted</span></div>
+        <div class="sechead bad"><span>OVERDUE</span><span>2</span></div>
+        <div class="card">
+          <div class="row"><div class="check"></div><div class="grow"><div class="t">Nora Quill</div><div class="w clamp">Reply about your coding agent setup and the last time it got something wrong</div><div class="m"><span class="ms" style="font-size:14px">mail</span>email · 6 days <span class="pill bad">due Nov 22</span></div></div></div>
+          <div class="row"><div class="check"></div><div class="grow"><div class="t">Andre Okoye</div><div class="w clamp">Send the planning call agenda document</div><div class="m"><span class="ms" style="font-size:14px">groups</span>meeting · 20 days <span class="pill bad">due Nov 5</span></div></div></div>
+        </div>
+        <div class="sechead"><span>THIS WEEK</span><span>3</span></div>
+        <div class="card">
+          <div class="row"><div class="check"></div><div class="grow"><div class="t">Victor Marino</div><div class="w clamp">Share the photo album with Theo once he sends his address</div><div class="m"><span class="ms" style="font-size:14px">mail</span>email · 2 days</div></div></div>
+          <div class="row"><div class="check"></div><div class="grow"><div class="t">Robin Ellis</div><div class="w clamp">Buy sourdough, eggs, cheddar, light bulbs…</div><div class="m"><span class="ms" style="font-size:14px">sms</span>text · today</div></div></div>
+        </div>
+      </div>
+      <div class="fab"><span class="ms">add</span></div>
+      <div class="tabs"><span><span class="ms">wb_sunny</span>Today</span><span><span class="ms">chat</span>Chat</span><span class="on"><span class="ms">checklist</span>Loops</span><span><span class="ms">flight</span>Trips</span><span><span class="ms">more_horiz</span>More</span></div>
+    </div></div>
+    <h3>A · Sections by urgency</h3>
+    <p>Overdue, This week, Later. One card per section, a tick circle on each row (tap to finish), the source as a small icon in the meta line. Calm and to-do-like.</p></div>
+
+    <!-- B: individual cards with source squares -->
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>2:41</span><span>5G · 82%</span></div>
+      <div class="body">
+        <div class="title">Loops <span class="ms">search</span></div>
+        <div class="seg"><span class="on">You owe <b>51</b></span><span>Waiting on <b>17</b></span></div>
+        <div class="chips"><span class="chip on">All</span><span class="chip">Email</span><span class="chip">Meetings</span><span class="chip">Texts</span><span class="chip">Noted</span></div>
+        <div class="card"><div class="row"><span class="ico" style="background:#ffd98a;color:#5a3a00"><span class="ms">mail</span></span><div class="grow"><div class="t">Nora Quill</div><div class="w clamp">Reply about your coding agent setup and the last time it got something wrong</div><div class="m"><span class="pill bad">overdue · Nov 22</span>6 days</div></div></div></div>
+        <div class="swipe"><div class="under"><span class="ms">check_circle</span>Done</div><div class="card"><div class="row"><span class="ico" style="background:#d3c4ff;color:#2e1a6b"><span class="ms">groups</span></span><div class="grow"><div class="t">Andre Okoye</div><div class="w clamp">Send the planning call agenda document</div><div class="m"><span class="pill bad">overdue</span>meeting</div></div></div></div></div>
+        <div class="card"><div class="row"><span class="ico" style="background:#ffd98a;color:#5a3a00"><span class="ms">mail</span></span><div class="grow"><div class="t">Victor Marino</div><div class="w clamp">Share the photo album with Theo once he sends his address</div><div class="m">2 days</div></div></div></div>
+        <div class="card"><div class="row"><span class="ico" style="background:#9ff0d0;color:#0c4a36"><span class="ms">sms</span></span><div class="grow"><div class="t">Robin Ellis</div><div class="w clamp">Buy sourdough, eggs, cheddar, light bulbs…</div><div class="m">today</div></div></div></div>
+      </div>
+      <div class="fab"><span class="ms">add</span></div>
+      <div class="tabs"><span><span class="ms">wb_sunny</span>Today</span><span><span class="ms">chat</span>Chat</span><span class="on"><span class="ms">checklist</span>Loops</span><span><span class="ms">flight</span>Trips</span><span><span class="ms">more_horiz</span>More</span></div>
+    </div></div>
+    <h3>B · A card per loop</h3>
+    <p>Each loop its own card, led by a pastel square for where it came from (email, meeting, text). Overdue as a red pill. The second card shows the swipe-right "Done". Closest to Today's look.</p></div>
+
+    <!-- C: grouped by person -->
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>2:41</span><span>5G · 82%</span></div>
+      <div class="body">
+        <div class="title">Loops <span class="ms">search</span></div>
+        <div class="seg"><span class="on">You owe <b>51</b></span><span>Waiting on <b>17</b></span></div>
+        <div class="chips"><span class="chip on">All</span><span class="chip">Email</span><span class="chip">Meetings</span><span class="chip">Texts</span><span class="chip">Noted</span></div>
+        <div class="card pg">
+          <div class="head"><span class="av" style="background:#9ff0d0;color:#0c4a36">NQ</span><div class="grow"><div class="t">Nora Quill</div><div class="m" style="margin-top:0">2 loops · oldest 6 days</div></div><span class="pill bad">overdue</span></div>
+          <div class="item"><span class="ms">mail</span><div class="w clamp">Reply about your coding agent setup</div></div>
+          <div class="item"><span class="ms">mail</span><div class="w clamp">Send the signed contract back</div></div>
+        </div>
+        <div class="card pg">
+          <div class="head"><span class="av" style="background:#d3c4ff;color:#2e1a6b">AO</span><div class="grow"><div class="t">Andre Okoye</div><div class="m" style="margin-top:0">1 loop · 20 days</div></div><span class="pill bad">overdue</span></div>
+          <div class="item"><span class="ms">groups</span><div class="w clamp">Send the planning call agenda document</div></div>
+        </div>
+        <div class="card pg">
+          <div class="head"><span class="av" style="background:#b9c6ff;color:#18205a">VM</span><div class="grow"><div class="t">Victor Marino</div><div class="m" style="margin-top:0">1 loop · 2 days</div></div></div>
+          <div class="item"><span class="ms">mail</span><div class="w clamp">Share the photo album with Theo</div></div>
+        </div>
+      </div>
+      <div class="fab"><span class="ms">add</span></div>
+      <div class="tabs"><span><span class="ms">wb_sunny</span>Today</span><span><span class="ms">chat</span>Chat</span><span class="on"><span class="ms">checklist</span>Loops</span><span><span class="ms">flight</span>Trips</span><span><span class="ms">more_horiz</span>More</span></div>
+    </div></div>
+    <h3>C · Grouped by person</h3>
+    <p>One card per person (avatar, how many, how old), their loops listed inside. Good for "what do I owe Nora" and for clearing one person at once. Busiest people first.</p></div>
+  </div>
+
+  <h2 class="sec">Tapping a loop</h2>
+  <p class="lead">Either opens over the list. Both show who and what, where it came from (tap to open the email or meeting), when, and actions. Items marked <span class="new">NEW</span> need new work in Delta (the rest exists today).</p>
+  <div class="grid">
+    <!-- Sheet -->
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>2:41</span><span>5G · 82%</span></div>
+      <div class="body" style="opacity:.45">
+        <div class="title">Loops <span class="ms">search</span></div>
+        <div class="seg"><span class="on">You owe <b>51</b></span><span>Waiting on <b>17</b></span></div>
+        <div class="card"><div class="row"><span class="ico" style="background:#ffd98a;color:#5a3a00"><span class="ms">mail</span></span><div class="grow"><div class="t">Nora Quill</div><div class="w">Reply about your coding agent setup…</div></div></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="handle"></div>
+        <div style="display:flex;gap:12px;align-items:center"><span class="av" style="background:#9ff0d0;color:#0c4a36">NQ</span><div class="grow"><div class="t">Nora Quill</div><div class="m" style="margin-top:0">You owe · 6 days · <span class="pill bad">due Nov 22</span></div></div></div>
+        <div class="ask">Reply about your coding agent setup and the last time it got something wrong</div>
+        <div class="src"><span class="ico" style="background:#ffd98a;color:#5a3a00"><span class="ms">mail</span></span><div class="grow"><div class="t ellip">Vendor contract</div><div class="m" style="margin-top:0">Email · personal · Nov 19</div></div><span class="ms" style="color:var(--text2)">open_in_new</span></div>
+        <div class="actions">
+          <div class="btn primary wide"><span class="ms">edit</span>Draft a reply <span class="new">NEW</span></div>
+          <div class="btn"><span class="ms">check_circle</span>Done</div>
+          <div class="btn"><span class="ms">block</span>Won't do</div>
+          <div class="btn"><span class="ms">snooze</span>Snooze <span class="new">NEW</span></div>
+          <div class="btn"><span class="ms">event</span>Due date <span class="new">NEW</span></div>
+        </div>
+      </div>
+    </div></div>
+    <h3>Pull-up sheet</h3>
+    <p>Quick: look, act, swipe it away, and you're back in the list where you were. The source card opens Gmail or the meeting. Fits the More menu's sheet.</p></div>
+
+    <!-- Page -->
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>2:41</span><span>5G · 82%</span></div>
+      <div class="body">
+        <div class="topbar"><span class="ms">arrow_back</span><span class="t" style="font-size:17px">Loop</span></div>
+        <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;gap:12px;align-items:center"><span class="av" style="background:#9ff0d0;color:#0c4a36">NQ</span><div class="grow"><div class="t">Nora Quill</div><div class="m" style="margin-top:0">You owe · <span class="pill bad">overdue · Nov 22</span></div></div></div>
+          <div class="ask">Reply about your coding agent setup and the last time it got something wrong</div>
+          <div class="actions"><div class="btn primary wide"><span class="ms">edit</span>Draft a reply <span class="new">NEW</span></div><div class="btn"><span class="ms">check_circle</span>Done</div><div class="btn"><span class="ms">snooze</span>Snooze <span class="new">NEW</span></div></div>
+        </div>
+        <div class="sechead"><span>WHERE IT CAME FROM</span></div>
+        <div class="card">
+          <div class="src" style="background:none"><span class="ico" style="background:#ffd98a;color:#5a3a00"><span class="ms">mail</span></span><div class="grow"><div class="t">Vendor contract</div><div class="m" style="margin-top:0">"…could you walk me through your setup, and the last time it got something wrong?" <span class="new">NEW</span></div></div><span class="ms" style="color:var(--text2)">open_in_new</span></div>
+        </div>
+        <div class="card"><div class="kv"><span>Started</span><span>Nov 19 (6 days)</span></div><div class="kv"><span>Due</span><span style="color:var(--bad)">Nov 22</span></div><div class="kv"><span>Account</span><span>personal</span></div></div>
+        <div class="sechead"><span>ALSO WITH NORA</span></div>
+        <div class="card"><div class="row"><span class="ico" style="background:#ffd98a;color:#5a3a00"><span class="ms">mail</span></span><div class="grow"><div class="w">Send the signed contract back</div><div class="m">2 days</div></div></div></div>
+      </div>
+      <div class="tabs"><span><span class="ms">wb_sunny</span>Today</span><span><span class="ms">chat</span>Chat</span><span class="on"><span class="ms">checklist</span>Loops</span><span><span class="ms">flight</span>Trips</span><span><span class="ms">more_horiz</span>More</span></div>
+    </div></div>
+    <h3>Full page</h3>
+    <p>Room for more: the quote from the email that started it <span class="new">NEW</span>, the details, and your other loops with the same person. Back arrow returns to the list.</p></div>
+  </div>
+  <p class="legend">For "Waiting on" loops, "Draft a reply" becomes "Nudge them" (Delta drafts a polite follow-up).</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<!-- @dsCard group="Actions" height=170 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
+<style>
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: "Material Symbols Rounded"; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+<style>
+  .row { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; }
+  .btn { height: var(--control-lg); padding: 0 22px; border: 0; border-radius: var(--radius-full); font: 600 16px/24px var(--font-sans); display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+  .btn .ms { font-size: 20px; }
+  .btn.sm { height: var(--control-sm); padding: 0 16px; font-size: 14px; }
+  .primary { background: var(--accent); color: var(--on-accent); }
+  .secondary { background: var(--accent-soft); color: var(--accent-text); }
+  .tertiary { background: transparent; color: var(--accent-text); }
+  .tertiary:hover { background: var(--surface-alt); }
+  .destructive { background: var(--danger-fill); color: var(--on-accent); }
+  .btn:disabled { opacity: .4; cursor: default; }
+</style>
+<div class="stage">
+  <div class="col">
+    <div class="row"><button class="btn primary"><span class="ms">alarm_add</span>Set reminder</button><button class="btn secondary">Show earlier</button></div>
+    <div class="row"><button class="btn tertiary">Cancel</button><button class="btn destructive">Forget topic</button><button class="btn primary" disabled>Saved</button></div>
+    <div class="row"><button class="btn primary sm">Connect</button><button class="btn secondary sm">Skip</button></div>
+  </div>
+</div>

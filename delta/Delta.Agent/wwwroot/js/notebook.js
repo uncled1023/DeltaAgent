@@ -1,0 +1,667 @@
+// Notebook: what Delta remembers (memories: each past conversation, packaged), knows about you (facts), how it should
+// work for you (How I work), and what it has noticed you do (patterns). What Delta learns on its own shows up as
+// "Delta suggests" on About you and How I work, and is used only once it's kept.
+// Memories are a list and an editor side by side on a wide screen, one after the other on a phone.
+import { api, engineApi, pageWorkspaces, workspacePicker, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, field, autogrow, day, placeholder, SignedOut } from './ui.js';
+import { workspaceName } from './loops.js';
+import { cardsNode } from './chat.js';
+import * as seal from './seal.js';
+
+let els, tab = 'memories', topics = [], facts = [], selected = null, query = '', searchTimer = 0;
+
+export function mount(section) {
+  const search = h('input', { type: 'search', placeholder: 'Search memories', attrs: { 'aria-label': 'Search memories' } });
+  search.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { query = search.value.trim(); loadMemories(); }, 250);
+  });
+  const factInput = h('input', { placeholder: 'Something Delta should know about you', maxLength: 400, attrs: { 'aria-label': 'New fact' } });
+  const factForm = h('form', { class: 'add-row' }, factInput, button('Add', { icon: 'add', kind: 'primary', type: 'submit' }));
+  factForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = factInput.value.trim();
+    if (!text) return;
+    if (await attempt("Couldn't add it", () => api('POST', '/profile', { text }))) { factInput.value = ''; loadFacts(); }
+  });
+
+  els = {
+    tabs: h('div', { class: 'tabs', attrs: { role: 'tablist' } }),
+    list: h('div', { class: 'list memories' }),
+    detail: h('div', { class: 'detail' }),
+    facts: h('div', { class: 'list facts' }),
+  };
+  els.memories = h('div', { class: 'master-detail' },
+    h('div', { class: 'master' }, h('label', { class: 'search block' }, icon('search', 18), search), els.list),
+    els.detail);
+  els.suggestedFacts = h('div', { class: 'suggested', hidden: true });
+  els.about = h('div', { class: 'about', hidden: true },
+    h('p', { class: 'hint', text: 'Facts Delta keeps in mind in every conversation. Pinned ones are always there; the rest come up when they matter.' }),
+    els.suggestedFacts, factForm, els.facts);
+
+  // How I work: standing instructions Delta follows in every conversation (kept from its suggestions, or added here).
+  const lessonInput = h('input', { placeholder: 'Something Delta should always (or never) do', maxLength: 300, attrs: { 'aria-label': 'New rule' } });
+  const lessonForm = h('form', { class: 'add-row' }, lessonInput, button('Add', { icon: 'add', kind: 'primary', type: 'submit' }));
+  lessonForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = lessonInput.value.trim();
+    if (!text) return;
+    if (await attempt("Couldn't add it", () => api('POST', '/lessons', { text }))) { lessonInput.value = ''; loadLearning(); }
+  });
+  els.suggestedLessons = h('div', { class: 'suggested', hidden: true });
+  els.lessonList = h('div', { class: 'list facts' });
+  els.tuning = h('div', { class: 'suggested tuning', hidden: true });
+  els.routines = h('div', { class: 'suggested tuning', hidden: true });
+  els.how = h('div', { class: 'about', hidden: true },
+    h('p', { class: 'hint', text: 'How Delta works for you: rules it follows in every conversation, from what you’ve told it or corrected. You can also say “from now on…” in Chat.' }),
+    els.suggestedLessons, lessonForm, els.lessonList, els.routines, els.tuning);
+  els.peopleList = h('div', { class: 'person-chips' });
+  els.person = h('div', { class: 'person-profile' });
+  els.matches = h('div', { class: 'suggested', hidden: true });
+  els.people = h('div', { class: 'about', hidden: true },
+    h('p', { class: 'hint', text: 'What Delta has learned about the people you deal with, from your texts and email, in every workspace. It uses this when you talk to them, when you plan something with them, and for birthdays. Facts it notices wait for your OK.' }),
+    els.matches, els.peopleList, els.person);
+  els.patternList = h('div', { class: 'list facts' });
+  els.routinePicker = workspacePicker(() => loadRoutines());
+  els.patterns = h('div', { class: 'about', hidden: true }, workspacePicker(() => loadPatterns()),
+    h('p', { class: 'hint', text: 'What Delta has noticed you do regularly, from the last six months. It uses these to spot what’s late, unusual or about to miss a deadline. Hide any you don’t want mentioned; Delta still uses them as a baseline.' }),
+    els.patternList);
+  section.append(h('header', { class: 'page-head' }, h('h1', { text: 'Notebook' })), h('div', { class: 'toolbar' }, els.tabs),
+    els.memories, els.about, els.how, els.people, els.patterns);
+  renderTabs();
+}
+
+export function show() {
+  loadMemories();
+  loadFacts();
+  loadPatterns();
+  loadLearning();
+  loadPeople();
+}
+
+function renderTabs() {
+  const waiting = kind => waitingAll().filter(s => howIWork(s) === (kind === 'how')).length;
+  els.tabs.replaceChildren(...[['memories', 'Memories'], ['about', 'About you'], ['how', 'How I work'], ['people', 'People'], ['patterns', 'Patterns']].map(([key, label]) => {
+    const n = key === 'about' || key === 'how' ? waiting(key) : key === 'people' ? peoplePending : 0;
+    return h('button', {
+      class: 'tab', type: 'button', attrs: { role: 'tab', 'aria-selected': String(tab === key), 'aria-label': n ? `${label}, ${n} suggested` : label },
+      onclick: () => { tab = key; renderTabs(); },
+    }, label, n ? h('span', { class: 'count', text: String(n) }) : null);
+  }));
+  els.memories.hidden = tab !== 'memories';
+  els.about.hidden = tab !== 'about';
+  els.how.hidden = tab !== 'how';
+  els.patterns.hidden = tab !== 'patterns';
+  els.people.hidden = tab !== 'people';
+}
+
+// ---- learning: what Delta suggests keeping, and How I work ---------------------------------------------------
+
+let suggestions = [], elsewhere = [], lessons = [], lastRun = null, tuning = null;
+
+const KIND = { person: 'Someone in your life', preference: 'A preference', default: 'How you usually want it', fact: 'About you', lesson: 'A rule', tuning: 'A change to how Delta works · measured', routine: 'A routine Delta would run for you', detail: 'Your details' };
+const howIWork = s => s.kind === 'lesson' || s.kind === 'tuning' || s.kind === 'routine';
+// Everything waiting: Delta's own, and what each workspace's own reflection proposes (its text from an Open one; a Sealed
+// one's is in its card, opened on this device).
+const waitingAll = () => [...suggestions, ...elsewhere];
+
+async function loadLearning() {
+  try {
+    const [s, l, t] = await Promise.all([api('GET', '/suggestions'), api('GET', '/lessons'), api('GET', '/tuning').catch(() => null)]);
+    suggestions = s.pending;
+    elsewhere = s.elsewhere ?? [];
+    lastRun = s.lastRun;
+    openElsewhere();
+    lessons = l;
+    tuning = t;
+    renderSuggested();
+    renderLessons();
+    renderTuning();
+    loadRoutines();
+    renderTabs();
+  } catch (e) {
+    if (!(e instanceof SignedOut)) placeholder(els.lessonList, `Couldn't load: ${e.message}`, 'bad');
+  }
+}
+
+function renderSuggested(editing = null) {
+  for (const [box, isLesson] of [[els.suggestedFacts, false], [els.suggestedLessons, true]]) {
+    const list = waitingAll().filter(s => howIWork(s) === isLesson);
+    box.hidden = list.length === 0;
+    if (list.length === 0) { box.replaceChildren(); continue; }
+    box.replaceChildren(
+      h('div', { class: 'suggested-head' },
+        h('h2', { text: 'Delta suggests' }),
+        h('span', { class: 'hint', text: `From what Delta saw lately${lastRun ? ` (it last looked ${day(lastRun.time)})` : ''}. Nothing is used until you keep it.` })),
+      ...list.map(s => s.gid ? workspaceSuggestionCard(s, s.gid === editing) : suggestionCard(s, s.id === editing)));
+  }
+}
+
+/** A Sealed workspace's suggestions say what they are once this device opens their cards. */
+async function openElsewhere() {
+  const sealedOnes = elsewhere.filter(s => s.card && s.text == null);
+  if (sealedOnes.length === 0) return;
+  await Promise.all(sealedOnes.map(async s => {
+    const c = await seal.openRef(s.card);
+    if (c.error || !c.title) { s.unopened = c.error ?? 'It couldn’t be opened here.'; return; }
+    s.text = c.title;
+    s.why = c.fields?.find(f => f.label === 'Detail')?.value ?? '';
+    s.value = c.fields?.find(f => f.label === 'Value')?.value;  // a question about one of your details: the answer it proposes
+  }));
+  renderSuggested();
+}
+
+/**
+ * One workspace's suggestion: kept there (its agent uses it), kept everywhere (also in Delta's own How I work or About you,
+ * which each workspace receives as its settings allow), changed first, or turned down. A Sealed one's text is shown and sent
+ * only from this device, and only when the user shares it.
+ */
+function workspaceSuggestionCard(s, editing) {
+  const where = workspaceName(s.workspace);
+  const done = (message, reload) => {
+    elsewhere = elsewhere.filter(x => x.gid !== s.gid);
+    toast(message);
+    renderSuggested();
+    renderTabs();
+    if (reload) { if (howIWork(s)) loadLearning(); else loadFacts(); }
+  };
+  const keep = async text => {
+    if (await attempt("Couldn't save that", () => api('POST', `/items/${encodeURIComponent(s.gid)}/keep`, text ? { text } : null))) done(`Kept in ${where}.`, false);
+  };
+  const share = async text => {
+    if (await attempt("Couldn't save that", () => api('POST', '/suggestions/share', { gid: s.gid, text })))
+      done(s.kind === 'lesson' ? 'Kept in How I work, for every workspace.' : 'Kept in About you, for every workspace.', true);
+  };
+  const turnDown = async () => {
+    if (await attempt("Couldn't save that", () => api('POST', `/items/${encodeURIComponent(s.gid)}/turn-down`))) done(`Got it. ${where} won’t suggest that again.`, false);
+  };
+  // A question about one of your details is kept in who you are (About you), never in the workspace alone.
+  if (s.kind === 'detail') return workspaceDetailCard(s, editing, share, turnDown);
+  if (editing && s.text) {
+    const text = autogrow(h('textarea', { rows: 2, value: s.text, maxLength: 400, attrs: { 'aria-label': 'In your words' } }));
+    const form = h('form', { class: 'review-item' }, text,
+      h('div', { class: 'review-actions' },
+        button(`Keep in ${where}`, { icon: 'check', kind: 'primary small', type: 'submit' }),
+        button('Keep everywhere', { kind: 'ghost small', onclick: () => { if (text.value.trim()) share(text.value.trim()); } }),
+        button('Cancel', { kind: 'ghost small', onclick: () => renderSuggested() })));
+    form.addEventListener('submit', e => { e.preventDefault(); if (text.value.trim()) keep(text.value.trim()); });
+    text.addEventListener('keydown', e => { if (e.key === 'Escape') renderSuggested(); });
+    requestAnimationFrame(() => text.focus());
+    return form;
+  }
+  const label = `${KIND[s.kind] ?? 'About you'} · ${where}${s.guess ? ' · a guess' : ''}`;
+  return h('article', { class: 'review-item' },
+    h('span', { class: 'chip', text: label }),
+    h('span', { class: 'item-title normal lines', text: s.text ?? (s.unopened ? `Something ${where} learned (${s.unopened})` : `Something ${where} learned…`) }),
+    s.why ? h('span', { class: 'item-sub', text: s.why }) : null,
+    h('div', { class: 'review-actions' },
+      s.text ? button(`Keep in ${where}`, { icon: 'check', kind: 'primary small', onclick: () => keep() }) : null,
+      s.text ? button('Keep everywhere', { kind: 'ghost small', onclick: () => share(s.text) }) : null,
+      s.text ? button('Change it', { icon: 'edit', kind: 'ghost small', onclick: () => renderSuggested(s.gid) }) : null,
+      button('Not right', { icon: 'close', kind: 'ghost small', onclick: () => turnDown() })));
+}
+
+/** A Sealed workspace's question about one of your details, opened on this device: yes, changed first, or no. */
+function workspaceDetailCard(s, editing, share, turnDown) {
+  const where = workspaceName(s.workspace);
+  if (editing && s.value) {
+    const text = h('input', { value: s.value, attrs: { maxlength: 400, 'aria-label': 'As it should be' } });
+    const form = h('form', { class: 'review-item' }, text,
+      h('div', { class: 'review-actions' },
+        button('Keep it like this', { icon: 'check', kind: 'primary small', type: 'submit' }),
+        button('Cancel', { kind: 'ghost small', onclick: () => renderSuggested() })));
+    form.addEventListener('submit', e => { e.preventDefault(); if (text.value.trim()) share(text.value.trim()); });
+    text.addEventListener('keydown', e => { if (e.key === 'Escape') renderSuggested(); });
+    requestAnimationFrame(() => text.focus());
+    return form;
+  }
+  return h('article', { class: 'review-item' },
+    h('span', { class: 'chip', text: `${KIND.detail} · ${where}${s.guess ? ' · a guess' : ''}` }),
+    h('span', { class: 'item-title normal lines', text: s.text ?? (s.unopened ? `Something ${where} learned (${s.unopened})` : `Something ${where} learned…`) }),
+    s.why ? h('span', { class: 'item-sub', text: s.why }) : null,
+    h('div', { class: 'review-actions' },
+      s.value ? button('Yes', { icon: 'check', kind: 'primary small', onclick: () => share(s.value) }) : null,
+      s.value ? button('Change it', { icon: 'edit', kind: 'ghost small', onclick: () => renderSuggested(s.gid) }) : null,
+      button('No', { icon: 'close', kind: 'ghost small', onclick: () => turnDown() })));
+}
+
+function suggestionCard(s, editing) {
+  const answer = async (keep, text) => {
+    const body = { answer: keep ? 'keep' : 'turnDown', text };
+    if (!await attempt("Couldn't save that", () => api('POST', `/suggestions/${s.id}`, body))) return;
+    suggestions = suggestions.filter(x => x.id !== s.id);
+    toast(keep ? (s.kind === 'tuning' ? 'Changed. You can undo it below.' : s.kind === 'routine' ? 'Done: Delta will do it from now on.'
+      : s.kind === 'lesson' ? 'Kept in How I work.' : 'Kept in About you.') : 'Got it. Delta won’t suggest that again.');
+    renderSuggested();
+    renderTabs();
+    if (keep) { if (howIWork(s)) loadLearning(); else loadFacts(); }
+  };
+  if (editing) {
+    const text = autogrow(h('textarea', { rows: 2, value: s.text, maxLength: s.kind === 'tuning' ? 1500 : 400, attrs: { 'aria-label': 'In your words' } }));
+    const form = h('form', { class: 'review-item' }, text,
+      h('div', { class: 'review-actions' },
+        button('Keep it like this', { icon: 'check', kind: 'primary small', type: 'submit' }),
+        button('Cancel', { kind: 'ghost small', onclick: () => renderSuggested() })));
+    form.addEventListener('submit', e => { e.preventDefault(); if (text.value.trim()) answer(true, text.value.trim()); });
+    text.addEventListener('keydown', e => {
+      if (e.key === 'Escape') renderSuggested();
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+    });
+    requestAnimationFrame(() => text.focus());
+    return form;
+  }
+  return h('article', { class: 'review-item' },
+    h('span', { class: 'chip', text: `${KIND[s.kind] ?? 'About you'}${s.confidence === 'medium' ? ' · a guess' : ''}` }),
+    h('span', { class: 'item-title normal lines', text: s.text }),
+    s.why ? h('span', { class: 'item-sub', text: s.why }) : null,
+    h('div', { class: 'review-actions' },
+      button(s.kind === 'tuning' ? 'Switch' : 'Keep', { icon: 'check', kind: 'primary small', onclick: () => answer(true) }),
+      // A number or a time is kept as measured; only rules can be reworded.
+      // A detail is changed where its kind can be edited (an address in its parts): About you.
+      s.kind === 'detail' ? button('Change it', { icon: 'edit', kind: 'ghost small', onclick: () => { location.hash = '#settings/you'; } })
+      : (s.kind !== 'tuning' && s.kind !== 'routine') || s.setting === 'ExtractionGuidance'
+        ? button('Change it', { icon: 'edit', kind: 'ghost small', onclick: () => renderSuggested(s.id) }) : null,
+      button(s.kind === 'tuning' ? 'Keep it as it is' : s.kind === 'routine' ? 'No thanks' : 'Not right', { icon: 'close', kind: 'ghost small', onclick: () => answer(false) })));
+}
+
+// ---- Delta's own settings: what it may tune, what it changed, and what it measured ---------------------------
+
+/**
+ * Habits and routines are each process's: the chosen workspace's (from its activity), and Delta's own (what it does in chat,
+ * such as alarms). Each row keeps where it's from (null: the workspace; 'delta': Delta's own).
+ */
+async function habits(path) {
+  const [theirs, own] = await Promise.all([
+    engineApi('GET', path).catch(e => { if (e instanceof SignedOut) throw e; return null; }),
+    api('GET', `/delta${path}`).catch(e => { if (e instanceof SignedOut) throw e; return null; }),
+  ]);
+  if (!theirs && !own) throw new Error("Couldn't reach them.");
+  return [...(own ?? []).map(x => ({ ...x, where: 'delta' })), ...(theirs ?? []).map(x => ({ ...x, where: null }))];
+}
+
+/** The workspace's own page, or Delta's own (/delta) for one of Delta's. */
+const habitApi = (x, method, path, body) => x.where === 'delta' ? api(method, `/delta${path}`, body) : engineApi(method, path, body);
+
+// Routines Delta runs for you (kept from a habit it noticed): when, what, and Remove.
+async function loadRoutines() {
+  let routines;
+  try {
+    routines = await habits('/routines');
+  } catch {
+    els.routines.hidden = true;
+    return;
+  }
+  els.routines.hidden = routines.length === 0;
+  els.routines.replaceChildren(
+    h('div', { class: 'suggested-head' }, h('h2', { text: 'Routines' }),
+      h('span', { class: 'hint', text: 'Things Delta does for you on a schedule: alarms go on your phone the evening before; home commands run at their time.' }),
+      els.routinePicker),
+    ...routines.map(r => h('div', { class: 'item fact' }, h('div', { class: 'item-row' },
+      h('div', { class: 'item-main' }, h('span', { class: 'item-title normal', text: r.text }),
+        h('span', { class: 'item-sub', text: `${r.where === 'delta' ? 'Delta’s · ' : ''}Since ${day(r.created)}` })),
+      button('Remove', { icon: 'delete', iconOnly: true, kind: 'ghost', onclick: async () => {
+        if (!await confirmDialog('Stop this routine?', `${r.text}. Delta stops doing it.`, { ok: 'Stop', danger: true })) return;
+        if (await attempt("Couldn't remove it", () => habitApi(r, 'DELETE', `/routines/${r.id}`))) loadRoutines();
+      } })))));
+}
+
+function renderTuning() {
+  if (!tuning) { els.tuning.hidden = true; return; }
+  els.tuning.hidden = false;
+  const rows = tuning.settings.map(s => h('div', { class: 'item fact' },
+    h('div', { class: 'item-row' },
+      h('div', { class: 'item-main' },
+        h('span', { class: 'item-title normal lines', text: `${s.name}: ${s.shown}` }),
+        h('span', { class: 'item-sub', text: s.last
+          ? `${s.last.action === 'undo' ? 'Undone by you' : s.last.by === 'delta' ? 'Changed by Delta' : 'You switched it'} · ${day(s.last.at)}` +
+            ` · was ${s.last.was}${s.last.why && s.last.action !== 'undo' ? ` · ${s.last.why}` : ''}`
+          : 'As it started' })),
+      s.canUndo ? button('Undo', { icon: 'undo', kind: 'ghost small', onclick: async () => {
+        if (!await confirmDialog('Undo this change?', `${s.name} goes back to ${s.last.was}. Delta won’t make this change again for a while.`, { ok: 'Undo' })) return;
+        if (await attempt("Couldn't undo it", () => api('POST', `/tuning/${encodeURIComponent(s.key)}/undo`))) { toast('Undone.'); loadLearning(); }
+      } }) : null)));
+  const trials = tuning.trials.slice(0, 8);
+  els.tuning.replaceChildren(
+    h('div', { class: 'suggested-head' },
+      h('h2', { text: 'Delta’s own settings' }),
+      h('span', { class: 'hint', text: 'What Delta tunes about itself from what you do. It changes when it sends nudges and briefs by itself (and says so in the brief); anything else it measures first and asks you.' })),
+    ...rows,
+    trials.length ? h('details', { class: 'trials' },
+      h('summary', { text: `What Delta measured lately${tuning.lastRun ? ` (last ${day(tuning.lastRun.at)})` : ''}` }),
+      ...trials.map(t => h('p', { class: 'item-sub', text: `${day(t.at)} · ${t.name ?? t.key}: ${OUTCOME[t.outcome] ?? t.outcome}. ${t.detail}` }))) : null);
+}
+
+// ---- people: what Delta learned about the people you deal with ------------------------------------------------
+
+let people = [], peoplePending = 0, person = null;
+
+async function loadPeople() {
+  try {
+    const r = await api('GET', '/people');
+    people = r.people;
+    peoplePending = r.pending.length + (r.matches ?? 0);
+    loadMatches(r.matches ?? 0);
+    renderPeople();
+    renderTabs();
+    if (person) loadPerson(person);
+  } catch (e) {
+    if (!(e instanceof SignedOut)) placeholder(els.peopleList, `Couldn't load: ${e.message}`, 'bad');
+  }
+}
+
+function renderPeople() {
+  if (people.length === 0) {
+    placeholder(els.peopleList, 'Nothing yet. Each night Delta reads the day’s texts and email and notes what’s worth remembering about the people in them.');
+    return;
+  }
+  if (!person || !people.some(p => p.person === person)) { person = people[0].person; loadPerson(person); }
+  els.peopleList.replaceChildren(...people.map(p => h('button', {
+    class: `chip-button${p.person === person ? ' on' : ''}`, type: 'button',
+    onclick: () => { person = p.person; renderPeople(); loadPerson(p.person); },
+  }, p.person, p.workspaces ? h('span', { class: 'count', text: ` · ${p.workspaces.map(workspaceName).join(', ')}` }) : null,
+    p.pending ? h('span', { class: 'count', text: ` · ${p.pending} new` }) : null)));
+}
+
+// The same name in two workspaces, with no address or number in common: Delta never joins them on a name alone.
+async function loadMatches(count) {
+  if (!count) { els.matches.hidden = true; return; }
+  let matches;
+  try { matches = await api('GET', '/people/matches'); } catch { return; }
+  const decide = async (m, same) => {
+    if (await attempt("Couldn't save that", () => api('POST', '/people/matches', { a: m.a, b: m.b, same }))) loadPeople();
+  };
+  els.matches.hidden = matches.length === 0;
+  els.matches.replaceChildren(
+    h('div', { class: 'suggested-head' }, h('h2', { text: 'The same person?' }),
+      h('span', { class: 'hint', text: 'The same name in two workspaces, and nothing else in common. Joined, what each knows makes one profile.' })),
+    ...matches.map(m => h('article', { class: 'review-item' },
+      h('span', { class: 'item-title normal', text: `${m.nameA} (${workspaceName(m.workspaceA)}) and ${m.nameB} (${workspaceName(m.workspaceB)})` }),
+      h('div', { class: 'review-actions' },
+        button('Same person', { icon: 'check', kind: 'primary small', onclick: () => decide(m, true) }),
+        button('Two people', { icon: 'close', kind: 'ghost small', onclick: () => decide(m, false) })))));
+}
+
+/**
+ * Someone's profile, read in the workspace that knows them: Delta's own engine's, else the first of theirs that serves its
+ * pages (an Open one). What the other workspaces know comes from Delta. Known only to Sealed ones: only that.
+ */
+async function loadPerson(name) {
+  const entry = people.find(x => x.person === name);
+  const places = await pageWorkspaces().catch(() => null);
+  const where = entry?.workspaces?.find(w => places?.list.some(x => x.name === w)) ?? null;
+  const enc = encodeURIComponent;
+  let p;
+  try {
+    p = where ? await engineApi('GET', `/people/${enc(name)}`, undefined, where)
+      : { person: name, relation: null, pending: [], facts: [], now: [], needs: [], howYouWork: [], between: [], elsewhere: null };
+    p.elsewhere ??= await api('GET', `/people/${enc(name)}/elsewhere${where ? `?except=${enc(where)}` : ''}`);
+  } catch (e) {
+    if (!(e instanceof SignedOut)) placeholder(els.person, `Couldn't load: ${e.message}`, 'bad');
+    return;
+  }
+  const answer = async (id, keep) => {
+    if (await attempt("Couldn't save that", () => engineApi('POST', `/people/notes/${id}`, { answer: keep ? 'keep' : 'turnDown' }, where))) loadPeople();
+  };
+  const forget = async n => {
+    if (!await confirmDialog('Forget this?', `Delta stops knowing "${n.text}".`, { ok: 'Forget', danger: true })) return;
+    if (await attempt("Couldn't delete it", () => engineApi('DELETE', `/people/notes/${n.id}`, undefined, where))) loadPeople();
+  };
+  const input = h('input', { placeholder: `Something to remember about ${p.person.split(' ')[0]}`, maxLength: 200, attrs: { 'aria-label': 'New fact' } });
+  const form = h('form', { class: 'add-row' }, input, button('Add', { icon: 'add', kind: 'primary', type: 'submit' }));
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (text && await attempt("Couldn't add it", () => engineApi('POST', `/people/${encodeURIComponent(p.person)}/facts`, { text }, where))) loadPeople();
+  });
+  const row = n => h('div', { class: 'item fact' }, h('div', { class: 'item-row' },
+    h('div', { class: 'item-main' }, h('span', { class: 'item-title normal', text: n.text }),
+      n.why || n.ask || n.until ? h('span', { class: 'item-sub wrap', text: [
+        n.happens && new Date(`${n.happens}T23:59:59`) >= new Date() ? `Coming up ${day(`${n.happens}T12:00:00`)}` : '',
+        n.ask ? (n.happens && new Date(`${n.happens}T23:59:59`) >= new Date() ? `Worth asking after: ${n.ask}` : `Worth asking: ${n.ask}`) : '',
+        n.until ? `until ${day(`${n.until}T12:00:00`)}` : '', n.why].filter(Boolean).join(' · ') }) : null),
+    button('Forget', { icon: 'delete', iconOnly: true, kind: 'ghost', onclick: () => forget(n) })));
+  const section = (title, items) => items.length ? [h('h2', { class: 'section-title', text: title }), ...items] : [];
+  els.person.replaceChildren(
+    h('h2', { class: 'person-name', text: p.person + (p.relation ? ` · your ${p.relation.replace('_', ' ')}` : '') }),
+    p.pending.length ? h('div', { class: 'suggested' },
+      h('div', { class: 'suggested-head' }, h('h2', { text: 'Delta noticed' }), h('span', { class: 'hint', text: 'From their messages. Nothing is used until you keep it.' })),
+      ...p.pending.map(n => h('article', { class: 'review-item' },
+        h('span', { class: 'chip', text: n.topic }), h('span', { class: 'item-title normal', text: n.text }), n.why ? h('span', { class: 'item-sub', text: n.why }) : null,
+        h('div', { class: 'review-actions' },
+          button('Keep', { icon: 'check', kind: 'primary small', onclick: () => answer(n.id, true) }),
+          button('Not right', { icon: 'close', kind: 'ghost small', onclick: () => answer(n.id, false) }))))) : null,
+    h('h2', { class: 'section-title', text: where && entry?.workspaces ? `Known in ${workspaceTitle(where)}` : 'Known' }), where ? form : null,
+    p.facts.length ? h('div', { class: 'list facts' }, ...p.facts.map(row)) : h('p', { class: 'empty', text: 'Nothing kept yet.' }),
+    ...section('Going on lately', p.now.length ? [h('div', { class: 'list facts' }, ...p.now.map(row))] : []),
+    ...section('Usually needs from you', (p.needs ?? []).length ? [h('div', { class: 'list facts' }, ...p.needs.map(n =>
+      h('div', { class: 'item fact' }, h('div', { class: 'item-row' },
+        h('div', { class: 'item-main' }, h('span', { class: 'item-title normal', text: n.text })),
+        button('Not right', { icon: 'close', iconOnly: true, kind: 'ghost', onclick: async () => {
+          if (await confirmDialog('Not right?', `Delta stops thinking ${p.person.split(' ')[0]} usually needs ${n.need}.`, { ok: 'Not right', danger: true })
+            && await attempt("Couldn't remove it", () => engineApi('DELETE', `/people/needs/${n.id}`, undefined, where))) loadPeople();
+        } })))))] : []),
+    ...(p.elsewhere ?? []).flatMap(w => section(`In ${workspaceName(w.workspace)}`, [
+      w.known.length || w.goingOn.length ? h('ul', { class: 'plain-list' }, ...w.known.map(t => h('li', { text: t })), ...w.goingOn.map(t => h('li', { text: `Lately: ${t}` }))) : null,
+      // A Sealed workspace's: what it keeps about them, opened on this browser if it's approved.
+      w.card ? cardsNode([{ kind: 'sealed', data: { id: w.card, ref: w.card } }]) : null,
+      h('p', { class: 'hint', text: [
+        w.sealed && w.facts + w.now ? `${w.facts + w.now} note(s), on your devices only` : '',
+        w.emails ? `${w.emails} email(s) from them in 90 days, the last ${day(w.lastEmail)}` : ''].filter(Boolean).join(' · ') || null }),
+    ].filter(Boolean))),
+    ...section('How you two are in touch', p.howYouWork.length ? [h('ul', { class: 'plain-list' }, ...p.howYouWork.map(t => h('li', { text: t })))] : []),
+    ...section('Open between you', p.between.length ? [h('ul', { class: 'plain-list' }, ...p.between.map(t => h('li', { text: t })))] : []));
+}
+
+const OUTCOME = { offered: 'offered to you', applied: 'changed', notBetter: 'not better, kept as it is', notOffered: 'already answered' };
+
+function renderLessons(editing = null) {
+  if (lessons.length === 0) { placeholder(els.lessonList, 'Nothing yet. Add a rule above, or tell Delta “from now on…” in Chat.'); return; }
+  els.lessonList.replaceChildren(...[...lessons].reverse().map(l => {
+    if (l.id === editing) {
+      const text = autogrow(h('textarea', { rows: 2, value: l.text, maxLength: 300, attrs: { 'aria-label': 'Rule' } }));
+      const form = h('form', { class: 'item fact editing' }, text,
+        h('div', { class: 'editor-foot' }, h('span', { class: 'grow' }),
+          button('Cancel', { kind: 'ghost', onclick: () => renderLessons() }),
+          button('Save', { kind: 'primary', type: 'submit' })));
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!text.value.trim()) return;
+        if (await attempt("Couldn't save", () => api('PUT', `/lessons/${l.id}`, { text: text.value.trim() }))) { l.text = text.value.trim(); renderLessons(); }
+      });
+      text.addEventListener('keydown', e => {
+        if (e.key === 'Escape') renderLessons();
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+      });
+      requestAnimationFrame(() => text.focus());
+      return form;
+    }
+    return h('div', { class: 'item fact' },
+      h('div', { class: 'item-row' },
+        h('button', { class: 'item-main', type: 'button', onclick: () => renderLessons(l.id), attrs: { title: 'Change it' } },
+          h('span', { class: 'item-title normal', text: l.text }),
+          h('span', { class: 'item-sub', text: `${l.suggestionId != null || l.sharedFrom != null ? 'You kept this from Delta' : 'You added this'} · ${day(l.created)}` })),
+        button('Change it', { icon: 'edit', iconOnly: true, kind: 'ghost', onclick: () => renderLessons(l.id) }),
+        button('Delete', { icon: 'delete', iconOnly: true, kind: 'ghost', onclick: async () => {
+          if (!await confirmDialog('Delete this rule?', `Delta stops following "${l.text}".`, { ok: 'Delete', danger: true })) return;
+          if (await attempt("Couldn't delete it", () => api('DELETE', `/lessons/${l.id}`))) { lessons = lessons.filter(x => x.id !== l.id); renderLessons(); }
+        } })));
+  }));
+}
+
+// ---- patterns ----------------------------------------------------------------------------------------------
+
+let patterns = [];
+
+async function loadPatterns() {
+  try {
+    patterns = await habits('/patterns');
+    renderPatterns();
+  } catch (e) {
+    if (!(e instanceof SignedOut)) placeholder(els.patternList, `Couldn't load: ${e.message}`, 'bad');
+  }
+}
+
+function renderPatterns() {
+  if (patterns.length === 0) { placeholder(els.patternList, 'Nothing yet. Patterns show up once Delta has seen something happen a few times.'); return; }
+  // The ones Delta isn't sure of: asked about first ("is this right?").
+  const thin = patterns.filter(p => p.thin);
+  const verdict = async (p, right) => {
+    if (await attempt("Couldn't save that", () => habitApi(p, 'POST', '/patterns/verdict', { key: p.key, right }))) loadPatterns();
+  };
+  const ask = thin.length ? h('div', { class: 'suggested' },
+    h('div', { class: 'suggested-head' }, h('h2', { text: 'Is this right?' }),
+      h('span', { class: 'hint', text: 'Delta isn’t sure of these yet. A yes means it relies on them; a no means it stops using them.' })),
+    ...thin.map(p => h('article', { class: 'review-item' },
+      h('span', { class: 'item-title normal', text: p.text }),
+      h('span', { class: 'item-sub', text: `Seen ${p.support}×` }),
+      h('div', { class: 'review-actions' },
+        button('Yes', { icon: 'check', kind: 'primary small', onclick: () => verdict(p, true) }),
+        button('No', { icon: 'close', kind: 'ghost small', onclick: () => verdict(p, false) }))))) : null;
+  els.patternList.replaceChildren(...[ask, ...patterns.filter(p => !p.thin).map(p => h('article', { class: `item${p.hidden ? ' closed' : ''}` },
+    h('div', { class: 'item-row' },
+      h('div', { class: 'item-main' },
+        h('span', { class: 'item-title', text: p.text }),
+        h('span', { class: 'item-sub', text: `${p.where === 'delta' ? 'Delta’s · ' : ''}Seen ${p.support}× · ${p.right === true ? 'you said it’s right' : `${Math.round(p.confidence * 100)}% regular`}${p.hidden ? ' · hidden' : ''}` })),
+      button(p.hidden ? 'Show' : 'Hide', {
+        icon: p.hidden ? 'undo' : 'close', iconOnly: true, kind: 'ghost',
+        onclick: async () => {
+          if (await attempt("Couldn't change it", () => habitApi(p, 'POST', '/patterns/hide', { key: p.key, hidden: !p.hidden }))) { p.hidden = !p.hidden; renderPatterns(); }
+        },
+      }))))].filter(Boolean));
+}
+
+// ---- memories ----------------------------------------------------------------------------------------------
+
+async function loadMemories() {
+  if (topics.length === 0) placeholder(els.list, 'Loading…');
+  try {
+    const result = await api('GET', `/memories?limit=100${query ? `&q=${encodeURIComponent(query)}` : ''}`);
+    topics = result;
+    renderList();
+    if (selected !== null) {
+      const t = topics.find(x => x.id === selected);
+      if (t) renderDetail(t); else { selected = null; renderDetail(null); }
+    } else renderDetail(null);
+  } catch (e) {
+    if (!(e instanceof SignedOut)) placeholder(els.list, `Couldn't load memories: ${e.message}`, 'bad');
+  }
+}
+
+const span = t => {
+  const a = day(t.started), b = t.ended ? day(t.ended) : 'now';
+  return a === b ? a : `${a} – ${b}`;
+};
+
+function renderList() {
+  if (topics.length === 0) { placeholder(els.list, query ? 'No memories match.' : 'No memories yet. Each conversation becomes one when it ends.'); return; }
+  els.list.replaceChildren(...topics.map(t => h('button', {
+    class: `memory-card${t.id === selected ? ' on' : ''}`, type: 'button',
+    onclick: () => { selected = t.id; renderList(); renderDetail(t); },
+  },
+  h('span', { class: 'memory-top' }, h('span', { class: 'item-title', text: t.title || (t.ended ? 'Untitled' : 'The conversation now') }),
+    h('span', { class: 'hint', text: span(t) })),
+  t.summary ? h('span', { class: 'item-sub clamp', text: t.summary }) : null,
+  t.category && t.category !== 'general' ? h('span', { class: 'chip', text: t.category }) : null)));
+}
+
+function renderDetail(t) {
+  els.memories.classList.toggle('showing', !!t);
+  if (!t) {
+    els.detail.replaceChildren(h('p', { class: 'empty', text: 'Pick a memory to read or change it.' }));
+    return;
+  }
+  const back = button('Memories', { icon: 'back', kind: 'ghost small back', onclick: () => { selected = null; renderList(); renderDetail(null); } });
+  if (!t.ended) {
+    els.detail.replaceChildren(back, h('div', { class: 'card' },
+      h('h2', { text: 'The conversation now' }),
+      h('p', { class: 'secondary', text: "This is the conversation that's going on. It becomes a memory you can change when it ends (after a quiet while, or New conversation in Chat)." })));
+    return;
+  }
+  const title = h('input', { value: t.title ?? '', maxLength: 120 });
+  const summary = autogrow(h('textarea', { rows: 4, value: t.summary ?? '' }));
+  const factsBox = autogrow(h('textarea', { rows: 4, value: (t.facts ?? []).join('\n') }));
+  const open = autogrow(h('textarea', { rows: 2, value: (t.openItems ?? []).join('\n') }));
+  const lines = area => area.value.split('\n').map(s => s.trim()).filter(Boolean);
+  const save = async () => {
+    if (!title.value.trim()) { toast('A memory needs a title.'); title.focus(); return; }
+    const body = { title: title.value.trim(), summary: summary.value.trim(), facts: lines(factsBox), openItems: lines(open) };
+    if (await attempt("Couldn't save", () => api('PUT', `/memories/${t.id}`, body))) {
+      Object.assign(t, body);
+      renderList();
+      toast('Saved.');
+    }
+  };
+  const remove = async () => {
+    if (!await confirmDialog('Forget this memory?', `Delta forgets "${t.title}" and the conversation it came from, for good.`, { ok: 'Forget', danger: true })) return;
+    if (await attempt("Couldn't delete it", () => api('DELETE', `/memories/${t.id}`))) {
+      topics = topics.filter(x => x.id !== t.id);
+      selected = null;
+      renderList();
+      renderDetail(null);
+      toast('Forgotten.');
+    }
+  };
+  const form = h('form', { class: 'card editor' },
+    h('p', { class: 'hint' }, span(t), t.category ? ` · ${t.category}` : ''),
+    field('Title', title),
+    field('Summary', summary),
+    field('What Delta learned', factsBox, { hint: 'One per line.' }),
+    field('Still open', open, { hint: 'One per line: things left to do or find out.' }),
+    h('div', { class: 'editor-foot' },
+      button('Forget', { icon: 'delete', kind: 'ghost danger-text', onclick: remove }),
+      h('span', { class: 'grow' }),
+      button('Save', { kind: 'primary', type: 'submit' })));
+  form.addEventListener('submit', e => { e.preventDefault(); save(); });
+  form.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } });
+  els.detail.replaceChildren(back, form);
+  els.detail.scrollTop = 0;
+}
+
+// ---- about you (facts) ---------------------------------------------------------------------------------------
+
+async function loadFacts() {
+  try {
+    const notebook = await api('GET', '/notebook?q=');
+    facts = notebook.profile;
+    renderFacts();
+  } catch (e) {
+    if (!(e instanceof SignedOut)) placeholder(els.facts, `Couldn't load: ${e.message}`, 'bad');
+  }
+}
+
+function renderFacts(editing = null) {
+  if (facts.length === 0) { placeholder(els.facts, 'Nothing yet. Add something above, or tell Delta in Chat.'); return; }
+  const sorted = [...facts].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.created.localeCompare(a.created));
+  els.facts.replaceChildren(...sorted.map(f => {
+    if (f.id === editing) {
+      const text = autogrow(h('textarea', { rows: 2, value: f.text, maxLength: 400, attrs: { 'aria-label': 'Fact' } }));
+      const form = h('form', { class: 'item fact editing' }, text,
+        h('div', { class: 'editor-foot' }, h('span', { class: 'grow' }),
+          button('Cancel', { kind: 'ghost', onclick: () => renderFacts() }),
+          button('Save', { kind: 'primary', type: 'submit' })));
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!text.value.trim()) return;
+        if (await attempt("Couldn't save", () => api('PUT', `/profile/${f.id}`, { text: text.value.trim() }))) { f.text = text.value.trim(); renderFacts(); }
+      });
+      text.addEventListener('keydown', e => {
+        if (e.key === 'Escape') renderFacts();
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+      });
+      requestAnimationFrame(() => text.focus());
+      return form;
+    }
+    return h('div', { class: `item fact${f.pinned ? ' pinned' : ''}` },
+      h('div', { class: 'item-row' },
+        h('button', { class: 'item-main', type: 'button', onclick: () => renderFacts(f.id), attrs: { title: 'Change it' } },
+          h('span', { class: 'item-title normal', text: f.text }),
+          h('span', { class: 'item-sub', text: `${f.suggestionId != null ? 'You kept this from Delta' : f.topicId != null || f.sharedFrom != null ? 'Delta noted this' : 'You added this'} · ${day(f.created)}` })),
+        button(f.pinned ? 'Unpin' : 'Pin: always keep in mind', { icon: 'pin', iconOnly: true, kind: `ghost${f.pinned ? ' on' : ''}`, onclick: async () => {
+          if (await attempt("Couldn't change it", () => api('POST', `/profile/${f.id}/pin`, { pinned: !f.pinned }))) { f.pinned = !f.pinned; renderFacts(); }
+        } }),
+        button('Change it', { icon: 'edit', iconOnly: true, kind: 'ghost', onclick: () => renderFacts(f.id) }),
+        button('Delete', { icon: 'delete', iconOnly: true, kind: 'ghost', onclick: async () => {
+          if (!await confirmDialog('Delete this?', `Delta stops knowing "${f.text}".`, { ok: 'Delete', danger: true })) return;
+          if (await attempt("Couldn't delete it", () => api('DELETE', `/profile/${f.id}`))) { facts = facts.filter(x => x.id !== f.id); renderFacts(); }
+        } })));
+  }));
+}

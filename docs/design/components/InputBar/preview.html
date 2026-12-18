@@ -1,0 +1,25 @@
+<!-- @dsCard group="Inputs" height=200 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
+<style>
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: "Material Symbols Rounded"; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+<style>
+  .row { display: flex; gap: var(--space-2); }
+  .chip { height: var(--control-sm); padding: 0 14px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: 500 14px/36px var(--font-sans); white-space: nowrap; }
+  .bar { display: flex; align-items: center; gap: 4px; padding: 6px; background: var(--surface-raised); border-radius: var(--radius-xl); box-shadow: var(--shadow-float); }
+  .plus { width: var(--control-md); text-align: center; font-size: 28px; color: var(--ink-secondary); }
+  .ph, .txt { flex: 1; font: 400 17px/24px var(--font-sans); } .ph { color: var(--ink-muted); }
+  .act { width: var(--control-lg); height: var(--control-lg); border-radius: var(--radius-full); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+  .act.stop { background: var(--danger-fill); }
+</style>
+<div class="stage col" style="align-items:stretch;width:380px">
+  <div class="row"><span class="chip">What's my day look like?</span><span class="chip">When's my next trip?</span></div>
+  <div class="bar"><span class="ms plus">add</span><span class="ph">Ask Delta</span><span class="act"><span class="ms">mic</span></span></div>
+  <div class="bar"><span class="ms plus">add</span><span class="txt">What's the weather in Orlando</span><span class="act stop"><span class="ms">stop</span></span></div>
+</div>

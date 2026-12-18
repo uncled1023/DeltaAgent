@@ -1,0 +1,13 @@
+<metadata>
+  <!-- A package named "...prompt.java" becomes a C# namespace "...Prompt.Java", which hides the real Java.Lang. -->
+  <attr path="/api/package[@name='com.google.mlkit.genai.prompt.java']" name="managedName">Com.Google.Mlkit.Genai.Prompt.Futures</attr>
+
+  <!-- Nested @IntDef annotation types clash with the getters of the same name. -->
+  <attr path="/api/package[@name='com.google.mlkit.genai.prompt']/interface[@name='Candidate.FinishReason']" name="managedName">FinishReasonValues</attr>
+  <attr path="/api/package[@name='com.google.mlkit.genai.prompt']/interface[@name='Content.Role']" name="managedName">RoleValues</attr>
+  <attr path="/api/package[@name='com.google.mlkit.genai.common.audio']/interface[@name='AudioSource.Mode']" name="managedName">ModeValues</attr>
+  <attr path="/api/package[@name='com.google.mlkit.genai.common']/interface[@name='GenAiException.ErrorCode']" name="managedName">ErrorCodeValues</attr>
+
+  <!-- Kotlin companion objects: the static "Companion" field clashes with the nested Companion class, so it was dropped. -->
+  <attr path="/api/package[@name='com.google.ai.edge.litertlm']/class/field[@name='Companion']" name="managedName">Shared</attr>
+</metadata>

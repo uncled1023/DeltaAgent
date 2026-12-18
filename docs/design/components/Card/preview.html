@@ -1,0 +1,36 @@
+<!-- @dsCard group="Containers" height=300 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
+<style>
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: "Material Symbols Rounded"; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+<style>
+  .card { background: var(--surface); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: 4px; }
+  .label { font: 700 11px/14px var(--font-sans); letter-spacing: .08em; color: var(--ink-secondary); margin-bottom: 4px; }
+  .headline { font: 600 17px/24px var(--font-sans); }
+  .secondary { font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  .title { font: 600 22px/28px var(--font-display); }
+  .rel { align-self: flex-start; margin-top: 8px; height: 24px; padding: 0 10px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: 600 12px/24px var(--font-sans); }
+  .tint { background: var(--tone-teal); }
+  .glassbed { width: 300px; padding: var(--space-4); border-radius: var(--radius-lg); background: linear-gradient(var(--ground-top), var(--ground-deep)); }
+  .glass { background: var(--glass); border-radius: var(--radius-lg); padding: var(--space-5); font: 400 16px/24px var(--font-sans); }
+</style>
+<div class="stage" style="align-items:flex-start">
+  <div class="card" style="width:280px">
+    <div class="label">UP NEXT</div>
+    <div class="headline">Planning Meeting</div>
+    <div class="secondary">6:30 – 7:30 PM · Zoom</div>
+    <span class="rel">in 42 min</span>
+  </div>
+  <div class="card tint" style="width:220px">
+    <div class="label" style="color:var(--tone-teal-ink)">NEXT TRIP</div>
+    <div class="title">Orlando FL</div>
+    <div class="secondary" style="color:var(--ink)">Feb 7 – Feb 10</div>
+  </div>
+  <div class="glassbed"><div class="glass">The parade airs Thursday, December 10, from 7 to 9 p.m. on channel 4.</div></div>
+</div>

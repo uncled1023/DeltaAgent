@@ -1,0 +1,288 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Delta.Agent;
+using Delta.Agent.Picture;
+using Delta.Sealing;
+
+namespace Delta.Workspaces.Spoke;
+
+/// <summary>
+/// The calls Delta makes on a workspace (docs/orchestrator.md, the protocol: <c>tool</c>, <c>tools</c>, <c>gather</c>,
+/// <c>fetch</c>, and for Delta's own features <c>home</c>, <c>errands</c> and <c>route</c>), answered from its engine with a result rather than a model. An Open workspace answers in plain; a Sealed one
+/// runs none of its tools for Delta and fetches nothing, and its gather answers with structure (kinds, times, scores) while the
+/// passages go sealed for the user's devices. For learning together (docs/orchestrator.md, "Learning"), an Open one also
+/// sends its corrections (<c>labels</c>) and judges a draft of the rules on them (<c>judge</c>), and serves its engine's pages
+/// to the user's devices through Delta (<c>page</c>). Each is written to its audit log.
+/// </summary>
+public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity identity, WorkspaceStore store, DeltaTools tools, Captures? captures,
+    MailTriage? mail, ILogger log, Corrections? corrections = null, SelfTuning? tuner = null, EnginePages? pages = null,
+    HomeAssistant? ha = null, Errands? errands = null, LiveRoutes? routes = null, HomeTools? homeTools = null)
+{
+    /// <summary>The most corrections judged in one call, and the most guidance texts each is judged with.</summary>
+    public const int MaxJudged = 60;
+    public const int MaxGuidance = 3;
+
+    /// <summary>The most passages a gather gives (per workspace).</summary>
+    public const int MaxPassages = 12;
+
+    public async Task<SpokeAnswer> AnswerAsync(PendingAsk ask, SealTrust trust, CancellationToken ct)
+    {
+        var call = ask.Call ?? throw new ArgumentException("Not a call.", nameof(ask));
+        var settings = instance.Settings;
+        JsonNode? result = null;
+        SealedEnvelope? envelope = null;
+        string problem = "";
+        try
+        {
+            switch (call.Op)
+            {
+                case "tools" when settings.Open:
+                    result = new JsonObject { ["tools"] = new JsonArray([.. Allowed(settings).Select(t => (JsonNode)new JsonObject
+                    {
+                        ["name"] = t.Name, ["description"] = t.Description, ["input_schema"] = JsonSerializer.SerializeToNode(t.InputSchema),
+                    })]) };
+                    break;
+                case "tool" when settings.Open:
+                    var name = (string?)call.Input["tool"] ?? "";
+                    if (Allowed(settings).All(t => t.Name != name))
+                    {
+                        problem = settings.Actions == ToolAccess.Act ? $"It has no tool {name}."
+                            : $"It has no tool {name} it may use for Delta (it may only read{(settings.Actions == ToolAccess.Draft ? " and draft" : "")}).";
+                        break;
+                    }
+                    var input = (call.Input["input"] as JsonObject ?? []).Deserialize<Dictionary<string, JsonElement>>() ?? [];
+                    // The turn the tool runs in, as Delta has it: the user's own words (a correction to a desk keeps them) and
+                    // what came with their message ("save this" keeps the photo). The cards the tool makes (a draft, packages) go
+                    // back with what it says, for Delta to show under its reply.
+                    tools.Hear((string?)call.Input["said"]);
+                    tools.Attached(DeltaTools.AttachmentsFrom(call.Input["attachments"]));
+                    var cards = tools.CollectCards();
+                    var output = await tools.RunAsync(name, input, ct);
+                    result = new JsonObject { ["output"] = output, ["cards"] = new JsonArray([.. cards.Select(c => (JsonNode)c.DeepClone())]) };
+                    break;
+                case "gather":
+                    (result, envelope) = await GatherAsync((string?)call.Input["query"] ?? "", (int?)call.Input["max"] ?? 8, settings, trust, ct);
+                    break;
+                case "fetch" when settings.Open:
+                    result = await FetchAsync((string?)call.Input["gid"] ?? "", ct);
+                    if (result is null)
+                    {
+                        problem = "It has no such item, or none it can fetch.";
+                    }
+                    break;
+                case "labels" when settings.Open && corrections is not null:
+                    result = new JsonObject { ["labels"] = new JsonArray([.. corrections.Labels().Select(p => (JsonNode)new JsonObject
+                    {
+                        ["id"] = p.Label.LoopId, ["verdict"] = p.Label.Verdict.Name(), ["reason"] = p.Label.Reason.Name(), ["source"] = p.Label.Source.Name(),
+                        ["direction"] = p.Label.Direction.Name(), ["person"] = p.Label.Person, ["evidence"] = p.Label.Evidence, ["item"] = p.Label.Item,
+                        ["created"] = p.Label.Created.ToString("o"), ["sourceRef"] = p.Label.SourceRef,
+                        ["vector"] = p.Vector is { } v ? Convert.ToBase64String(MemoryIndex.ToBytes(v)) : null,
+                    })]) };
+                    break;
+                case "judge" when settings.Open && tuner is not null:
+                    var ids = (call.Input["ids"] as JsonArray ?? []).Select(n => (long?)n).OfType<long>().Take(MaxJudged).ToList();
+                    var guidance = (call.Input["guidance"] as JsonArray ?? []).Select(n => (string?)n ?? "").Take(MaxGuidance).ToList();
+                    var verdicts = new JsonObject();
+                    foreach (var id in ids)
+                    {
+                        var each = new JsonArray();
+                        foreach (var g in guidance)
+                        {
+                            each.Add(await tuner.JudgeAsync(id, g, ct));
+                        }
+                        verdicts[id.ToString(CultureInfo.InvariantCulture)] = each;
+                    }
+                    result = new JsonObject { ["verdicts"] = verdicts };
+                    break;
+                case "page" when settings.Open && pages is not null:
+                    try
+                    {
+                        result = await pages.SendAsync(call.Input, ct);
+                    }
+                    catch (PageRefusedException ex)
+                    {
+                        problem = ex.Message;
+                    }
+                    catch (HttpRequestException)
+                    {
+                        problem = "Its pages didn't answer.";
+                    }
+                    break;
+                case "page" when !settings.Open:
+                    problem = $"The {instance.Name} workspace is Sealed: its pages show only on its own machine.";
+                    break;
+                case "page":
+                    problem = "Its engine isn't running, so it has no pages.";
+                    break;
+                case "labels" or "judge" when !settings.Open:
+                    problem = $"The {instance.Name} workspace is Sealed: it learns from its own corrections, which stay with it.";
+                    break;
+                case "labels" or "judge":
+                    problem = "Its engine has no corrections to learn from.";
+                    break;
+                case "tool" or "tools" or "fetch":
+                    problem = $"The {instance.Name} workspace is Sealed: its tools and items are its own. Ask it instead.";
+                    break;
+                // Delta has no house of its own (docs/orchestrator.md): where home is, Home Assistant's own assistant, and
+                // what could be done at a store, from this engine's Home Assistant, lists and shopping.
+                case "home" when settings.Open && ha is not null:
+                    (result, problem) = await Home.AnswerAsync(ha, call.Input, settings.Actions == "act", ct);
+                    break;
+                // Someone Delta doesn't know, at a voice device: what of the house a guest may see and change, nothing else here.
+                case "guest" when settings.Open && homeTools is not null:
+                    (result, problem) = await GuestHouse.AnswerAsync(homeTools, call.Input, settings.Actions == ToolAccess.Act, ct);
+                    break;
+                case "errands" when settings.Open && errands is not null:
+                    var today = DateTime.TryParse((string?)call.Input["today"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : DateTime.Today;
+                    result = Errands.ToJson(await errands.HouseholdAsync(today.Date, ct));
+                    break;
+                case "home" or "errands" or "guest" when !settings.Open:
+                    problem = $"The {instance.Name} workspace is Sealed: its house and lists are its own.";
+                    break;
+                case "home" or "errands" or "guest":
+                    problem = "Its engine isn't running, so it has no house to read.";
+                    break;
+                // Delta holds no Maps key: a drive with live traffic, or a transit trip, with this engine's (LiveRoutes).
+                case "route" when settings.Open && routes is not null:
+                    (result, problem) = await routes.AnswerAsync(call.Input, ct);
+                    break;
+                case "route" when !settings.Open:
+                    problem = $"The {instance.Name} workspace is Sealed: its connectors are its own.";
+                    break;
+                case "route":
+                    problem = "Its engine isn't running, so it has no Maps key to use.";
+                    break;
+                default:
+                    problem = $"It doesn't know \"{call.Op}\".";
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogError(ex, "Couldn't do {Op} for {Ask}.", call.Op, ask.Id);
+            problem = "It couldn't do that (an error on its side).";
+            result = null;
+        }
+        var text = result?.ToJsonString();
+        // A page call is written as what was asked and how it went (a note's audio isn't kept twice in the log).
+        var asked = call.Op == "page" ? $"page: {(string?)call.Input["method"]} {(string?)call.Input["path"]}{(string?)call.Input["query"]}" : $"{call.Op}: {Asked(call.Input)}";
+        var answered = call.Op == "page" && result is JsonObject page
+            ? $"{(int?)page["status"]}{(page["data"] is { } d ? $", {((string?)d)?.Length * 3 / 4} bytes of a file" : "")}"
+            : text;
+        store.Audit(ask.Id, asked, answered is null ? problem : Clip(answered, 4000),
+            text is null ? AuditOutcome.Refused : settings.Open ? AuditOutcome.PlainOpen : AuditOutcome.StructureSealed, [], envelope?.Ref);
+        var at = SealFormat.Now();
+        return new SpokeAnswer(ask.Id, at, problem, envelope,
+            identity.Sign(SealFormat.SpokeStatement(instance.Name, "answer", ask.Id, at, SpokeAnswer.Body(problem, envelope?.Ref, text))), text);
+    }
+
+    /// <summary>
+    /// The tools Delta may run here, by what it may do (<see cref="ToolAccess.Allowed"/>): read is every tool that only reads,
+    /// draft adds the drafting tools, act is every tool.
+    /// </summary>
+    private IEnumerable<Anthropic.Models.Messages.Tool> Allowed(WorkspaceSettings settings) => tools.Definitions
+        .Select(d => d.TryPickTool(out var tool) ? tool : null).OfType<Anthropic.Models.Messages.Tool>()
+        .Where(t => ToolAccess.Allowed(settings.Actions, t.Name));
+
+    /// <summary>A call's input for the audit log: an attached file is named, not copied into the log.</summary>
+    private static string Asked(JsonObject input)
+    {
+        if (input["attachments"] is not JsonArray attached || attached.Count == 0)
+        {
+            return input.ToJsonString();
+        }
+        var shown = (JsonObject)input.DeepClone();
+        shown["attachments"] = new JsonArray([.. attached.OfType<JsonObject>().Select(a => (JsonNode)new JsonObject
+        {
+            ["kind"] = (string?)a["kind"], ["name"] = (string?)a["name"], ["mediaType"] = (string?)a["mediaType"],
+        })]);
+        return shown.ToJsonString();
+    }
+
+    private sealed record Passage(string Gid, string Kind, DateTimeOffset At, double Score, string Title, string Text);
+
+    /// <summary>Its own text that matches: what it saved (by meaning) and its mail (by words).</summary>
+    private async Task<(JsonNode Result, SealedEnvelope? Sealed)> GatherAsync(string query, int max, WorkspaceSettings settings, SealTrust trust,
+        CancellationToken ct)
+    {
+        max = Math.Clamp(max, 1, MaxPassages);
+        var passages = new List<Passage>();
+        if (query.Trim().Length > 0)
+        {
+            if (captures is not null)
+            {
+                passages.AddRange((await captures.SearchAsync(query, max, null, null, ct)).Select(h =>
+                    new Passage(ItemId.Of(instance.Name, RecordKinds.Note, h.CaptureId).ToString(), h.Kind.Name(), h.At, Math.Round(h.Score, 3), h.Title, Clip(h.Text, 900))));
+            }
+            if (mail is not null)
+            {
+                // Matched by words, not meaning: ranked below a close match by meaning.
+                passages.AddRange(mail.Search(query, null).Take(max).Select((e, i) => new Passage(
+                    mail.LocalOf(e.Account, e.MessageId) is { } local ? ItemId.Of(instance.Name, RecordKinds.Message, local).ToString() : "",
+                    "email", e.Date, Math.Round(0.5 - (i * 0.02), 3), e.Subject, Clip($"From {e.FromName} <{e.FromAddress}>: {e.Summary}", 900))));
+            }
+        }
+        passages = [.. passages.OrderByDescending(p => p.Score).Take(max)];
+        if (settings.Open)
+        {
+            return (new JsonObject { ["passages"] = new JsonArray([.. passages.Select(p => (JsonNode)new JsonObject
+            {
+                ["gid"] = p.Gid, ["kind"] = p.Kind, ["at"] = p.At.ToString("o"), ["score"] = p.Score, ["title"] = p.Title, ["text"] = p.Text,
+            })]) }, null);
+        }
+        // Sealed: Delta gets the shape (to rank and count); the devices get the passages.
+        var structure = new JsonObject
+        {
+            ["passages"] = new JsonArray([.. passages.Select(p => (JsonNode)new JsonObject { ["kind"] = Kind(p.Kind), ["at"] = p.At.ToString("o"), ["score"] = p.Score })]),
+        };
+        SealedEnvelope? envelope = null;
+        if (passages.Count > 0 && trust.Problem is null && trust.Recipients.Count > 0)
+        {
+            var body = new StringBuilder();
+            foreach (var p in passages)
+            {
+                body.Append(CultureInfo.InvariantCulture, $"**{p.Title}** ({p.Kind}, {p.At.ToLocalTime():MMM d, yyyy})\n\n{p.Text}\n\n");
+            }
+            var card = new ForYou($"{instance.Name}: {passages.Count} {(passages.Count == 1 ? "passage" : "passages")} about \"{Clip(query, 60)}\"", body.ToString().Trim(), []);
+            var now = DateTimeOffset.UtcNow;
+            envelope = SealFormat.Seal($"{instance.Name}:{SealFormat.B64u(RandomNumberGenerator.GetBytes(8))}", instance.Name, now,
+                settings.ExpiresFrom(now), card.ToBytes(), trust.Recipients.Select(k => (k.KeyId, k.AgreePub)).ToList(), identity.SignBytes);
+        }
+        return (structure, envelope);
+    }
+
+    /// <summary>A passage's kind as structure: the note kinds and email, anything else "note".</summary>
+    private static string Kind(string kind) => WorkspaceHub.StructureWords.Contains(kind) ? kind : "note";
+
+    /// <summary>One item's raw content (Open only): a note's full text, an email's body.</summary>
+    private async Task<JsonNode?> FetchAsync(string gid, CancellationToken ct)
+    {
+        if (!ItemId.TryParse(gid, out var id) || id.Owner != instance.Name)
+        {
+            return null;
+        }
+        if (id.Kind == RecordKinds.Note && long.TryParse(id.Local, out var note))
+        {
+            var text = await tools.RunAsync("readNote", new Dictionary<string, JsonElement> { ["id"] = JsonSerializer.SerializeToElement(note) }, ct);
+            return new JsonObject { ["gid"] = gid, ["kind"] = "note", ["text"] = text };
+        }
+        if (id.Kind == RecordKinds.Message && mail is not null)
+        {
+            var parts = id.Local.Split('-');
+            if (parts.Length >= 3 && long.TryParse(parts[^2], out var validity) && long.TryParse(parts[^1], out var uid))
+            {
+                var account = string.Join('-', parts[..^2]);
+                if (mail.MessageIdAt(account, validity, uid) is { } messageId && await mail.FetchBodyAsync(account, messageId, null, ct) is { } body)
+                {
+                    return new JsonObject { ["gid"] = gid, ["kind"] = "email", ["text"] = body };
+                }
+            }
+        }
+        return null;
+    }
+
+    private static string Clip(string s, int max) => s.Length > max ? s[..max] + "…" : s;
+}

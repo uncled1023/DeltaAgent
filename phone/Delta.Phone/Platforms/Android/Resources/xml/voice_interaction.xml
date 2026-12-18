@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Delta as Android's assistant (Settings → Apps → Default apps → Digital assistant app): the
+  session service shows Delta's overlay over the current app and receives the screen's text and a
+  screenshot. The recognition service is required by Android for an assistant; Delta's own speech
+  goes through the phone's recogniser.
+-->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="com.deltaagent.phone.DeltaSessionService"
+    android:recognitionService="com.deltaagent.phone.DeltaRecognitionService"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="false" />

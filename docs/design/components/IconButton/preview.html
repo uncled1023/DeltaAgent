@@ -1,0 +1,29 @@
+<!-- @dsCard group="Actions" height=120 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
+<style>
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: "Material Symbols Rounded"; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+<style>
+  .ib { border: 0; border-radius: var(--radius-full); display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+  .action { width: var(--control-lg); height: var(--control-lg); background: var(--accent); color: var(--on-accent); }
+  .stop { background: var(--danger-fill); }
+  .ghost { width: var(--control-md); height: var(--control-md); background: transparent; color: var(--ink-secondary); }
+  .ghost:hover { background: var(--surface-alt); }
+  .tray { width: 56px; height: 56px; background: var(--surface-alt); color: var(--accent-text); box-shadow: var(--shadow-float); }
+</style>
+<div class="stage">
+  <button class="ib action" aria-label="Talk"><span class="ms">mic</span></button>
+  <button class="ib action" aria-label="Send"><span class="ms">send</span></button>
+  <button class="ib action stop" aria-label="Stop"><span class="ms">stop</span></button>
+  <button class="ib ghost" aria-label="Earlier conversations"><span class="ms">history</span></button>
+  <button class="ib ghost" aria-label="Add"><span class="ms" style="font-size:28px">add</span></button>
+  <button class="ib tray" aria-label="Camera"><span class="ms">photo_camera</span></button>
+  <button class="ib tray" aria-label="Photos"><span class="ms">photo_library</span></button>
+  <button class="ib tray" aria-label="Files"><span class="ms">folder</span></button>
+</div>

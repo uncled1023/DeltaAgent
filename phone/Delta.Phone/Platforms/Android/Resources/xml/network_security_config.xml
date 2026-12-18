@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app carries no address of its own: Delta's addresses are whatever you set up (Settings → Connection). So plain HTTP
+  can't be limited here, by address; the app limits it instead (Assistant/HomeNetwork.cs): https anywhere, plain http only
+  to an address on the home network (or a Tailscale one), since requests carry the phone's token.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

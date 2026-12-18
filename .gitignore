@@ -1,0 +1,43 @@
+# Connect IQ
+watch/bin/
+watch/gen/
+watch/mir/
+watch/internal-mir/
+watch/external-mir/
+*.prg
+*.prg.debug.xml
+*.iq
+developer_key*
+*.der
+*.pem
+
+# .NET / MAUI
+bin/
+obj/
+.vs/
+*.user
+*.apk
+*.aab
+*.keystore
+
+# The desktop app, built (desktop/build.ps1)
+desktop/dist/
+
+# Downloaded third-party SDK binaries (fetched by script, see docs/setup.md)
+phone/**/Jars/*.aar
+
+# Secrets, and any install's own settings (setup.json lives in Delta's data folder, never here)
+*.env
+appsettings.Local.json
+setup.json
+
+# Python
+__pycache__/
+*.pyc
+
+# JVM crash dumps (Android build tooling)
+hs_err_pid*.log
+hs_err_pid*.mdmp
+
+# Claude Code worktrees
+.claude/worktrees/

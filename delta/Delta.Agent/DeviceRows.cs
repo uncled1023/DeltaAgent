@@ -1,0 +1,79 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Delta.Agent;
+
+/// <summary>A device paired with Delta, as kept (<see cref="Devices"/>, Delta's own). Removed ones stay, revoked.</summary>
+[Index(nameof(TokenHash), IsUnique = true)]
+public sealed class StoredDevice
+{
+    public long Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    /// <summary>
+    /// What it is, as the client said when it paired: "phone", "tablet", "pc", "room", "workspace", a website sign-in
+    /// ("session"), or a client of its own ("homeassistant"). Open: a new kind of client pairs as itself.
+    /// </summary>
+    public string Kind { get; set; } = "";
+
+    /// <summary>The SHA-256 of its token: the token itself is shown to the device once and never kept.</summary>
+    public string TokenHash { get; set; } = "";
+
+    public DateTimeOffset Paired { get; set; }
+
+    public DateTimeOffset? LastSeen { get; set; }
+
+    /// <summary>Who made the code it paired with ("server" or a device's name), or the account a sign-in is for.</summary>
+    public string PairedBy { get; set; } = "";
+
+    /// <summary>When it was removed: its token stopped working then.</summary>
+    public DateTimeOffset? Revoked { get; set; }
+
+    /// <summary>Whose it is: yours, or a shared one's guests.</summary>
+    public Who Person { get; set; }
+
+    /// <summary>When the user named it (Rename); null: the name it paired with, or one Delta gave it.</summary>
+    public DateTimeOffset? Named { get; set; }
+
+    public PairedDevice ToDevice() => new(Id, Name, Kind, Paired, LastSeen, PairedBy, Person);
+}
+
+/// <summary>A pairing code, kept only as its hash until it's used or expires.</summary>
+public sealed class PairingCode
+{
+    [System.ComponentModel.DataAnnotations.Key]
+    public string CodeHash { get; set; } = "";
+
+    public DateTimeOffset Created { get; set; }
+
+    public DateTimeOffset Expires { get; set; }
+
+    public string CreatedBy { get; set; } = "";
+
+    /// <summary>A code made for one workspace: only it can pair with it.</summary>
+    public string? Workspace { get; set; }
+}
+
+/// <summary>The website's account (<see cref="Accounts"/>): its name, matched without regard to case, and its password's hash.</summary>
+[EntityTypeConfiguration(typeof(AccountConfiguration))]
+public sealed class Account
+{
+    public long Id { get; set; }
+
+    public string Username { get; set; } = "";
+
+    /// <summary>"pbkdf2-sha256$iterations$salt$hash" (<see cref="Accounts.HashPassword"/>).</summary>
+    public string PasswordHash { get; set; } = "";
+
+    public DateTimeOffset Created { get; set; }
+}
+
+internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
+{
+    public void Configure(EntityTypeBuilder<Account> account)
+    {
+        account.Property(a => a.Username).UseCollation("NOCASE");
+        account.HasIndex(a => a.Username).IsUnique();
+    }
+}

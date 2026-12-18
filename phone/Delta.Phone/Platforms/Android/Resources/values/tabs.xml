@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bottom tab labels: one size whether the tab is current or not (Material otherwise uses a
+         larger size for the current tab and scales the label up when it's selected). -->
+    <style name="DeltaTabLabel" parent="TextAppearance.AppCompat">
+        <item name="android:textSize">13sp</item>
+    </style>
+</resources>

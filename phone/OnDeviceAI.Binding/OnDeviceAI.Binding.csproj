@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    .NET for Android bindings of Google's on-device language model runtimes, pulled from Google's
+    Maven repository at build time (nothing checked in):
+      - ML Kit GenAI Prompt API: Gemini Nano through Android's AICore (system-managed model, runs
+        only while the app is in the foreground). Bound through its Java-friendly
+        GenerativeModelFutures (ListenableFuture) surface.
+        https://developers.google.com/ml-kit/genai/prompt/android
+      - LiteRT-LM: runs a downloaded Gemma model in-process (CPU/GPU), also in the background.
+        https://developers.google.com/edge/litert-lm/android
+    Their Java dependencies come from the matching Xamarin NuGet packages below.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);CS0108;CS0114;CS0618;BG8401;BG8604;BG8700;BG8701;BG8502;BG8503;BG8C00;BG8605;BG8606;BG8A04;BG8B00</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AndroidMavenLibrary Include="com.google.mlkit:genai-prompt" Version="1.0.0-beta5" Repository="Google" />
+    <AndroidMavenLibrary Include="com.google.mlkit:genai-common" Version="1.0.0-beta5" Repository="Google" />
+    <AndroidMavenLibrary Include="com.google.mlkit:genai-schema" Version="1.0.0-alpha2" Repository="Google" />
+    <AndroidMavenLibrary Include="com.google.ai.edge.litertlm:litertlm-android" Version="0.20.0" Repository="Google" />
+    <!-- LiteRT itself (the runtime and its GPU delegate): native code LiteRT-LM loads; its Java isn't called from C#. -->
+    <AndroidMavenLibrary Include="com.google.ai.edge.litert:litert" Version="2.4.0" Repository="Google" Bind="false" />
+    <AndroidMavenLibrary Include="com.google.ai.edge.litert:litert-gpu" Version="2.4.0" Repository="Google" Bind="false" />
+    <AndroidMavenLibrary Include="com.google.ai.edge.litert:litert-api" Version="2.4.0" Repository="Google" Bind="false" />
+    <AndroidMavenLibrary Include="com.google.android.play:ai-delivery" Version="0.1.1-alpha01" Repository="Google" Bind="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Xamarin.Google.Guava (via Coroutines.Guava) already contains ListenableFuture. -->
+    <AndroidIgnoredJavaDependency Include="com.google.guava:listenablefuture:1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Xamarin.Google.MLKit.Common" Version="118.11.0.9" />
+    <PackageReference Include="Xamarin.GooglePlayServices.Basement" Version="118.10.0.3" />
+    <PackageReference Include="Xamarin.GooglePlayServices.Tasks" Version="118.4.1.3" />
+    <PackageReference Include="Xamarin.Google.Android.DataTransport.TransportApi" Version="4.1.1.1" />
+    <PackageReference Include="Xamarin.Google.Android.DataTransport.TransportBackendCct" Version="4.1.1.2" />
+    <PackageReference Include="Xamarin.Google.Android.DataTransport.TransportRuntime" Version="4.1.1.1" />
+    <PackageReference Include="Xamarin.Firebase.Encoders" Version="117.0.0.26" />
+    <PackageReference Include="Xamarin.Firebase.Encoders.JSON" Version="118.0.1.19" />
+    <PackageReference Include="Xamarin.Kotlin.StdLib" Version="2.4.21" />
+    <PackageReference Include="Xamarin.KotlinX.Coroutines.Core" Version="1.11.0.1" />
+    <PackageReference Include="Xamarin.KotlinX.Coroutines.Guava" Version="1.11.0.1" />
+    <PackageReference Include="Xamarin.KotlinX.Coroutines.Reactive" Version="1.11.0.1" />
+    <PackageReference Include="Xamarin.KotlinX.Coroutines.Android" Version="1.11.0.1" />
+    <PackageReference Include="Xamarin.Kotlin.Reflect" Version="2.4.21" />
+    <PackageReference Include="GoogleGson" Version="2.14.0.1" />
+    <PackageReference Include="Xamarin.Google.Guava" Version="33.6.0.1" />
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.Runtime" Version="2.11.0.1" />
+    <PackageReference Include="Xamarin.Google.Android.Play.Asset.Delivery" Version="2.3.0.8" />
+    <PackageReference Include="Xamarin.Google.Android.Play.Core.Common" Version="2.0.4.11" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delta Trips</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=block">
+<style>
+  :root { color-scheme: dark; --page: #0b0c10; --ink: #eceef3; --muted: #9aa1b4;
+    --bg1: #0c1024; --bg2: #141a3d; --bg3: #1f2760; --text: #eef0ff; --text2: #aab2d8; --text3: #7a83b3;
+    --card: #1b2148; --inset: #222a5a; --chip: #252d5c; --chip-ink: #cdd5ff; --act: #8f9dff; --act-ink: #10164a; --accent: #8f9dff;
+    --warn: #ffd98a; --warn-bg: #3a3048; --good: #7ee8c0; --good-bg: #173b45; --bad: #ff9a9a; --bad-bg: #3e2045; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/22px Roboto, system-ui, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1 { font: 600 24px/30px system-ui; margin: 0 0 6px; }
+  h2.sec { font: 600 20px/26px system-ui; margin: 44px 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 24px; max-width: 80ch; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 28px; justify-items: center; }
+  .opt { width: 340px; display: flex; flex-direction: column; gap: 10px; }
+  .opt h3 { font: 600 17px/22px system-ui; margin: 0; }
+  .opt p { margin: 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+  .ms { font-family: "Material Symbols Rounded"; font-style: normal; line-height: 1; display: inline-block; font-feature-settings: "liga"; font-size: 20px; }
+  .phone { position: relative; width: 340px; height: 760px; border-radius: 44px; overflow: hidden; border: 8px solid #1b1e27; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: linear-gradient(175deg, var(--bg1), var(--bg2) 55%, var(--bg3)); color: var(--text); }
+  .status { display: flex; justify-content: space-between; font: 700 12px/16px system-ui; opacity: .8; padding: 12px 22px 0; }
+  .ttl { font: 700 24px/30px system-ui; padding: 10px 20px 2px; }
+  .topbar { display: flex; align-items: center; gap: 14px; padding: 10px 18px 2px; }
+  .topbar .ms { font-size: 24px; color: var(--text2); }
+  .topbar b { font: 700 18px/24px system-ui; flex: 1; }
+  .body { flex: 1; overflow: hidden; padding: 8px 14px 0; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--card); border-radius: 22px; box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 2px 6px rgba(0,0,0,.25), 0 12px 26px rgba(0,0,0,.3); }
+  .sechead { font: 700 11px/14px system-ui; letter-spacing: .08em; color: var(--text3); padding: 6px 6px 0; display: flex; justify-content: space-between; }
+  .trip { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .trip .head { display: flex; gap: 12px; align-items: flex-start; }
+  .count { text-align: center; min-width: 58px; }
+  .count b { display: block; font: 700 34px/34px system-ui; color: var(--accent); }
+  .count span { font: 400 11px/14px system-ui; color: var(--text2); }
+  .eyebrow { font: 700 10px/13px system-ui; letter-spacing: .09em; color: var(--text3); }
+  .dest { font: 700 21px/26px system-ui; }
+  .dates { font: 400 13px/18px system-ui; color: var(--text2); }
+  .wx { display: flex; align-items: center; gap: 4px; font: 700 13px/18px system-ui; color: var(--text2); margin-left: auto; white-space: nowrap; }
+  .wx .ms { font-size: 20px; color: var(--warn); }
+  .pills { display: flex; flex-wrap: wrap; gap: 7px; }
+  .pill { display: inline-flex; gap: 6px; align-items: center; height: 32px; padding: 0 12px; border-radius: 16px; background: var(--chip); color: var(--chip-ink); font: 700 12px/1 system-ui; box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 4px 10px rgba(0,0,0,.22); }
+  .pill .ms { font-size: 16px; }
+  .note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; font: 400 13px/18px system-ui; }
+  .note .ms { font-size: 18px; margin-top: 0; }
+  .note.warn { background: var(--warn-bg); color: var(--warn); }
+  .note.good { background: var(--good-bg); color: var(--good); }
+  .note.info { background: var(--inset); color: var(--text2); }
+  .note b { color: var(--text); font-weight: 700; }
+  .ico { width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; flex: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 3px 8px rgba(0,0,0,.25); }
+  .ico .ms { font-size: 18px; }
+  .item { display: flex; gap: 12px; align-items: center; padding: 10px 2px; }
+  .item + .item { border-top: 1px solid rgba(255,255,255,.06); }
+  .item .t { font: 700 13px/18px system-ui; }
+  .item .s { font: 400 12px/16px system-ui; color: var(--text3); }
+  .grow { flex: 1; min-width: 0; }
+  .ellip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plan { padding: 12px 14px; display: flex; gap: 12px; align-items: center; }
+  .tabs { display: flex; gap: 10px; padding: 8px 14px 18px; background: #1b2148; border-top: 1px solid rgba(255,255,255,.07); }
+  .tabs span { flex: 1; text-align: center; padding: 6px 0; border-radius: 14px; background: #252d5c; font: 400 10px/14px system-ui; color: var(--text2); }
+  .tabs span .ms { display: block; margin: 0 auto 1px; font-size: 18px; }
+  .tabs span.on { background: var(--act); color: var(--act-ink); }
+  .day { font: 700 12px/16px system-ui; color: var(--text2); padding: 4px 6px 0; display: flex; justify-content: space-between; }
+  .day span:last-child { color: var(--text3); font-weight: 400; display: flex; gap: 4px; align-items: center; }
+  .tl { position: relative; padding: 4px 0 4px 0; }
+  .leg { display: flex; gap: 10px; align-items: center; color: var(--text3); font: 400 12px/16px system-ui; padding: 2px 14px 2px 22px; }
+  .leg .ms { font-size: 16px; }
+  .wxrow { display: flex; gap: 6px; }
+  .wxday { flex: 1; text-align: center; background: var(--inset); border-radius: 14px; padding: 8px 0; font: 400 11px/15px system-ui; color: var(--text2); }
+  .wxday .ms { display: block; margin: 2px auto; color: var(--warn); }
+  .wxday b { color: var(--text); font-size: 13px; }
+  .big { font: 700 20px/26px system-ui; }
+  .sub { font: 400 12px/16px system-ui; color: var(--text3); }
+  .kv { display: flex; justify-content: space-between; gap: 12px; font: 400 13px/18px system-ui; padding: 10px 14px; }
+  .kv + .kv { border-top: 1px solid rgba(255,255,255,.06); }
+  .kv span:first-child { color: var(--text3); }
+  .kv span:last-child { text-align: right; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn { height: 44px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 7px; font: 700 13px/1 system-ui; background: var(--chip); color: var(--chip-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.07); }
+  .btn.primary { background: var(--act); color: var(--act-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 6px 16px rgba(110,125,255,.35); }
+  .btn .ms { font-size: 18px; }
+  .flight { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .route { display: flex; align-items: center; gap: 10px; }
+  .route .ap b { display: block; font: 700 26px/28px system-ui; }
+  .route .ap span { font: 400 12px/16px system-ui; color: var(--text2); }
+  .route .line { flex: 1; height: 2px; background: repeating-linear-gradient(90deg, #3a4380 0 6px, transparent 6px 10px); position: relative; }
+  .route .line .ms { position: absolute; left: 50%; top: -10px; transform: translateX(-50%) rotate(90deg); color: var(--accent); background: var(--card); padding: 0 4px; }
+  .statusbadge { align-self: flex-start; font: 700 12px/24px system-ui; padding: 0 10px; border-radius: 12px; background: var(--good-bg); color: var(--good); }
+  .times { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .times div { background: var(--inset); border-radius: 14px; padding: 8px 10px; font: 400 11px/15px system-ui; color: var(--text3); }
+  .times b { display: block; color: var(--text); font: 700 15px/20px system-ui; }
+  .legend { color: var(--muted); font-size: 13px; margin-top: 18px; max-width: 90ch; }
+  .new { font: 700 9px/14px system-ui; letter-spacing: .06em; padding: 0 5px; border-radius: 6px; background: #ffd98a; color: #5a3a00; margin-left: 4px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Trips</h1>
+  <p class="lead">A big card per trip on the Trips tab; tapping it opens the trip's page (Delta's take, weather, a day-by-day plan); tapping anything on that page opens its own page (the flight's live status, the hotel, a dinner). Two ways to show a trip's bookings on its card, then the trip page and two item pages. The trips and the flight are examples.</p>
+
+  <div class="grid">
+    <!-- List A: pills -->
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>3:20</span><span>5G · 82%</span></div>
+      <div class="ttl">Trips</div>
+      <div class="body">
+        <div class="card trip">
+          <div class="head"><div class="count"><b>32</b><span>days</span></div><div class="grow"><div class="eyebrow">NEXT TRIP</div><div class="dest">Orlando</div><div class="dates">Sun Feb 7 – Wed Feb 10 · 3 nights</div></div><div class="wx"><span class="ms">partly_cloudy_day</span>64°</div></div>
+          <div class="pills"><span class="pill"><span class="ms">hotel</span>The Orlando Hotel</span><span class="pill"><span class="ms">restaurant</span>Boathouse Grill</span><span class="pill"><span class="ms">celebration</span>Night Lights</span></div>
+          <div class="note warn"><span class="ms">warning</span><div>Night Lights needs a <b>park reservation</b> I can't find.</div></div>
+        </div>
+        <div class="card trip">
+          <div class="head"><div class="count"><b>52</b><span>days</span></div><div class="grow"><div class="eyebrow">TRIP</div><div class="dest">Portland</div><div class="dates">Sat Mar 13 – Mon Mar 15 · 2 nights</div></div><div class="wx"><span class="ms">sunny</span>66°</div></div>
+          <div class="pills"><span class="pill"><span class="ms">hotel</span>Harborview Inn</span><span class="pill"><span class="ms">pets</span>Elephants tour</span><span class="pill"><span class="ms">confirmation_number</span>Zoo pass</span></div>
+        </div>
+        <div class="sechead"><span>PLANS</span><span>7</span></div>
+        <div class="card plan"><span class="ico" style="background:#d3c4ff;color:#2e1a6b"><span class="ms">theaters</span></span><div class="grow"><div class="t" style="font:700 14px/19px system-ui">Journey to the Stars</div><div class="sub">Thu Feb 4 · 7:00 PM · Dome Theater</div></div><span class="ms" style="color:var(--text3)">chevron_right</span></div>
+      </div>
+      <div class="tabs"><span><span class="ms">wb_sunny</span>Today</span><span><span class="ms">chat</span>Chat</span><span><span class="ms">checklist</span>Loops</span><span class="on"><span class="ms">flight</span>Trips</span><span><span class="ms">more_horiz</span>More</span></div>
+    </div></div>
+    <h3>A · Bookings as pills</h3>
+    <p>Countdown, where and when, the weather there, the bookings as pills, and Delta's top heads-up if there is one. Compact; tap a pill to jump straight to that booking.</p></div>
+
+    <!-- List B: rows -->
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>3:20</span><span>5G · 82%</span></div>
+      <div class="ttl">Trips</div>
+      <div class="body">
+        <div class="card trip">
+          <div class="head"><div class="count"><b>32</b><span>days</span></div><div class="grow"><div class="eyebrow">NEXT TRIP</div><div class="dest">Orlando</div><div class="dates">Sun Feb 7 – Wed Feb 10 · 3 nights</div></div><div class="wx"><span class="ms">partly_cloudy_day</span>64°</div></div>
+          <div>
+            <div class="item"><span class="ico" style="background:#b9c6ff;color:#18205a"><span class="ms">hotel</span></span><div class="grow"><div class="t ellip">The Orlando Hotel</div><div class="s">Sun 4:00 PM – Wed 11:00 AM</div></div></div>
+            <div class="item"><span class="ico" style="background:#ffd98a;color:#5a3a00"><span class="ms">restaurant</span></span><div class="grow"><div class="t ellip">Boathouse Grill</div><div class="s">Mon 6:15 PM · party of 4</div></div></div>
+            <div class="item"><span class="ico" style="background:#d3c4ff;color:#2e1a6b"><span class="ms">celebration</span></span><div class="grow"><div class="t ellip">Night Lights Dessert Party</div><div class="s">Mon 9:00 PM · party of 2</div></div><span class="ms" style="color:var(--warn);font-size:18px">warning</span></div>
+          </div>
+        </div>
+        <div class="card trip">
+          <div class="head"><div class="count"><b>52</b><span>days</span></div><div class="grow"><div class="eyebrow">TRIP</div><div class="dest">Portland</div><div class="dates">Sat Mar 13 – Mon Mar 15 · 2 nights</div></div><div class="wx"><span class="ms">sunny</span>66°</div></div>
+          <div>
+            <div class="item"><span class="ico" style="background:#b9c6ff;color:#18205a"><span class="ms">hotel</span></span><div class="grow"><div class="t ellip">Harborview Inn Portland</div><div class="s">Sat 4:00 PM – Mon 11:00 AM</div></div></div>
+            <div class="item"><span class="ico" style="background:#9ff0d0;color:#0c4a36"><span class="ms">pets</span></span><div class="grow"><div class="t ellip">Early Morning with Elephants</div><div class="s">Sun 10:00 AM · 2 tickets</div></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="tabs"><span><span class="ms">wb_sunny</span>Today</span><span><span class="ms">chat</span>Chat</span><span><span class="ms">checklist</span>Loops</span><span class="on"><span class="ms">flight</span>Trips</span><span><span class="ms">more_horiz</span>More</span></div>
+    </div></div>
+    <h3>B · Bookings listed under it</h3>
+    <p>Same header; each booking as a row with its time, a ⚠ on anything with a heads-up. Reads like a mini itinerary, but the cards get tall.</p></div>
+
+    <!-- Trip page -->
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>3:20</span><span>5G · 82%</span></div>
+      <div class="topbar"><span class="ms">arrow_back</span><b>Orlando</b><span class="ms">open_in_new</span></div>
+      <div class="body">
+        <div class="card trip" style="gap:10px">
+          <div class="head"><div class="count"><b>32</b><span>days</span></div><div class="grow"><div class="dest">Orlando</div><div class="dates">Sun Feb 7 – Wed Feb 10 · 3 nights</div></div></div>
+          <div class="eyebrow">DELTA'S TAKE <span class="new">NEW</span></div>
+          <div class="note warn"><span class="ms">warning</span><div>Night Lights says a separate <b>park reservation</b> is required; I don't see one in your email.</div></div>
+          <div class="note info"><span class="ms">schedule</span><div>Boathouse Grill is a <b>9 min walk</b> from the hotel; leave by 6:00.</div></div>
+          <div class="note good"><span class="ms">check_circle</span><div>Hotel check-in 4:00 PM. You land at <b>1:10 PM</b> Sunday; about 30 min to the hotel.</div></div>
+        </div>
+        <div class="sechead"><span>WEATHER</span><span style="letter-spacing:0">typical for early Feb</span></div>
+        <div class="wxrow"><div class="wxday">Sun<span class="ms">partly_cloudy_day</span><b>64°</b> 46°</div><div class="wxday">Mon<span class="ms">sunny</span><b>66°</b> 47°</div><div class="wxday">Tue<span class="ms">sunny</span><b>67°</b> 48°</div><div class="wxday">Wed<span class="ms">cloud</span><b>63°</b> 49°</div></div>
+        <div class="day"><span>SUN FEB 7</span><span><span class="ms" style="font-size:14px">flight</span>DEN → MCO</span></div>
+        <div class="card" style="padding:4px 14px"><div class="item"><span class="ico" style="background:#b9c6ff;color:#18205a"><span class="ms">hotel</span></span><div class="grow"><div class="t">Check in · The Orlando Hotel</div><div class="s">4:00 PM · 1700 S Lake Ave</div></div><span class="ms" style="color:var(--text3)">chevron_right</span></div></div>
+        <div class="day"><span>MON FEB 8</span><span></span></div>
+        <div class="card" style="padding:4px 14px"><div class="item"><span class="ico" style="background:#ffd98a;color:#5a3a00"><span class="ms">restaurant</span></span><div class="grow"><div class="t">Boathouse Grill</div><div class="s">6:15 PM · party of 4</div></div><span class="ms" style="color:var(--text3)">chevron_right</span></div><div class="item"><span class="ico" style="background:#d3c4ff;color:#2e1a6b"><span class="ms">celebration</span></span><div class="grow"><div class="t">Night Lights Dessert Party</div><div class="s">9:00 PM · 1st show</div></div><span class="ms" style="color:var(--warn);font-size:18px">warning</span></div></div>
+      </div>
+    </div></div>
+    <h3>The trip's page</h3>
+    <p>Delta's take: heads-ups (a missing reservation, a tight connection, a late check-in), timings (when to leave, walking and driving times), what's sorted. Then the weather there (the real forecast within ~2 weeks, typical weather before that), then day by day, with travel between things.</p></div>
+  </div>
+
+  <h2 class="sec">A booking's page</h2>
+  <p class="lead">Each opens with what matters for its kind: a flight's live status and when to leave for the airport, a hotel's check-in/out and how far it is from everything else, a reservation's time, party and how to get there. Always: confirmation number (tap to copy), address (opens Maps), and the email it came from.</p>
+  <div class="grid">
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>3:20</span><span>5G · 82%</span></div>
+      <div class="topbar"><span class="ms">arrow_back</span><b>Flight</b><span class="ms">refresh</span></div>
+      <div class="body">
+        <div class="card flight">
+          <div style="display:flex;justify-content:space-between;align-items:center"><div><div class="t" style="font:700 15px/20px system-ui">Southwest 1482</div><div class="sub">Fri Mar 12 · DEN → PDX</div></div><span class="statusbadge">On time</span></div>
+          <div class="route"><div class="ap"><b>DEN</b><span>Denver</span></div><div class="line"><span class="ms">flight</span></div><div class="ap" style="text-align:right"><b>PDX</b><span>Portland</span></div></div>
+          <div class="times"><div>Departs<b>8:05 AM</b>Gate 410</div><div>Boarding<b>7:35 AM</b>Group B</div><div>Arrives<b>9:20 AM</b>Term. B</div></div>
+          <div class="note good"><span class="ms">directions_car</span><div>Leave home by <b>6:10 AM</b>: 40 min drive, 90 min early.</div></div>
+        </div>
+        <div class="card"><div class="kv"><span>Confirmation</span><span>KX3P9Q <span class="ms" style="font-size:14px;color:var(--text3)">content_copy</span></span></div><div class="kv"><span>Aircraft</span><span>Boeing 737 MAX 8</span></div><div class="kv"><span>Seats</span><span>Open seating</span></div><div class="kv"><span>Status checked</span><span>2 min ago</span></div></div>
+        <div class="btns"><div class="btn primary"><span class="ms">mail</span>Open the email</div><div class="btn"><span class="ms">open_in_new</span>Southwest app</div></div>
+      </div>
+    </div></div>
+    <h3>A flight</h3>
+    <p>Live status (on time, delayed, gate, terminal, boarding), refreshed often on the day, and when to leave given the drive and how early you like to be there. Needs a flight-status service <span class="new">NEW</span>.</p></div>
+
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>3:20</span><span>5G · 82%</span></div>
+      <div class="topbar"><span class="ms">arrow_back</span><b>Hotel</b><span></span></div>
+      <div class="body">
+        <div class="card trip" style="gap:10px">
+          <div style="display:flex;gap:12px;align-items:center"><span class="ico" style="background:#b9c6ff;color:#18205a;width:44px;height:44px;border-radius:15px"><span class="ms">hotel</span></span><div class="grow"><div class="big">The Orlando Hotel</div><div class="sub">Booked with Harbor Travel</div></div></div>
+          <div class="times" style="grid-template-columns:1fr 1fr"><div>Check in<b>Sun 4:00 PM</b>Feb 7</div><div>Check out<b>Wed 11:00 AM</b>Feb 10</div></div>
+          <div class="note info"><span class="ms">directions_walk</span><div><b>9 min walk</b> to Lakeside Village (Boathouse Grill); <b>14 min</b> to the park gates.</div></div>
+        </div>
+        <div class="card"><div class="kv"><span>Confirmation</span><span>2500000001 <span class="ms" style="font-size:14px;color:var(--text3)">content_copy</span></span></div><div class="kv"><span>Room</span><span>Standard, 1 King, 2 guests</span></div><div class="kv"><span>Nights</span><span>3</span></div><div class="kv"><span>Address</span><span>1700 S Lake Ave</span></div></div>
+        <div class="btns"><div class="btn primary"><span class="ms">map</span>Directions</div><div class="btn"><span class="ms">mail</span>Open the email</div></div>
+      </div>
+    </div></div>
+    <h3>A hotel (dinner and events alike)</h3>
+    <p>When, what's booked, how far it is from the rest of the trip, and buttons for directions and the email.</p></div>
+  </div>
+  <p class="legend">New in Delta for this: finding where each address is (free map lookups), drive and walk times (free routing), the weather there by date (the real forecast within ~16 days, typical weather before that), flight status (a flight-status service), and "Delta's take" (Delta reads the whole trip and writes the heads-ups, refreshed when bookings change and each morning near the trip).</p>
+</div>
+</body>
+</html>

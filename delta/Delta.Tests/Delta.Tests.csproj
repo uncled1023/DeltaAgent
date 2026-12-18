@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests for the Delta service (sync and merge against a scratch database; no network). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Delta.Agent\Delta.Agent.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <!-- Delta's appsettings.json comes along with the project
+       reference, and a workspace in a test reads it as its machine's defaults. Leave it out, so every test starts from
+       DeltaOptions' defaults, which TestIsolation points where nothing listens. -->
+  <Target Name="LeaveDeltasSettingsOut" AfterTargets="CopyFilesToOutputDirectory">
+    <Delete Files="$(OutDir)appsettings.json;$(OutDir)appsettings.Development.json" />
+  </Target>
+
+</Project>

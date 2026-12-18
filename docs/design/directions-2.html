@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delta Directions 2</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Nunito+Sans:wght@400;600;700&family=Sora:wght@600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=block">
+<style>
+  :root { --page: #0b0c10; --ink: #eceef3; --muted: #9aa1b4; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/22px "Nunito Sans", system-ui, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px max(16px, env(safe-area-inset-left, 0px)) 60px; }
+  h1 { font: 600 24px/30px "Sora", sans-serif; margin: 0 0 6px; }
+  h2.sec { font: 600 20px/26px "Sora", sans-serif; margin: 40px 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 24px; max-width: 72ch; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 28px; justify-items: center; }
+  .opt { width: 340px; display: flex; flex-direction: column; gap: 12px; }
+  .opt h3 { font: 600 17px/22px "Sora", sans-serif; margin: 0; }
+  .opt p { margin: 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+  .ms { font-family: "Material Symbols Rounded"; font-style: normal; line-height: 1; display: inline-block; font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; font-size: 22px; font-variation-settings: "FILL" 1; }
+  .phone { position: relative; width: 340px; height: 720px; border-radius: 44px; overflow: hidden; border: 8px solid #1b1e27; }
+  .screen { position: absolute; inset: 0; padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; background: linear-gradient(175deg, var(--bg1), var(--bg2) 55%, var(--bg3)); color: var(--text); }
+  .ambient { position: absolute; width: 300px; height: 300px; border-radius: 50%; left: 20px; top: 0; background: var(--ambient); filter: blur(60px); opacity: .35; }
+  .status { display: flex; justify-content: space-between; font: 700 12px/16px "Nunito Sans"; opacity: .8; padding: 0 6px; position: relative; }
+  .orbwrap { display: flex; justify-content: center; margin: -20px 0 -24px; position: relative; }
+  canvas.orb { width: 180px; height: 180px; }
+  .rel { position: relative; }
+  .greet { font: 600 30px/36px "Outfit", sans-serif; text-align: center; position: relative; }
+  .sub { font: 400 13px/18px "Nunito Sans"; color: var(--text2); text-align: center; margin-top: 2px; }
+  .card { position: relative; border-radius: 28px; padding: 16px 18px; background: var(--card);
+          box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 2px 6px rgba(0,0,0,.25), 0 14px 32px rgba(0,0,0,.32); }
+  .hero { background: var(--hero); color: var(--hero-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 2px 6px rgba(0,0,0,.2), 0 16px 34px var(--hero-shadow); }
+  .eyebrow { font: 700 11px/14px "Nunito Sans"; letter-spacing: .08em; opacity: .75; }
+  .big { font: 700 40px/42px "Outfit"; }
+  .t { font: 600 15px/20px "Nunito Sans"; } .s { font: 400 13px/18px "Nunito Sans"; color: var(--text2); } .hero .s { color: inherit; opacity: .72; }
+  .row { display: flex; align-items: center; gap: 12px; } .grow { flex: 1; min-width: 0; }
+  .ico { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; flex: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 3px 8px rgba(0,0,0,.25); }
+  .ico .ms { font-size: 20px; }
+  .div { height: 1px; background: rgba(255,255,255,.07); margin: 11px 0 11px 52px; }
+  .spacer { flex: 1; }
+  .chips { display: flex; gap: 8px; overflow: hidden; position: relative; }
+  .chip { white-space: nowrap; height: 36px; padding: 0 16px; border-radius: 18px; font: 600 13px/36px "Nunito Sans"; background: var(--chip); color: var(--chip-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 4px 10px rgba(0,0,0,.2); }
+  .bar { position: relative; display: flex; align-items: center; gap: 6px; padding: 7px; border-radius: 28px; background: var(--card); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 10px 26px rgba(0,0,0,.4); }
+  .ph { flex: 1; color: var(--text2); font: 400 16px/22px "Nunito Sans"; }
+  .act { width: 48px; height: 48px; border-radius: 18px; display: grid; place-items: center; color: var(--act-ink); background: var(--act); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 6px 16px var(--act-shadow); }
+  .plus { width: 40px; text-align: center; color: var(--text2); font-variation-settings: "FILL" 0; }
+
+  .midnight { --bg1: #0c1024; --bg2: #141a3d; --bg3: #1f2760; --ambient: #5b6cff; --text: #eef0ff; --text2: #aab2d8;
+    --card: #1b2148; --hero: #c7d2ff; --hero-ink: #18205a; --hero-shadow: rgba(80,100,255,.25);
+    --chip: #252d5c; --chip-ink: #cdd5ff; --act: #8f9dff; --act-ink: #10164a; --act-shadow: rgba(110,125,255,.45); }
+  .sea { --bg1: #06161b; --bg2: #0a2630; --bg3: #0f3c45; --ambient: #1fc6b0; --text: #e8fbf7; --text2: #9cc7c1;
+    --card: #0f2d35; --hero: #b8efe3; --hero-ink: #083b35; --hero-shadow: rgba(40,200,170,.22);
+    --chip: #143c45; --chip-ink: #b3f1e4; --act: #5fe0c6; --act-ink: #05302a; --act-shadow: rgba(60,220,190,.4); }
+  .ember { --bg1: #111113; --bg2: #19181d; --bg3: #26222b; --ambient: #ff8f6b; --text: #f6f1ee; --text2: #b6aca9;
+    --card: #222027; --hero: #ffd4b8; --hero-ink: #4a2216; --hero-shadow: rgba(255,140,100,.2);
+    --chip: #2d2a33; --chip-ink: #ffd9c6; --act: #ff9e7a; --act-ink: #3b1308; --act-shadow: rgba(255,140,100,.4); }
+
+  .orbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+  .orbcard { border-radius: 28px; padding: 18px; background: linear-gradient(175deg, #0c1024, #1b2252); text-align: center; }
+  .orbcard canvas { width: 220px; height: 220px; display: block; margin: -10px auto -14px; }
+  .orbcard h3 { font: 600 16px/22px "Sora", sans-serif; margin: 6px 0 4px; }
+  .orbcard p { margin: 0; color: #aab2d8; font-size: 13px; line-height: 19px; }
+  .states { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 16px; }
+  .states button { height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: #252d5c; color: #cdd5ff; font: 600 13px/34px "Nunito Sans"; cursor: pointer; }
+  .states button[aria-pressed="true"] { background: #8f9dff; color: #10164a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Delta: soft depth, three palettes</h1>
+  <p class="lead">Dusk's structure (solid cards with soft layered shadows, a lit top edge, big rounded corners) with a faint wash of the orb's light behind everything, never under text. Three palettes for it, then four takes on the orb's inside.</p>
+  <div class="grid">
+    <div class="opt"><div class="phone"><div class="screen midnight">
+      <div class="ambient"></div>
+      <div class="status"><span>9:41</span><span>5G · 82%</span></div>
+      <div class="orbwrap"><canvas class="orb" data-mode="luminous" data-tint="midnight" width="360" height="360"></canvas></div>
+      <div class="rel"><div class="greet">Good evening, Jordan</div><div class="sub">Wednesday, November 25 · 45° in Ridgeview</div></div>
+      <div class="card hero row"><div class="grow"><div class="eyebrow">NEXT TRIP</div><div style="font:600 20px/26px Outfit">Orlando</div><div class="s">Feb 7 – 10 · Lakeside Park</div></div><div style="text-align:right"><div class="big">32</div><div class="s">days to go</div></div></div>
+      <div class="card">
+        <div class="row"><span class="ico" style="background:#ffd98a;color:#5a3a00"><span class="ms">mail</span></span><div class="grow"><div class="t">Reply to Nora Quill</div><div class="s">Vendor contract</div></div></div>
+        <div class="div"></div>
+        <div class="row"><span class="ico" style="background:#9ff0d0;color:#0c4a36"><span class="ms">sms</span></span><div class="grow"><div class="t">Text Felix back</div><div class="s">About the game night</div></div></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="chips"><span class="chip">What's my day look like?</span><span class="chip">Who do I owe?</span></div>
+      <div class="bar"><span class="ms plus" style="font-size:26px">add</span><span class="ph">Ask Delta</span><span class="act"><span class="ms">mic</span></span></div>
+    </div></div><h3>Midnight</h3><p>Deep indigo night, periwinkle hero card, a soft blue-violet main button. Closest to Delta's current feel, but warmer and with depth.</p></div>
+
+    <div class="opt"><div class="phone"><div class="screen sea">
+      <div class="ambient"></div>
+      <div class="status"><span>9:41</span><span>5G · 82%</span></div>
+      <div class="orbwrap"><canvas class="orb" data-mode="luminous" data-tint="sea" width="360" height="360"></canvas></div>
+      <div class="rel"><div class="greet">Good evening, Jordan</div><div class="sub">Wednesday, November 25 · 45° in Ridgeview</div></div>
+      <div class="card hero row"><div class="grow"><div class="eyebrow">NEXT TRIP</div><div style="font:600 20px/26px Outfit">Orlando</div><div class="s">Feb 7 – 10 · Lakeside Park</div></div><div style="text-align:right"><div class="big">32</div><div class="s">days to go</div></div></div>
+      <div class="card">
+        <div class="row"><span class="ico" style="background:#ffd98a;color:#5a3a00"><span class="ms">mail</span></span><div class="grow"><div class="t">Reply to Nora Quill</div><div class="s">Vendor contract</div></div></div>
+        <div class="div"></div>
+        <div class="row"><span class="ico" style="background:#c7d2ff;color:#18205a"><span class="ms">sms</span></span><div class="grow"><div class="t">Text Felix back</div><div class="s">About the game night</div></div></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="chips"><span class="chip">What's my day look like?</span><span class="chip">Who do I owe?</span></div>
+      <div class="bar"><span class="ms plus" style="font-size:26px">add</span><span class="ph">Ask Delta</span><span class="act"><span class="ms">mic</span></span></div>
+    </div></div><h3>Deep sea</h3><p>Dark teal ocean, mint hero card, an aqua main button. Calm and fresh; leans into the orb's cyan.</p></div>
+
+    <div class="opt"><div class="phone"><div class="screen ember">
+      <div class="ambient"></div>
+      <div class="status"><span>9:41</span><span>5G · 82%</span></div>
+      <div class="orbwrap"><canvas class="orb" data-mode="luminous" data-tint="ember" width="360" height="360"></canvas></div>
+      <div class="rel"><div class="greet">Good evening, Jordan</div><div class="sub">Wednesday, November 25 · 45° in Ridgeview</div></div>
+      <div class="card hero row"><div class="grow"><div class="eyebrow">NEXT TRIP</div><div style="font:600 20px/26px Outfit">Orlando</div><div class="s">Feb 7 – 10 · Lakeside Park</div></div><div style="text-align:right"><div class="big">32</div><div class="s">days to go</div></div></div>
+      <div class="card">
+        <div class="row"><span class="ico" style="background:#ffd98a;color:#5a3a00"><span class="ms">mail</span></span><div class="grow"><div class="t">Reply to Nora Quill</div><div class="s">Vendor contract</div></div></div>
+        <div class="div"></div>
+        <div class="row"><span class="ico" style="background:#9ff0d0;color:#0c4a36"><span class="ms">sms</span></span><div class="grow"><div class="t">Text Felix back</div><div class="s">About the game night</div></div></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="chips"><span class="chip">What's my day look like?</span><span class="chip">Who do I owe?</span></div>
+      <div class="bar"><span class="ms plus" style="font-size:26px">add</span><span class="ph">Ask Delta</span><span class="act"><span class="ms">mic</span></span></div>
+    </div></div><h3>Ember</h3><p>Warm graphite with an apricot hero card and a coral button. Neutral ground, so the orb's colours pop most.</p></div>
+  </div>
+
+  <h2 class="sec">The orb's inside</h2>
+  <p class="lead">The rings, beating heart and drifting light stay in all four. What changes is the sphere. Tap a state to see each one move.</p>
+  <div class="states" id="states"><button data-state="idle" aria-pressed="true">Idle</button><button data-state="listening">Listening</button><button data-state="thinking">Thinking</button><button data-state="speaking">Speaking</button></div>
+  <div class="orbs">
+    <div class="orbcard"><canvas class="orb" data-mode="glass" data-tint="delta" width="440" height="440"></canvas><h3>Glass (today)</h3><p>A dark glass marble with light inside and a hard shine on top. Crisp, but the most "eyeball".</p></div>
+    <div class="orbcard"><canvas class="orb" data-mode="luminous" data-tint="delta" width="440" height="440"></canvas><h3>Luminous</h3><p>The light fills the sphere instead of sitting in a dark ball; soft edge, no shine. Feels alive and warm.</p></div>
+    <div class="orbcard"><canvas class="orb" data-mode="pearl" data-tint="delta" width="440" height="440"></canvas><h3>Pearl</h3><p>A soft, matte 3D sphere lit from above with colour glowing through it, and a soft shadow below. Matches the soft-depth cards.</p></div>
+    <div class="orbcard"><canvas class="orb" data-mode="plasma" data-tint="delta" width="440" height="440"></canvas><h3>Plasma</h3><p>No shell at all: just light and energy held by the rings. The most ethereal; reads like an aura.</p></div>
+  </div>
+</div>
+<script>
+const TINTS = {
+  delta: ['#364fc7', '#91a7ff', '#22b8cf', '#9775fa'],
+  midnight: ['#3b4bd8', '#a5b4ff', '#7c8cff', '#b197fc'],
+  sea: ['#0b7285', '#7ff0dc', '#22b8cf', '#5c7cfa'],
+  ember: ['#c2410c', '#ffc9a8', '#ff8f6b', '#f783ac'],
+};
+const STATE = {
+  idle: null,
+  listening: ['#1098ad', '#66d9e8', '#3bc9db', '#91a7ff'],
+  thinking: ['#7048e8', '#b197fc', '#e64980', '#4c6ef5'],
+  speaking: ['#3b5bdb', '#91a7ff', '#15aabf', '#9775fa'],
+};
+let state = 'idle', since = 0;
+const hex = c => [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16));
+const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const orbs = [...document.querySelectorAll('canvas.orb')].map(cv => ({ cv, ctx: cv.getContext('2d'), mode: cv.dataset.mode, tint: cv.dataset.tint, cols: TINTS[cv.dataset.tint].map(hex) }));
+function glow(ctx, x, y, r, c, a) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba(c, a)); g.addColorStop(.45, rgba(c, a * .4)); g.addColorStop(1, rgba(c, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+function draw(o, t) {
+  const target = (o.tint === 'delta' && STATE[state] ? STATE[state] : TINTS[o.tint]).map(hex);
+  o.cols = o.cols.map((c, i) => mix(c, target[i], .08));
+  const { cv, ctx, mode } = o, [c0, c1, c2, c3] = o.cols, s = cv.width, cx = s / 2, cy = s / 2;
+  const st = o.tint === 'delta' ? state : 'idle';
+  const lv = st === 'listening' ? .5 + .5 * Math.sin(t * 5) * Math.sin(t * 1.7) : 0, sp = st === 'speaking' ? .5 + .5 * Math.sin(t * 7.3) * Math.sin(t * 2.9) : 0;
+  ctx.clearRect(0, 0, s, s);
+  const core = s * .3 / 1.5 * (1 + .03 * Math.sin(t * 1.4) + .14 * lv + .06 * sp);
+  // Pearl: a soft shadow under the sphere
+  if (mode === 'pearl') { const sh = ctx.createRadialGradient(cx, cy + core * 1.25, 0, cx, cy + core * 1.25, core * 1.1); sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = sh; ctx.save(); ctx.translate(cx, cy + core * 1.25); ctx.scale(1, .32); ctx.beginPath(); ctx.arc(0, 0, core * 1.1, 0, 7); ctx.restore(); ctx.fill(); }
+  glow(ctx, cx, cy, Math.min(core * (2.2 + .15 * Math.sin(t * 1.1) + .4 * lv), s / 2), c1, mode === 'plasma' ? .55 : .42);
+  const ringR = core * 1.42; ctx.lineCap = 'round';
+  if (st === 'thinking') {
+    const a = t * 4.2 % 6.283, b = -t * 3 % 6.283; ctx.lineWidth = core * .07; ctx.strokeStyle = rgba(c1, .95); ctx.beginPath(); ctx.arc(cx, cy, ringR, a, a + 2.1); ctx.stroke();
+    ctx.strokeStyle = rgba(c2, .9); ctx.beginPath(); ctx.arc(cx, cy, ringR * 1.13, b, b + 1.4); ctx.stroke();
+  } else {
+    ctx.lineWidth = core * .045; ctx.strokeStyle = rgba(c1, .35 + .15 * Math.sin(t * 1.4)); ctx.beginPath(); ctx.arc(cx, cy, ringR + core * .15 * lv, 0, 7); ctx.stroke();
+    const a = t * (st === 'listening' ? 2.8 : .8) % 6.283; ctx.lineWidth = core * .07;
+    for (let i = 0; i < 12; i++) { ctx.strokeStyle = rgba(mix(c1, [255, 255, 255], .4), .95 * (1 - i / 12)); ctx.beginPath(); ctx.arc(cx, cy, ringR + core * .15 * lv, a - (i + 1) * .145, a - i * .145); ctx.stroke(); }
+  }
+  const k = .35 + .9 * (st === 'thinking' ? 1.3 : st === 'idle' ? .35 : 1);
+  const blobs = [[0, 1.1, .8, .78, c0], [2.1, .7, 1.3, .72, c1], [4.2, 1.5, .9, .66, c2], [1.05, .9, 1.7, .6, c3]];
+  const heartR = core * (.32 + .05 * Math.sin(t * 2.2) + .25 * lv + .12 * sp) * 1.6;
+  if (mode === 'plasma') {
+    ctx.globalCompositeOperation = 'screen';
+    blobs.forEach(([p, wx, wy, sz, c]) => glow(ctx, cx + core * .45 * Math.sin(t * k * wx + p), cy + core * .45 * Math.cos(t * k * wy + p * 1.3), core * sz * 1.25 * (1 + .15 * Math.sin(t * 1.7 + p)), c, .85));
+    glow(ctx, cx, cy, heartR * 1.2, mix(c1, [255, 255, 255], .7), .95);
+    ctx.globalCompositeOperation = 'source-over';
+    return;
+  }
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, core, 0, 7); ctx.clip();
+  if (mode === 'glass') {
+    const bg = ctx.createRadialGradient(cx, cy - core * .1, 0, cx, cy, core * 1.2); bg.addColorStop(0, rgba(mix(c0, [0, 0, 0], .55), 1)); bg.addColorStop(1, rgba(mix(c0, [0, 0, 0], .88), 1)); ctx.fillStyle = bg; ctx.fillRect(0, 0, s, s);
+  } else if (mode === 'luminous') {
+    const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, core); bg.addColorStop(0, rgba(mix(c0, [255, 255, 255], .25), 1)); bg.addColorStop(1, rgba(mix(c0, [0, 0, 0], .15), 1)); ctx.fillStyle = bg; ctx.fillRect(0, 0, s, s);
+  } else if (mode === 'pearl') {
+    const bg = ctx.createRadialGradient(cx - core * .35, cy - core * .45, core * .05, cx, cy, core * 1.05); bg.addColorStop(0, rgba(mix(c1, [255, 255, 255], .75), 1)); bg.addColorStop(.55, rgba(mix(c0, [255, 255, 255], .25), 1)); bg.addColorStop(1, rgba(mix(c0, [0, 0, 0], .35), 1)); ctx.fillStyle = bg; ctx.fillRect(0, 0, s, s);
+  }
+  ctx.globalCompositeOperation = mode === 'pearl' ? 'soft-light' : 'screen';
+  blobs.forEach(([p, wx, wy, sz, c]) => glow(ctx, cx + core * .5 * Math.sin(t * k * wx + p), cy + core * .5 * Math.cos(t * k * wy + p * 1.3), core * sz * (1 + .15 * Math.sin(t * 1.7 + p)), c, mode === 'pearl' ? .9 : .9));
+  ctx.globalCompositeOperation = 'screen';
+  glow(ctx, cx, cy, heartR, mix(c1, [255, 255, 255], .6), mode === 'pearl' ? .45 : .85);
+  ctx.globalCompositeOperation = 'source-over';
+  if (mode === 'glass') { const hl = ctx.createRadialGradient(cx - core * .3, cy - core * .6, 0, cx - core * .3, cy - core * .6, core * .5); hl.addColorStop(0, 'rgba(255,255,255,.5)'); hl.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = hl; ctx.fillRect(0, 0, s, s); }
+  if (mode === 'pearl') { const sh = ctx.createRadialGradient(cx + core * .3, cy + core * .45, core * .2, cx, cy, core * 1.1); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.28)'); ctx.fillStyle = sh; ctx.fillRect(0, 0, s, s); }
+  ctx.restore();
+  if (mode === 'glass') { ctx.lineWidth = core * .035; ctx.strokeStyle = rgba(mix(c1, [255, 255, 255], .5), .6); ctx.beginPath(); ctx.arc(cx, cy, core, 0, 7); ctx.stroke(); }
+  if (mode === 'luminous') glow(ctx, cx, cy, core * 1.25, mix(c1, [255, 255, 255], .3), .35);
+}
+document.querySelectorAll('#states button').forEach(b => b.onclick = () => { state = b.dataset.state; since = performance.now() / 1000; document.querySelectorAll('#states button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(ms) { orbs.forEach(o => draw(o, ms / 1000)); if (!still) requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A chip on the Today widget ("in 20 min", "3 to reply"): the app's soft accent. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#252D5C" />
+    <corners android:radius="10dp" />
+</shape>

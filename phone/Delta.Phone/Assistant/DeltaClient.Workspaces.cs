@@ -1,0 +1,71 @@
+using System.Text.Json.Nodes;
+
+namespace Delta.Phone.Assistant;
+
+/// <summary>Where the engine's pages can be read: the workspace a page without a choice is for, and each one that serves them.</summary>
+public sealed record PagePlaces(string Default, IReadOnlyList<(string Name, bool Online)> List);
+
+/// <summary>
+/// Which workspace a page is for. The engine's pages (notes, money, habits, routines, a person, the message bridges) are a
+/// workspace's: Delta passes each to the one named by <c>?in=</c>, else its default (Personal). The choice is this phone's, the
+/// same on every such page; an item from another workspace goes to the one that has it.
+/// </summary>
+public sealed partial class DeltaClient
+{
+    private const string ChosenKey = "deltaWorkspace";
+    private PagePlaces? _places;
+
+    /// <summary>Where pages can be read, as Delta last said (null until it has).</summary>
+    public PagePlaces? Places => _places;
+
+    /// <summary>The choice changed: pages showing a workspace's data load again.</summary>
+    public static event Action? WorkspaceChanged;
+
+    /// <summary>Where pages can be read (asked once, then as asked; the last answer when Delta can't be reached).</summary>
+    public async Task<PagePlaces?> GetPagePlacesAsync(bool fresh = false, CancellationToken ct = default)
+    {
+        if (_places is not null && !fresh)
+        {
+            return _places;
+        }
+        try
+        {
+            if (await SendAsync(HttpMethod.Get, "/api/pages/workspaces", null, ct) is JsonObject o)
+            {
+                _places = new PagePlaces((string?)o["default"] ?? "personal",
+                    [.. (o["list"] as JsonArray ?? []).Select(p => ((string?)p?["name"] ?? "", (bool?)p?["online"] ?? false)).Where(p => p.Item1.Length > 0)]);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Delta's default, until it answers
+        }
+        return _places;
+    }
+
+    /// <summary>The workspace this phone's pages are for: its choice while that's still there, else Delta's default.</summary>
+    public string? ChosenWorkspace =>
+        Preferences.Get(ChosenKey, "") is { Length: > 0 } chosen && _places?.List.Any(p => p.Name == chosen) == true ? chosen : _places?.Default;
+
+    public void ChooseWorkspace(string name)
+    {
+        Preferences.Set(ChosenKey, name);
+        WorkspaceChanged?.Invoke();
+    }
+
+    /// <summary>A path with the workspace it's for; none leaves it to Delta's default.</summary>
+    public static string In(string path, string? workspace) =>
+        workspace is not { Length: > 0 } ? path : $"{path}{(path.Contains('?') ? '&' : '?')}in={Uri.EscapeDataString(workspace)}";
+
+    /// <summary>The workspace a global id ("hgc:loop:12") belongs to, and its id there.</summary>
+    public static (string Owner, string Local)? Parts(string? gid) =>
+        gid is { } g && g.IndexOf(':') is var first and > 0 && g.LastIndexOf(':') is var last and > 0
+            ? (g[..first], g[(last + 1)..]) : null;
+
+    /// <summary>An engine page's path for the chosen workspace (once Delta has said where pages can be read).</summary>
+    private async Task<string> EngineAsync(string path, CancellationToken ct)
+    {
+        await GetPagePlacesAsync(false, ct);
+        return In(path, ChosenWorkspace);
+    }
+}

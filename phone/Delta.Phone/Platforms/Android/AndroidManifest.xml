@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      The Connect IQ SDK AAR merges in its own <queries> entry for
+      com.garmin.android.apps.connectmobile plus its binding service.
+      INTERNET is for Home Assistant and Delta. Plain HTTP goes only to an
+      address on the home network, which the app checks (Assistant/HomeNetwork.cs;
+      see Resources/xml/network_security_config.xml).
+      allowBackup=false: SecureStorage values (the HA token) can't be restored
+      onto another device anyway, and shouldn't end up in cloud backups.
+      Voice: RECORD_AUDIO + a "microphone" foreground service so the watch can
+      start recording while the app is in the background; the <queries> let
+      the app find the speech-recognition and text-to-speech services.
+    -->
+    <application android:allowBackup="false" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true" android:label="Delta" android:networkSecurityConfig="@xml/network_security_config">
+        <!-- LiteRT-LM (the offline Gemma model) runs on the GPU through OpenCL. -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+    </application>
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Updates from Delta (docs/updates.md): Android's installer, which asks before it installs. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- "Hey Delta": a buzz on waking, and turning the screen on for the panel. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Contacts: synced to Delta so it knows names, relationships, birthdays and email senders. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Opening a calendar event from Delta: finds the event by its time and title. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Offline (no Home Assistant): alarms and timers in the Clock app, or Delta's own exact alarms in the background. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Do not disturb and silent mode when Delta is asked to (the user grants access once in Android's settings). -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Show Delta a photo: the camera (through the camera app). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Delta's notifications: keep the background connection alive while the phone sleeps (asked once). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Location reminders (opt-in in Settings): geofences around nearby stores; "all the time" so they work in the background. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Texts (opt-in in Settings): SMS/MMS from Android's message store, received and sent. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <!-- Person reminders during calls (opt-in): who's calling / being called. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.PROCESS_OUTGOING_CALLS" />
+    <queries>
+        <!-- The assistant overlay names the app it was opened over ("Ask about Chrome"). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- Texts & voicemail settings list only the messaging apps that are installed. -->
+        <package android:name="com.google.android.apps.messaging" />
+        <package android:name="com.google.android.apps.googlevoice" />
+        <package android:name="com.whatsapp" />
+        <package android:name="org.thoughtcrime.securesms" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="com.facebook.orca" />
+        <package android:name="com.google.android.dialer" />
+        <package android:name="com.att.mobile.android.vvm" />
+        <!-- Apps Delta's links open things in (Gmail, Calendar). -->
+        <package android:name="com.google.android.gm" />
+        <package android:name="com.google.android.calendar" />
+        <!-- Weather apps the Today screen's weather card can open. -->
+        <package android:name="com.google.android.apps.weather" />
+        <package android:name="mobi.lockdown.weather" />
+        <package android:name="co.windyapp.android" />
+        <package android:name="com.accuweather.android" />
+        <package android:name="com.weather.Weather" />
+        <package android:name="com.wunderground.android.weather" />
+        <package android:name="com.yahoo.mobile.client.android.weather" />
+        <package android:name="com.samruston.weather" />
+    </queries>
+</manifest>

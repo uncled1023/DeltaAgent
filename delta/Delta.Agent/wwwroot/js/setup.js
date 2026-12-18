@@ -1,0 +1,106 @@
+// The setup guide (docs/orchestrator.md, "First-time setup"): opened after the account is made, and from Settings. Each
+// step is read from what's really there (/setup/progress), so it shows what's left in any order, and checks again while open.
+import { api, h, icon, button, toast, attempt, field, workspaceTitle, SignedOut } from './ui.js';
+import * as seal from './seal.js';
+
+let section, list, poll;
+
+/** Shown inside Settings (its sidebar and heading are Settings'). */
+export function mount(s) {
+  section = s;
+  list = h('div', { class: 'guide' });
+  section.append(
+    h('div', { class: 'stack' },
+      h('p', { class: 'hint', text: 'Delta itself keeps no data: it asks your workspaces. Personal is the first, on this server. Each step below checks itself.' }),
+      list));
+}
+
+export function show() {
+  clearInterval(poll);
+  refresh();
+  poll = setInterval(() => { if (!document.hidden) refresh(); }, 5000);  // Settings calls hide() when it's left
+}
+
+export function hide() { clearInterval(poll); poll = 0; }
+
+let busy = false;
+async function refresh() {
+  if (busy || document.activeElement?.closest?.('.guide input')) return;  // not while the key is being typed
+  busy = true;
+  try {
+    const [p, st] = await Promise.all([api('GET', '/setup/progress'), seal.status().catch(() => null)]);
+    draw(p, !!st?.approved);
+  } catch (e) {
+    if (!(e instanceof SignedOut)) list.replaceChildren(h('p', { class: 'empty bad', text: `Couldn't ask Delta: ${e.message}` }));
+  } finally {
+    busy = false;
+  }
+}
+
+function draw(p, browserApproved) {
+  const ws = p.personal, title = workspaceTitle(ws.name);
+  const steps = [
+    step(p.phone && p.phoneApproved, 'Your phone',
+      p.phone ? 'In the app: Settings → Devices and encryption → Set up. Write down the recovery key it shows; it’s the only way back if you lose every device.'
+        : 'Pair the Delta app: make a code under Devices, and type it in the app.',
+      link('Devices', '#settings/devices')),
+    step(browserApproved, 'This browser',
+      'Under Devices → Encryption, add this browser, then approve it on the phone. Then it can approve workspaces and ask Delta Host.',
+      link('Devices', '#settings/devices')),
+    step(p.deltaKey, "Delta's model key", "What Delta thinks with: an Anthropic API key (console.anthropic.com → API keys). Each workspace has its own.",
+      p.deltaKey ? null : keyForm()),
+    step(ws.exists && ws.approved, `${title}, on this server`,
+      !ws.exists ? (p.host ? `Delta Host installs and pairs it. Then compare its fingerprint and approve it.` : 'Delta Host isn’t running here: install-service.ps1 installs it.')
+        : !ws.approved ? 'It’s here. Open it, check its fingerprint matches, and approve it.' : 'Here and approved.',
+      !ws.exists && p.host ? createButton(ws.name, browserApproved)
+        : ws.exists && !ws.approved ? link('Open it', `#settings/workspace/${encodeURIComponent(ws.name)}`) : null),
+    step(ws.running, `${title}'s model key and connectors`,
+        ws.running ? 'It’s reading.' : 'On its page: its own model key (Model and desks tab), then Add a connector (Home Assistant, mail, Monarch, the bridges). It starts once one is connected.',
+        ws.exists && !ws.running ? link('Open it', `#settings/workspace/${encodeURIComponent(ws.name)}/model`) : null),
+    step(ws.open, `Open ${title} to Delta`,
+      ws.open ? 'Open: Delta sees it in full.'
+        : `On its Privacy tab, Open or Sealed: “Open: Delta sees everything”, then Save. Until then Delta gets only cleaned answers from it, and its text stays on this machine, so it can’t use the GPU’s local model.`,
+      ws.exists && ws.approved && !ws.open ? link('Open it', `#settings/workspace/${encodeURIComponent(ws.name)}/privacy`) : null),
+    step(p.workspaces > 1, 'More workspaces (optional)', 'Work, a club or board: each its own program with its own connectors and model account, Sealed until you open it up.',
+      link('Workspaces', '#settings'), true),
+  ];
+  const left = steps.filter(s => !s.done && !s.optional).length;
+  list.replaceChildren(h('div', { class: 'card' }, h('div', { class: 'rows' }, steps.map(s => s.node))),
+    h('div', { class: 'guide-end' },
+      h('p', { class: 'hint', text: left ? `${left} step${left === 1 ? '' : 's'} left. You can leave and come back: Settings → Set up guide.` : 'Done.' }),
+      h('a', { class: `btn ${left ? 'soft' : 'primary'}`, href: '#today', text: left ? 'Later: go to Today' : 'Go to Today' })));
+}
+
+function step(done, title, text, action, optional = false) {
+  const node = h('div', { class: `row guide-step${done ? ' done' : ''}` },
+    h('span', { class: 'row-icon' }, icon(done ? 'check' : optional ? 'add' : 'hourglass', 20)),
+    h('div', { class: 'text' }, h('div', { class: 'title', text: title }), h('div', { class: 'sub', text })),
+    done ? null : action);
+  return { node, done, optional };
+}
+
+const link = (text, href) => h('a', { class: 'btn soft small', href, text });
+
+function keyForm() {
+  const input = h('input', { type: 'password', placeholder: 'sk-ant-…', attrs: { autocomplete: 'off', spellcheck: 'false' } });
+  const save = button('Save', { kind: 'primary small', onclick: async () => {
+    if (await attempt("Couldn't save it", () => api('PUT', '/delta/key', { key: input.value.trim() }))) {
+      input.value = '';
+      input.blur();
+      toast('Saved.');
+      refresh();
+    }
+  } });
+  return h('div', { class: 'guide-key' }, field('Key', input), save);
+}
+
+function createButton(name, can) {
+  if (!can) return h('span', { class: 'hint', text: 'Approve this browser first.' });
+  return button(`Create ${workspaceTitle(name)}`, { kind: 'primary small', onclick: async () => {
+    toast(`Creating ${workspaceTitle(name)}…`);
+    if (await attempt("Delta Host couldn't create it", () => seal.askHost('create', name))) {
+      toast(`${workspaceTitle(name)} is running. Approve it once its fingerprint matches.`);
+      location.hash = `#settings/workspace/${encodeURIComponent(name)}`;
+    }
+  } });
+}

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delta Notebook</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=block">
+<style>
+  :root { color-scheme: dark; --page: #0b0c10; --ink: #eceef3; --muted: #9aa1b4;
+    --bg1: #0c1024; --bg2: #141a3d; --bg3: #1f2760; --text: #eef0ff; --text2: #aab2d8; --text3: #7a83b3;
+    --card: #1b2148; --chip: #252d5c; --chip-ink: #cdd5ff; --act: #8f9dff; --act-ink: #10164a; --accent: #8f9dff; --warn: #ffd98a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/22px Roboto, system-ui, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1 { font: 600 24px/30px system-ui; margin: 0 0 6px; }
+  h2.sec { font: 600 20px/26px system-ui; margin: 44px 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 24px; max-width: 76ch; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 28px; justify-items: center; }
+  .opt { width: 340px; display: flex; flex-direction: column; gap: 10px; }
+  .opt h3 { font: 600 17px/22px system-ui; margin: 0; }
+  .opt p { margin: 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+  .ms { font-family: "Material Symbols Rounded"; font-style: normal; line-height: 1; display: inline-block; font-feature-settings: "liga"; font-size: 20px; font-variation-settings: "FILL" 1; }
+  .phone { position: relative; width: 340px; height: 720px; border-radius: 44px; overflow: hidden; border: 8px solid #1b1e27; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: linear-gradient(175deg, var(--bg1), var(--bg2) 55%, var(--bg3)); color: var(--text); }
+  .status { display: flex; justify-content: space-between; font: 700 12px/16px system-ui; opacity: .8; padding: 12px 22px 0; }
+  .topbar { display: flex; align-items: center; gap: 14px; padding: 10px 18px 2px; }
+  .topbar .ms { font-size: 24px; color: var(--text2); }
+  .topbar b { font: 700 18px/24px system-ui; flex: 1; }
+  .body { flex: 1; overflow: hidden; padding: 8px 14px 0; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--card); border-radius: 22px; box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 2px 6px rgba(0,0,0,.25), 0 12px 26px rgba(0,0,0,.3); }
+  .sechead { font: 700 11px/14px system-ui; letter-spacing: .08em; color: var(--text3); padding: 6px 6px 0; display: flex; justify-content: space-between; align-items: center; }
+  .sechead .ms { font-size: 18px; }
+  .seg { display: flex; background: #141a3d; border-radius: 16px; padding: 4px; gap: 4px; }
+  .seg span { flex: 1; text-align: center; padding: 7px 0; border-radius: 12px; font: 700 13px/18px system-ui; color: var(--text2); }
+  .seg span.on { background: var(--act); color: var(--act-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.45); }
+  .field { display: flex; align-items: center; gap: 8px; background: #141a3d; border-radius: 16px; padding: 10px 14px; color: var(--text3); font-size: 14px; }
+  .field .ms { font-size: 18px; }
+  .fact { display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; font: 400 14px/19px system-ui; }
+  .fact + .fact { border-top: 1px solid rgba(255,255,255,.06); }
+  .fact .star { color: var(--warn); font-size: 18px; margin-top: 1px; }
+  .fact .star.off { color: var(--text3); font-variation-settings: "FILL" 0; }
+  .fact small { display: block; color: var(--text3); font-size: 11px; margin-top: 2px; }
+  .mem { padding: 13px 14px; display: flex; flex-direction: column; gap: 4px; }
+  .mem .t { font: 700 14px/19px system-ui; }
+  .mem .d { font: 400 11px/14px system-ui; color: var(--text3); }
+  .mem .s { font: 400 13px/18px system-ui; color: var(--text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pills { display: flex; gap: 6px; margin-top: 4px; }
+  .pill { font: 700 11px/20px system-ui; padding: 0 9px; border-radius: 10px; background: var(--chip); color: var(--chip-ink); display: inline-flex; gap: 4px; align-items: center; }
+  .pill .ms { font-size: 13px; }
+  .ico { width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; flex: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 3px 8px rgba(0,0,0,.25); }
+  .ico .ms { font-size: 18px; }
+  .row { display: flex; gap: 12px; align-items: flex-start; }
+  .grow { flex: 1; min-width: 0; }
+  .chipline { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 14px; }
+  .fchip { font: 700 12px/16px system-ui; padding: 7px 11px; border-radius: 14px; background: var(--chip); color: var(--chip-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 4px 10px rgba(0,0,0,.2); display: inline-flex; gap: 5px; align-items: center; }
+  .fchip .ms { font-size: 14px; color: var(--warn); }
+  .profile { padding: 14px; display: flex; gap: 12px; align-items: center; }
+  .av { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font: 700 16px/1 system-ui; background: #b9c6ff; color: #18205a; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 3px 8px rgba(0,0,0,.25); }
+  .rail { position: relative; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; }
+  .rail::before { content: ""; position: absolute; left: 7px; top: 6px; bottom: 0; width: 2px; background: #2a3270; border-radius: 1px; }
+  .rail .dot { position: absolute; left: -19px; top: 16px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px #141a3d; }
+  .rail .card { position: relative; }
+  .tabs { display: flex; gap: 10px; padding: 8px 14px 18px; background: #1b2148; border-top: 1px solid rgba(255,255,255,.07); }
+  .tabs span { flex: 1; text-align: center; padding: 6px 0; border-radius: 14px; background: #252d5c; font: 400 10px/14px system-ui; color: var(--text2); }
+  .tabs span .ms { display: block; margin: 0 auto 1px; font-size: 18px; }
+  .tabs span.on { background: var(--act); color: var(--act-ink); }
+  .fab { position: absolute; right: 18px; bottom: 86px; width: 52px; height: 52px; border-radius: 19px; display: grid; place-items: center; background: var(--act); color: var(--act-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 8px 18px rgba(110,125,255,.45); }
+  .fab .ms { font-size: 26px; }
+  .scrim { position: absolute; inset: 0; background: rgba(5,7,18,.55); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--card); border-radius: 28px 28px 0 0; padding: 10px 18px 22px; box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 -10px 30px rgba(0,0,0,.4); display: flex; flex-direction: column; gap: 12px; }
+  .handle { width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); margin: 0 auto; }
+  .big { font: 700 19px/25px system-ui; }
+  .sub { font: 400 12px/16px system-ui; color: var(--text3); }
+  .para { font: 400 14px/20px system-ui; color: var(--text2); }
+  .lbl { font: 700 11px/14px system-ui; letter-spacing: .08em; color: var(--text3); margin-top: 2px; }
+  .li { display: flex; gap: 10px; align-items: flex-start; font: 400 13px/18px system-ui; padding: 8px 12px; background: #222a5a; border-radius: 14px; }
+  .li .ms { font-size: 16px; color: var(--text3); margin-top: 1px; }
+  .li .keep { margin-left: auto; color: var(--accent); font: 700 12px/18px system-ui; white-space: nowrap; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn { height: 44px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 7px; font: 700 14px/1 system-ui; background: var(--chip); color: var(--chip-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.07); }
+  .btn.primary { background: var(--act); color: var(--act-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 6px 16px rgba(110,125,255,.35); }
+  .btn .ms { font-size: 18px; }
+  .legend { color: var(--muted); font-size: 13px; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Notebook</h1>
+  <p class="lead">What Delta knows about you ("About you" facts: pinned ones are always in mind, the rest recalled when relevant) and what it remembers (topics it filed away from your conversations). Three ways to lay it out, then how a memory opens.</p>
+
+  <div class="grid">
+    <!-- A: one page, two sections -->
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>3:02</span><span>5G · 82%</span></div>
+      <div class="topbar"><span class="ms">arrow_back</span><b>Notebook</b><span class="ms">search</span></div>
+      <div class="body">
+        <div class="sechead"><span>ABOUT YOU</span><span style="text-transform:none;letter-spacing:0;font-weight:400">★ always in mind</span></div>
+        <div class="card">
+          <div class="fact"><span class="ms star">star</span><div class="grow">My wife is Robin; we got married June 14th, 2025 in Portland</div></div>
+          <div class="fact"><span class="ms star">star</span><div class="grow">Works on HGC events and the Hillside Gardens board</div></div>
+          <div class="fact"><span class="ms star off">star</span><div class="grow">Prefers texts over calls for quick things<small>from "Morning brief" · Nov 25</small></div></div>
+          <div class="fact" style="color:var(--text3)"><span class="ms" style="font-size:18px">add</span><div class="grow">Add something Delta should know…</div></div>
+        </div>
+        <div class="sechead"><span>MEMORIES</span><span>48</span></div>
+        <div class="card mem"><div class="t">Checked Jordan's day schedule</div><div class="d">Wed, Nov 25</div><div class="s">Asked about the day's schedule; the calendar was clear and one reminder, "Drop off the library books", was overdue.</div></div>
+        <div class="card mem"><div class="t">Podcast app check and morning brief</div><div class="d">Wed, Nov 25</div><div class="s">Asked whether the podcast app is installed; then a morning brief: weather, Robin's grocery list…</div><div class="pills"><span class="pill"><span class="ms">lightbulb</span>2 facts</span><span class="pill"><span class="ms">checklist</span>1 open</span></div></div>
+        <div class="card mem"><div class="t">Reading a note about the eye exam</div><div class="d">Tue, Nov 24</div><div class="s">Read a photographed note: "Eye exam Thursday 2:15 PM". Nothing was set.</div></div>
+      </div>
+      <div class="tabs"><span><span class="ms">wb_sunny</span>Today</span><span><span class="ms">chat</span>Chat</span><span><span class="ms">checklist</span>Loops</span><span><span class="ms">flight</span>Trips</span><span class="on"><span class="ms">more_horiz</span>More</span></div>
+    </div></div>
+    <h3>A · One page, two sections</h3>
+    <p>"About you" first as a card of facts (star = always in mind, tap to edit, the last row adds one), then memories as cards with how many facts and open items each has. Search in the top bar covers both.</p></div>
+
+    <!-- B: switch -->
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>3:02</span><span>5G · 82%</span></div>
+      <div class="topbar"><span class="ms">arrow_back</span><b>Notebook</b><span class="ms">search</span></div>
+      <div class="body">
+        <div class="seg"><span>About you <b style="opacity:.7">6</b></span><span class="on">Memories <b style="opacity:.7">48</b></span></div>
+        <div class="sechead"><span>THIS WEEK</span></div>
+        <div class="card mem"><div class="row"><span class="ico" style="background:#b9c6ff;color:#18205a"><span class="ms">event</span></span><div class="grow"><div class="t">Checked Jordan's day schedule</div><div class="s">Asked about the day's schedule; the calendar was clear and one reminder was overdue.</div></div></div></div>
+        <div class="card mem"><div class="row"><span class="ico" style="background:#ffd98a;color:#5a3a00"><span class="ms">wb_sunny</span></span><div class="grow"><div class="t">Podcast app check and morning brief</div><div class="s">Asked whether the podcast app is installed; then a morning brief…</div></div></div></div>
+        <div class="card mem"><div class="row"><span class="ico" style="background:#9ff0d0;color:#0c4a36"><span class="ms">photo_camera</span></span><div class="grow"><div class="t">Reading a note about the eye exam</div><div class="s">Read a photographed note: "Eye exam Thursday 2:15 PM".</div></div></div></div>
+        <div class="sechead"><span>EARLIER IN NOVEMBER</span></div>
+        <div class="card mem"><div class="row"><span class="ico" style="background:#d3c4ff;color:#2e1a6b"><span class="ms">flight</span></span><div class="grow"><div class="t">Felix's travel accommodation delays</div><div class="s">How many times Felix has been delayed planning his travel…</div></div></div></div>
+      </div>
+      <div class="fab"><span class="ms">add</span></div>
+      <div class="tabs"><span><span class="ms">wb_sunny</span>Today</span><span><span class="ms">chat</span>Chat</span><span><span class="ms">checklist</span>Loops</span><span><span class="ms">flight</span>Trips</span><span class="on"><span class="ms">more_horiz</span>More</span></div>
+    </div></div>
+    <h3>B · A switch, like Loops</h3>
+    <p>"About you / Memories" switch at the top. Memories are grouped by time (This week, Earlier in November…), each led by an icon for what it was about. + adds a fact.</p></div>
+
+    <!-- C: profile card + timeline -->
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>3:02</span><span>5G · 82%</span></div>
+      <div class="topbar"><span class="ms">arrow_back</span><b>Notebook</b><span class="ms">search</span></div>
+      <div class="body">
+        <div class="card">
+          <div class="profile"><span class="av">JE</span><div class="grow"><div class="t" style="font:700 15px/20px system-ui">What Delta knows about you</div><div class="sub">6 facts · 2 always in mind</div></div><span class="ms" style="color:var(--text2)">chevron_right</span></div>
+          <div class="chipline"><span class="fchip"><span class="ms">star</span>Wife: Robin</span><span class="fchip"><span class="ms">star</span>Married June 14, 2025</span><span class="fchip">Hillside Gardens board</span><span class="fchip">+3</span></div>
+        </div>
+        <div class="sechead"><span>WHAT DELTA REMEMBERS</span></div>
+        <div class="rail">
+          <div class="card mem"><span class="dot"></span><div class="d">Today</div><div class="t">Checked Jordan's day schedule</div><div class="s">The calendar was clear; one reminder was overdue.</div></div>
+          <div class="card mem"><span class="dot"></span><div class="d">Today</div><div class="t">Podcast app check and morning brief</div><div class="s">Then a morning brief: weather, Robin's grocery list…</div></div>
+          <div class="card mem"><span class="dot" style="background:#3a4380"></span><div class="d">Yesterday</div><div class="t">Reading a note about the eye exam</div><div class="s">"Eye exam Thursday 2:15 PM". Nothing was set.</div></div>
+        </div>
+      </div>
+      <div class="tabs"><span><span class="ms">wb_sunny</span>Today</span><span><span class="ms">chat</span>Chat</span><span><span class="ms">checklist</span>Loops</span><span><span class="ms">flight</span>Trips</span><span class="on"><span class="ms">more_horiz</span>More</span></div>
+    </div></div>
+    <h3>C · Profile card and a timeline</h3>
+    <p>A compact "what Delta knows about you" card up top (pinned facts as chips; tap it for the full list), and memories down a timeline. Feels like a journal; facts are one tap away.</p></div>
+  </div>
+
+  <h2 class="sec">Opening a memory</h2>
+  <p class="lead">Both show the title, when, the summary, its facts (keep each in "About you" with one tap) and open items, with Edit and Forget. Today's version is a page of plain text boxes.</p>
+  <div class="grid">
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>3:02</span><span>5G · 82%</span></div>
+      <div class="topbar" style="opacity:.4"><span class="ms">arrow_back</span><b>Notebook</b></div>
+      <div class="body" style="opacity:.4"><div class="card mem"><div class="t">Checked Jordan's day schedule</div></div></div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="handle"></div>
+        <div><div class="big">Podcast app check and morning brief</div><div class="sub">Wed, Nov 25 · 9:14 AM</div></div>
+        <div class="para">Asked whether the podcast app is installed; Delta can't see installed apps and suggested the app library. Then a morning brief: weather in Ridgeview, Robin's grocery list and an overdue reminder.</div>
+        <div class="lbl">FACTS</div>
+        <div class="li"><span class="ms">lightbulb</span>Robin keeps the grocery list<span class="keep">Keep</span></div>
+        <div class="li"><span class="ms">lightbulb</span>Listens to podcasts on the phone<span class="keep">Keep</span></div>
+        <div class="lbl">OPEN</div>
+        <div class="li"><span class="ms">radio_button_unchecked</span>Drop off the library books (overdue)</div>
+        <div class="actions"><div class="btn primary"><span class="ms">edit</span>Edit</div><div class="btn"><span class="ms">delete</span>Forget</div></div>
+      </div>
+    </div></div>
+    <h3>Pull-up sheet</h3>
+    <p>Like Loops: read, keep a fact, or forget it, then swipe away. Edit opens the fields right in the sheet.</p></div>
+
+    <div class="opt"><div class="phone"><div class="screen">
+      <div class="status"><span>3:02</span><span>5G · 82%</span></div>
+      <div class="topbar"><span class="ms">arrow_back</span><b>Memory</b><span class="ms">edit</span></div>
+      <div class="body">
+        <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:10px">
+          <div><div class="big">Podcast app check and morning brief</div><div class="sub">Wed, Nov 25 · 9:14 AM</div></div>
+          <div class="para">Asked whether the podcast app is installed; Delta can't see installed apps and suggested the app library. Then a morning brief: weather in Ridgeview, Robin's grocery list and an overdue reminder.</div>
+        </div>
+        <div class="sechead"><span>FACTS</span><span style="color:var(--accent);letter-spacing:0;text-transform:none">Keep all</span></div>
+        <div class="card" style="padding:8px;display:flex;flex-direction:column;gap:6px">
+          <div class="li"><span class="ms">lightbulb</span>Robin keeps the grocery list<span class="keep">Keep</span></div>
+          <div class="li"><span class="ms">lightbulb</span>Listens to podcasts on the phone<span class="keep">Keep</span></div>
+        </div>
+        <div class="sechead"><span>OPEN</span></div>
+        <div class="card" style="padding:8px"><div class="li"><span class="ms">radio_button_unchecked</span>Drop off the library books (overdue)</div></div>
+        <div class="btn" style="margin-top:4px"><span class="ms">delete</span>Forget this memory</div>
+      </div>
+      <div class="tabs"><span><span class="ms">wb_sunny</span>Today</span><span><span class="ms">chat</span>Chat</span><span><span class="ms">checklist</span>Loops</span><span><span class="ms">flight</span>Trips</span><span class="on"><span class="ms">more_horiz</span>More</span></div>
+    </div></div>
+    <h3>Full page</h3>
+    <p>More room: sections in cards, "Keep all", the pencil in the top bar turns the text into fields. Back returns to the list.</p></div>
+  </div>
+  <p class="legend">Facts in "About you" open a small sheet: edit the text, pin or unpin (always in mind), or forget it.</p>
+</div>
+</body>
+</html>

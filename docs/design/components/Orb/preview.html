@@ -1,0 +1,63 @@
+<!-- @dsCard group="Delta" height=380 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
+<style>
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: "Material Symbols Rounded"; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+<style>
+  .wrap { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-5); background: linear-gradient(var(--ground-top), var(--ground) 55%, var(--ground-deep)); }
+  .status { font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  .states { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; margin-top: var(--space-3); }
+  .states button { height: var(--control-sm); padding: 0 14px; border: 0; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: 500 14px/20px var(--font-sans); cursor: pointer; }
+  .states button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+</style>
+<div class="wrap">
+  <canvas id="orb" width="440" height="440" style="width:220px;height:220px" aria-label="Delta's orb"></canvas>
+  <div class="status">Here for you</div>
+  <div class="states">
+    <button data-state="idle" aria-pressed="true">Idle</button><button data-state="listening">Listening</button><button data-state="thinking">Thinking</button>
+    <button data-state="speaking">Speaking</button><button data-state="happy">Happy</button><button data-state="offline">Offline</button>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('orb'), ctx = cv.getContext('2d');
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const P = {
+  idle: ['--orb-idle','--orb-glow','--orb-cyan','--orb-violet'], listening: ['--orb-cyan','#66d9e8','#3bc9db','--orb-glow'],
+  thinking: ['--orb-thinking','#b197fc','--orb-thinking-hot','#4c6ef5'], speaking: ['#3b5bdb','--orb-glow','#15aabf','--orb-violet'],
+  happy: ['--orb-happy','#63e6be','#94d82d','#3bc9db'], offline: ['--orb-offline','#adb5bd','#868e96','#6c757d'] };
+let state = 'idle', since = 0, cols = null;
+const hex = c => { c = c.startsWith('--') ? css(c) : c; c = c.replace('#',''); return [0,2,4].map(i => parseInt(c.substr(i,2),16)); };
+const mix = (a,b,k) => a.map((v,i) => v + (b[i]-v)*k);
+const rgba = (c,a) => `rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
+function glow(x,y,r,c,a){ const g = ctx.createRadialGradient(x,y,0,x,y,r); g.addColorStop(0,rgba(c,a)); g.addColorStop(.45,rgba(c,a*.4)); g.addColorStop(1,rgba(c,0)); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); }
+function frame(ms){
+  const t = ms/1000, s = cv.width, cx = s/2, cy = s/2;
+  const target = P[state].map(hex); cols = cols ? cols.map((c,i)=>mix(c,target[i],.08)) : target;
+  const [c0,c1,c2,c3] = cols; ctx.clearRect(0,0,s,s);
+  const lv = state==='listening' ? .5+.5*Math.sin(t*5)*Math.sin(t*1.7) : 0, sp = state==='speaking' ? .5+.5*Math.sin(t*7.3)*Math.sin(t*2.9) : 0;
+  const core = s*.27*(1+.03*Math.sin(t*1.4)+.14*lv+.06*sp+(state==='happy'?.14*Math.exp(-(t-since)*3.2)*Math.abs(Math.sin((t-since)*9)):0));
+  glow(cx,cy,Math.min(core*2.2,s/2),c1,state==='offline'?.18:.42);
+  const ringR = core*1.42; ctx.lineCap='round';
+  if (state==='thinking'){ const a=t*4.2%6.283, b=-t*3%6.283; ctx.lineWidth=core*.07; ctx.strokeStyle=rgba(c1,.95); ctx.beginPath(); ctx.arc(cx,cy,ringR,a,a+2.1); ctx.stroke(); ctx.strokeStyle=rgba(c2,.9); ctx.beginPath(); ctx.arc(cx,cy,ringR*1.13,b,b+1.4); ctx.stroke(); }
+  else { ctx.lineWidth=core*.045; ctx.strokeStyle=rgba(c1,state==='offline'?.25:.4); ctx.beginPath(); ctx.arc(cx,cy,ringR,0,7); ctx.stroke();
+    if (state!=='offline'){ const a=t*(state==='listening'?2.8:.8)%6.283; ctx.lineWidth=core*.07; for(let i=0;i<12;i++){ ctx.strokeStyle=rgba(mix(c1,[255,255,255],.4),.95*(1-i/12)); ctx.beginPath(); ctx.arc(cx,cy,ringR,a-(i+1)*.145,a-i*.145); ctx.stroke(); } } }
+  ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,core,0,7); ctx.clip();
+  const bg = ctx.createRadialGradient(cx,cy-core*.1,0,cx,cy,core*1.2); bg.addColorStop(0,rgba(mix(c0,[0,0,0],.55),1)); bg.addColorStop(1,rgba(mix(c0,[0,0,0],.88),1)); ctx.fillStyle=bg; ctx.fillRect(0,0,s,s);
+  ctx.globalCompositeOperation='screen'; const k = state==='offline'?0:(.35+.9*(state==='thinking'?1.3:state==='idle'?.35:1));
+  [[0,1.1,.8,.78,c0],[2.1,.7,1.3,.72,c1],[4.2,1.5,.9,.66,c2],[1.05,.9,1.7,.6,c3]].forEach(([p,wx,wy,sz,c])=>glow(cx+core*.5*Math.sin(t*k*wx+p),cy+core*.5*Math.cos(t*k*wy+p*1.3),core*sz,c,.9));
+  glow(cx,cy,core*(.32+.05*Math.sin(t*2.2)+.25*lv+.12*sp)*1.6,mix(c1,[255,255,255],.6),state==='offline'?.25:.85);
+  ctx.globalCompositeOperation='source-over';
+  const hl = ctx.createRadialGradient(cx-core*.3,cy-core*.6,0,cx-core*.3,cy-core*.6,core*.5); hl.addColorStop(0,'rgba(255,255,255,.5)'); hl.addColorStop(1,'rgba(255,255,255,0)'); ctx.fillStyle=hl; ctx.fillRect(0,0,s,s);
+  ctx.restore(); ctx.lineWidth=core*.035; ctx.strokeStyle=rgba(mix(c1,[255,255,255],.5),state==='offline'?.3:.6); ctx.beginPath(); ctx.arc(cx,cy,core,0,7); ctx.stroke();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(frame);
+}
+document.querySelectorAll('[data-state]').forEach(b => b.onclick = () => { state = b.dataset.state; since = performance.now()/1000;
+  document.querySelectorAll('[data-state]').forEach(x => x.setAttribute('aria-pressed', x===b)); if (matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(frame); });
+requestAnimationFrame(frame);
+</script>

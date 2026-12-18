@@ -1,0 +1,205 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Delta.Agent;
+
+/// <summary>What a note about someone is.</summary>
+[JsonConverter(typeof(CamelCaseEnum<PersonNoteKind>))]
+public enum PersonNoteKind
+{
+    /// <summary>Something lasting: family, likes, health, work, dates, wants.</summary>
+    Fact,
+
+    /// <summary>What's going on with them lately.</summary>
+    Now,
+}
+
+/// <summary>What a fact about someone is about.</summary>
+[JsonConverter(typeof(CamelCaseEnum<PersonTopic>))]
+public enum PersonTopic
+{
+    Family,
+    Likes,
+    Dislikes,
+    Food,
+    Health,
+    Work,
+    Home,
+    Dates,
+
+    /// <summary>Things they said they want or need: gift ideas.</summary>
+    Wants,
+
+    Other,
+}
+
+/// <summary>Where a note about someone stands.</summary>
+[JsonConverter(typeof(CamelCaseEnum<PersonNoteStatus>))]
+public enum PersonNoteStatus
+{
+    /// <summary>A fact waiting for the user's OK.</summary>
+    Pending,
+
+    Kept,
+
+    /// <summary>The user said no: not noted again.</summary>
+    TurnedDown,
+
+    /// <summary>The user took it away: not noted again.</summary>
+    Removed,
+}
+
+/// <summary>Where a note about someone came from.</summary>
+[JsonConverter(typeof(CamelCaseEnum<PersonNoteSource>))]
+public enum PersonNoteSource
+{
+    /// <summary>Their texts with the user.</summary>
+    Texts,
+
+    /// <summary>Their email.</summary>
+    Email,
+
+    /// <summary>The user said it.</summary>
+    User,
+
+    /// <summary>Something the user saved (a meeting, a note: <see cref="Captures"/>), named by its source ref.</summary>
+    Capture,
+}
+
+/// <summary>Where something a person usually needs stands.</summary>
+[JsonConverter(typeof(CamelCaseEnum<PersonNeedStatus>))]
+public enum PersonNeedStatus
+{
+    Kept,
+
+    /// <summary>The user said it's wrong: not found again.</summary>
+    Removed,
+}
+
+/// <summary>A note about someone, as an engine keeps it (<see cref="PersonNote"/>).</summary>
+[EntityTypeConfiguration(typeof(StoredPersonNoteConfiguration))]
+public sealed class StoredPersonNote
+{
+    public long Id { get; set; }
+
+    /// <summary>Who it's about, as named (compared without case).</summary>
+    public required string Person { get; set; }
+
+    public PersonNoteKind Kind { get; set; }
+
+    public PersonTopic Topic { get; set; }
+
+    public string Text { get; set; } = "";
+
+    /// <summary>The evidence, briefly.</summary>
+    public string Why { get; set; } = "";
+
+    /// <summary>For something going on now: a question to ask next time; null once asked (or answered without asking).</summary>
+    public string? Ask { get; set; }
+
+    /// <summary>For something going on now: the day it stops mattering.</summary>
+    public DateOnly? Until { get; set; }
+
+    public PersonNoteStatus Status { get; set; }
+
+    public PersonNoteSource Source { get; set; }
+
+    /// <summary>For one from something saved: which (<c>capture:12</c>); null when it's not known (from before that was kept).</summary>
+    public string? SourceRef { get; set; }
+
+    public DateTimeOffset Created { get; set; }
+
+    /// <summary>For something going on that was still ahead: the day it happens.</summary>
+    public DateOnly? Happens { get; set; }
+
+    /// <summary>The <see cref="People.NoteVersion"/> it was noted under.</summary>
+    public int Version { get; set; }
+
+    /// <summary>When its question went out in a "Talking with" notification (it goes out once).</summary>
+    public DateTimeOffset? AskNotified { get; set; }
+
+    public PersonNote ToNote() => new(Id, Person, Kind, Topic, Text, Why, Ask, Until, Status, Source, Created, Happens, Version, SourceRef);
+}
+
+internal sealed class StoredPersonNoteConfiguration : IEntityTypeConfiguration<StoredPersonNote>
+{
+    public void Configure(EntityTypeBuilder<StoredPersonNote> note)
+    {
+        note.Property(n => n.Person).UseCollation("NOCASE");
+        note.HasIndex(n => n.Person);
+    }
+}
+
+/// <summary>Something a person asks the user for again and again, as an engine keeps it (<see cref="PersonNeed"/>).</summary>
+[EntityTypeConfiguration(typeof(StoredPersonNeedConfiguration))]
+public sealed class StoredPersonNeed
+{
+    public long Id { get; set; }
+
+    /// <summary>Who asks (compared without case).</summary>
+    public required string Person { get; set; }
+
+    public string Need { get; set; } = "";
+
+    public int Times { get; set; }
+
+    public DateTimeOffset Last { get; set; }
+
+    public string? Before { get; set; }
+
+    public int? LeadDays { get; set; }
+
+    public int? EveryDays { get; set; }
+
+    /// <summary>The loops it was found in.</summary>
+    public List<long> LoopIds { get; set; } = [];
+
+    public PersonNeedStatus Status { get; set; }
+
+    public DateTimeOffset Updated { get; set; }
+
+    public PersonNeed ToNeed() => new(Id, Person, Need, Times, Last, Before, LeadDays, EveryDays, LoopIds, Status, Updated);
+}
+
+internal sealed class StoredPersonNeedConfiguration : IEntityTypeConfiguration<StoredPersonNeed>
+{
+    public void Configure(EntityTypeBuilder<StoredPersonNeed> need)
+    {
+        need.Property(n => n.Person).UseCollation("NOCASE");
+        need.HasIndex(n => n.Person);
+    }
+}
+
+/// <summary>How far one person's messages have been read for what to note about them.</summary>
+[EntityTypeConfiguration(typeof(PersonReadConfiguration))]
+public sealed class PersonRead
+{
+    /// <summary>Who (compared without case).</summary>
+    [Key]
+    public required string Person { get; set; }
+
+    /// <summary>The time of the latest message read.</summary>
+    public DateTimeOffset Through { get; set; }
+}
+
+internal sealed class PersonReadConfiguration : IEntityTypeConfiguration<PersonRead>
+{
+    public void Configure(EntityTypeBuilder<PersonRead> read) => read.Property(r => r.Person).UseCollation("NOCASE");
+}
+
+/// <summary>When learning about people last ran. One row.</summary>
+public sealed class PeopleState
+{
+    [Key]
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public int Id { get; set; } = 1;
+
+    /// <summary>The day the nightly read last ran.</summary>
+    public DateOnly? LastRun { get; set; }
+
+    /// <summary>When the weekly look for what people usually need last ran.</summary>
+    public DateTimeOffset? NeedsLooked { get; set; }
+}

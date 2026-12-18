@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delta Neural Orb</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Nunito+Sans:wght@400;600;700&display=swap">
+<style>
+  :root { color-scheme: dark; --bg1: #0c1024; --bg2: #141a3d; --bg3: #1f2760; --text: #eef0ff; --text2: #aab2d8; --chip: #252d5c; --chip-ink: #cdd5ff; --act: #8f9dff; --act-ink: #10164a; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: linear-gradient(175deg, var(--bg1), var(--bg2) 55%, var(--bg3)) fixed; color: var(--text); font: 400 15px/22px "Nunito Sans", system-ui, sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 24px max(16px, env(safe-area-inset-left, 0px)) 48px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  h1 { font: 600 26px/32px "Outfit", sans-serif; margin: 0; align-self: flex-start; }
+  .lead { color: var(--text2); margin: 0; max-width: 72ch; align-self: flex-start; }
+  .stage { position: relative; width: min(520px, 100%); aspect-ratio: 1; }
+  #big { width: 100%; height: 100%; display: block; }
+  .status { font: 400 16px/22px "Nunito Sans"; color: var(--text2); margin-top: -18px; min-height: 22px; }
+  .states { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .states button { height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--chip); color: var(--chip-ink); font: 600 14px/38px "Nunito Sans"; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 4px 10px rgba(0,0,0,.25); }
+  .states button[aria-pressed="true"] { background: var(--act); color: var(--act-ink); }
+  .small { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 8px 18px 8px 8px; border-radius: 30px; background: #1b2148; box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 10px 26px rgba(0,0,0,.4); }
+  #small { width: 56px; height: 56px; }
+  .small span { color: var(--text2); font: 400 16px/22px "Nunito Sans"; }
+  .notes { max-width: 72ch; color: var(--text2); font-size: 14px; line-height: 21px; align-self: flex-start; }
+  .notes b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>The orb as a neural network</h1>
+  <p class="lead">Nodes of light through the whole shape, inside and out, wired by beams of energy to their neighbours. Signals fire along the connections; nodes flash as they arrive. States flow into each other: nodes glide to their new places in a slow sweep and connections fade out and in.</p>
+  <div class="stage"><canvas id="big" width="1040" height="1040" aria-label="Delta's orb"></canvas></div>
+  <div class="status" id="status">Here for you</div>
+  <div class="states" id="states">
+    <button data-state="idle" aria-pressed="true">Idle</button><button data-state="listening">Listening</button>
+    <button data-state="thinking">Thinking</button><button data-state="speaking">Speaking</button>
+    <button data-state="happy">Done</button><button data-state="tour">Tour</button>
+  </div>
+  <div class="small"><canvas id="small" width="112" height="112"></canvas><span>Ask Delta anything</span></div>
+  <div class="notes">
+    <p><b>Always:</b> every node drifts a little on its own and slow ripples run over the surface, so it never freezes. <b>Idle:</b> a brain-like sphere with the odd signal. <b>Listening:</b> it slowly expands and contracts, about one breath every three seconds, with signals flowing inward: waiting, taking your words in. <b>Thinking:</b> crystal forms, shimmering as signals cascade in bursts. <b>Speaking:</b> like a level meter: it settles a little smaller, each sound shoots the outer layers up and they fall back on their own; normal talk moves it visibly, the loudest bursts don't balloon. <b>Done:</b> a soft bounce and a burst of firing.</p>
+    <p>Tour steps through every state on its own, so you can watch the transitions. The small one is the same network at the size of the Today bar.</p>
+  </div>
+</div>
+<script>
+// ---------- colours: saturated jewel tones per state ----------
+const PAL = {
+  idle:      ['#3b5bdb', '#7048e8', '#1098ad', '#ae3ec9'],
+  listening: ['#0b7285', '#1098ad', '#3b5bdb', '#0ca678'],
+  thinking:  ['#6741d9', '#9c36b5', '#d6336c', '#4263eb'],
+  speaking:  ['#364fc7', '#1c7ed6', '#7048e8', '#0c8599'],
+  happy:     ['#087f5b', '#0ca678', '#1098ad', '#5c940d'],
+};
+const STATUS = { idle: 'Here for you', listening: 'Listening', thinking: 'Checking your calendar', speaking: 'Answering', happy: 'Reminder set' };
+const hex = c => [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16));
+const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+const len = v => Math.hypot(v[0], v[1], v[2]);
+const ease = f => f < .5 ? 4 * f * f * f : 1 - Math.pow(-2 * f + 2, 3) / 2;
+
+// ---------- shapes ----------
+const N = 160;
+function fib(n, r) { const p = [], g = Math.PI * (3 - Math.sqrt(5)); for (let i = 0; i < n; i++) { const y = 1 - (i / (n - 1)) * 2, rr = Math.sqrt(1 - y * y), th = g * i; p.push([Math.cos(th) * rr * r, y * r, Math.sin(th) * rr * r]); } return p; }
+function inBall(n, r0, r1) { const p = []; while (p.length < n) { const v = [rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1], d = len(v); if (d > 1 || d < .05) continue; const r = r0 + (r1 - r0) * Math.cbrt(rand()); p.push(v.map(x => x / d * r)); } return p; }
+const SHAPES = {
+  sphere: () => [...fib(96, 1), ...fib(36, .62), ...inBall(28, .1, .4)],
+  octahedron: () => { const V = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]], p = [], E = [];
+    for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) if (Math.abs(V[a].reduce((s, x, i) => s + x * V[b][i], 0)) < .1) E.push([a, b]);
+    E.forEach(([a, b]) => { for (let k = 0; k < 8; k++) { const f = k / 8; p.push(V[a].map((x, i) => x + (V[b][i] - x) * f)); } });
+    for (let i = 0; i < 6; i++) for (let k = 1; k <= 6; k++) p.push(V[i].map(x => x * k / 7));
+    while (p.length < N) p.push(inBall(1, .1, .55)[0]); return p.slice(0, N); },
+  cube: () => { const p = [], g = 5; for (let i = 0; i < g; i++) for (let j = 0; j < g; j++) for (let k = 0; k < g; k++) { const onEdge = [i, j, k].filter(x => x === 0 || x === g - 1).length >= 2; if (onEdge || (i + j + k) % 3 === 0) p.push([i, j, k].map(x => (x / (g - 1) * 2 - 1) * .68)); }
+    while (p.length < N) p.push(inBall(1, .05, .45)[0]); return p.slice(0, N); },
+};
+const SH = {};
+for (const k in SHAPES) {
+  const pts = SHAPES[k](); while (pts.length < N) pts.push(inBall(1, .1, .5)[0]); pts.length = N;
+  pts.sort((a, b) => (Math.atan2(a[2], a[0]) - Math.atan2(b[2], b[0])) || (a[1] - b[1]));
+  const edges = new Set();
+  for (let i = 0; i < N; i++) {
+    const d = []; for (let j = 0; j < N; j++) if (j !== i) d.push([len([pts[i][0] - pts[j][0], pts[i][1] - pts[j][1], pts[i][2] - pts[j][2]]), j]);
+    d.sort((a, b) => a[0] - b[0]); d.slice(0, 3).forEach(([dist, j]) => { if (dist < .62) edges.add(i < j ? `${i}-${j}` : `${j}-${i}`); });
+  }
+  SH[k] = { pts, edges };
+}
+
+// ---------- the network ----------
+let now = 0;
+const nodes = SH.sphere.pts.map((p, i) => ({ base: [...p], from: [...p], to: [...p], t0: 0, dur: 1, size: .65 + rand() * .7, hue: i % 4, flash: 0, phase: rand() * 6.283, depth: .6 + rand() * .6, ex: 0, exv: 0, grav: .75 + rand() * .45, spike: 0, spv: 0, freq: rand() }));
+const FX = { spikes: false, sparks: false, shockwave: false };  // tried; not used
+const sparks = [], waves = [];
+const edges = new Map();
+let shape = 'sphere';
+function setShape(name) {
+  if (name === shape) return;
+  shape = name;
+  const pts = SH[name].pts;
+  nodes.forEach((n, i) => {
+    n.from = [...n.base]; n.to = pts[i];
+    const sweep = (Math.atan2(pts[i][2], pts[i][0]) + Math.PI) / (2 * Math.PI);  // a wave around the shape
+    n.t0 = now + sweep * .7 + rand() * .15; n.dur = 1.5 + rand() * .5;
+  });
+  for (const e of edges.values()) e.target = 0;
+  for (const k of SH[name].edges) { const [a, b] = k.split('-').map(Number); const e = edges.get(k) ?? { a, b, s: 0, heat: 0 }; e.target = 1; edges.set(k, e); }
+}
+for (const k of SH.sphere.edges) { const [a, b] = k.split('-').map(Number); edges.set(k, { a, b, s: 1, target: 1, heat: 0 }); }
+
+const pulses = [];
+/** A signal from a node along one of its connections; dir > 0 prefers outward, < 0 inward. */
+function fire(from, depth, speed = 1, dir = 0) {
+  const out = []; for (const e of edges.values()) if (e.s > .5 && (e.a === from || e.b === from)) out.push(e);
+  if (!out.length) return;
+  let e = out[(rand() * out.length) | 0];
+  if (dir) { const alt = out[(rand() * out.length) | 0], other = x => x.a === from ? x.b : x.a, gain = x => dir * (len(nodes[other(x)].base) - len(nodes[from].base)); if (gain(alt) > gain(e)) e = alt; }
+  pulses.push({ e, from, to: e.a === from ? e.b : e.a, t: 0, dur: (.32 + rand() * .3) / speed, depth, dir });
+}
+
+// ---------- state ----------
+let state = 'idle', since = 0, cols = PAL.idle.map(hex), tilt = .38, spin = .22, angle = 0;
+const W = { listen: 0, speak: 0 };   // how much each state's motion applies (fades in and out)
+const envHist = [];
+let voice = 0, env = 0, syl = { next: 0, target: 0 }, crystalAt = 0, tourAt = 0, tourIx = 0;
+const TOUR = ['idle', 'listening', 'thinking', 'speaking', 'happy'];
+const TILT = { sphere: .38, octahedron: .55, cube: .6 };
+const SPIN = { idle: .2, listening: .22, thinking: .5, speaking: .3, happy: .25 };
+
+function enter(s) {
+  state = s; since = now;
+  document.getElementById('status').textContent = STATUS[s];
+  if (s === 'thinking') { crystalAt = now; setShape('octahedron'); } else setShape('sphere');
+  if (s === 'happy') for (let i = 0; i < 8; i++) fire((rand() * N) | 0, 0, 1.3, 1);
+}
+
+/** Level-meter motion: jumps up to a higher target at once, falls back on its own with gravity, never below 0. */
+function meter(x, v, target, grav, dt) {
+  if (target > x) return [x + (target - x) * Math.min(1, 28 * dt), 0];
+  v += grav * dt; x = Math.max(Math.max(0, target), x - v * dt);
+  return [x, x <= target ? 0 : v];
+}
+
+/** A strong syllable: embers off the surface, a ring of light. */
+function strong(power) {
+  if (FX.sparks) for (let k = 0; k < 7 + power * 6; k++) {
+    const n = nodes[(rand() * N) | 0], r = len(n.base); if (r < .8) continue;
+    const u = n.base.map(x => x / r), sp = .7 + rand() * 1.1;
+    sparks.push({ p: n.base.map(x => x * 1.05), v: u.map(x => x * sp + (rand() - .5) * .3), life: 1, hue: n.hue });
+  }
+  if (FX.shockwave) waves.push({ t0: now, power });
+}
+
+function step(dt) {
+  // the voice: you (listening) or Delta (speaking), syllable by syllable
+  if (state === 'listening') voice += (Math.max(0, .5 + .5 * Math.sin(now * 5.3) * Math.sin(now * 1.9) + .2 * Math.sin(now * 13)) - voice) * .2;
+  else voice *= .9;
+  if (state === 'speaking' && now >= syl.next) {
+    if (rand() < .14) { syl.target = 0; syl.next = now + .25 + rand() * .3; }
+    else { syl.target = .35 + .65 * rand(); if (syl.target > .72) strong(syl.target); syl.next = now + .13 + rand() * .17; for (let i = 0; i < 2; i++) { const src = nodes.findIndex((n, j) => j === ((rand() * N) | 0) && len(n.base) < .6); fire(src >= 0 ? src : (rand() * N) | 0, 0, 1.2, 1); } }
+  }
+  if (state !== 'speaking') syl.target = 0;
+  env += (syl.target - env) * (syl.target > env ? .45 : .2);  // sharp onsets; the nodes fall back on their own
+  envHist.push(env); if (envHist.length > 90) envHist.shift();
+
+  // everything eases: colours, angle, spin, and how much listening/speaking motion applies
+  const pal = PAL[state === 'tour' ? 'idle' : state].map(hex); cols = cols.map((c, i) => mix(c, pal[i], .025));
+  tilt += (TILT[shape] - tilt) * .02; spin += ((SPIN[state] ?? .2) - spin) * .02; angle += spin * dt;
+  W.listen += ((state === 'listening' ? 1 : 0) - W.listen) * .03;
+  W.speak += ((state === 'speaking' ? 1 : 0) - W.speak) * .03;
+
+  if (state === 'thinking' && now - crystalAt > 3.4) { crystalAt = now; setShape(shape === 'octahedron' ? 'cube' : 'octahedron'); }
+
+  nodes.forEach((n, i) => {
+    const f = n.t0 > now ? 0 : Math.min(1, (now - n.t0) / n.dur), e = ease(f);
+    for (let k = 0; k < 3; k++) n.base[k] = n.from[k] + (n.to[k] - n.from[k]) * e;
+    n.flash = Math.max(0, n.flash - dt * 1.6);
+    // speaking: the voice starts near the centre and reaches the outer layers ~0.2 s later; the outside
+    // moves a lot, the inside barely; each node rides its own spring (lags, overshoots a touch, settles)
+    const r = len(n.base), lag = Math.round(r * 13), heard = envHist[Math.max(0, envHist.length - 1 - lag)] ?? 0;
+    const u = n.base.map(x => x / (r || 1)), lat = Math.asin(Math.max(-1, Math.min(1, u[1]))), lon = Math.atan2(u[2], u[0]);
+    const band = .5 + .5 * Math.sin(lat * 4 + now * 5) * Math.sin(lon * 3 - now * 3);
+    // like a level meter: sound shoots it up at once; then it falls back on its own, speeding up like
+    // gravity, toward its resting size; new sound kicks it up again; it never gets pulled below rest
+    // compressed (like an audio compressor): normal talk moves it visibly, the loudest bursts don't balloon
+    const lvl = Math.pow(heard, .55);
+    const target = W.speak * Math.pow(r, 1.8) * n.depth * (.26 * lvl + .08 * heard * band);
+    [n.ex, n.exv] = meter(n.ex, n.exv, target, n.grav, dt);
+    // spikes: a scattered set of outer nodes, each on its own frequency, shoot out like a radial spectrum
+    const spec = heard * (.3 + .7 * Math.abs(Math.sin(now * (2.5 + n.freq * 7) + n.freq * 20)));
+    const st = FX.spikes && i % 6 === 0 && r > .85 ? W.speak * .5 * Math.pow(spec, 1.2) : 0;
+    [n.spike, n.spv] = meter(n.spike, n.spv, st, n.grav * 1.2, dt);
+  });
+  for (const [k, e] of edges) { e.s += (e.target - e.s) * .025; e.heat = Math.max(0, e.heat - dt * 2.5); if (e.target === 0 && e.s < .02) edges.delete(k); }
+
+  // firing
+  const rate = { idle: .8, listening: 2.5 + 5 * voice, thinking: 12, speaking: 3 + 4 * env, happy: 2 }[state] ?? 1;
+  if (rand() < rate * dt) { const outer = state === 'listening'; let src = (rand() * N) | 0; if (outer) for (let i = 0; i < 4 && len(nodes[src].base) < .85; i++) src = (rand() * N) | 0; fire(src, 0, 1, outer ? -1 : 0); }
+  if (state === 'thinking' && rand() < dt * 1.1) { const c = (rand() * N) | 0; for (let i = 0; i < 5; i++) fire(c, 0, 1.3); }
+  for (let i = sparks.length - 1; i >= 0; i--) { const sp = sparks[i]; sp.v = sp.v.map(x => x * (1 - 2.4 * dt)); sp.p = sp.p.map((x, k) => x + sp.v[k] * dt); sp.life -= dt / .75; if (sp.life <= 0) sparks.splice(i, 1); }
+  for (let i = waves.length - 1; i >= 0; i--) if (now - waves[i].t0 > .8) waves.splice(i, 1);
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    const p = pulses[i]; p.t += dt / p.dur; p.e.heat = 1;
+    if (p.t >= 1) {
+      pulses.splice(i, 1);
+      const n = nodes[p.to]; n.flash = 1; n.hue = (n.hue + 1) % 4;
+      const spread = state === 'thinking' ? .75 : state === 'listening' ? .4 + .4 * voice : state === 'speaking' ? .6 : .35;
+      if (p.depth < 4 && rand() < spread) fire(p.to, p.depth + 1, 1, p.dir);
+      if (p.depth < 3 && rand() < spread * .4) fire(p.to, p.depth + 1, 1, p.dir);
+    }
+  }
+}
+
+/** Where a node is drawn this frame: its place in the shape, plus drift, ripples, and the state's motion. */
+function shown(n, i) {
+  const b = n.base, r = len(b) || 1e-6, u = [b[0] / r, b[1] / r, b[2] / r];
+  const lat = Math.asin(Math.max(-1, Math.min(1, u[1]))), lon = Math.atan2(u[2], u[0]);
+  // always alive: slow ripples over the surface and a little drift of its own
+  let k = 1 + .012 * Math.sin(now * 1.1) + .022 * Math.sin(lon * 3 + lat * 2 - now * 1.4) * r;
+  // listening: a slow breath that travels: around the sphere as a wave, the inside lagging the surface,
+  // each node with its own slight timing and depth, so it breathes rather than scales
+  k += W.listen * (.05 * Math.sin(now * 2.1 - (1 - r) * 1.2 + n.phase * .2) + .035 * n.depth * Math.sin(now * 2.1 - lon * .9 - (1 - r) * 2.4 + n.phase * .35));
+  // speaking: a steady talking motion, with swells on syllables, moving in bands like sound
+  k += W.speak * (.012 * Math.sin(now * 4.3 + n.phase) - .1);  // talking: settles a bit smaller (room to burst), light shimmer
+  if (state === 'happy') k += .08 * Math.exp(-(now - since) * 2.2) * Math.abs(Math.sin((now - since) * 7));
+  const d = .02, x = n.ex;  // x: the node's own speaking offset, outward from the centre
+  return [b[0] * k + u[0] * x + d * Math.sin(now * .9 + i * 1.7), b[1] * k + u[1] * x + d * Math.sin(now * 1.1 + i * 2.3), b[2] * k + u[2] * x + d * Math.sin(now * .8 + i * 3.1)];
+}
+
+const MOTES = Array.from({ length: 34 }, () => ({ a: rand() * 6.283, r: 1.05 + rand() * .7, y: rand() * 1.6 - .8, v: .05 + rand() * .12, s: .4 + rand() * .8 }));
+
+function render(cv, detail) {
+  const ctx = cv.getContext('2d'), s = cv.width, cx = s / 2, cy = s / 2, R = s * (detail ? .3 : .36);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, s, s);
+  const [c0, c1, c2, c3] = cols, palette = [c0, c1, c2, c3];
+  const activity = .5 * W.listen * (.5 + .5 * Math.sin(now * 2.1)) + env * W.speak + (state === 'thinking' ? .4 : 0);
+  ctx.globalCompositeOperation = 'lighter';
+  // bloom and a white-hot heart
+  let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.35); g.addColorStop(0, rgba(c0, .35 + .2 * activity)); g.addColorStop(.5, rgba(c0, .1)); g.addColorStop(1, rgba(c0, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * 1.35, 0, 7); ctx.fill();
+  const hr = R * (.32 + .06 * Math.sin(now * 1.7) + .12 * activity);
+  g = ctx.createRadialGradient(cx, cy, 0, cx, cy, hr); g.addColorStop(0, rgba([255, 255, 255], .55 + .3 * activity)); g.addColorStop(.35, rgba(mix(c1, [255, 255, 255], .5), .3)); g.addColorStop(1, rgba(c1, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, hr, 0, 7); ctx.fill();
+  const ay = angle, ax = tilt + .08 * Math.sin(now * .4);
+  const proj = ([x, y, z]) => { const x1 = x * Math.cos(ay) + z * Math.sin(ay), z1 = -x * Math.sin(ay) + z * Math.cos(ay); const y2 = y * Math.cos(ax) - z1 * Math.sin(ax), z2 = y * Math.sin(ax) + z1 * Math.cos(ax); const k = 2.8 / (2.8 - z2); return [cx + x1 * R * k, cy + y2 * R * k, z2, k]; };
+  const P = nodes.map((n, i) => proj(shown(n, i)));
+  const depthA = z => .3 + .7 * (z + 1) / 2;
+  // motes drifting around it
+  if (detail) for (const m of MOTES) { const a = m.a + now * m.v, p = proj([Math.cos(a) * m.r, m.y + .05 * Math.sin(now * .5 + m.a), Math.sin(a) * m.r]); const tw = .35 + .35 * Math.sin(now * 2 + m.a * 5); ctx.fillStyle = rgba(mix(c2, [255, 255, 255], .5), tw * depthA(p[2]) * .7); ctx.beginPath(); ctx.arc(p[0], p[1], s * .0018 * m.s, 0, 7); ctx.fill(); }
+  // beams: a soft wide glow with a bright thin core
+  ctx.lineCap = 'round';
+  for (const e of edges.values()) {
+    const a = P[e.a], b = P[e.b], z = (a[2] + b[2]) / 2, base = e.s * depthA(z), hot = e.heat * e.s;
+    const col = mix(c1, [255, 255, 255], .25 + hot * .55);
+    if (detail) { ctx.strokeStyle = rgba(col, base * .1 + hot * .25); ctx.lineWidth = s * .007 * (1 + hot); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+    ctx.strokeStyle = rgba(col, base * (detail ? .32 : .5) + hot * .6); ctx.lineWidth = s * (detail ? .0016 : .006) * (1 + hot * .6);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  // nodes of light: a coloured halo and a white-hot centre
+  for (let i = 0; i < N; i++) {
+    const n = nodes[i], [x, y, z, k] = P[i], col = mix(palette[n.hue], [255, 255, 255], .15 + n.flash * .4), a = depthA(z);
+    const r = s * (detail ? .0055 : .014) * n.size * k * (1 + n.flash * .7) * (1 + .15 * Math.sin(now * 3 + i));
+    if (detail) { const gg = ctx.createRadialGradient(x, y, 0, x, y, r * 4.5); gg.addColorStop(0, rgba(col, (.45 + .4 * n.flash) * a)); gg.addColorStop(.3, rgba(col, (.16 + .2 * n.flash) * a)); gg.addColorStop(1, rgba(col, 0)); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(x, y, r * 4.5, 0, 7); ctx.fill(); }
+    ctx.fillStyle = rgba(mix(col, [255, 255, 255], .7), (.75 + .25 * n.flash) * a); ctx.beginPath(); ctx.arc(x, y, r * .6, 0, 7); ctx.fill();
+  }
+  // spikes: beams shooting out past the surface, with a hot tip
+  for (let i = 0; i < N; i += 6) {
+    const n = nodes[i]; if (n.spike < .01) continue;
+    const r = len(n.base) || 1, u = n.base.map(x => x / r), a = shown(n, i), tip = a.map((x, k) => x + u[k] * n.spike);
+    const pa = proj(a), pt = proj(tip), col = mix(palette[n.hue], [255, 255, 255], .35);
+    ctx.strokeStyle = rgba(col, .25); ctx.lineWidth = s * .008; ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pt[0], pt[1]); ctx.stroke();
+    ctx.strokeStyle = rgba(mix(col, [255, 255, 255], .5), .85); ctx.lineWidth = s * .0022; ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pt[0], pt[1]); ctx.stroke();
+    const gt = ctx.createRadialGradient(pt[0], pt[1], 0, pt[0], pt[1], s * .016); gt.addColorStop(0, rgba([255, 255, 255], .95)); gt.addColorStop(.3, rgba(col, .5)); gt.addColorStop(1, rgba(col, 0));
+    ctx.fillStyle = gt; ctx.beginPath(); ctx.arc(pt[0], pt[1], s * .016, 0, 7); ctx.fill();
+  }
+  // sparks: embers drifting off and fading
+  for (const sp of sparks) {
+    const q = proj(sp.p), col = mix(palette[sp.hue], [255, 255, 255], .3), r = s * .007 * (.4 + .6 * sp.life);
+    const gs = ctx.createRadialGradient(q[0], q[1], 0, q[0], q[1], r * 2.5); gs.addColorStop(0, rgba([255, 255, 255], .9 * sp.life)); gs.addColorStop(.35, rgba(col, .6 * sp.life)); gs.addColorStop(1, rgba(col, 0));
+    ctx.fillStyle = gs; ctx.beginPath(); ctx.arc(q[0], q[1], r * 2.5, 0, 7); ctx.fill();
+  }
+  // shockwaves: a ring of light expanding outward
+  for (const w of waves) {
+    const f = (now - w.t0) / .8, rr = R * (1.05 + .75 * ease(f));
+    ctx.strokeStyle = rgba(mix(c1, [255, 255, 255], .4), (1 - f) * .45 * w.power); ctx.lineWidth = s * .005 * (1 - f) + 1;
+    ctx.beginPath(); ctx.arc(cx, cy, rr, 0, 7); ctx.stroke();
+  }
+  // signals in flight: white-hot sparks with a coloured tail
+  for (const p of pulses) {
+    const a = P[p.from], b = P[p.to];
+    for (let k = 0; k < (detail ? 5 : 2); k++) {
+      const f = Math.max(0, p.t - k * .06), x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
+      const r = s * (detail ? .005 : .02) * (1 - k * .17);
+      const gg = ctx.createRadialGradient(x, y, 0, x, y, r * 2.4); gg.addColorStop(0, rgba([255, 255, 255], .9 - k * .16)); gg.addColorStop(.35, rgba(mix(c2, [255, 255, 255], .3), .55 - k * .1)); gg.addColorStop(1, rgba(c2, 0));
+      ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, 7); ctx.fill();
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+const big = document.getElementById('big'), small = document.getElementById('small');
+let last = 0, touring = false, skew = 0;
+function frame(ms) {
+  const t = ms / 1000 + skew, dt = Math.min(.05, t - last || .016); last = t; now = t;
+  if (touring && now - tourAt > 4.5) { tourAt = now; tourIx = (tourIx + 1) % TOUR.length; enter(TOUR[tourIx]); }
+  step(dt); render(big, true); render(small, false);
+  requestAnimationFrame(frame);
+}
+document.querySelectorAll('#states button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#states button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  touring = b.dataset.state === 'tour';
+  if (touring) { tourIx = 0; tourAt = now; enter('idle'); } else enter(b.dataset.state);
+});
+requestAnimationFrame(frame);
+// For checking frames without waiting (used when reviewing the design).
+window.orbAdvance = (st, secs) => { now = performance.now() / 1000 + skew; if (st) enter(st); for (let i = 0; i < secs * 60; i++) { skew += 1 / 60; now = performance.now() / 1000 + skew; step(1 / 60); } last = now; render(big, true); const ks = nodes.map((n, i) => len(shown(n, i)) / (len(n.base) || 1)); const avg = ks.reduce((x, y) => x + y, 0) / N; const part = f => { const v = nodes.map((n, i) => [len(n.base), len(shown(n, i)) / (len(n.base) || 1)]).filter(([r]) => f(r)).map(x => x[1]); return +(v.reduce((x, y) => x + y, 0) / v.length).toFixed(3); };
+  return { avg: +avg.toFixed(3), spread: +Math.sqrt(ks.reduce((x, y) => x + (y - avg) ** 2, 0) / N).toFixed(3), outer: part(r => r > .9), inner: part(r => r < .5) }; };
+</script>
+</body>
+</html>

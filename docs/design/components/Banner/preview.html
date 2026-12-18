@@ -1,0 +1,21 @@
+<!-- @dsCard group="Feedback" height=200 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
+<style>
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .ms { font-family: "Material Symbols Rounded"; font-weight: 400; font-style: normal; font-size: 24px; line-height: 1; display: inline-block; font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; }
+  .stage { padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: center; }
+  .col { display: flex; flex-direction: column; gap: var(--space-3); }
+  .cap { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+</style>
+<style>
+  .banner { display: flex; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-lg); align-items: flex-start; }
+  .h { font: 600 15px/22px var(--font-sans); } .s { font: 400 14px/20px var(--font-sans); color: var(--ink-secondary); }
+  .warn { background: var(--warning-soft); } .warn .ms, .warn .h { color: var(--warning); }
+  .info { background: var(--accent-soft); } .info .ms, .info .h { color: var(--accent-text); }
+</style>
+<div class="stage col" style="align-items:stretch;width:420px">
+  <div class="banner warn"><span class="ms">warning</span><div><div class="h">Messenger needs you to log in</div><div class="s">Tap to fix</div></div></div>
+  <div class="banner info"><span class="ms">info</span><div><div class="h">Background reading is on the local model</div><div class="s">Claude takes over again at midnight.</div></div></div>
+</div>

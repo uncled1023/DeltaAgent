@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    .NET for Android binding of Garmin's Connect IQ Mobile SDK for Android.
+    The AAR is pulled from Maven Central at build time (AndroidMavenLibrary),
+    so no Garmin binaries are checked into this repo.
+
+    https://developer.garmin.com/connect-iq/core-topics/mobile-sdk-for-android/
+    https://central.sonatype.com/artifact/com.garmin.connectiq/ciq-companion-app-sdk
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Generated binding code has lots of harmless warnings. -->
+    <NoWarn>$(NoWarn);CS0108;CS0114;BG8401;BG8604;BG8700;BG8701</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AndroidMavenLibrary Include="com.garmin.connectiq:ciq-companion-app-sdk" Version="2.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The AAR uses kotlin.* at runtime but its POM doesn't declare it. -->
+    <PackageReference Include="Xamarin.Kotlin.StdLib" Version="2.4.21" />
+  </ItemGroup>
+
+</Project>

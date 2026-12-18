@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delta_widget_description">Your day from Delta: weather, what\'s next, what needs you, and a button to talk.</string>
+
+    <!-- The Today widget's text: the app's midnight palette (it's always dark, like the assistant panel). -->
+    <style name="DeltaWidgetText">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">#EEF0FF</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="DeltaWidgetText.Secondary">
+        <item name="android:textColor">#AAB2D8</item>
+    </style>
+    <style name="DeltaWidgetChip" parent="DeltaWidgetText">
+        <item name="android:background">@drawable/delta_widget_chip</item>
+        <item name="android:textColor">#8F9DFF</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingTop">3dp</item>
+        <item name="android:paddingBottom">3dp</item>
+    </style>
+</resources>
