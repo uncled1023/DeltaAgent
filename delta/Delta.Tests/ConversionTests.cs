@@ -1743,7 +1743,7 @@ public sealed class ConversionTests : IDisposable
             Assert.Equal("Ridgeview Market", db.Places.Single().Name);
         }
         // What each did is kept next to its old file.
-        Assert.Equal(3, Directory.GetFiles(Path.Combine(_dir, "backups"), "*.txt").Length);
+        Assert.Equal(3, Directory.GetFiles(Path.Combine(_dir, DataContext.BackupFolder), "*.txt").Length);
         Assert.All(new[] { "delta.db", "picture.db", "publish.db" }, f => Assert.False(Converter.IsOld(Path.Combine(_dir, f))));
         // Once: the next start converts nothing.
         Assert.Empty(Databases.ReadyDelta(options));
@@ -1762,7 +1762,7 @@ public sealed class ConversionTests : IDisposable
         SqliteConnection.ClearAllPools();
         Assert.True(Converter.IsOld(Db));
         Assert.Equal(before, File.ReadAllBytes(Db));
-        Assert.False(Directory.Exists(Path.Combine(_dir, "backups")));
+        Assert.False(Directory.Exists(Path.Combine(_dir, DataContext.BackupFolder)));
     }
 
     [Fact]
@@ -1813,7 +1813,7 @@ public sealed class ConversionTests : IDisposable
 
         WorkspaceDb.Open(instance).Dispose();
 
-        var backup = Assert.Single(Directory.GetFiles(Path.Combine(instance.DataDirectory, "backups")));
+        var backup = Assert.Single(Directory.GetFiles(Path.Combine(instance.DataDirectory, DataContext.BackupFolder)));
         Assert.StartsWith("workspace.db.before-", Path.GetFileName(backup), StringComparison.Ordinal);
         Assert.EndsWith("_Initial", backup, StringComparison.Ordinal);
         using (var copy = new SqliteConnection($"Data Source={backup};Pooling=False"))
@@ -1826,9 +1826,9 @@ public sealed class ConversionTests : IDisposable
         // A new file has nothing to keep, and one already up to date takes nothing.
         DataContext.ForgetMigrated();
         WorkspaceDb.Open(instance).Dispose();
-        Assert.Single(Directory.GetFiles(Path.Combine(instance.DataDirectory, "backups")));
+        Assert.Single(Directory.GetFiles(Path.Combine(instance.DataDirectory, DataContext.BackupFolder)));
         var fresh = new Delta.Workspaces.Spoke.WorkspaceInstance("new", Path.Combine(_dir, "new"), machineScope: false);
         WorkspaceDb.Open(fresh).Dispose();
-        Assert.False(Directory.Exists(Path.Combine(fresh.DataDirectory, "backups")));
+        Assert.False(Directory.Exists(Path.Combine(fresh.DataDirectory, DataContext.BackupFolder)));
     }
 }

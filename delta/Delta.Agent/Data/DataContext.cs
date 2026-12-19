@@ -115,7 +115,14 @@ public abstract class DataContext(string path) : DbContext
     }
 
     /// <summary>
-    /// A database that has data, about to take a migration, is copied whole into <c>backups\</c> beside it first
+    /// Where a process keeps copies of its own databases (before the conversion, before a migration), beside them. Not
+    /// <c>backups\</c>: in Delta's folder that one is Delta Host's (Delta's database before a move into a workspace, which
+    /// Delta mustn't read), so Delta can't write in it.
+    /// </summary>
+    public const string BackupFolder = "database-backups";
+
+    /// <summary>
+    /// A database that has data, about to take a migration, is copied whole into <see cref="BackupFolder"/> beside it first
     /// (<c>delta.db.before-20270101000000_Name</c>): a migration that goes wrong, or changes data in a way that turns out
     /// wrong, can be undone. A new file (no migrations yet) has nothing to keep.
     /// </summary>
@@ -125,7 +132,7 @@ public abstract class DataContext(string path) : DbContext
         {
             return;
         }
-        var backups = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, "backups");
+        var backups = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, BackupFolder);
         Directory.CreateDirectory(backups);
         var stamp = System.IO.Path.Combine(backups, $"{System.IO.Path.GetFileName(path)}.before-{next}");
         var backup = stamp;

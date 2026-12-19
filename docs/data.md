@@ -231,7 +231,7 @@ A database from before the move has Delta's tables but no
    stops it before the swap: the old file is left exactly as it was, the
    process doesn't start, and the problem is written to its error output
    (the build before this one still runs on the old file).
-4. **The files are swapped**, and the old one is kept in `backups\`, with what
+4. **The files are swapped**, and the old one is kept in `database-backups\`, with what
    the conversion did (every table's rows read and written) beside it.
 
 Each process does its own files (`Databases`), first thing: Delta its
@@ -261,7 +261,7 @@ was run end to end against copies of every real database.
 
 Each process makes its own databases ready before anything else runs: Delta
 its own, each workspace its own. A database that has data and is about to
-take a migration is copied whole into `backups\` first
+take a migration is copied whole into `database-backups\` first
 (`delta.db.before-<migration>`), so one that goes wrong can be undone.
 
 ## Facts: typed models

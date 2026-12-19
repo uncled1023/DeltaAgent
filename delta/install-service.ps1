@@ -17,6 +17,7 @@
                                                                     Delta reads it only
       workspaces\                                                   each workspace's folder: its own account only
       host-private\  backups\                                       Host's own state; Delta's database before a move: no Delta
+      database-backups\                                             Delta's databases before the conversion or a migration: Delta's
       bridge\                                                       the message bridge's: Delta reads bridge_key.txt only
       host\                                                         Delta's requests to Host: Delta writes in it, can't replace it
       updates\                                                      the builds Delta hands its devices: Delta reads them only

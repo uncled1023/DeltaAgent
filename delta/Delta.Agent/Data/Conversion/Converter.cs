@@ -72,7 +72,7 @@ public static class Converter
         }
         SqliteConnection.ClearAllPools();  // nothing holds either file now: the old one's WAL is folded back in on close
 
-        var backups = Path.Combine(folder, "backups");
+        var backups = Path.Combine(folder, DataContext.BackupFolder);
         Directory.CreateDirectory(backups);
         var stamp = Path.Combine(backups, $"{Path.GetFileName(path)}.before-ef-{DateTime.Now:yyyyMMdd-HHmmss}");
         var backup = stamp;
@@ -80,7 +80,19 @@ public static class Converter
         {
             backup = $"{stamp}-{n}";  // never over an earlier one
         }
-        File.Move(path, backup);
+        try
+        {
+            File.Move(path, backup);
+        }
+        catch
+        {
+            // The old file stays as it was; the new one goes, so nothing half-done is left beside it.
+            foreach (var file in new[] { fresh, fresh + "-wal", fresh + "-shm" })
+            {
+                Delete(file);
+            }
+            throw;
+        }
         foreach (var side in new[] { "-wal", "-shm" })
         {
             Delete(path + side);
