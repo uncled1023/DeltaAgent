@@ -10,7 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>DeltaWorkspace</AssemblyName>
     <RootNamespace>Delta.Laptop</RootNamespace>
-    <Version>1.0.5</Version>
+    <Version>1.0.6</Version>
     <Product>Delta workspace</Product>
     <ApplicationIcon>delta.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
