@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/Core/">
+    <Project Path="src/Core/Delta.Shared/Delta.Shared.csproj" />
+    <Project Path="src/Core/Delta.Agent/Delta.Agent.csproj" />
+    <Project Path="src/Core/Delta.Workspace/Delta.Workspace.csproj" />
+  </Folder>
+  <Folder Name="/Interfaces/">
+    <Project Path="src/Interfaces/Desktop/Delta.Desktop/Delta.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="tests/Delta.Agent.Tests/Delta.Agent.Tests.csproj" />
+    <Project Path="tests/Delta.Desktop.Tests/Delta.Desktop.Tests.csproj" />
+    <Project Path="tests/Delta.Workspace.Tests/Delta.Workspace.Tests.csproj" />
+    <Project Path="tests/Delta.Phone.Tests/Delta.Phone.Tests.csproj" />
+  </Folder>
+</Solution>

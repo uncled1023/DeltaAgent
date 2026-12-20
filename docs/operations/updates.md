@@ -1,0 +1,92 @@
+# Updates
+
+Delta keeps its devices up to date: the desktop app (`Delta.exe`), the workspace for another computer (`DeltaWorkspace.exe`),
+and the phone app. Delta's server and the workspaces it hosts are still updated from here (`install-service.ps1`, then
+Settings → Overview → Delta Host).
+
+## The key
+
+Each install of Delta makes its own **update key** (`install-service.ps1` runs `Delta.Agent.exe updates init`, once):
+
+- The private half sits in `updates-private\update.key` under Delta's data folder. Only Administrators and SYSTEM can read
+  it, and the Delta service can't, so even a Delta that was broken into can't sign a build.
+- The public half sits in `updates\update.pub`. Devices get it from `GET /api/updates/key`.
+
+A device remembers the key the first time it checks, and again whenever it's paired (pairing again forgets the old one).
+After that, it only takes builds signed with that key.
+
+## Publishing
+
+`publish-updates.ps1`, run as an administrator on Delta's server (no switches means all three):
+
+1. It raises the version in the project: `<Version>` for the desktop and workspace apps, and the version code plus
+   `0.1.<code>` for the phone.
+2. It builds the app.
+3. It runs `Delta.Agent.exe updates publish <desktop|workspace|phone> <file> <version>`. That copies the file to
+   `updates\<component>\<version>\` and writes a `manifest.json` (component, version, file, size, SHA-256, when) and its
+   ECDSA P-256 signature `manifest.sig`.
+
+A build is refused unless its version is higher than the newest one published. The last three are kept.
+
+Commit the version changes along with the change they ship.
+
+## Getting them
+
+Any paired device can call these (a workspace uses the same paths under `/api/spoke/updates/`):
+
+| | |
+|---|---|
+| `GET /api/updates/key` | the public key |
+| `GET /api/updates/{component}` | `{manifest, signature}` of the newest build |
+| `GET /api/updates/{component}/file` | the file (range requests work) |
+
+The device checks the signature against the key it remembered, that the manifest is for itself, and that the version is
+higher than the one it runs. It downloads the file, then checks the size and SHA-256 before it uses it.
+
+## On each device
+
+**The desktop app** checks a minute or so after it reaches Delta, then every 6 hours. You pick how updates go in, under
+Settings → Updates:
+
+- **By itself** (the default): a new build goes in once Delta isn't in use (no panel open, nothing going on, nothing full
+  screen).
+- **When I say**: a tray notice appears, plus an "Update to x" item in the menu and in Settings.
+- **Never**.
+
+To put a build in, the app starts the downloaded build with `--apply-update` and quits. The new build:
+
+1. Waits for the old app to end.
+2. Keeps the old app as `Delta.exe.old`.
+3. Copies itself into place.
+4. Starts itself with `--updated <version>`.
+
+The new app writes `update\ok-<version>` once it reaches Delta. If that doesn't happen within 3 minutes, or the new app
+ends, the old one is put back and started, and that version isn't tried again. Newer builds still are.
+
+**The workspace for another computer** (only when its keeper runs it) checks 30 seconds after it starts, then every 6
+hours. Each workspace on the computer checks on its own.
+
+By default a new build waits for your yes. The workspace tells Delta it's waiting (`needs` with kind `update:workspace`),
+which shows in the settings check and alerts you once. Answer from any device under Settings → Workspaces → *name* →
+Connectors → *name*'s program, using the `update-apply` op, sealed like every setup op. "Update by itself" (`update-mode`)
+skips the yes.
+
+To put a build in:
+
+1. The downloaded build starts a copy of itself apart from the workspace's process tree, because stopping the workspaces
+   would end it otherwise.
+2. It stops every workspace on the computer.
+3. It keeps the program folder as `app.old` and puts itself in.
+4. It starts each workspace again.
+
+If none reaches Delta within 3 minutes, `app.old` goes back and the version is marked failed.
+
+**The phone app** checks when it comes to the foreground, at most every 6 hours, and from Settings → Updates. Android won't
+let an app install itself, so a ready build shows a quiet notification with an **Install** button. That opens Android's
+installer, which asks you to confirm. The first time, it also asks you to allow Delta to install apps
+(`REQUEST_INSTALL_PACKAGES`). The APK is signed as the installed one is, so Android takes it as an update.
+
+## The first time
+
+Devices from before this change don't have the updater yet. Each needs one last update the old way: the GitHub releases
+for the desktop and laptop apps, and `src/Interfaces/Phone/build.ps1 -Install` for the phone. After that, Delta serves them.

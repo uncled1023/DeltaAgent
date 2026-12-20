@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="../../Core/Delta.Shared/Delta.Shared.csproj" />
+  <Project Path="Bindings/Garmin.ConnectIQ.Binding/Garmin.ConnectIQ.Binding.csproj" />
+  <Project Path="Bindings/OnDeviceAI.Binding/OnDeviceAI.Binding.csproj" />
+  <Project Path="Delta.Phone/Delta.Phone.csproj" />
+  <Project Path="../../../tests/Delta.Phone.Tests/Delta.Phone.Tests.csproj" />
+</Solution>

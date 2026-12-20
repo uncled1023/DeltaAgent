@@ -1,0 +1,263 @@
+# Home scripts shared by Node-RED and Delta (repo copy: src/Connectors/HomeAssistant/scripts_home.yaml).
+thermostat_preset:
+  alias: 'Thermostat: preset'
+  description: Puts the thermostat in heat-cool mode with the temperature range for
+    a preset (home, away or bedtime). The ranges are the "Thermostat <preset> low/high"
+    helpers.
+  icon: mdi:thermostat
+  mode: restart
+  fields:
+    preset:
+      name: Preset
+      description: home, away or bedtime
+      required: true
+      selector:
+        select:
+          options:
+          - home
+          - away
+          - bedtime
+  sequence:
+  - variables:
+      thermostats: '{{ states.climate | map(attribute=''entity_id'') | list }}'
+      low: '{{ states(''input_number.thermostat_'' ~ preset ~ ''_low'') | float(0) }}'
+      high: '{{ states(''input_number.thermostat_'' ~ preset ~ ''_high'') | float(0) }}'
+  - if:
+    - condition: template
+      value_template: '{{ preset not in [''home'', ''away'', ''bedtime''] or thermostats
+        | count == 0 or low <= 0 or high <= low }}'
+    then:
+    - stop: No thermostat, or no range for that preset
+      response_variable: result
+      error: false
+  # Change the mode only when it isn't heat-cool already, and let it settle before the range: a Nest
+  # switching modes reloads its own saved range, which can land after the new one and undo it
+  # (2026-12-06: Google reported 68-73 while the Nest kept 63).
+  - repeat:
+      for_each: '{{ thermostats }}'
+      sequence:
+      - if:
+        - condition: template
+          value_template: '{{ states(repeat.item) != ''heat_cool'' }}'
+        then:
+        - action: climate.set_hvac_mode
+          target:
+            entity_id: '{{ repeat.item }}'
+          data:
+            hvac_mode: heat_cool
+        - wait_template: '{{ is_state(repeat.item, ''heat_cool'') }}'
+          timeout: 30
+        - delay: 5
+      - action: climate.set_temperature
+        target:
+          entity_id: '{{ repeat.item }}'
+        data:
+          target_temp_low: '{{ low }}'
+          target_temp_high: '{{ high }}'
+  - action: script.turn_on
+    target:
+      entity_id: script.thermostat_verify
+    data:
+      variables:
+        low: '{{ low }}'
+        high: '{{ high }}'
+  - variables:
+      result:
+        preset: '{{ preset }}'
+        range: '{{ low | int }}–{{ high | int }} °F'
+  - stop: Thermostat set
+    response_variable: result
+thermostat_set:
+  alias: 'Thermostat: set'
+  description: Sets the thermostat, which runs heat and AC as a range. It heats below
+    "low" and cools above "high" (°F). Give one or both; the other stays as it is,
+    at least 3° apart. "Make it warmer" raises low, "cooler" lowers high. In heat-only
+    mode a low alone sets the heat; in cool-only mode a high alone sets the AC;
+    anything else switches it to heat and cool.
+  icon: mdi:thermostat
+  mode: restart
+  fields:
+    low:
+      name: Heat to
+      description: Heat when it's colder than this (°F)
+      required: false
+      selector:
+        number:
+          min: 50
+          max: 87
+          step: 1
+          mode: box
+    high:
+      name: Cool to
+      description: Cool when it's warmer than this (°F)
+      required: false
+      selector:
+        number:
+          min: 53
+          max: 90
+          step: 1
+          mode: box
+  sequence:
+  - variables:
+      thermostat: '{{ states.climate | map(attribute=''entity_id'') | list | first | default('''') }}'
+      mode: '{{ states(thermostat) }}'
+      want_low: '{{ (low if low is defined and low not in [none, ''''] else 0) | float(0) }}'
+      want_high: '{{ (high if high is defined and high not in [none, ''''] else 0) | float(0) }}'
+      single: '{{ state_attr(thermostat, ''temperature'') | float(0) }}'
+      cur_low: '{{ state_attr(thermostat, ''target_temp_low'') | float(0) or (single if mode == ''heat'' else 0) or states(''input_number.thermostat_home_low'') | float(68) }}'
+      cur_high: '{{ state_attr(thermostat, ''target_temp_high'') | float(0) or (single if mode == ''cool'' else 0) or states(''input_number.thermostat_home_high'') | float(73) }}'
+  - if:
+    - condition: template
+      value_template: '{{ thermostat == '''' or (want_low == 0 and want_high == 0) }}'
+    then:
+    - variables:
+        result:
+          error: No thermostat, or no temperature given
+    - stop: Nothing to set
+      response_variable: result
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ mode == ''heat'' and want_low > 0 and want_high == 0 }}'
+      sequence:
+      - action: climate.set_temperature
+        target:
+          entity_id: '{{ thermostat }}'
+        data:
+          temperature: '{{ want_low }}'
+      - variables:
+          result:
+            mode: heat
+            heat_to: '{{ want_low | int }}'
+    - conditions:
+      - condition: template
+        value_template: '{{ mode == ''cool'' and want_high > 0 and want_low == 0 }}'
+      sequence:
+      - action: climate.set_temperature
+        target:
+          entity_id: '{{ thermostat }}'
+        data:
+          temperature: '{{ want_high }}'
+      - variables:
+          result:
+            mode: cool
+            cool_to: '{{ want_high | int }}'
+    default:
+    - variables:
+        lo: '{{ want_low if want_low > 0 else cur_low }}'
+        hi: '{{ want_high if want_high > 0 else cur_high }}'
+        low_final: '{{ (hi - 3) if (hi - lo < 3 and want_high > 0 and want_low == 0) else lo }}'
+        high_final: '{{ hi if (hi - lo >= 3 or (want_high > 0 and want_low == 0)) else lo + 3 }}'
+    - if:
+      - condition: template
+        value_template: '{{ mode != ''heat_cool'' }}'
+      then:
+      - action: climate.set_hvac_mode
+        target:
+          entity_id: '{{ thermostat }}'
+        data:
+          hvac_mode: heat_cool
+      - wait_template: '{{ is_state(thermostat, ''heat_cool'') }}'
+        timeout: 30
+      - delay: 5
+    - action: climate.set_temperature
+      target:
+        entity_id: '{{ thermostat }}'
+      data:
+        target_temp_low: '{{ low_final }}'
+        target_temp_high: '{{ high_final }}'
+    - action: script.turn_on
+      target:
+        entity_id: script.thermostat_verify
+      data:
+        variables:
+          low: '{{ low_final }}'
+          high: '{{ high_final }}'
+    - variables:
+        result:
+          mode: heat and cool
+          range: '{{ low_final | int }}–{{ high_final | int }} °F'
+  - stop: Thermostat set
+    response_variable: result
+thermostat_verify:
+  alias: 'Thermostat: verify'
+  description: Run in the background after a range is set. Google can report the new range while
+    the Nest keeps its old one, so after a few minutes, if it's colder than the low (or warmer
+    than the high) and the Nest isn't heating (or cooling), it sends the range again; if that
+    doesn't take either, it leaves a notification.
+  icon: mdi:thermostat-auto
+  mode: restart
+  fields:
+    low:
+      name: Low
+      required: true
+    high:
+      name: High
+      required: true
+  sequence:
+  - variables:
+      wrong: []
+  - repeat:
+      sequence:
+      - delay:
+          minutes: 3
+      - variables:
+          wrong: >-
+            {% set ns = namespace(ids=[]) %}
+            {% for t in states.climate | selectattr('state', 'eq', 'heat_cool') %}
+              {% set cur = t.attributes.current_temperature | float(none) %}
+              {% set act = t.attributes.hvac_action %}
+              {% if cur is not none and ((cur < low | float - 1 and act != 'heating')
+                    or (cur > high | float + 1 and act != 'cooling')
+                    or t.attributes.target_temp_low | float(0) != low | float
+                    or t.attributes.target_temp_high | float(0) != high | float) %}
+                {% set ns.ids = ns.ids + [t.entity_id] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.ids }}
+      - if:
+        - condition: template
+          value_template: '{{ wrong | count > 0 and repeat.index <= 2 }}'
+        then:
+        - action: system_log.write
+          data:
+            level: warning
+            logger: thermostat_verify
+            message: "{{ wrong | join(', ') }} not acting on {{ low | int }}-{{ high | int }}; sending it again (try {{ repeat.index }})"
+        - action: climate.set_temperature
+          target:
+            entity_id: '{{ wrong }}'
+          data:
+            target_temp_low: '{{ low }}'
+            target_temp_high: '{{ high }}'
+      - if:
+        - condition: template
+          value_template: '{{ wrong | count > 0 and repeat.index > 2 }}'
+        then:
+        - action: persistent_notification.create
+          data:
+            notification_id: thermostat_verify
+            title: Thermostat didn't take the new range
+            message: "{{ wrong | join(', ') }} still isn't acting on {{ low | int }}-{{ high | int }} °F after two re-sends. Check it in the Google Home app."
+      until: '{{ wrong | count == 0 or repeat.index > 2 }}'
+thermostat_status:
+  alias: 'Thermostat: status'
+  description: What the thermostat is set to and doing now (reads only). Its mode,
+    the range it keeps (heats below low, cools above high), the temperature and humidity
+    inside, and whether it's heating, cooling or idle.
+  icon: mdi:thermostat-box
+  mode: parallel
+  sequence:
+  - variables:
+      thermostat: '{{ states.climate | map(attribute=''entity_id'') | list | first | default('''') }}'
+      result:
+        name: '{{ state_attr(thermostat, ''friendly_name'') }}'
+        mode: '{{ states(thermostat) }}'
+        heat_below: '{{ state_attr(thermostat, ''target_temp_low'') or (state_attr(thermostat, ''temperature'') if is_state(thermostat, ''heat'') else none) }}'
+        cool_above: '{{ state_attr(thermostat, ''target_temp_high'') or (state_attr(thermostat, ''temperature'') if is_state(thermostat, ''cool'') else none) }}'
+        inside: '{{ state_attr(thermostat, ''current_temperature'') }} °F'
+        humidity: '{{ state_attr(thermostat, ''current_humidity'') }} %'
+        doing: '{{ state_attr(thermostat, ''hvac_action'') }}'
+        eco: '{{ state_attr(thermostat, ''preset_mode'') == ''eco'' }}'
+  - stop: Thermostat status
+    response_variable: result

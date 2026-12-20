@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Android only (the user's phone is Android). -->
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Delta.Phone</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <ApplicationTitle>Delta</ApplicationTitle>
+    <ApplicationId>com.deltaagent.phone</ApplicationId>
+    <ApplicationDisplayVersion>0.1.7</ApplicationDisplayVersion>
+    <ApplicationVersion>7</ApplicationVersion>
+
+    <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
+    <!-- The Anthropic SDK (Claude, called directly when Delta can't be reached) serializes with System.Text.Json
+         reflection, which trimmed Release builds otherwise turn off. -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+
+  <!--
+    build.ps1 -Sideload sets DELTA_SIDELOAD=1 (env var, so it doesn't flow into the
+    binding project as a global property). Debug builds otherwise use fast
+    deployment, which makes a hand-copied APK crash on launch.
+  -->
+  <PropertyGroup Condition="'$(DELTA_SIDELOAD)' == '1'">
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <!-- Real phones are arm64; skipping arm/x86/x64 cuts the APK size a lot. -->
+    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+    <!-- Release defaults to .aab (Play Store); a sideload needs a plain .apk. -->
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      The launcher icon (Delta's orb) is hand-made Android resources in Platforms/Android/Resources/mipmap-*,
+      not a MauiIcon: MauiIcon reuses the foreground as the themed (monochrome) icon, which for a glowing orb
+      is a solid disc. Resources/AppIcon/make_icons.py renders all of it, plus the splash and watch icons.
+    -->
+    <MauiSplashScreen Include="Resources\Splash\splash.png" Color="#0C1024" BaseSize="200,200" />
+    <MauiFont Include="Resources\Fonts\*" />
+    <!-- "Hey Delta": openWakeWord's feature models + the trained wake word (wakeword/ at the repo root). -->
+    <MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <!-- Geofencing for location reminders (Google Play services). -->
+    <PackageReference Include="Xamarin.GooglePlayServices.Location" Version="121.4.0.1" />
+    <!-- Play services brings fragment-ktx 1.8, whose classes clash with MAUI's Fragment 1.9 (ktx merged into it); match versions. -->
+    <PackageReference Include="Xamarin.AndroidX.Fragment.Ktx" Version="1.9.0" />
+    <!-- Claude, called directly when the phone has internet but can't reach Delta (same SDK as Delta). -->
+    <PackageReference Include="Anthropic" Version="13.13.0" />
+    <!-- Runs the "hey Delta" wake word models on the phone's CPU. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared sealing format, tripwire and signed update manifest verification (docs/architecture/sealing.md, docs/operations/updates.md). -->
+    <ProjectReference Include="..\..\..\Core\Delta.Shared\Delta.Shared.csproj" />
+    <ProjectReference Include="..\Bindings\Garmin.ConnectIQ.Binding\Garmin.ConnectIQ.Binding.csproj" />
+    <!-- Gemini Nano (ML Kit GenAI) and LiteRT-LM (Gemma), for answering without Delta. -->
+    <ProjectReference Include="..\Bindings\OnDeviceAI.Binding\OnDeviceAI.Binding.csproj" />
+  </ItemGroup>
+
+</Project>

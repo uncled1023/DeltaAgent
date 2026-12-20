@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.20.0" />
+    <PackageReference Include="Anthropic.Foundry" Version="1.0.2" />
+    <PackageReference Include="MailKit" Version="5.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.1" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <!-- Workspaces keep their secrets with DPAPI (Workspaces/WorkspaceSecrets.cs). -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Delta.Shared\Delta.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The web interface (src/Interfaces/Web). The service's content root is its own folder, so the files go into wwwroot next to the exe in every build. -->
+    <Content Include="..\..\Interfaces\Web\**" Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="specialists\*.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Speech to text and audio helpers (Transcriber.cs, Ears.cs), run with the wake-word training's Python. -->
+    <None Update="Scripts\*.py" CopyToOutputDirectory="PreserveNewest" />
+    <!-- "Hey Delta" retraining (WakeWordTrainer.cs): its scripts, and the model the phone ships with, beside the app. -->
+    <None Include="..\..\..\tools\wakeword\*.py;..\..\..\tools\wakeword\*.yml;..\..\..\tools\wakeword\requirements.txt" Link="wakeword\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\Interfaces\Phone\Delta.Phone\Resources\Raw\wakeword\hey_delta.onnx" Link="wakeword\hey_delta.onnx" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

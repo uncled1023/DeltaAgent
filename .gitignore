@@ -1,9 +1,9 @@
 # Connect IQ
-watch/bin/
-watch/gen/
-watch/mir/
-watch/internal-mir/
-watch/external-mir/
+src/Interfaces/Watch/bin/
+src/Interfaces/Watch/gen/
+src/Interfaces/Watch/mir/
+src/Interfaces/Watch/internal-mir/
+src/Interfaces/Watch/external-mir/
 *.prg
 *.prg.debug.xml
 *.iq
@@ -20,11 +20,12 @@ obj/
 *.aab
 *.keystore
 
-# The desktop app, built (desktop/build.ps1)
-desktop/dist/
+# Built distribution outputs (build.ps1)
+src/Interfaces/Desktop/dist/
+src/Interfaces/Phone/dist/
 
-# Downloaded third-party SDK binaries (fetched by script, see docs/setup.md)
-phone/**/Jars/*.aar
+# Downloaded third-party SDK binaries (fetched by script, see docs/operations/setup.md)
+src/Interfaces/Phone/**/Jars/*.aar
 
 # Secrets, and any install's own settings (setup.json lives in Delta's data folder, never here)
 *.env
