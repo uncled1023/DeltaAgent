@@ -30,7 +30,7 @@ namespace Delta.Phone.Assist;
 /// </summary>
 public sealed class DeltaSession(Context context) : VoiceInteractionSession(context)
 {
-    private readonly OrbRenderer _orb = new();
+    private readonly DeltaShapeDrawable _orb = new();
     private readonly List<AskAttachment> _attachments = [];
     private DeltaClient? _delta;
     private SpeechListener? _speech;
@@ -145,7 +145,7 @@ public sealed class DeltaSession(Context context) : VoiceInteractionSession(cont
         _orbView.SetBackgroundColor(Color.Transparent);
         _orbView.BackgroundColor = Microsoft.Maui.Graphics.Colors.Transparent;
         _orbView.Click += async (_, _) => await ActionAsync();
-        middle.AddView(_orbView, new LinearLayout.LayoutParams(Dp(220 * OrbRenderer.Room), Dp(220 * OrbRenderer.Room))
+        middle.AddView(_orbView, new LinearLayout.LayoutParams(Dp(220 * DeltaShape.Room), Dp(220 * DeltaShape.Room))
             { TopMargin = -Dp(40), BottomMargin = -Dp(40) });  // the glow's room overlaps the space around it
 
         _answer = Text("", 16, Primary);
@@ -574,7 +574,7 @@ public sealed class DeltaSession(Context context) : VoiceInteractionSession(cont
         finally
         {
             _listening = false;
-            _orb.TargetLevel = 0;
+            _orb.Level = 0;
             if (_input is not null)
             {
                 _input.Hint = "Ask Delta";
@@ -724,7 +724,7 @@ public sealed class DeltaSession(Context context) : VoiceInteractionSession(cont
 
     private static string Shorten(string text) => text.Length > 60 ? text[..60] + "…" : text;
 
-    private void OnLevel(float level) => _orb.TargetLevel = _listening ? level : 0;
+    private void OnLevel(float level) => _orb.Level = _listening ? level : 0;
 
     /// <summary>
     /// Your words as they're understood, while you talk: large in the card under the orb (it wraps, so the newest words
@@ -805,7 +805,6 @@ public sealed class DeltaSession(Context context) : VoiceInteractionSession(cont
         if (_orb.State != state)
         {
             _orb.State = state;
-            _orb.StateSince = OrbRenderer.Now;
         }
         KeepScreenOn(state is OrbState.Listening or OrbState.Thinking or OrbState.Speaking);
         if (_status is not null)
@@ -830,7 +829,6 @@ public sealed class DeltaSession(Context context) : VoiceInteractionSession(cont
             {
                 return;
             }
-            session._orb.Time = OrbRenderer.Now;
             session._orbView.Invalidate();
             Choreographer.Instance?.PostFrameCallback(this);
         }

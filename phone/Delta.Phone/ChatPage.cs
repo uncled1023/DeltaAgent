@@ -83,10 +83,10 @@ public sealed partial class ChatPage : ContentPage
     private readonly Border _actionButton;
     private readonly Label _actionIcon;
     private readonly View _suggestions;
-    private const double HeroOrbSize = 230 * OrbRenderer.Room;   // canvas; the orb itself still reads as 230
-    private const double StageOrbSize = 130 * OrbRenderer.Room;
+    private const double HeroOrbSize = 230 * DeltaShape.Room;   // canvas; the orb itself still reads as 230
+    private const double StageOrbSize = 130 * DeltaShape.Room;
     private const double StageHeight = 200;  // the stage orb's glow may spill into the list's top edge
-    private readonly DeltaOrb _heroOrb = new(HeroOrbSize);
+    private readonly DeltaShape _heroOrb = new(HeroOrbSize);   // Delta as it looks now: the network that changes shape
     private readonly Label _status;
     private readonly Label _title;
     private readonly Label _greeting;

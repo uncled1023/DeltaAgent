@@ -1,7 +1,7 @@
 namespace Delta.Phone;
 
 /// <summary>
-/// The app's one loading indicator: Delta's orb, thinking (its signal cascades), with an optional caption
+/// The app's one loading indicator: Delta, thinking (the two crystals), with an optional caption
 /// underneath, centred in the page's free space. It waits a moment before fading in, so quick loads never flash it.
 /// Put it where the content will go and replace it when the content arrives.
 /// </summary>
@@ -19,7 +19,7 @@ public sealed class LoadingView : Grid
         Opacity = 0;
         InputTransparent = true;
         var stack = new VerticalStackLayout { Spacing = 4, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
-        stack.Children.Add(new DeltaOrb(size * OrbRenderer.Room) { State = OrbState.Thinking, HorizontalOptions = LayoutOptions.Center });
+        stack.Children.Add(new DeltaShape(size * DeltaShape.Room) { State = OrbState.Thinking, HorizontalOptions = LayoutOptions.Center });
         if (caption is { Length: > 0 })
         {
             stack.Children.Add(new Label { Text = caption, FontSize = 14, HorizontalTextAlignment = TextAlignment.Center, HorizontalOptions = LayoutOptions.Center }

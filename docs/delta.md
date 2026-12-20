@@ -2082,8 +2082,8 @@ ES modules; no build step) at `https://delta.example.com`:
   bought by now; bought lately), Packages, Money, Notebook (memories, list and editor side by side;
   About-you facts), Settings (account, pairing, model, briefs, bridges, mail, usage).
 - **Loading:** each page is its own module, loaded the first time it's
-  opened and fetched ahead while idle. The orb is drawn at the size it's
-  shown.
+  opened and fetched ahead while idle. The orb (`js/orb.js`, drawing
+  `js/shapes.js`) is drawn at the size it's shown, with that size's network.
 
 ## Reaching Delta from anywhere
 
@@ -2599,14 +2599,19 @@ Trips · More**. More opens Shopping, Packages, Money, Notebook, Watch and Setti
   section.
 
 The **chat** (`ChatPage.cs`):
-- **The orb** (`DeltaOrb.cs`): Delta's mascot, always centred.
-  - **Look:** a glass sphere with coloured light drifting inside, a beating
-    heart, and a luminous double ring.
+- **The orb** (`DeltaNetwork.cs`, a port of the website's `js/shapes.js`):
+  Delta itself, always centred, the network that changes shape
+  (docs/design/README.md, "Its shapes").
+  - **Look:** neurons and their links, which travel, split and are absorbed
+    to become each shape; each size has a network of its own.
   - **States:**
-    - Listening: a wave ring that follows the voice.
-    - Thinking: arcs and sparks.
-    - Speaking: ripples.
-    - Happy, concerned, offline and error, each with its own colours.
+    - Idle: the shell opens and it looks at you, glancing around and blinking.
+    - Listening: a sound wave through the middle, running in from the edges,
+      following your voice.
+    - Thinking: the two crystals.
+    - Speaking: the same wave, running out from the centre.
+    - Done: a check mark. Concerned or an error: a question mark. Offline:
+      the orb, gray, with broken links.
   - **Placement:** in a fresh conversation the orb is big, mid-screen, with
     a greeting; tap it to talk. Once you talk, it glides up to a stage at
     the top, with its status underneath.

@@ -18,7 +18,7 @@ public sealed class RoomPage : ContentPage
     private readonly SpeechListener _speech;
     private readonly RoomDevice _room;
 
-    private readonly DeltaOrb _orb = new(220) { HorizontalOptions = LayoutOptions.Center };
+    private readonly DeltaShape _orb = new(220) { HorizontalOptions = LayoutOptions.Center };
     private readonly ContentView _orbPlace = new() { HeightRequest = 240 };
     private readonly Label _clock = Centered(DeltaTheme.Heading("", 44));
     private readonly Label _state = Centered(DeltaTheme.Secondary("", 16));

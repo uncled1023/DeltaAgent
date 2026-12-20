@@ -378,6 +378,21 @@
 <li>Delta&#x27;s identity. Centre it: <code>orb-hero</code> (220) alone mid-screen with the greeting for a fresh conversation and in the overlay; <code>orb-stage</code> (130) top-centre once a conversation is going. Never put it in a card or give it a background.</li>
 <li>Its state shows what Delta is doing (see <code>Orb</code>); the status line under it says it in words. Tap the orb to talk.</li>
 </ul>
+<h3>Its shapes (chosen 2026-12-17)</h3>
+<p><code>delta-shapes.html</code> is the reference: open it to see every state move, at every size. Everything draws it: the website&#x27;s <code>js/shapes.js</code> (the chat and sign-in through <code>orb.js</code>, the desktop app, the <code>Orb</code> component&#x27;s preview), and on the phone its port, <code>DeltaNetwork.cs</code> (the chat, the overlay, Room and loading). The icons (phone, widget, splash, watch, desktop) are drawn by <code>shapes.js</code> too, by the phone&#x27;s <code>Resources/AppIcon/make_icons.py</code>, and are all the same: the resting orb with the corner-size network. It&#x27;s the one exception to a network per size: resting, the smaller networks read as lumpy polyhedra rather than an orb.</p>
+<ul>
+<li><strong>It&#x27;s the same orb, and it changes shape.</strong> At rest it&#x27;s today&#x27;s 160 neurons: shell, middle layer, core. To become something else, neurons travel, split, and are absorbed, and links are cut and grown. Nothing is drawn on top and nothing is masked.</li>
+<li><strong>Every shape is one connected network with an inside</strong>, never a hollow shell or a loose part. Only the question mark&#x27;s dot is separate, and the links that break when it can&#x27;t connect.</li>
+<li><strong>No face.</strong> No pair of eyes, no mouth. Two matching openings look like a cartoon, however they&#x27;re made.</li>
+</ul>
+<table><thead><tr><th>State</th><th>Shape</th></tr></thead><tbody><tr><td>Resting</td><td>The orb</td></tr><tr><td>Ready, looking at you</td><td>The shell opens and you see the core; the whole orb turns to look</td></tr><tr><td>Listening</td><td>A sound wave through the middle, running in from the edges</td></tr><tr><td>Speaking</td><td>The same wave, running out from the center</td></tr><tr><td>Thinking</td><td>The two crystals</td></tr><tr><td>Needs you</td><td>Question mark</td></tr><tr><td>Done</td><td>Check mark</td></tr><tr><td>Can&#x27;t connect</td><td>The orb, gray, with broken links</td></tr></tbody></table>
+<ul>
+<li><strong>The same everywhere.</strong> Delta looks and acts the same on every device, work included: no ring, badge or color of its own there.</li>
+<li><strong>Each size has its own network</strong>, simpler as it gets smaller; never scale the big one down: <code>full</code> (170 px and up), <code>corner</code> (70 to 170), <code>watch</code> (34 to 70), <code>taskbar</code> (below 34).</li>
+<li><strong>In the corner of the screen it hovers</strong>, with nothing behind it. A dark background is an option, off by default. No dark edge around the neurons either, except a thin one for &quot;can&#x27;t connect&quot;, which is gray and would be lost on white. Only the icon in a light taskbar keeps its disc.</li>
+<li><strong>The check mark and question mark are thick</strong>, and heavier still at the small sizes.</li>
+<li><strong>The sound is real in an app:</strong> your microphone while listening, Delta&#x27;s own voice while speaking. The page makes it up.</li>
+</ul>
 <h3>Iconography</h3>
 <ul>
 <li>Material Symbols Rounded, weight 400, 24px (20px in chips and buttons, 14px in tool chips), ligature names (<code>mic</code>, <code>send</code>, <code>event</code>). Icons take <code>ink</code>, <code>ink-secondary</code>, <code>accent-text</code> or a tone ink, never a literal colour.</li>
@@ -392,11 +407,12 @@
   <div class="tr"><div class="greeting">Good evening, Jordan</div><div class="su">greeting · 30px/36px · 600 · The greeting under the hero orb and on Today.</div></div><div class="tr"><div class="title">Orlando FL</div><div class="su">title · 22px/28px · 600 · Page titles and the one big line of a card (a trip, a flight).</div></div><div class="tr"><div class="metric">45°</div><div class="su">metric · 40px/44px · 600 · Big numbers: temperature, countdowns, counts. Tabular figures.</div></div><div class="tr"><div class="headline">Needs you</div><div class="su">headline · 17px/24px · 600 · Card titles, sheet titles, list-row titles that lead.</div></div><div class="tr"><div class="body">The parade airs Thursday, December 10, 7 to 9 p.m.</div><div class="su">body · 16px/24px · 400 · Delta&#x27;s replies, messages, list-row titles.</div></div><div class="tr"><div class="body-strong">Reply to Nora Quill</div><div class="su">body-strong · 16px/24px · 600 · Emphasis inside body, button labels.</div></div><div class="tr"><div class="secondary">Vendor contract renewal</div><div class="su">secondary · 14px/20px · 400 · Subtitles, the status under the orb, chip labels.</div></div><div class="tr"><div class="caption">9:48 PM · calendar</div><div class="su">caption · 12px/16px · 500 · Timestamps, tool chips, metadata.</div></div><div class="tr"><div class="label">NEXT TRIP</div><div class="su">label · 11px/14px · 700 · Eyebrows above a card&#x27;s content. Uppercase, sparingly.</div></div>
   <h2 id="shape">Corners</h2>
   <div class="grid"><div class="rd"><span style="border-radius:var(--radius-sm)"></span><div class="sn">radius-sm</div><div class="su">10px</div></div><div class="rd"><span style="border-radius:var(--radius-md)"></span><div class="sn">radius-md</div><div class="su">16px</div></div><div class="rd"><span style="border-radius:var(--radius-xs)"></span><div class="sn">radius-xs</div><div class="su">6px</div></div><div class="rd"><span style="border-radius:var(--radius-lg)"></span><div class="sn">radius-lg</div><div class="su">24px</div></div><div class="rd"><span style="border-radius:var(--radius-xl)"></span><div class="sn">radius-xl</div><div class="su">30px</div></div><div class="rd"><span style="border-radius:var(--radius-full)"></span><div class="sn">radius-full</div><div class="su">9999px</div></div></div>
-  <section class="comp" id="Orb"><h2>Orb</h2><div class="cg"><div class="guide"><p>Delta itself: a glass sphere with coloured light drifting inside, a beating heart, a luminous double ring, and a wave ring while it listens or speaks. It is the one bright thing on screen and always sits centred.</p>
+  <section class="comp" id="Orb"><h2>Orb</h2><div class="cg"><div class="guide"><p>Delta itself: a network of neurons and links that changes shape to show what Delta is doing (see &quot;Its shapes&quot; in the design README; <code>delta-shapes.html</code> is the reference). It is the one bright thing on screen and always sits centred.</p>
 <p><strong>Placement</strong>: <code>orb-hero</code> (220px) alone in the middle of the screen with the greeting below it (a fresh conversation, the overlay); <code>orb-stage</code> (130px) top-centre with the status under it once a conversation is going; 30px inline in the Today ask bar. Never in a card, never with a background or border, never cropped (its glow stays inside its own square).</p>
-<p><strong>States</strong> (colour and motion, eased over ~0.4s): idle (blues drifting, slow breath), listening (cyan; the ring swells with your voice), thinking (violet; two arcs circling, sparks), speaking (ripples pulsing with the words), happy (green bounce after an action), concerned (amber), offline (grey and still), error (red flicker, then idle).</p>
+<p><strong>Sizes</strong>: each size has a network of its own, simpler as it gets smaller; never scale the big one down. <code>full</code> from 170px (the hero), <code>corner</code> from 70 (the stage), <code>watch</code> from 34, <code>taskbar</code> below that (the ask bar).</p>
+<p><strong>States</strong> (shape, colour and motion, eased over ~0.4s): idle (the shell opens and it looks at you, glancing around and blinking), listening (cyan; a sound wave through the middle, running in from the edges with your voice), thinking (violet; the two crystals in turn), speaking (the same wave, running out from the centre with the words), done (a green check mark after an action), needs you (an amber question mark: a question for you, or something went wrong), can't connect (the orb, grey, with broken links).</p>
 <p><strong>Status line</strong>: <code>secondary</code> <code>ink-secondary</code> under the orb, saying what Delta is doing in plain words (&quot;Listening&quot;, &quot;Checking your calendar&quot;, &quot;Answering&quot;).</p>
-<p><strong>Rules</strong>: tap the orb to talk (or stop); keep 60fps when large, 30fps when small; respect reduced motion (hold a still frame).</p></div><iframe class="pv" style="height:400px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
+<p><strong>Rules</strong>: tap the orb to talk (or stop); keep 60fps when large, 30fps when small; respect reduced motion (hold a still frame). No face: never a pair of eyes or a mouth.</p></div><iframe class="pv" style="height:580px" srcdoc="&lt;!doctype html&gt;&lt;html data-theme=&quot;night&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;/* Delta — generated from tokens.json */
 :root, [data-theme=&quot;night&quot;] {
   --ground-top: #05060a;
   --ground: #070b1c;
@@ -525,7 +541,7 @@
 .secondary { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
 .caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
 .label { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.08em; }
-&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Delta&quot; height=380 --&gt;
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;!-- @dsCard group=&quot;Delta&quot; height=560 --&gt;
 &lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=Sora:wght@500;600&amp;display=swap&quot;&gt;
 &lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=block&quot;&gt;
 &lt;style&gt;
@@ -542,51 +558,537 @@
   .states { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; margin-top: var(--space-3); }
   .states button { height: var(--control-sm); padding: 0 14px; border: 0; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: 500 14px/20px var(--font-sans); cursor: pointer; }
   .states button[aria-pressed=&quot;true&quot;] { background: var(--accent); color: var(--on-accent); }
+  .sizes { display: flex; align-items: center; gap: var(--space-5); margin-top: var(--space-4); }
+  .sizes figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+  .sizes figcaption { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
 &lt;/style&gt;
 &lt;div class=&quot;wrap&quot;&gt;
-  &lt;canvas id=&quot;orb&quot; width=&quot;440&quot; height=&quot;440&quot; style=&quot;width:220px;height:220px&quot; aria-label=&quot;Delta&#x27;s orb&quot;&gt;&lt;/canvas&gt;
-  &lt;div class=&quot;status&quot;&gt;Here for you&lt;/div&gt;
-  &lt;div class=&quot;states&quot;&gt;
-    &lt;button data-state=&quot;idle&quot; aria-pressed=&quot;true&quot;&gt;Idle&lt;/button&gt;&lt;button data-state=&quot;listening&quot;&gt;Listening&lt;/button&gt;&lt;button data-state=&quot;thinking&quot;&gt;Thinking&lt;/button&gt;
-    &lt;button data-state=&quot;speaking&quot;&gt;Speaking&lt;/button&gt;&lt;button data-state=&quot;happy&quot;&gt;Happy&lt;/button&gt;&lt;button data-state=&quot;offline&quot;&gt;Offline&lt;/button&gt;
+  &lt;canvas id=&quot;hero&quot; style=&quot;width:220px;height:220px&quot; aria-label=&quot;Delta&quot;&gt;&lt;/canvas&gt;
+  &lt;div class=&quot;status&quot; id=&quot;status&quot;&gt;Here for you&lt;/div&gt;
+  &lt;div class=&quot;states&quot; id=&quot;states&quot;&gt;&lt;/div&gt;
+  &lt;div class=&quot;sizes&quot;&gt;
+    &lt;figure&gt;&lt;canvas id=&quot;stage&quot; style=&quot;width:130px;height:130px&quot; aria-label=&quot;Delta, stage size&quot;&gt;&lt;/canvas&gt;&lt;figcaption&gt;orb-stage, corner network&lt;/figcaption&gt;&lt;/figure&gt;
+    &lt;figure&gt;&lt;canvas id=&quot;inline&quot; style=&quot;width:30px;height:30px&quot; aria-label=&quot;Delta, inline&quot;&gt;&lt;/canvas&gt;&lt;figcaption&gt;30px, taskbar network&lt;/figcaption&gt;&lt;/figure&gt;
   &lt;/div&gt;
 &lt;/div&gt;
 &lt;script&gt;
-const cv = document.getElementById(&#x27;orb&#x27;), ctx = cv.getContext(&#x27;2d&#x27;);
-const css = n =&gt; getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const P = {
-  idle: [&#x27;--orb-idle&#x27;,&#x27;--orb-glow&#x27;,&#x27;--orb-cyan&#x27;,&#x27;--orb-violet&#x27;], listening: [&#x27;--orb-cyan&#x27;,&#x27;#66d9e8&#x27;,&#x27;#3bc9db&#x27;,&#x27;--orb-glow&#x27;],
-  thinking: [&#x27;--orb-thinking&#x27;,&#x27;#b197fc&#x27;,&#x27;--orb-thinking-hot&#x27;,&#x27;#4c6ef5&#x27;], speaking: [&#x27;#3b5bdb&#x27;,&#x27;--orb-glow&#x27;,&#x27;#15aabf&#x27;,&#x27;--orb-violet&#x27;],
-  happy: [&#x27;--orb-happy&#x27;,&#x27;#63e6be&#x27;,&#x27;#94d82d&#x27;,&#x27;#3bc9db&#x27;], offline: [&#x27;--orb-offline&#x27;,&#x27;#adb5bd&#x27;,&#x27;#868e96&#x27;,&#x27;#6c757d&#x27;] };
-let state = &#x27;idle&#x27;, since = 0, cols = null;
-const hex = c =&gt; { c = c.startsWith(&#x27;--&#x27;) ? css(c) : c; c = c.replace(&#x27;#&#x27;,&#x27;&#x27;); return [0,2,4].map(i =&gt; parseInt(c.substr(i,2),16)); };
-const mix = (a,b,k) =&gt; a.map((v,i) =&gt; v + (b[i]-v)*k);
-const rgba = (c,a) =&gt; `rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
-function glow(x,y,r,c,a){ const g = ctx.createRadialGradient(x,y,0,x,y,r); g.addColorStop(0,rgba(c,a)); g.addColorStop(.45,rgba(c,a*.4)); g.addColorStop(1,rgba(c,0)); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); }
-function frame(ms){
-  const t = ms/1000, s = cv.width, cx = s/2, cy = s/2;
-  const target = P[state].map(hex); cols = cols ? cols.map((c,i)=&gt;mix(c,target[i],.08)) : target;
-  const [c0,c1,c2,c3] = cols; ctx.clearRect(0,0,s,s);
-  const lv = state===&#x27;listening&#x27; ? .5+.5*Math.sin(t*5)*Math.sin(t*1.7) : 0, sp = state===&#x27;speaking&#x27; ? .5+.5*Math.sin(t*7.3)*Math.sin(t*2.9) : 0;
-  const core = s*.27*(1+.03*Math.sin(t*1.4)+.14*lv+.06*sp+(state===&#x27;happy&#x27;?.14*Math.exp(-(t-since)*3.2)*Math.abs(Math.sin((t-since)*9)):0));
-  glow(cx,cy,Math.min(core*2.2,s/2),c1,state===&#x27;offline&#x27;?.18:.42);
-  const ringR = core*1.42; ctx.lineCap=&#x27;round&#x27;;
-  if (state===&#x27;thinking&#x27;){ const a=t*4.2%6.283, b=-t*3%6.283; ctx.lineWidth=core*.07; ctx.strokeStyle=rgba(c1,.95); ctx.beginPath(); ctx.arc(cx,cy,ringR,a,a+2.1); ctx.stroke(); ctx.strokeStyle=rgba(c2,.9); ctx.beginPath(); ctx.arc(cx,cy,ringR*1.13,b,b+1.4); ctx.stroke(); }
-  else { ctx.lineWidth=core*.045; ctx.strokeStyle=rgba(c1,state===&#x27;offline&#x27;?.25:.4); ctx.beginPath(); ctx.arc(cx,cy,ringR,0,7); ctx.stroke();
-    if (state!==&#x27;offline&#x27;){ const a=t*(state===&#x27;listening&#x27;?2.8:.8)%6.283; ctx.lineWidth=core*.07; for(let i=0;i&lt;12;i++){ ctx.strokeStyle=rgba(mix(c1,[255,255,255],.4),.95*(1-i/12)); ctx.beginPath(); ctx.arc(cx,cy,ringR,a-(i+1)*.145,a-i*.145); ctx.stroke(); } } }
-  ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,core,0,7); ctx.clip();
-  const bg = ctx.createRadialGradient(cx,cy-core*.1,0,cx,cy,core*1.2); bg.addColorStop(0,rgba(mix(c0,[0,0,0],.55),1)); bg.addColorStop(1,rgba(mix(c0,[0,0,0],.88),1)); ctx.fillStyle=bg; ctx.fillRect(0,0,s,s);
-  ctx.globalCompositeOperation=&#x27;screen&#x27;; const k = state===&#x27;offline&#x27;?0:(.35+.9*(state===&#x27;thinking&#x27;?1.3:state===&#x27;idle&#x27;?.35:1));
-  [[0,1.1,.8,.78,c0],[2.1,.7,1.3,.72,c1],[4.2,1.5,.9,.66,c2],[1.05,.9,1.7,.6,c3]].forEach(([p,wx,wy,sz,c])=&gt;glow(cx+core*.5*Math.sin(t*k*wx+p),cy+core*.5*Math.cos(t*k*wy+p*1.3),core*sz,c,.9));
-  glow(cx,cy,core*(.32+.05*Math.sin(t*2.2)+.25*lv+.12*sp)*1.6,mix(c1,[255,255,255],.6),state===&#x27;offline&#x27;?.25:.85);
-  ctx.globalCompositeOperation=&#x27;source-over&#x27;;
-  const hl = ctx.createRadialGradient(cx-core*.3,cy-core*.6,0,cx-core*.3,cy-core*.6,core*.5); hl.addColorStop(0,&#x27;rgba(255,255,255,.5)&#x27;); hl.addColorStop(1,&#x27;rgba(255,255,255,0)&#x27;); ctx.fillStyle=hl; ctx.fillRect(0,0,s,s);
-  ctx.restore(); ctx.lineWidth=core*.035; ctx.strokeStyle=rgba(mix(c1,[255,255,255],.5),state===&#x27;offline&#x27;?.3:.6); ctx.beginPath(); ctx.arc(cx,cy,core,0,7); ctx.stroke();
-  if (!matchMedia(&#x27;(prefers-reduced-motion: reduce)&#x27;).matches) requestAnimationFrame(frame);
+// The website&#x27;s js/shapes.js, as it is (the phone draws the same with its port, DeltaNetwork.cs).
+// Delta&#x27;s look: the orb from docs/design/delta-shapes.html, which changes shape (docs/design/README.md, &quot;Its shapes&quot;). Drawn
+// by the website (orb.js) and the desktop app, which carries a copy of this file; the phone has a port (DeltaNetwork.cs).
+//
+// Delta as a network that rebuilds itself. A shape is a graph: neurons and the links between them. To change shape,
+// neurons already there travel to the nearest place that needs one, missing ones split off a neighbor, spare ones are
+// absorbed, and links are cut and grown one by one. Nothing is masked or bent: a gap is a place with no neurons or links.
+//
+// size: &#x27;full&#x27; (170 px and up), &#x27;corner&#x27; (70 to 170), &#x27;watch&#x27; (34 to 70) or &#x27;taskbar&#x27; (below that). Each has a network of its
+// own, with fewer neurons and heavier lines; nothing is scaled down. paint: share one painter between several networks.
+function createNetwork(canvas, { size = &#x27;full&#x27;, paint = null } = {}) {
+  const LOOK = {   // neurons in the shell, middle and core; radius; line core and halo (width, strength); neuron size; whiteness
+    full:    { shell: 96, mid: 36, core: 28, R: .3,  line: [.0016, .38], halo: [.007, .11], dot: .0055, white: .25, bloom: 1, rings: 7, tube: .215, step: .15 },
+    corner:  { shell: 52, mid: 14, core: 12, R: .35, line: [.0044, .5],  halo: [.014, .13], dot: .0095, white: .32, bloom: 1, rings: 6, tube: .235, step: .21 },
+    watch:   { shell: 20, mid: 0,  core: 4,  R: .41, line: [.017, .85],  halo: [.045, .16], dot: .024,  white: .42, bloom: .3 },
+    taskbar: { shell: 9,  mid: 0,  core: 1,  R: .43, line: [.042, 1],    halo: [.09, .16],  dot: .042,  white: .48, bloom: .5 },
+  }[size], few = size === &#x27;watch&#x27; || size === &#x27;taskbar&#x27;, flat = size === &#x27;taskbar&#x27;;
+  const PAL = {
+    rest:      [&#x27;#3b5bdb&#x27;, &#x27;#7048e8&#x27;, &#x27;#1098ad&#x27;, &#x27;#ae3ec9&#x27;], ready: [&#x27;#3b5bdb&#x27;, &#x27;#7048e8&#x27;, &#x27;#1098ad&#x27;, &#x27;#ae3ec9&#x27;],
+    listening: [&#x27;#0b7285&#x27;, &#x27;#1098ad&#x27;, &#x27;#3b5bdb&#x27;, &#x27;#0ca678&#x27;], thinking: [&#x27;#6741d9&#x27;, &#x27;#9c36b5&#x27;, &#x27;#d6336c&#x27;, &#x27;#4263eb&#x27;],
+    speaking:  [&#x27;#364fc7&#x27;, &#x27;#1c7ed6&#x27;, &#x27;#7048e8&#x27;, &#x27;#0c8599&#x27;], done: [&#x27;#087f5b&#x27;, &#x27;#0ca678&#x27;, &#x27;#1098ad&#x27;, &#x27;#5c940d&#x27;],
+    needs:     [&#x27;#d9480f&#x27;, &#x27;#f08c00&#x27;, &#x27;#fab005&#x27;, &#x27;#e8590c&#x27;], offline: [&#x27;#495057&#x27;, &#x27;#868e96&#x27;, &#x27;#adb5bd&#x27;, &#x27;#6c757d&#x27;],
+  };
+  const WHITE = [255, 255, 255];
+  const hex = c =&gt; [1, 3, 5].map(i =&gt; parseInt(c.substr(i, 2), 16));
+  const mix = (a, b, k) =&gt; a.map((v, i) =&gt; v + (b[i] - v) * k);
+  const rgba = (c, a) =&gt; `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+  const seeded = s =&gt; () =&gt; (s = (s * 16807) % 2147483647) / 2147483647;
+  const rand = seeded(11);
+  const clamp = (x, a, b) =&gt; Math.max(a, Math.min(b, x));
+  const smooth = f =&gt; f * f * (3 - 2 * f);
+  const len = v =&gt; Math.hypot(v[0], v[1], v[2]);
+  const dist = (a, b) =&gt; Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const unit = v =&gt; { const l = len(v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const lerp = (a, b, f) =&gt; [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+
+  // ---------- shapes: { pts, edges: [a, b], order: 0..1 when each neuron moves, lid } ----------
+  // Today&#x27;s orb is where everything starts: an outer shell, a middle one, and a loose core.
+  const fib = (n, r) =&gt; Array.from({ length: n }, (_, i) =&gt; { const y = 1 - i / (n - 1) * 2, q = Math.sqrt(1 - y * y), t = Math.PI * (3 - Math.sqrt(5)) * i; return [Math.cos(t) * q * r, y * r, Math.sin(t) * q * r]; });
+  const ball = (rnd, n, r0, r1) =&gt; { const p = []; while (p.length &lt; n) { const v = [rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1], d = len(v); if (d &gt; 1 || d &lt; .05) continue; const r = r0 + (r1 - r0) * Math.cbrt(rnd()); p.push(v.map(x =&gt; x / d * r)); } return p; };
+  /** Each neuron links to its nearest three, as in today&#x27;s orb, unless something is in the way. */
+  function nearest(pts, reach = .62 * Math.sqrt(96 / LOOK.shell), ok = () =&gt; true) {
+    const edges = [];
+    pts.forEach((p, i) =&gt; pts.map((q, j) =&gt; [dist(p, q), j]).filter(([d, j]) =&gt; j !== i &amp;&amp; d &lt; reach &amp;&amp; d &gt; .001).sort((a, b) =&gt; a[0] - b[0]).slice(0, 3).forEach(([, j]) =&gt; { if (ok(p, pts[j])) edges.push([i, j]); }));
+    return edges;
+  }
+  /** One network, always: any piece that isn&#x27;t joined to the rest gets a link to its nearest neighbor outside the piece. */
+  function join(pts, edges) {
+    const up = pts.map((_, i) =&gt; i), root = i =&gt; { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    edges.forEach(([a, b]) =&gt; { up[root(a)] = root(b); });
+    for (;;) {
+      const home = root(0); let best = null;
+      for (let i = 0; i &lt; pts.length; i++) if (root(i) === home) for (let j = 0; j &lt; pts.length; j++) if (root(j) !== home) { const d = dist(pts[i], pts[j]); if (!best || d &lt; best[0]) best = [d, i, j]; }
+      if (!best) return edges;
+      edges.push([best[1], best[2]]); up[root(best[2])] = home;
+    }
+  }
+  const layered = (pts, edges, more) =&gt; ({ ...tidy(pts, join(pts, edges), p =&gt; (1 - p[1]) / 2), turn: true, ...more });
+  const orb = () =&gt; { const pts = [...fib(LOOK.shell, 1), ...(LOOK.mid ? fib(LOOK.mid, .62) : []), ...ball(seeded(7), LOOK.core, .1, .4)]; return layered(pts, nearest(pts)); };
+  const broken = () =&gt; { const s = orb(), rnd = seeded(4); return { ...s, edges: s.edges.filter(() =&gt; rnd() &lt; .6) }; };
+
+  /**
+   * The same orb with its front opened. The outer shell draws back to a ring; from each neuron on the ring a branch runs
+   * inward, forks, and ends on the middle shell; some go on to the core, which you see through the opening.
+   */
+  function eye(seed, wide, count) {
+    const rnd = seeded(seed), at = (th, a, r) =&gt; [Math.sin(th) * Math.cos(a) * r, Math.sin(th) * Math.sin(a) * r, Math.cos(th) * r], theta = p =&gt; Math.acos(clamp(p[2] / (len(p) || 1), -1, 1));
+    const lip = wide + .3, inner = wide + .06, pts = [], edges = [], lid = new Map(), add = (p, f) =&gt; { if (f !== undefined) lid.set(pts.length, f); return pts.push(p) - 1; };
+    const outer = fib(LOOK.shell, 1).filter(p =&gt; theta(p) &gt; lip + .1).map(p =&gt; add(p)), mid = fib(LOOK.mid, .62).filter(p =&gt; theta(p) &gt; inner + .12).map(p =&gt; add(p)), core = ball(seeded(7), LOOK.core, .1, .4).map(p =&gt; add([p[0] * .5, p[1] * .5, p[2] * .6 - .12]));
+    const block = (a, b) =&gt; ![.2, .4, .6, .8].some(f =&gt; { const m = lerp(a, b, f), r = len(m); return r &gt; .5 &amp;&amp; m[2] &gt; 0 &amp;&amp; theta(m) &lt; inner + (r - .62) / .38 * (lip - inner) - .02; });
+    edges.push(...nearest(pts, undefined, block));
+    const closest = (i, list, n) =&gt; [...list].sort((a, b) =&gt; dist(pts[a], pts[i]) - dist(pts[b], pts[i])).slice(0, n);
+    const ring = [], tips = [];
+    for (let i = 0; i &lt; count; i++) {
+      const a = (i + (rnd() - .5) * .55) / count * 6.2832, root = add(at(lip + (rnd() - .5) * .09, a, 1), 0); ring.push(root);
+      closest(root, outer, 2).forEach(j =&gt; edges.push([root, j]));
+      const bend = (rnd() - .5) * .12, knee = .35 + rnd() * .2, down = (f, w) =&gt; at(lip + (inner - lip) * f, a + bend * f + w, 1 - .38 * f), j = add(down(knee, 0), knee); edges.push([root, j]);
+      for (const way of rnd() &lt; .6 ? [-1, 1] : [0]) {
+        const end = rnd() &lt; .25 ? .78 : 1, w = way * 6.2832 / count * .27; let from = j;
+        for (const f of [knee + (end - knee) * .5, end]) { const me = add(down(f, w * Math.min(1, f * 1.3) + (rnd() - .5) * .03), f); edges.push([from, me]); from = me; }
+        tips.push(from); closest(from, mid, 1).forEach(k =&gt; edges.push([from, k]));
+        if (rnd() &lt; .07) edges.push([from, closest(from, core, 1)[0]]);
+      }
+    }
+    ring.forEach((a, i) =&gt; { if (rnd() &lt; .75) edges.push([a, ring[(i + 1) % count]]); });
+    const s = layered(pts, edges, { eyes: true, pupil: inner });
+    s.order = pts.map(p =&gt; clamp(dist(p, [0, 0, 1]) / 2, 0, 1)); s.lid = pts.map((p, i) =&gt; lid.has(i) ? { th: 1, f: lid.get(i) } : null);
+    return s;
+  }
+  /** Sound: the shell stays as it is, and what&#x27;s inside strings itself into strands across the middle, tied to the shell at both ends. */
+  function sound() {
+    const full = size === &#x27;full&#x27;, pts = fib(LOOK.shell, 1), shell = pts.length, edges = nearest(pts), wave = new Map(), L = full ? 27 : 21, rows = [];
+    for (let s = 0; s &lt; (full ? 4 : 3); s++) {
+      rows.push(Array.from({ length: L }, (_, i) =&gt; { const x = (i / (L - 1) * 2 - 1) * .84, me = pts.push([x, 0, (s - 1.5) * .13 * (1 - x * x)]) - 1; wave.set(me, { x: x / .84, s }); if (i) edges.push([me, me - 1]); return me; }));
+      for (const end of [rows[s][0], rows[s][L - 1]]) [...Array(shell).keys()].sort((a, b) =&gt; dist(pts[a], pts[end]) - dist(pts[b], pts[end])).slice(s, s + 2).forEach(j =&gt; edges.push([end, j]));
+      if (s) for (let i = s % 2 + 1; i &lt; L; i += 3) edges.push([rows[s][i], rows[s - 1][i]]);
+    }
+    const out = layered(pts, edges, { sound: true });
+    out.wave = pts.map((_, i) =&gt; wave.get(i) ?? null); out.order = pts.map((p, i) =&gt; wave.has(i) ? Math.abs(p[0]) * .5 : .3 + (p[1] + 1) * .2);
+    return out;
+  }
+  /** Today&#x27;s two crystals. */
+  function crystal(cube) {
+    const rnd = seeded(7), p = [], E = size === &#x27;full&#x27; ? 8 : 5, all = size === &#x27;full&#x27; ? 160 : 78;
+    if (cube) { for (let i = 0; i &lt; 5; i++) for (let j = 0; j &lt; 5; j++) for (let k = 0; k &lt; 5; k++) if ([i, j, k].filter(x =&gt; x === 0 || x === 4).length &gt;= 2 || (i + j + k) % 3 === 0) p.push([i, j, k].map(x =&gt; (x / 2 - 1) * .68)); p.push(...ball(rnd, Math.max(0, all - p.length), .05, .45)); }
+    else { const V = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]; V.forEach((a, i) =&gt; V.slice(i + 1).forEach(b =&gt; { if (Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) &lt; .1) for (let k = 0; k &lt; E; k++) p.push(lerp(a, b, k / E)); })); V.forEach(v =&gt; { for (let k = 1; k &lt;= E - 2; k++) p.push(v.map(x =&gt; x * k / (E - 1))); }); p.push(...ball(rnd, Math.max(0, all - p.length), .1, .55)); }
+    return { ...layered(p, nearest(p, .62)), turn: false };
+  }
+  function tidy(pts, edges, order) {
+    const seen = new Set(), e = edges.filter(([a, b]) =&gt; { const k = Math.min(a, b) + &#x27;-&#x27; + Math.max(a, b); return a !== b &amp;&amp; !seen.has(k) &amp;&amp; seen.add(k); });
+    return { pts, edges: e, order: pts.map((p, i) =&gt; clamp(order(p, i), 0, 1)), lid: pts.map(() =&gt; null) };
+  }
+  function walk(path) {
+    const seg = path.slice(1).map((b, i) =&gt; Math.hypot(b[0] - path[i][0], b[1] - path[i][1])), total = seg.reduce((a, b) =&gt; a + b, 0);
+    const at = d =&gt; { d = clamp(d, 0, total); let j = 0; while (j &lt; seg.length - 1 &amp;&amp; d &gt; seg[j]) d -= seg[j++]; const f = d / seg[j], a = path[j], b = path[j + 1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; };
+    return { total, at, side: d =&gt; { const a = at(d - .13), b = at(d + .13), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; } };
+  }
+  /** A stroke grown along a path: a tube of linked rings, so a sign is still a piece of network. */
+  function stroke(path, r, step, dot) {
+    const pts = [], edges = [], S = LOOK.rings, way = walk(path), n = Math.round(way.total / step);
+    for (let i = 0; i &lt;= n; i++) {
+      const d = i / n * way.total, [x, y] = way.at(d), [nx, ny] = way.side(d), w = r * (i === 0 || i === n ? .6 : 1);
+      for (let k = 0; k &lt; S; k++) { const t = (k + (i % 2) / 2) / S * 6.2832; pts.push([x + nx * Math.cos(t) * w, y + ny * Math.cos(t) * w, Math.sin(t) * w]); const me = i * S + k; edges.push([me, i * S + (k + 1) % S]); if (i) edges.push([me, me - S], [me, (i - 1) * S + (k + (i % 2 ? 1 : S - 1)) % S]); }
+    }
+    const spine = [], walls = pts.length;
+    for (let i = 1; i &lt; n; i += 2) { const m = [0, 0, 0]; for (let k = 0; k &lt; S; k++) for (let c = 0; c &lt; 3; c++) m[c] += pts[i * S + k][c] / S; const me = pts.push(m) - 1; if (spine.length) edges.push([me, spine.at(-1)]); edges.push([me, i * S + i % S], [me, i * S + (i + 2) % S]); spine.push(me); }
+    const main = pts.length;
+    if (dot) { const b = [...fib(size === &#x27;full&#x27; ? 18 : 10, dot.r), ...fib(size === &#x27;full&#x27; ? 6 : 3, dot.r * .4)].map(p =&gt; [p[0] + dot.x, p[1] + dot.y, p[2]]), at = pts.length; pts.push(...b); nearest(b, .5).forEach(([x, y]) =&gt; edges.push([x + at, y + at])); }
+    return { ...tidy(pts, edges, (p, i) =&gt; i &lt; walls ? i / walls * .85 : i &lt; main ? (i - walls) / (main - walls) * .85 : 1), sign: true };
+  }
+  // ---------- the two smallest sizes: every neuron placed by hand ----------
+  /** The globe becomes a ring of neurons facing you in the taskbar; on the watch it&#x27;s still round. */
+  const ring = (n, r, turn = 0) =&gt; Array.from({ length: n }, (_, i) =&gt; { const a = (i / n + turn) * 6.2832 - 1.5708; return [Math.cos(a) * r, Math.sin(a) * r, 0]; });
+  const loop = (from, n) =&gt; Array.from({ length: n }, (_, i) =&gt; [from + i, from + (i + 1) % n]);
+  const small = {
+    orb: () =&gt; { if (!flat) return orb(); const n = LOOK.shell; return { ...tidy([...ring(n, 1), [.2, .14, 0], [-.3, -.22, 0]], [...loop(0, n), [n, n + 1], [2, n], [4, n], [6, n + 1], [8, n + 1], [0, n]], p =&gt; (1 - p[1]) / 2), front: true }; },
+    eye: () =&gt; {
+      const n = flat ? 9 : 12, lip = flat ? 1 : .86, pts = [...ring(n, lip), ...ring(n, flat ? .58 : .5)], edges = [...loop(0, n), ...ring(n, 1).map((_, i) =&gt; [i, i + n])];
+      if (!flat) { pts.forEach((p, i) =&gt; { p[2] = i &lt; n ? .5 : .3; }); const back = fib(LOOK.shell, 1).filter(p =&gt; p[2] &lt; .3), at = pts.length; pts.push(...back); nearest(back).forEach(([a, b]) =&gt; edges.push([a + at, b + at])); for (let i = 0; i &lt; n; i++) edges.push([i, at + back.map((p, j) =&gt; [dist(p, pts[i]), j]).sort((a, b) =&gt; a[0] - b[0])[0][1]]); }
+      const c = pts.push([0, 0, 0]) - 1; edges.push([c, n + 4]);
+      const s = { ...tidy(pts, edges, p =&gt; Math.hypot(p[0], p[1]) / 1.2), eyes: true, pupil: .4, front: true }; s.lid = pts.map((_, i) =&gt; i &gt;= n &amp;&amp; i &lt; 2 * n ? { f: flat ? .5 : .8 } : null); return s;
+    },
+    sound: () =&gt; {
+      const base = flat ? ring(LOOK.shell, 1, .25) : fib(LOOK.shell, 1), m = base.length, pts = [...base], edges = flat ? loop(0, m) : nearest(base), L = flat ? 9 : 15, wave = new Map();
+      for (let i = 0; i &lt; L; i++) { const x = (i / (L - 1) * 2 - 1) * (flat ? .8 : .86), me = pts.push([x, 0, 0]) - 1; wave.set(me, { x: x / .86, s: 0 }); if (i) edges.push([me, me - 1]); }
+      for (const e of [m, m + L - 1]) edges.push([e, base.map((p, j) =&gt; [dist(p, pts[e]), j]).sort((a, b) =&gt; a[0] - b[0])[0][1]]);
+      const s = { ...tidy(pts, edges, p =&gt; Math.abs(p[0])), sound: true, front: true }; s.wave = pts.map((_, i) =&gt; wave.get(i) ?? null); return s;
+    },
+    crystal: cube =&gt; {
+      if (flat) return cube ? { ...tidy([...ring(6, .95), [0, 0, 0]], [...loop(0, 6), [1, 6], [3, 6], [5, 6]], p =&gt; (p[1] + 1) / 2), front: true } : { ...tidy([[0, -1.05, 0], [.86, 0, 0], [0, 1.05, 0], [-.86, 0, 0], [.26, 0, 0]], [[0, 1], [1, 2], [2, 3], [3, 0], [0, 4], [2, 4], [1, 4], [3, 4]], p =&gt; (p[1] + 1) / 2), front: true };
+      const V = cube ? [-1, 1].flatMap(x =&gt; [-1, 1].flatMap(y =&gt; [-1, 1].map(z =&gt; [x * .62, y * .62, z * .62]))) : [[1, 0, 0], [-1, 0, 0], [0, 1.08, 0], [0, -1.08, 0], [0, 0, 1], [0, 0, -1]], pts = [...V], edges = [], side = cube ? 1.3 : 1.5;
+      V.forEach((a, i) =&gt; V.forEach((b, j) =&gt; { if (j &gt; i &amp;&amp; dist(a, b) &lt; side) { const m = pts.push(lerp(a, b, .5)) - 1; edges.push([i, m], [m, j]); } })); const c = pts.push([0, 0, 0]) - 1; V.forEach((_, i) =&gt; { if (!cube || i % 3 === 0) edges.push([i, c]); });
+      return { ...tidy(pts, edges, p =&gt; (p[1] + 1.1) / 2.2) };
+    },
+    /** A sign: two rails of neurons laced together on the watch, one heavy line of them in the taskbar. */
+    sign: (path, n, dot) =&gt; {
+      const way = walk(path), pts = [], edges = [];
+      for (let i = 0; i &lt; n; i++) {
+        const d = i / (n - 1) * way.total, [x, y] = way.at(d), [nx, ny] = way.side(d);
+        if (flat) { pts.push([x, y, 0]); if (i) edges.push([i, i - 1]); continue; }
+        for (const s of [-1, 1]) pts.push([x + nx * s * .155, y + ny * s * .155, 0]);
+        edges.push([2 * i, 2 * i + 1]); if (i) edges.push([2 * i, 2 * i - 2], [2 * i + 1, 2 * i - 1], i % 2 ? [2 * i, 2 * i - 1] : [2 * i + 1, 2 * i - 2]);
+      }
+      if (dot) { const at = pts.length; if (flat) pts.push(dot); else { pts.push(...ring(4, .17).map(p =&gt; [p[0] + dot[0], p[1] + dot[1], 0])); edges.push(...loop(at, 4), [at, at + 2]); } }
+      return { ...tidy(pts, edges, (p, i) =&gt; i / pts.length), sign: true, bold: true };
+    },
+    broken: () =&gt; { if (!flat) return broken(); const s = small.orb(); return { ...s, edges: s.edges.filter(([a, b]) =&gt; ![1, 4, 5, 8].includes(a) &amp;&amp; b !== 10) }; },
+  };
+  const arc = Array.from({ length: 20 }, (_, i) =&gt; { const t = -Math.PI * 1.03 + i / 19 * Math.PI * 1.4; return [Math.cos(t) * .5, Math.sin(t) * .46 - .42]; });
+  const MAKE = few ? {
+    rest: small.orb, ready: small.eye, sound: small.sound, thinking: () =&gt; small.crystal(false), thinking2: () =&gt; small.crystal(true), offline: small.broken,
+    done:  () =&gt; small.sign([[-.82, .08], [-.26, .64], [.86, -.6]], flat ? 6 : 10),
+    needs: () =&gt; small.sign([...arc.map(([x, y]) =&gt; [x * 1.16, y * 1.06]), [.04, .14], [0, .36]], flat ? 9 : 13, [0, .92, 0]),
+  } : {
+    rest:      orb,
+    ready:     () =&gt; eye(3, .5, size === &#x27;full&#x27; ? 26 : 16),
+    sound,
+    thinking:  () =&gt; crystal(false),
+    thinking2: () =&gt; crystal(true),
+    done:      () =&gt; stroke([[-.8, .06], [-.24, .62], [.84, -.6]], LOOK.tube, LOOK.step),
+    needs:     () =&gt; stroke([...arc, [.04, .16], [0, .4]], LOOK.tube - .01, LOOK.step, { x: 0, y: .95, r: .225 }),
+    offline:   broken,
+  };
+  const SH = {}, shapeOf = n =&gt; SH[n] ??= MAKE[n]();
+
+  // ---------- the living network ----------
+  let now = 0, state = &#x27;rest&#x27;, shape = null, cols = PAL.rest.map(hex), yaw = 0, pitch = .3, crystalAt = 0, env = 0, inflow = 0, heard = null, syl = { next: 0, to: 0 }, gaze = [0, 0], blink = 0, settled = 0;
+  const hist = new Array(60).fill(0);
+  let nodes = [], links = [], pulses = [], twigs = [];
+  const node = (p, hue) =&gt; ({ p: [...p], v: p, from: p, to: p, t0: -9, dur: 1, size: few ? 1 : .65 + rand() * .7, hue: hue ?? (rand() * 4) | 0, grow: 1, born: -9, parent: null, gone: false, wave: null, amp: 0, inward: 0, flash: 0, rim: 0, lid: null, phase: rand() * 6.28, depth: .6 + rand() * .6 });
+
+  function become(name) {
+    if (name === shape) return;
+    const first = !shape, S = shapeOf(name), wasGlobe = !!SH[shape]?.turn; shape = name;
+    if (first) { nodes = S.pts.map(p =&gt; node(p)); links = S.edges.map(([a, b]) =&gt; ({ a: nodes[a], b: nodes[b], g: 1, t0: -9, cut: 0 })); nodes.forEach((n, i) =&gt; { n.lid = S.lid[i]; n.rim = 0; }); return; }
+    const alive = nodes.filter(n =&gt; !n.gone), free = new Set(alive), took = new Array(S.pts.length), long = S.sign ? 1.5 : 1.15;
+    // 1. whoever is nearest goes: the outline of an opening picks first, because it matters most
+    const turnOrder = S.pts.map((_, i) =&gt; i).sort((a, b) =&gt; (S.lid[a] ? 0 : 1) - (S.lid[b] ? 0 : 1) || S.order[a] - S.order[b]);
+    for (const i of turnOrder) {
+      let best = null, bd = S.turn &amp;&amp; wasGlobe ? .5 : 9; for (const n of free) { const d = dist(n.p, S.pts[i]); if (d &lt; bd) { bd = d; best = n; } }
+      if (best) { took[i] = best; free.delete(best); best.from = [...best.p]; best.to = S.pts[i]; best.t0 = now + S.order[i] * long * .8 + rand() * .12; best.dur = .55 + Math.min(1, bd) * .4 + rand() * .2; best.parent = null; }
+    }
+    // 2. places nobody reached: a neighbor splits, and the new neuron pushes out along the link between them
+    const beside = S.pts.map(() =&gt; []); S.edges.forEach(([a, b]) =&gt; { beside[a].push(b); beside[b].push(a); });
+    let left = S.pts.map((_, i) =&gt; i).filter(i =&gt; !took[i]);
+    while (left.length) {
+      const next = []; let grew = false;
+      const ready = left.map(i =&gt; [i, beside[i].find(j =&gt; took[j])]);
+      for (const [i, j] of ready) {
+        if (j === undefined) { next.push(i); continue; }
+        const from = took[j], n = node(from.p, from.hue); n.parent = from; n.from = from.to; n.to = S.pts[i]; n.t0 = Math.min(from.t0 + from.dur * .7, now + long + .5) + rand() * .12; n.dur = .4 + rand() * .25; n.grow = 0; n.born = n.t0; took[i] = n; nodes.push(n); grew = true;
+      }
+      if (!grew) { const i = next.shift(), from = alive[(rand() * alive.length) | 0], n = node(from.p, from.hue); n.to = S.pts[i]; n.t0 = now + .3; n.dur = .7; n.grow = 0; n.born = n.t0; took[i] = n; nodes.push(n); }
+      left = next;
+    }
+    took.forEach((n, i) =&gt; { n.lid = S.lid[i]; n.isRim = !!S.lid[i]; n.waving = !!S.wave?.[i]; if (n.waving) n.wave = S.wave[i]; });
+    // 3. neurons with nowhere to go are taken in by the nearest one that stays
+    const stay = took.filter(n =&gt; n.grow === 1);
+    for (const n of free) { let best = stay[0], bd = 99; for (const o of stay) { const d = dist(o.p, n.p); if (d &lt; bd) { bd = d; best = o; } } n.gone = true; n.from = [...n.p]; n.into = best; n.t0 = now + rand() * .55; n.dur = .4 + rand() * .3; n.lid = null; n.isRim = false; n.waving = false; }
+    // 4. links: the ones in both shapes stay, the rest are cut, new ones grow once both ends are nearly there
+    const want = new Map(); S.edges.forEach(([a, b]) =&gt; want.set(took[a], (want.get(took[a]) ?? new Set()).add(took[b])));
+    for (const l of links) { const w = want.get(l.a)?.has(l.b) ? [l.a, l.b] : want.get(l.b)?.has(l.a) ? [l.b, l.a] : null; if (w &amp;&amp; !l.cut) want.get(w[0]).delete(w[1]); else if (!l.cut) l.cut = Math.max(now + .05, Math.max(l.a.t0 + l.a.dur * .6, l.b.t0 + l.b.dur * .6) - .1 + rand() * .3); }
+    for (const [a, set] of want) for (const b of set) { const [x, y] = a.t0 + a.dur &lt; b.t0 + b.dur ? [a, b] : [b, a], split = y.parent === x; links.push({ a: x, b: y, g: split ? 1 : 0, t0: split ? y.t0 : Math.max(x.t0 + x.dur, y.t0 + y.dur) - .5 + rand() * .3, cut: 0, dur: .22 + rand() * .2, split }); }
+    settled = now + long + 1.4;
+  }
+
+  function fire(from, depth) {
+    const out = links.filter(l =&gt; l.g &gt; .95 &amp;&amp; !l.cut &amp;&amp; (l.a === from || l.b === from)); if (!out.length || pulses.length &gt; 60) return;
+    const l = out[(rand() * out.length) | 0]; pulses.push({ l, from, to: l.a === from ? l.b : l.a, t: 0, dur: .16 + rand() * .2, depth });
+  }
+  /** A feeler: a short new branch that grows out of the surface, forks, and is drawn back in. */
+  function sprout(reach, toward) {
+    const all = nodes.filter(n =&gt; !n.gone &amp;&amp; n.grow &gt; .9 &amp;&amp; !n.isRim); if (!all.length || twigs.length &gt; 46) return;
+    let n = all[(rand() * all.length) | 0];
+    if (toward) for (let i = 0; i &lt; 7; i++) { const o = all[(rand() * all.length) | 0]; if (Math.abs(o.v[2] - .1) + Math.abs(o.v[1] + .1) * .3 &lt; Math.abs(n.v[2] - .1) + Math.abs(n.v[1] + .1) * .3) n = o; }
+    const j = () =&gt; (rand() - .5) * .9;
+    twigs.push({ n, t: 0, dur: 1 + rand() * 1.1, len: reach * (.6 + rand() * .8), bend: [j(), j(), j()], fork: [[j(), j(), j()], [j(), j(), j()]] });
+  }
+
+  function step(dt) {
+    if (state === &#x27;speaking&#x27; || state === &#x27;listening&#x27;) { if (now &gt;= syl.next) { if (rand() &lt; .14) { syl.to = 0; syl.next = now + .22 + rand() * .25; } else { syl.to = .35 + .65 * rand(); syl.next = now + .12 + rand() * .16; } } } else syl.to = 0;
+    const to = heard === null || (state !== &#x27;speaking&#x27; &amp;&amp; state !== &#x27;listening&#x27;) ? syl.to : heard;
+    env += (to - env) * (to &gt; env ? .4 : .16); hist.push(env); hist.shift();
+    inflow += ((state === &#x27;listening&#x27; ? 1 : 0) - inflow) * (1 - Math.exp(-5 * dt));
+    const pal = PAL[state].map(hex); cols = cols.map((c, i) =&gt; mix(c, pal[i], .04));
+    // it looks at you by turning: the openings are part of it, so all of it has to come round
+    const S = SH[shape], faces = S.eyes || S.sign || S.sound || S.front;
+    if (faces) { const want = gaze[0] * (S.sign || S.sound ? .3 : .62) + (S.sign ? .16 * Math.sin(now * .7) : 0), off = Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw)); yaw += off * (1 - Math.exp(-4.5 * dt)); pitch += (gaze[1] * (S.sound ? -.25 : -.45) - pitch) * (1 - Math.exp(-4.5 * dt)); }
+    else { yaw += dt * ({ rest: .2, thinking: .5, offline: .04 }[state] ?? .2); pitch += ((state === &#x27;thinking&#x27; ? .56 : .38) - pitch) * (1 - Math.exp(-2 * dt)); }
+    if (state === &#x27;thinking&#x27; &amp;&amp; now &gt; crystalAt) { crystalAt = now + 3.6; become(shape === &#x27;thinking&#x27; ? &#x27;thinking2&#x27; : &#x27;thinking&#x27;); }
+    if (flat) { yaw = 0; pitch = 0; }
+    const breath = 1 + (state === &#x27;rest&#x27; ? .02 * Math.sin(now * 1.1) - .05 : .012 * Math.sin(now * 1.1));
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    for (const n of nodes) {
+      let f = clamp((now - n.t0) / n.dur, 0, 1); const e = smooth(f);
+      if (n.gone) { n.to = n.into.p; n.grow = 1 - e; }
+      else if (n.grow &lt; 1) { if (n.parent &amp;&amp; f &lt; 1) n.from = n.parent.p; n.grow = clamp((now - n.born) / .3, 0, 1); }
+      const p = lerp(n.from, n.to, e);
+      if (S.turn &amp;&amp; f &lt; 1) { const a = len(n.from), b = len(n.to); if (a &gt; .6 &amp;&amp; b &gt; .6) { const l = len(p) || 1, r = (a + (b - a) * e) / l; p[0] *= r; p[1] *= r; p[2] *= r; } }   // crawl over the surface, not through it
+      n.p = p; n.flash = Math.max(0, n.flash - dt * 1.8);
+      let [x, y, z] = p;
+      if (n.lid &amp;&amp; S.pupil) {   // the branches draw in and let go, a little all the time, and almost shut to blink
+        const r = len(p) || 1, th = Math.acos(clamp(z / r, -1, 1)), by = S.pupil * n.lid.f * (blink * .85 + .1 * Math.sin(now * .83) * Math.sin(now * .37 + 1) - .22 * env), to = Math.max(.01, th - by), q = Math.sin(to) / (Math.sin(th) || 1); x *= q; y *= q; z = Math.cos(to) * r;
+      }
+      n.amp += ((n.waving ? e : 0) - n.amp) * (1 - Math.exp(-6 * dt));
+      if (n.wave &amp;&amp; n.amp &gt; .01) {   // your voice comes in from the edges, Delta&#x27;s goes out from the middle
+        const { x: at, s } = n.wave, far = Math.abs(at), back = hist.length - 1, out = hist[back - Math.round(far * 26)], inn = hist[back - Math.round((1 - far) * 26)], level = .1 + out * (1 - inflow) + inn * inflow * .8;
+        const run = now * (9 * (1 - inflow) - 7 * inflow), shape = Math.sin(far * 8.5 - run + s * .9) * .72 + Math.sin(far * 17 - run * 1.6 + s * 2.1) * .36;
+        y += shape * level * Math.pow(Math.cos(at * Math.PI / 2), .6) * (few ? .8 : .62 - s * .07) * n.amp;
+      }
+      const r = len([x, y, z]) || 1e-6, lat = Math.asin(clamp(y / r, -1, 1)), lon = Math.atan2(z, x), loud = S.turn &amp;&amp; !few &amp;&amp; state === &#x27;speaking&#x27; ? hist[hist.length - 1 - Math.min(40, Math.round(r * 13))] : 0;
+      const k = breath + (S.sign ? 0 : .022 * Math.sin(lon * 3 + lat * 2 - now * 1.4) * r) + (state === &#x27;listening&#x27; ? .03 * Math.sin(now * 2.1 - (1 - r) * 2.4) : 0) + (n.isRim ? .35 : 1) * Math.pow(r, .8) * n.depth * (size === &#x27;full&#x27; ? .17 : .08) * Math.pow(loud, .6);
+      const drift = few ? .003 : .008; x = x * k + drift * Math.sin(now * .9 + n.phase); y = y * k + drift * Math.sin(now * 1.1 + n.phase * 2); z *= k;
+      const X = x * cy + z * sy, Z = -x * sy + z * cy; n.v = [X, y * cp - Z * sp, y * sp + Z * cp];
+    }
+    nodes = nodes.filter(n =&gt; !(n.gone &amp;&amp; n.grow &lt;= 0));
+    for (const l of links) {
+      if (l.split) { if (now &gt; l.b.t0 + l.b.dur) l.split = false; }
+      if (l.cut &amp;&amp; now &gt; l.cut) l.g -= dt / .24; else if (!l.cut &amp;&amp; l.g &lt; 1 &amp;&amp; now &gt; l.t0) l.g = Math.min(1, l.g + dt / l.dur);
+    }
+    links = links.filter(l =&gt; l.g &gt; 0 || (!l.cut &amp;&amp; now &lt; l.t0 + 1)); links = links.filter(l =&gt; !(l.a.gone &amp;&amp; l.a.grow &lt;= 0) &amp;&amp; !(l.b.gone &amp;&amp; l.b.grow &lt;= 0));
+    const rate = few ? (state === &#x27;offline&#x27; ? 0 : 1.2) : { rest: .6, ready: 3, listening: 7, thinking: 14, speaking: 6, done: 6, needs: 5, offline: 0 }[state];
+    if (nodes.length &amp;&amp; rand() &lt; rate * dt) fire(nodes[(rand() * nodes.length) | 0], 0);
+    const grow = few ? 0 : { ready: 1.2, listening: 7, speaking: 4 + env * 22, rest: .3 }[state] ?? 0;
+    if (S.turn &amp;&amp; now &gt; settled - 1 &amp;&amp; rand() &lt; grow * dt) sprout(state === &#x27;listening&#x27; ? .34 : state === &#x27;speaking&#x27; ? .14 + env * .2 : .16, state === &#x27;listening&#x27;);
+    for (const t of twigs) t.t += dt / t.dur; twigs = twigs.filter(t =&gt; t.t &lt; 1 &amp;&amp; !t.n.gone);
+    for (let i = pulses.length - 1; i &gt;= 0; i--) { const p = pulses[i]; p.t += dt / p.dur; if (p.l.cut || p.t &gt;= 1) { pulses.splice(i, 1); if (!p.l.cut) { p.to.flash = 1; if (p.depth &lt; 7 &amp;&amp; rand() &lt; .8) fire(p.to, p.depth + 1); } } }
+  }
+
+  // ---------- drawing ----------
+  const painter = paint ?? createGlPainter(canvas) ?? create2dPainter(canvas);
+  const MOTES = Array.from({ length: 34 }, () =&gt; ({ a: rand() * 6.283, r: 1.05 + rand() * .7, y: rand() * 1.6 - .8, v: .05 + rand() * .12, s: .4 + rand() * .8 }));
+  let heart = 1, iris = 0;
+  function render(bare = false) {
+    const s = canvas.width, c = s / 2, R = s * LOOK.R, S = SH[shape];
+    const at = v =&gt; { const k = 2.8 / (2.8 - v[2]); return [c + v[0] * R * k, c + v[1] * R * k, v[2], k]; };
+    if (!bare) heart += ((S.sign ? 0 : S.sound ? .4 : 1) - heart) * .04;
+    if (!bare) iris += ((S.eyes ? 1 : 0) - iris) * .05;
+    const busy = env + (state === &#x27;thinking&#x27; ? .4 : 0) + (state === &#x27;listening&#x27; ? .25 + .25 * Math.sin(now * 2.1) : 0);
+    painter.begin(state === &#x27;offline&#x27; ? .5 : 1);
+    if (!bare) painter.glow(c, c, R * 1.35, cols[0], (.35 + .2 * busy) * LOOK.bloom, cols[0], .1 * LOOK.bloom, .5);
+    const deep = at([.12 * Math.sin(yaw), -.12 * Math.sin(pitch), 0].map(x =&gt; -x * iris));
+    if (heart &gt; .02 &amp;&amp; !bare) painter.glow(deep[0], deep[1], R * (.32 - .12 * iris + .04 * Math.sin(now * 1.7) + .08 * busy), WHITE, (.55 + .3 * busy) * heart, mix(cols[1], WHITE, .5), .3 * heart, .35);
+    const near = flat || (few &amp;&amp; S.sign) ? () =&gt; 1 : few ? z =&gt; .12 + .88 * smooth(clamp((z + .7) / 1.2, 0, 1)) : z =&gt; .3 + .7 * clamp((z + 1) / 2, 0, 1);
+    if (size === &#x27;full&#x27;) for (const m of MOTES) { const a = m.a + now * m.v, q = at([Math.cos(a) * m.r, m.y + .05 * Math.sin(now * .5 + m.a), Math.sin(a) * m.r]); painter.disc(q[0], q[1], s * .0018 * m.s, mix(cols[2], WHITE, .5), (.35 + .35 * Math.sin(now * 2 + m.a * 5)) * near(q[2]) * .7); }
+    const line = (a, b, w, col, alpha) =&gt; { if (!bare) painter.line(a[0], a[1], b[0], b[1], s * LOOK.halo[0] * w * (S.bold ? 1.5 : 1), col, alpha * LOOK.halo[1]); painter.line(a[0], a[1], b[0], b[1], s * LOOK.line[0] * w * (S.bold ? (flat ? 3 : 1.9) : 1), col, Math.min(1, alpha * LOOK.line[1])); };
+    const hot = new Set(pulses.map(p =&gt; p.l));
+    for (const l of links) {
+      if (l.g &lt;= 0) continue;
+      const a = at(l.a.v), b0 = at(l.b.v), g = smooth(clamp(l.g, 0, 1)), b = g &lt; 1 ? lerp(a, b0, g) : b0, young = g &lt; 1 ? 1 : 0, h = hot.has(l) ? 1 : l.a.amp * l.b.amp * .45;
+      line(a, b, 1 + h * .6, mix(cols[1], WHITE, Math.min(.9, (S.bold ? .12 : LOOK.white) + h * (S.bold ? .25 : .45) + young * .3)), near((a[2] + b[2]) / 2) * Math.min(1, l.a.grow + .2) * (1 + h * 1.1 + young * .6));
+      if (young &amp;&amp; !l.cut) painter.glow(b[0], b[1], s * .006, WHITE, .6, cols[1], .3, .35);   // the growing tip
+    }
+    nodes.forEach((n, i) =&gt; {
+      const [x, y, z, k] = at(n.v), a = near(z) * clamp(n.grow * 1.5, 0, 1), fresh = n.grow &gt; 0 ? clamp(1 - (now - n.born - .1) / .9, 0, 1) : 0, f = Math.max(n.flash, fresh * .4), col = mix(cols[n.hue], WHITE, .15 + f * .4);
+      const r = s * LOOK.dot * (S.bold ? (flat ? 2.5 : 1.25) : 1) * n.size * (n.isRim ? .72 : n.waving ? .9 : 1) * k * (.4 + .6 * n.grow) * (1 + f * .7) * (1 + .15 * Math.sin(now * 3 + n.phase));
+      const solid = flat &amp;&amp; S.bold; if (!bare &amp;&amp; !solid) painter.glow(x, y, r * (few ? 2.4 : 4.5), col, (.45 + .4 * f) * a, col, (.16 + .2 * f) * a, .3); painter.disc(x, y, r * .6, mix(col, WHITE, solid ? .1 : .7), clamp((.75 + .25 * f) * a, 0, 1));
+    });
+    for (const t of twigs) {
+      const out = Math.sin(Math.min(1, t.t * 1.15) * Math.PI) * t.len, u = unit(t.n.v), a = at(t.n.v), mid = t.n.v.map((v, i) =&gt; v + (u[i] + t.bend[i] * .4) * out * .6), m = at(mid), al = Math.max(.25, near(mid[2])), col = mix(cols[2], WHITE, .35);
+      line(a, m, .9, col, al);
+      for (const f of t.fork) { const e = at(mid.map((v, i) =&gt; v + (u[i] + f[i]) * out * .42)); line(m, e, .8, col, al * .85); painter.glow(e[0], e[1], s * .007, WHITE, .75 * al, col, .35 * al, .35); }
+      painter.disc(m[0], m[1], s * .0026, WHITE, al * .8);
+    }
+    if (!bare) for (const p of pulses) { const a = at(p.from.v), b = at(p.to.v), al = near((a[2] + b[2]) / 2); for (let k = 0; k &lt; 4; k++) { const f = Math.max(0, p.t - k * .12); painter.glow(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, s * (few ? .05 : .0095) * (1 - k * .18), WHITE, (.85 - k * .18) * al, cols[2], (.45 - k * .1) * al, .35); } }
+    painter.end();
+  }
+  // ---------- painters ----------
+
+  /** The mockup&#x27;s 2D canvas drawing: gradients, arcs and round-capped strokes, added together. */
+  function create2dPainter(cv) {
+    const ctx = cv.getContext(&#x27;2d&#x27;);
+    return {
+      kind: &#x27;2d&#x27;,
+      begin(dim) {
+        ctx.globalCompositeOperation = &#x27;source-over&#x27;;
+        ctx.globalAlpha = 1;
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ctx.globalAlpha = dim;
+        ctx.globalCompositeOperation = &#x27;lighter&#x27;;
+        ctx.lineCap = &#x27;round&#x27;;
+      },
+      glow(x, y, r, col0, a0, col1, a1, stop) {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, rgba(col0, a0)); g.addColorStop(stop, rgba(col1, a1)); g.addColorStop(1, rgba(col1, 0));
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      },
+      disc(x, y, r, col, a) { ctx.fillStyle = rgba(col, a); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); },
+      line(x1, y1, x2, y2, w, col, a) { ctx.strokeStyle = rgba(col, a); ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); },
+      end() { ctx.globalCompositeOperation = &#x27;source-over&#x27;; ctx.globalAlpha = 1; },
+    };
+  }
+
+  /**
+   * The same shapes with WebGL: every glow, disc and beam of a frame becomes a quad in one vertex buffer,
+   * drawn in a single call with additive blending (premultiplied colours, ONE + ONE: what &#x27;lighter&#x27; does).
+   * The fragment shader gives each quad its shape: a three-stop radial gradient, an antialiased disc, or a
+   * beam with soft edges. Null if the browser has no WebGL.
+   */
+  function createGlPainter(cv) {
+    const gl = cv.getContext(&#x27;webgl&#x27;, { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false });
+    if (!gl) return null;
+    const VS = `
+      attribute vec2 aPos; attribute vec2 aUv; attribute vec4 aC0; attribute vec4 aC1; attribute vec2 aSK;
+      uniform vec2 uSize;
+      varying vec2 vUv; varying vec4 vC0; varying vec4 vC1; varying vec2 vSK;
+      void main() {
+        vUv = aUv; vC0 = aC0; vC1 = aC1; vSK = aSK;
+        gl_Position = vec4(aPos.x / uSize.x * 2.0 - 1.0, 1.0 - aPos.y / uSize.y * 2.0, 0.0, 1.0);
+      }`;
+    const FS = `
+      precision mediump float;
+      varying vec2 vUv; varying vec4 vC0; varying vec4 vC1; varying vec2 vSK;
+      uniform float uDim;
+      void main() {
+        vec4 p;
+        if (vSK.y &lt; 0.5) {
+          // radial gradient: colour 0 at the centre, colour 1 at the stop, transparent at the rim
+          float d = length(vUv);
+          if (d &gt;= 1.0) discard;
+          vec4 p0 = vec4(vC0.rgb * vC0.a, vC0.a), p1 = vec4(vC1.rgb * vC1.a, vC1.a);
+          p = d &lt; vSK.x ? mix(p0, p1, d / vSK.x) : mix(p1, vec4(0.0), (d - vSK.x) / (1.0 - vSK.x));
+        } else if (vSK.y &lt; 1.5) {
+          // beam: full strength across its width, a pixel of soft edge (vC1.x: half-width, vC1.y: one pixel, in uv)
+          float cover = 1.0 - smoothstep(vC1.x - vC1.y, vC1.x + vC1.y, abs(vUv.y));
+          p = vec4(vC0.rgb * vC0.a, vC0.a) * cover;
+        } else {
+          // disc with an antialiased rim (vC1.x: radius, vC1.y: one pixel, in uv)
+          float cover = 1.0 - smoothstep(vC1.x - vC1.y, vC1.x + vC1.y, length(vUv));
+          p = vec4(vC0.rgb * vC0.a, vC0.a) * cover;
+        }
+        gl_FragColor = p * uDim;
+      }`;
+    const shader = (type, src) =&gt; { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null; };
+    const vs = shader(gl.VERTEX_SHADER, VS), fs = shader(gl.FRAGMENT_SHADER, FS);
+    if (!vs || !fs) return null;
+    const program = gl.createProgram();
+    gl.attachShader(program, vs); gl.attachShader(program, fs); gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    gl.useProgram(program);
+
+    const FLOATS = 16;  // per vertex: pos 2, uv 2, colour 0 (rgba) 4, colour 1 (rgba) 4, stop + kind 2, padding 2
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    const attrib = (name, size, offset) =&gt; { const loc = gl.getAttribLocation(program, name); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, FLOATS * 4, offset * 4); };
+    attrib(&#x27;aPos&#x27;, 2, 0); attrib(&#x27;aUv&#x27;, 2, 2); attrib(&#x27;aC0&#x27;, 4, 4); attrib(&#x27;aC1&#x27;, 4, 8); attrib(&#x27;aSK&#x27;, 2, 12);
+    const uSize = gl.getUniformLocation(program, &#x27;uSize&#x27;), uDim = gl.getUniformLocation(program, &#x27;uDim&#x27;);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+
+    let data = new Float32Array(FLOATS * 6 * 2048), count = 0;
+    function vertex(x, y, u, v, c0, a0, c1, a1, stop, kind) {
+      if ((count + 1) * FLOATS &gt; data.length) { const bigger = new Float32Array(data.length * 2); bigger.set(data); data = bigger; }
+      const o = count++ * FLOATS;
+      data[o] = x; data[o + 1] = y; data[o + 2] = u; data[o + 3] = v;
+      data[o + 4] = c0[0] / 255; data[o + 5] = c0[1] / 255; data[o + 6] = c0[2] / 255; data[o + 7] = a0;
+      // colour 1 is a colour for glows; beams and discs carry their shape in it instead (already 0..1)
+      const k1 = kind === 0 ? 1 / 255 : 1;
+      data[o + 8] = c1[0] * k1; data[o + 9] = c1[1] * k1; data[o + 10] = c1[2] * k1; data[o + 11] = a1;
+      data[o + 12] = stop; data[o + 13] = kind;
+    }
+    /** A quad from four corners (p, with uv) as two triangles. */
+    function quad(px, py, uv, c0, a0, c1, a1, stop, kind) {
+      for (const i of [0, 1, 2, 0, 2, 3]) vertex(px[i], py[i], uv[i][0], uv[i][1], c0, a0, c1, a1, stop, kind);
+    }
+    const SQUARE = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    let lost = false;
+    cv.addEventListener(&#x27;webglcontextlost&#x27;, e =&gt; { e.preventDefault(); lost = true; });
+    cv.addEventListener(&#x27;webglcontextrestored&#x27;, () =&gt; location.reload());
+
+    return {
+      kind: &#x27;webgl&#x27;,
+      begin(dim) {
+        count = 0;
+        gl.viewport(0, 0, cv.width, cv.height);
+        gl.uniform2f(uSize, cv.width, cv.height);
+        gl.uniform1f(uDim, dim);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      },
+      glow(x, y, r, col0, a0, col1, a1, stop) {
+        if (r &lt;= 0 || a0 + a1 &lt;= 0) return;
+        quad([x - r, x + r, x + r, x - r], [y - r, y - r, y + r, y + r], SQUARE, col0, a0, col1, a1, stop, 0);
+      },
+      disc(x, y, r, col, a) {
+        if (a &lt;= 0) return;
+        // under a pixel across, a disc is drawn a pixel wide and fainter, as a 2D canvas covers it
+        const shown = Math.max(r, .5), alpha = a * Math.min(1, (r * r) / (shown * shown));
+        const h = shown + 1;
+        quad([x - h, x + h, x + h, x - h], [y - h, y - h, y + h, y + h], SQUARE, col, alpha, [shown / h, 1 / h, 0], 0, 0, 2);
+      },
+      line(x1, y1, x2, y2, w, col, a) {
+        if (a &lt;= 0) return;
+        const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1e-6;
+        // round caps: carry the beam half its width past each end
+        const half = Math.max(w, 1) / 2, alpha = a * Math.min(1, w), h = half + 1;
+        const ux = dx / len, uy = dy / len, nx = -uy * h, ny = ux * h, ex = ux * half, ey = uy * half;
+        quad([x1 - ex + nx, x2 + ex + nx, x2 + ex - nx, x1 - ex - nx], [y1 - ey + ny, y2 + ey + ny, y2 + ey - ny, y1 - ey - ny],
+          [[0, 1], [0, 1], [0, -1], [0, -1]], col, alpha, [half / h, 1 / h, 0], 0, 0, 1);
+      },
+      end() {
+        if (lost || count === 0) return;
+        gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, count * FLOATS), gl.STREAM_DRAW);
+        gl.drawArrays(gl.TRIANGLES, 0, count);
+      },
+    };
+  }
+
+
+  become(&#x27;rest&#x27;);
+  return {
+    painter,
+    setState(s) { state = s; if (s === &#x27;thinking&#x27;) crystalAt = now + 4.2; become(s === &#x27;listening&#x27; || s === &#x27;speaking&#x27; ? &#x27;sound&#x27; : s); },
+    input(g, b) { gaze = g; blink = b; },
+    /** How loud it is, 0 to 1: a microphone or Delta&#x27;s voice. null: none to go by, so it makes one up. */
+    hear(level) { heard = level === null ? null : clamp(level, 0, 1); },
+    advance(dt) { now += dt; step(dt); },
+    render,
+    get count() { return nodes.filter(n =&gt; !n.gone).length; },
+    get level() { return env; },
+  };
 }
-document.querySelectorAll(&#x27;[data-state]&#x27;).forEach(b =&gt; b.onclick = () =&gt; { state = b.dataset.state; since = performance.now()/1000;
-  document.querySelectorAll(&#x27;[data-state]&#x27;).forEach(x =&gt; x.setAttribute(&#x27;aria-pressed&#x27;, x===b)); if (matchMedia(&#x27;(prefers-reduced-motion: reduce)&#x27;).matches) requestAnimationFrame(frame); });
-requestAnimationFrame(frame);
+
+const STATES = { ready: [&#x27;Idle&#x27;, &#x27;Here for you&#x27;], listening: [&#x27;Listening&#x27;, &#x27;Listening&#x27;], thinking: [&#x27;Thinking&#x27;, &#x27;Checking your calendar&#x27;], speaking: [&#x27;Speaking&#x27;, &#x27;Answering&#x27;], done: [&#x27;Done&#x27;, &#x27;Done&#x27;], needs: [&#x27;Needs you&#x27;, &#x27;Your turn&#x27;], offline: [&quot;Can&#x27;t connect&quot;, &quot;Can&#x27;t reach Delta&quot;] };
+const still = matchMedia(&#x27;(prefers-reduced-motion: reduce)&#x27;).matches;
+const views = [[&#x27;hero&#x27;, &#x27;full&#x27;, 220], [&#x27;stage&#x27;, &#x27;corner&#x27;, 130], [&#x27;inline&#x27;, &#x27;taskbar&#x27;, 30]].map(([id, size, css]) =&gt; {
+  const canvas = document.getElementById(id);
+  canvas.width = canvas.height = Math.round(css * Math.min(2, devicePixelRatio || 1));
+  return createNetwork(canvas, { size });
+});
+let state = &#x27;ready&#x27;, now = 0, last = 0, blinkAt = -9, nextBlink = 3;
+function advance(dt) {
+  now += dt;
+  if (now &gt; nextBlink) { blinkAt = now; nextBlink = now + 2.6 + Math.random() * 3.6; }
+  const t = Math.floor(now / 2.6), look = state === &#x27;ready&#x27; ? [Math.sin(t * 2.4) * .5, Math.sin(t * 4.1) * .3] : [0, 0];
+  const blink = still ? 0 : Math.max(0, 1 - Math.abs(now - blinkAt - .11) / .11);
+  for (const v of views) { v.input(look, blink); v.advance(dt); }
+}
+const draw = () =&gt; views.forEach(v =&gt; v.render());
+function frame(ms) {
+  requestAnimationFrame(frame);
+  let dt = Math.min(.1, (ms - last) / 1000); last = ms;
+  for (; dt &gt; 0; dt -= 1 / 60) advance(Math.min(dt, 1 / 60));
+  draw();
+}
+function go(s) {
+  state = s;
+  views.forEach(v =&gt; { v.hear(null); v.setState(s); });
+  nextBlink = now + 3;
+  document.getElementById(&#x27;status&#x27;).textContent = STATES[s][1];
+  document.querySelectorAll(&#x27;[data-state]&#x27;).forEach(b =&gt; b.setAttribute(&#x27;aria-pressed&#x27;, b.dataset.state === s));
+  if (still) { for (let i = 0; i &lt; 260; i++) advance(1 / 60); draw(); }
+}
+document.getElementById(&#x27;states&#x27;).innerHTML = Object.entries(STATES).map(([k, s]) =&gt; `&lt;button data-state=&quot;${k}&quot;&gt;${s[0]}&lt;/button&gt;`).join(&#x27;&#x27;);
+document.querySelectorAll(&#x27;[data-state]&#x27;).forEach(b =&gt; b.onclick = () =&gt; go(b.dataset.state));
+go(&#x27;ready&#x27;);
+if (!still) { last = performance.now(); requestAnimationFrame(frame); }
 &lt;/script&gt;
 &lt;/body&gt;&lt;/html&gt;" title="Orb preview"></iframe></div></section><section class="comp" id="InputBar"><h2>InputBar</h2><div class="cg"><div class="guide"><p>How you talk to Delta, in the chat and the overlay: a lifted pill with &quot;+&quot;, the text field, and one round action.</p>
 <p><strong>Anatomy</strong>: <code>surface-raised</code> pill, <code>radius-xl</code>, <code>shadow-float</code>, padding 6px; &quot;+&quot; ghost <code>IconButton</code> (28px glyph) on the left; field in <code>body</code> 17px, placeholder &quot;Ask Delta&quot; in <code>ink-muted</code>; the <code>action</code> IconButton on the right (mic → send → stop). Suggestion chips sit in a row above it; attachment chips above those.</p>

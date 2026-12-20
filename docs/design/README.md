@@ -52,9 +52,9 @@ Delta is a personal assistant, named after the calm, logical AI in Red vs Blue. 
 - Delta's identity. Centre it: `orb-hero` (220) alone mid-screen with the greeting for a fresh conversation and in the overlay; `orb-stage` (130) top-centre once a conversation is going. Never put it in a card or give it a background.
 - Its state shows what Delta is doing (see `Orb`); the status line under it says it in words. Tap the orb to talk.
 
-### Its shapes (chosen 2026-12-17, not in any app yet)
+### Its shapes (chosen 2026-12-17)
 
-`delta-shapes.html` is the reference: open it to see every state move, at every size. The website's `orb.js` and the phone's `DeltaOrb.cs` still draw the orb from before.
+`delta-shapes.html` is the reference: open it to see every state move, at every size. Everything draws it: the website's `js/shapes.js` (the chat and sign-in through `orb.js`, the desktop app, the `Orb` component's preview), and on the phone its port, `DeltaNetwork.cs` (the chat, the overlay, Room and loading). The icons (phone, widget, splash, watch, desktop) are drawn by `shapes.js` too, by the phone's `Resources/AppIcon/make_icons.py`, and are all the same: the resting orb with the corner-size network. It's the one exception to a network per size: resting, the smaller networks read as lumpy polyhedra rather than an orb.
 
 - **It's the same orb, and it changes shape.** At rest it's today's 160 neurons: shell, middle layer, core. To become something else, neurons travel, split, and are absorbed, and links are cut and grown. Nothing is drawn on top and nothing is masked.
 - **Every shape is one connected network with an inside**, never a hollow shell or a loose part. Only the question mark's dot is separate, and the links that break when it can't connect.

@@ -1,5 +1,5 @@
-// Delta's look: the orb from docs/design/delta-shapes.html, which changes shape (docs/design/README.md, "Its shapes"). Used by
-// the desktop app, which carries a copy of this file; the website and the phone still draw orb.js.
+// Delta's look: the orb from docs/design/delta-shapes.html, which changes shape (docs/design/README.md, "Its shapes"). Drawn
+// by the website (orb.js) and the desktop app, which carries a copy of this file; the phone has a port (DeltaNetwork.cs).
 //
 // Delta as a network that rebuilds itself. A shape is a graph: neurons and the links between them. To change shape,
 // neurons already there travel to the nearest place that needs one, missing ones split off a neighbor, spare ones are
