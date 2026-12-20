@@ -14,6 +14,26 @@
 
 Instead of juggling separate chat threads and apps, you and Delta share **one continuous conversation** across every surface. Delta remembers what matters in a structured Notebook, triages email and texts into open loops, watches your calendar, packages, trips, and finances, speaks first when something needs attention, and isolates work/personal data in **end-to-end encrypted workspaces**.
 
+<p align="center">
+  <img src="docs/media/delta-orb.gif" alt="Delta's shape-shifting neural-network orb cycling through At rest, Ready, Listening, Thinking, Answering, Done, and Needs you" width="460" />
+  <br />
+  <sub><strong>Delta's living orb</strong> — a 3D neural network that reorganizes itself into different shapes across Web, Android, Windows Desktop, and Garmin Watch to show what Delta is doing.</sub>
+</p>
+
+## Interfaces in Action
+
+### Web UI — Today & Chat
+
+| Today (Daily Brief, Weather, Loops, Trips & Packages) | Chat (Smart Home Tools, Packages & Draft Cards) |
+| :---: | :---: |
+| <img src="docs/media/web-today.png" alt="Delta Web Today dashboard" /> | <img src="docs/media/web-chat.png" alt="Delta Web Chat with smart home tools, package card, and drafted email" /> |
+
+### Windows Desktop & Mobile
+
+| Windows Desktop (Hovering Orb + `Ctrl+Alt+Space` Panel) | Mobile View (Phone Today Layout) |
+| :---: | :---: |
+| <img src="docs/media/desktop-panel.png" alt="Delta Windows desktop hovering orb beside the chat panel" height="440" /> | <img src="docs/media/mobile-today.png" alt="Delta mobile Today view with bottom navigation" height="440" /> |
+
 ## How It Fits Together
 
 ```mermaid
