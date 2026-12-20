@@ -1,7 +1,7 @@
 {
   // This install's setup: copy it to setup.json in Delta's data folder (ProgramData\Delta unless install-service.ps1
   // -DataDir put it elsewhere), change it to yours, and restart Delta. Delta reads it over its appsettings.json; it's never
-  // part of a build, and an update leaves it as it is. Every value is optional (docs/delta.md, "Setup"). Who you are (your
+  // part of a build, and an update leaves it as it is. Every value is optional (docs/architecture/delta.md, "Setup"). Who you are (your
   // name, time zone, addresses, post office) isn't setup: Delta keeps it in its database, and you set it in its website. Your
   // cards (their rates, promotions, which are paid in full) are kept by the workspace with your Monarch: its Money page.
   "Delta": {
@@ -19,7 +19,7 @@
       { "Name": "personal", "Address": "jordan@example.com", "ImapHost": "imap.gmail.com", "ImapPort": 993, "PasswordFile": "gmail_personal_app_password.txt" }
     ],
 
-    // "Hey Delta" retraining's work folder (wakeword/README.md). Unset: wakeword-training in Delta's folder.
+    // "Hey Delta" retraining's work folder (tools/wakeword/README.md). Unset: wakeword-training in Delta's folder.
     "WakeWordWork": "D:\\WakeWordTraining"
   }
 }

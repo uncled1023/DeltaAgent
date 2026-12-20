@@ -1,140 +1,303 @@
-# Dev setup: the phone and watch apps
+# Installation & Setup Guide
 
-This page builds and installs Delta's clients. The Delta service itself is
-installed with `scripts/install-service.ps1`; see
-[delta.md](../architecture/delta.md#operating-it).
+This guide walks through installing and configuring **Delta** from scratch: the core Windows service, workspaces, all client interfaces (Web, Desktop, Android Phone, Garmin Watch), external connectors (Home Assistant, Message Bridge), and signed self-updates.
 
-Target watch: **Forerunner 955 / Solar**, Connect IQ product id `fr955`. One
-device id covers both models. Specs: 260×260 round MIP display (64 colors),
-touch, 5 buttons, max API 5.2, no microphone or speaker.
+---
 
-Target phone: **Android**. The app is .NET MAUI (`net10.0-android`) with a .NET
-binding of Garmin's Connect IQ Mobile SDK for Android.
+## 1. Prerequisites
 
-## Verified versions (2026-11-23)
+Install only what you need for the components you plan to build and run:
 
-| Piece                        | Version | Source |
-|------------------------------|---------|--------|
-| Connect IQ SDK               | 9.3.0 (2026-10-20) | https://developer.garmin.com/downloads/connect-iq/sdks/sdks.json |
-| fr955 max API level          | 5.2     | https://developer.garmin.com/connect-iq/compatible-devices/ |
-| Connect IQ Mobile SDK (Android) | `com.garmin.connectiq:ciq-companion-app-sdk:2.4.0` (2026-03-25) | Maven Central |
-| .NET SDK / Android workload  | 10.0.302 / `maui-android` 10.0.20 | local |
+| Component | Requirements |
+|---|---|
+| **Core Server (`Delta` + `DeltaHost`)** | Windows 10/11 or Windows Server, [.NET 10 SDK](https://dotnet.microsoft.com/download), Administrator privileges for service installation, Anthropic API key (and/or local [Ollama](https://ollama.com/)) |
+| **Desktop App (`Delta.exe`) & Standalone Workspace (`DeltaWorkspace.exe`)** | .NET 10 SDK on the build machine (published executables are self-contained and require no runtime or admin rights on target machines) |
+| **Android Phone App (`Delta.apk`)** | .NET 10 SDK, `maui-android` workload, JDK 17 (`winget install Microsoft.OpenJDK.17`), Android SDK |
+| **Garmin Watch App (`Delta.prg`)** | JDK 17, Garmin Connect IQ SDK Manager (SDK 9.3.0+ and *Forerunner 955 / Solar* device), a 4096-bit RSA developer key |
+| **Message Bridge (`delta-bridge.exe`)** | [Go](https://go.dev/) (`winget install GoLang.Go`) |
+| **Home Assistant Connector** | Home Assistant instance with the **Model Context Protocol Server** integration enabled for **Assist (Device control)** |
 
-Notes:
-- Connect IQ 9.3's `Toybox.Audio` needs API 6.0.3, and `transmit()` with a
-  ByteArray needs API 6.0. Neither is available on the fr955. Messages are
-  dictionaries of strings and numbers.
-- The Mobile SDK AAR's POM declares no dependencies but uses `kotlin.*` at
-  runtime, so the binding adds the `Xamarin.Kotlin.StdLib` NuGet package.
-- The AAR merges its own `<queries>` entry for `com.garmin.android.apps.connectmobile`
-  into the APK manifest, along with `IQGarminBindingService` and `AutoUIDialogHostActivity`.
-- Garmin publishes no numeric size limit for messages. The error codes are
-  `BLE_REQUEST_TOO_LARGE` and `BLE_QUEUE_FULL`, so keep watch payloads short.
+Verify the repository builds and unit tests pass before installing:
 
-## One-time setup (already done on the dev box)
+```powershell
+dotnet test Delta.slnx
+```
 
-1. **JDK 17**: `winget install Microsoft.OpenJDK.17`. Connect IQ 9.x and the
-   Android build both need it. The scripts find it automatically.
-2. **Connect IQ SDK**: run the SDK Manager (`%APPDATA%\Garmin\ConnectIQ\SdkManager\sdkmanager.exe`),
-   sign in with your Garmin account, set SDK 9.3.0 as current, and download the
-   *Forerunner 955 / Solar* device.
-3. **Developer key**: this is at `%USERPROFILE%\.garmin\developer_key.der`. It is
-   never committed. To make a new one:
+---
+
+## 2. Core Service (`Delta` & `DeltaHost`)
+
+### Production install (Windows Services)
+
+Open PowerShell **as Administrator** in the repository root and run:
+
+```powershell
+./scripts/install-service.ps1
+```
+
+Optional custom paths (recommended if you have a drive excluded from Windows Defender real-time scanning—Defender scanning SQLite WAL writes on a busy drive can stall database commits):
+
+```powershell
+./scripts/install-service.ps1 -InstallDir "D:\Delta\app" -DataDir "D:\DeltaData"
+```
+
+What `install-service.ps1` does:
+1. Publishes `src/Core/Delta.Agent` to `<apps>\app` (default: `C:\Program Files\Delta\app`) and writes `Delta:DataDirectory` into its `appsettings.json` (default: `C:\ProgramData\Delta`).
+2. Installs/updates two automatic Windows Services:
+   - **`Delta`** — runs under its own virtual account (`NT SERVICE\Delta`) with least-privilege folder ACLs; listens on port `5180`.
+   - **`DeltaHost`** — runs as `LocalSystem` to create, update, start, stop, and remove server-hosted workspaces on signed requests from your approved devices.
+3. Generates Delta's one-time ECDSA P-256 update signing key in `<data>\updates-private` (readable only by Administrators and `SYSTEM`).
+
+Useful service commands:
+
+```powershell
+Get-Service Delta, DeltaHost
+Restart-Service Delta
+./scripts/install-service.ps1 -Uninstall                          # stop and remove both services
+./scripts/move-delta.ps1 -AppsDir X:\Delta -DataDir X:\DeltaData  # move an existing install cleanly
+```
+
+### Optional server configuration (`setup.json`)
+
+Every build is generic and contains no personal data. To configure Home Assistant, Ollama, calendars, or IMAP mailboxes, copy [`src/Core/setup.example.json`](../../src/Core/setup.example.json) to `<data>\setup.json`, edit it, and restart the service (`Restart-Service Delta`). Re-running `install-service.ps1` leaves `setup.json` untouched.
+
+### First-time web setup
+
+1. Open the URL printed by `install-service.ps1` (e.g., `http://<hostname>:5180`, or your HTTPS reverse-proxy URL).
+2. Create the admin account on first visit.
+3. Follow **Settings → Setup guide** (`#settings/setup`):
+   - Pair your first device (phone or desktop).
+   - Initialize end-to-end encryption and save your recovery key.
+   - Enter your Claude / Anthropic API key.
+   - Click **Create Personal** to spin up your default Personal workspace on the server, then configure its model key and connectors.
+
+> **Lost admin password?** Run `& "<apps>\app\Delta.Agent.exe" reset-password` as Administrator on the server.
+>
+> **Health check:** `GET http://<server>:5180/api/health` (no auth required).
+
+### Running locally in development
+
+```powershell
+dotnet run --project src/Core/Delta.Agent
+```
+
+Development mode listens on `http://127.0.0.1:5181` (see `src/Core/Delta.Agent/Properties/launchSettings.json`). If pointing at the installed server's `<data>` directory, run as Administrator so it can read the service-owned folder.
+
+---
+
+## 3. Workspaces
+
+Every data source lives inside a workspace with its own database, secrets, and model key (see [workspaces.md](../architecture/workspaces.md)). A workspace can either be **Delta-managed** (running alongside the Delta core service) or **run elsewhere** on whichever machine has access to its data.
+
+### Option A: Delta-managed workspace (installed alongside Delta Core)
+
+For workspaces whose data can live on your Delta host, create them directly from the web UI or phone (**Settings → Add a workspace → Create on this server**). `DeltaHost` provisions an isolated `DeltaWorkspace-<name>` service and its ACL-locked folder alongside the Delta core automatically.
+
+To install a Delta-managed workspace manually from PowerShell (as Administrator):
+
+```powershell
+./scripts/install-workspace.ps1 -Name hgc
+```
+
+Then pair it once from the host:
+
+```powershell
+& "<apps>\workspace-app\Delta.Agent.exe" workspace --name hgc pair --hub https://delta.example.com
+```
+
+### Option B: Standalone workspace run elsewhere (`DeltaWorkspace.exe`)
+
+Run a sealed workspace directly on another device—such as a work laptop, a desktop PC, or another system—that has access to the data and credentials for that workspace, so sensitive data never leaves that machine unencrypted:
+
+1. Build the self-contained single-file executable:
+   ```powershell
+   ./src/Interfaces/Desktop/build.ps1 -Workspace
+   ```
+   Output: `src/Interfaces/Desktop/dist/DeltaWorkspace.exe`.
+2. Copy `DeltaWorkspace.exe` to the target system and run it (no administrator rights or repository required).
+3. Generate a pairing code on Delta's website (**Settings → Add a workspace**), enter it in the workspace setup window, approve the fingerprint on your device, and configure its model key and connectors.
+
+---
+
+## 4. Web Interface
+
+Delta's web interface (`src/Interfaces/Web/`) is bundled directly into `Delta.Agent`'s `wwwroot/` at build time—no Node.js build step is needed.
+
+- On your LAN: `http://<server>:5180`
+- From anywhere: place a reverse proxy (HTTPS / Cloudflare Tunnel / Tailscale Serve) in front of port `5180`. See [delta.md](../architecture/delta.md#reaching-delta-from-anywhere) and [pairing.md](pairing.md#the-website-and-its-account).
+
+---
+
+## 5. Desktop App
+
+Delta's Windows desktop app hovers over your screen and opens a chat panel on click or `Ctrl+Alt+Space` (see [desktop.md](../interfaces/desktop.md)).
+
+1. Build the single-file executable:
+   ```powershell
+   ./src/Interfaces/Desktop/build.ps1          # src/Interfaces/Desktop/dist/Delta.exe (~48 MB, self-contained)
+   ./src/Interfaces/Desktop/build.ps1 -Small   # src/Interfaces/Desktop/dist/small/Delta.exe (requires .NET 10 Desktop Runtime)
+   ```
+2. Copy `Delta.exe` to any folder on your Windows PC and launch it (no administrator needed).
+3. On Delta's website, go to **Settings → Pair a new device**, then enter your Delta address and the 6-digit code in the desktop panel.
+
+---
+
+## 6. Android Phone App
+
+Target platform: **Android** (API 26+, `.NET MAUI` `net10.0-android`) with native bindings for Garmin Connect IQ Mobile SDK and on-device AI (Gemini Nano / Gemma).
+
+### One-time Android build setup
+
+1. **JDK 17**:
+   ```powershell
+   winget install Microsoft.OpenJDK.17
+   ```
+2. **.NET MAUI Android workload**:
+   ```powershell
+   dotnet workload install maui-android
+   ```
+3. **Android SDK**:
+   ```powershell
+   dotnet build src/Interfaces/Phone/Delta.Phone/Delta.Phone.csproj `
+     -t:InstallAndroidDependencies -f net10.0-android `
+     -p:AndroidSdkDirectory="$env:LOCALAPPDATA\Android\Sdk" `
+     -p:JavaSdkDirectory="C:\Program Files\Microsoft\jdk-17" `
+     -p:AcceptAndroidSDKLicenses=True
+   ```
+   *(Adjust `-p:JavaSdkDirectory` to match your installed JDK 17 folder; `build.ps1` auto-detects `C:\Program Files\Microsoft\jdk-17*`.)*
+
+### Build & install
+
+```powershell
+# Debug build
+./src/Interfaces/Phone/build.ps1
+
+# Build, install, and launch on a USB-connected phone (adb)
+./src/Interfaces/Phone/build.ps1 -Install
+
+# Self-contained arm64 sideload APK -> src/Interfaces/Phone/dist/Delta.apk
+./src/Interfaces/Phone/build.ps1 -Sideload -Configuration Release
+```
+
+> Plain Debug APKs use fast deployment and will crash if copied by hand. Always use `-Sideload` when copying an APK directly to a phone.
+
+### Pair with Delta
+
+1. On Delta's website, go to **Settings → Pair a new device** to get a 6-digit code.
+2. In the phone app, open **Settings → Connection**, enter your Delta address (internet HTTPS and/or home LAN HTTP), and enter the code.
+
+---
+
+## 7. Garmin Watch App
+
+Target watch: **Forerunner 955 / Solar** (`fr955` — 260×260 round MIP display, max API 5.2, no mic/speaker; audio runs on the phone).
+
+### Verified SDK versions
+
+| Piece | Version | Source |
+|---|---|---|
+| Connect IQ SDK | 9.3.0 | https://developer.garmin.com/downloads/connect-iq/sdks/sdks.json |
+| `fr955` max API level | 5.2 | https://developer.garmin.com/connect-iq/compatible-devices/ |
+| Connect IQ Mobile SDK (Android) | `com.garmin.connectiq:ciq-companion-app-sdk:2.4.0` | Maven Central |
+| .NET SDK / Android workload | 10.0+ / `maui-android` 10.0.20 | local |
+
+### One-time watch setup
+
+1. **JDK 17** (same as Android above).
+2. **Connect IQ SDK**: run `%APPDATA%\Garmin\ConnectIQ\SdkManager\sdkmanager.exe`, sign in with a Garmin account, set SDK 9.3.0 as current, and download the *Forerunner 955 / Solar* device.
+3. **Developer key** (kept at `%USERPROFILE%\.garmin\developer_key.der`, never committed):
    ```bash
    openssl genrsa -out developer_key.pem 4096
-   ```
-   ```bash
    openssl pkcs8 -topk8 -inform PEM -outform DER -in developer_key.pem -out developer_key.der -nocrypt
    ```
-   Keep this key. Store and sideload updates must be signed with the same key.
-4. **.NET MAUI Android workload**: `dotnet workload install maui-android`.
-5. **Android SDK**: from `src/Interfaces/Phone/Delta.Phone`, run
-   `dotnet build -t:InstallAndroidDependencies -f net10.0-android -p:AndroidSdkDirectory=%LOCALAPPDATA%\Android\Sdk -p:JavaSdkDirectory=<jdk17> -p:AcceptAndroidSDKLicenses=True`.
-   `adb` is then at `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
-6. **Optional: VS Code** with Garmin's *Monkey C* extension, for editing and
-   debugging the watch app. Run "Monkey C: Verify Installation".
+   Keep this key—updates must be signed with the same key.
+4. *(Optional)* Install Garmin's **Monkey C** extension in VS Code and run `Monkey C: Verify Installation`.
 
-## Build
+### Build & test
 
 ```powershell
-./src/Interfaces/Watch/build.ps1          # src/Interfaces/Watch/bin/Delta.prg (fr955)
+./src/Interfaces/Watch/build.ps1          # compile src/Interfaces/Watch/bin/Delta.prg
+./src/Interfaces/Watch/build.ps1 -Run     # build and open in the Connect IQ simulator
+./src/Interfaces/Watch/build.ps1 -Test    # run (:test) unit tests in the simulator
+./src/Interfaces/Watch/build.ps1 -Release # build .iq package
 ```
+
+### Option A: Test with the simulator + Android phone (ADB)
+
+1. Enable **USB debugging** on your phone and confirm `adb devices` lists it.
+2. Run `./src/Interfaces/Phone/build.ps1 -Install`.
+3. Forward the simulator port: `adb forward tcp:7381 tcp:7381` (re-run after every reconnect).
+4. Run `./src/Interfaces/Watch/build.ps1 -Run`, then choose **Connection → Start** (`Ctrl+F1`) in the simulator.
+5. In the phone app, select **Simulator (ADB 7381)** and tap **Connect**.
+6. Pair: on the phone tap **Settings → Watch → Pair a watch**, press **START** in the simulator, and confirm the matching code ([pairing.md](pairing.md#watch--phone)).
+7. Hold **UP** → **Ping phone** to verify round-trip communication.
+
+### Option B: Sideload onto a real FR955 watch
+
+1. Ensure **Garmin Connect** is installed on the phone and paired with the watch.
+2. Run `./src/Interfaces/Watch/build.ps1`, connect the watch via USB, copy `src/Interfaces/Watch/bin/Delta.prg` to `GARMIN\APPS\`, and unplug.
+3. In the phone app, select **Wireless (real watch)** and tap **Connect**.
+4. Pair from **Settings → Watch → Pair a watch**, press **START** on the watch, and confirm the code.
+
+<details>
+<summary>Connect IQ / FR955 technical notes</summary>
+
+- Connect IQ 9.3's `Toybox.Audio` (API 6.0.3) and `ByteArray` `transmit()` (API 6.0) aren't available on the `fr955`, so watch messages are dictionaries of strings and numbers.
+- `Garmin.ConnectIQ.Binding` pulls the AAR from Maven Central and adds `Xamarin.Kotlin.StdLib` for runtime Kotlin dependencies.
+- Keep watch payloads concise to avoid `BLE_REQUEST_TOO_LARGE` / `BLE_QUEUE_FULL`.
+
+</details>
+
+---
+
+## 8. Connectors
+
+### Home Assistant
+
+Full guide: **[docs/connectors/home-assistant.md](../connectors/home-assistant.md)**. Summary:
+
+1. **Let Delta control the house**: in Home Assistant, enable **Settings → Devices & services → Model Context Protocol Server** with **only Device control (`assist`)** enabled. Save a non-admin HA long-lived token to `<data>\ha-token.txt` and set `HomeAssistantUrl` in `<data>\setup.json`.
+2. **Let HA Assist talk to Delta**: copy `src/Connectors/HomeAssistant/custom_components/delta/` into your HA instance's `/homeassistant/custom_components/delta/`, restart HA, add the **Delta** integration, and pair it using a 6-digit code from Delta's website (**Settings → Pair a new device**).
+3. *(Optional)* Import `scripts_home.yaml`, `scripts_delta.yaml`, and `automations_delta.yaml` from `src/Connectors/HomeAssistant/` for thermostat range presets and phone-control scripts.
+
+### Message Bridge
+
+Forwards Google Messages and Facebook Messenger into Delta (requires Go). Run PowerShell **as Administrator**:
+
 ```powershell
-./src/Interfaces/Watch/build.ps1 -Run     # build + launch the Connect IQ simulator with the app
+./scripts/install-bridge.ps1
 ```
+
+Then pair/sign in once on the server:
+
 ```powershell
-./src/Interfaces/Phone/build.ps1          # phone APK (bin/Debug/net10.0-android)
+& "<apps>\bridge\delta-bridge.exe" pair-gmessages
+& "<apps>\bridge\delta-bridge.exe" login-messenger
 ```
+
+Sessions, cookies, and logs live in `<data>\bridge` (restricted to `SYSTEM` and `Administrators`; `Delta` and workspaces only receive read access to `bridge_key.txt`).
+
+---
+
+## 9. Publishing Signed Updates
+
+Once Delta is installed, build, version-bump, sign, and publish updates for connected Desktop, standalone Workspace, and Android clients with one command (run PowerShell **as Administrator** on Delta's server):
+
 ```powershell
-./src/Interfaces/Phone/build.ps1 -Install # build, install and launch on the USB-connected phone
+./scripts/publish-updates.ps1                     # Desktop + Workspace + Phone
+./scripts/publish-updates.ps1 -Desktop -Workspace # specific components only
 ```
 
-## Phase 1 test, option A: simulator + your phone over USB
+Commit the bumped version numbers in the `.csproj` files alongside your release. See [updates.md](updates.md) for details.
 
-This proves the bridge without touching the real watch. The Connect IQ
-simulator talks to the phone through an ADB port forward. Android only.
+---
 
-1. On the phone, enable Developer options and **USB debugging**. Plug it into
-   the PC, then accept the "Allow USB debugging" prompt.
-2. Check that `adb devices` lists the phone.
-3. Run `./src/Interfaces/Phone/build.ps1 -Install`.
-4. Run `adb forward tcp:7381 tcp:7381`. Redo this after every reconnect.
-5. Run `./src/Interfaces/Watch/build.ps1 -Run`. In the simulator, choose
-   **Connection → Start** (Ctrl+F1).
-6. In the phone app, pick **Simulator (ADB 7381)**, then tap **Connect**. The
-   log should list the simulator device and say the watch app was found.
-7. Pair the simulated watch: on the phone, tap **Settings → Watch → Pair a
-   watch**. In the simulator, press **START** (the top-right button or
-   Enter), then confirm the code on the phone ([pairing.md](pairing.md)).
-8. Hold UP → **Ping phone**. The watch shows "pong from phone HH:mm:ss" and
-   the round-trip time. The phone log shows `← ping` / `→ pong`.
+## 10. Troubleshooting
 
-## Phase 1 test, option B: real watch + phone
-
-1. The phone needs **Garmin Connect** installed, with the 955 paired.
-2. Sideload the watch app:
-   1. Run `./src/Interfaces/Watch/build.ps1`.
-   2. Connect the watch over USB and copy `src/Interfaces/Watch/bin/Delta.prg` to
-      `GARMIN\APPS\` on the watch.
-   3. Unplug it. The app appears in the watch's app list.
-3. Install the phone app. Either:
-   - run `./src/Interfaces/Phone/build.ps1 -Install` over USB/adb, or
-   - run `./src/Interfaces/Phone/build.ps1 -Sideload -Configuration Release` and copy
-     `src/Interfaces/Phone/dist/Delta.apk` to the phone. Open it there and allow
-     "install unknown apps" for the app you opened it from.
-
-   A plain Debug APK won't run if you copy it by hand, because of fast
-   deployment. `-Sideload` embeds the assemblies and builds arm64 only. The
-   Debug sideload APK is about 44 MB; the trimmed Release one is about 17 MB
-   and is signed with the Android debug key.
-
-   In the app, pick **Wireless (real watch)**, then tap **Connect**.
-4. Pair the phone with Delta. On Delta's website, signed in (the first visit
-   creates the account), go to **Settings → Pair a new device**, then enter
-   the code in the app under **Settings → Connection**.
-5. Pair the watch: tap **Settings → Watch → Pair a watch** on the phone,
-   open Delta on the watch and press START, and confirm that both show the
-   same code ([pairing.md](pairing.md)).
-6. On the watch, hold UP and choose **Ping phone**. You get a pong and a
-   vibration.
-
-## Troubleshooting
-
-- **Watch shows "Ping failed. Is the phone app running?"**: the phone app isn't
-  connected, or Garmin Connect isn't running or paired. With the simulator,
-  re-run the `adb forward` and press *Connection → Start* again.
-- **The phone log shows "Watch app NOT installed"**: the app id in
-  `src/Interfaces/Watch/manifest.xml` and `phone/.../WatchLink/WatchApp.cs` must match.
-- **The app closes immediately at launch, and logcat shows "Compressed assembly
-  '<assembly_store>' is larger than when the application was built"**: an
-  incremental build left a stale size table in the native code. Do a clean
-  Release build. `-Sideload` now always rebuilds from scratch.
-- **Reading crash logs over Wi-Fi**: on the phone, turn on Developer options →
-  Wireless debugging. Run `adb pair <ip:pairport>` and enter the code, then
-  `adb connect <ip:port>`. The crash log is in `adb logcat -b crash -d`.
-- **Build error XARDF7024, "cannot access ... generated\src"**: a process
-  has that folder as its working directory. This happened when the Connect IQ
-  simulator was launched from a shell sitting in that folder. Close it and
-  rebuild.
-- **No Android emulator on this dev box**: it needs Windows Hypervisor
-  Platform, which is off on this server. Use a real phone (option A or B).
+- **SQLite "database is locked" on Windows**: Windows Defender real-time scanning on `delta.db-wal` can stall writes. Move Delta onto an excluded drive or folder with `./scripts/move-delta.ps1 -AppsDir X:\Delta -DataDir X:\DeltaData`.
+- **Delta Host rejects workspace actions after an encryption reset**: run `& "<apps>\app\Delta.Agent.exe" host --repin` as Administrator on the server so Host trusts the new owner key.
+- **Watch shows `"Ping failed. Is the phone app running?"`**: ensure the phone app is connected and Garmin Connect is running/paired. With the simulator, re-run `adb forward tcp:7381 tcp:7381` and choose **Connection → Start**.
+- **Phone log shows `"Watch app NOT installed"`**: the app ID in `src/Interfaces/Watch/manifest.xml` and `src/Interfaces/Phone/Delta.Phone/WatchLink/WatchApp.cs` must match.
+- **Android APK closes on launch with `"Compressed assembly '<assembly_store>' is larger than when the application was built"`**: an incremental Release build produced a stale assembly-size table. Always build sideload APKs with `./src/Interfaces/Phone/build.ps1 -Sideload` (which forces a full rebuild).
+- **Reading phone crash logs over Wi-Fi**: enable Developer options → Wireless debugging, run `adb pair <ip:pairport>`, `adb connect <ip:port>`, then `adb logcat -b crash -d`.
+- **Build error `XARDF7024` (`cannot access ... generated\src`)**: a process (often the Connect IQ simulator) has that folder open as its working directory. Close it and rebuild.

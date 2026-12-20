@@ -2865,7 +2865,7 @@ Get-Service Delta, DeltaHost; Restart-Service Delta
 Two folders: `<apps>`, the apps (Delta's in `app`, the workspaces' in `workspace-app`, the bridge's in `bridge`), and
 `<data>`, Delta's data folder. A new install puts them in `Program Files\Delta` and `ProgramData\Delta` (or wherever
 `-InstallDir` and `-DataDir` say); every later run of the scripts finds them from the Delta service, so an install stays
-where it is (`delta/delta-paths.ps1`). Best on a drive Windows Defender doesn't scan: on one it does, it scans every
+where it is (`scripts/delta-paths.ps1`). Best on a drive Windows Defender doesn't scan: on one it does, it scans every
 write to Delta's databases, and on a busy machine one scan of `delta.db-wal` held a commit for 24 seconds, so every other
 writer in Delta and the workspaces gave up ("database is locked") and their links dropped. Delta's folder is named in one
 place, the app's `appsettings.json` (`Delta:DataDirectory`, which `install-service.ps1` writes); the workspaces' app (a
