@@ -15,7 +15,7 @@
 Instead of juggling separate chat threads and apps, you and Delta share **one continuous conversation** across every surface. Delta remembers what matters in a structured Notebook, triages email and texts into open loops, watches your calendar, packages, trips, and finances, speaks first when something needs attention, and isolates work/personal data in **end-to-end encrypted workspaces**.
 
 <p align="center">
-  <img src="docs/media/delta-orb.gif" alt="Delta's shape-shifting neural-network orb cycling through At rest, Ready, Listening, Thinking, Answering, Done, and Needs you" width="460" />
+  <img src="docs/media/delta-orb.gif" alt="Delta's shape-shifting neural-network orb cycling through At rest, Ready, Listening, Thinking, Answering, Done, and Needs you" width="440" />
   <br />
   <sub><strong>Delta's living orb</strong> — a 3D neural network that reorganizes itself into different shapes across Web, Android, Windows Desktop, and Garmin Watch to show what Delta is doing.</sub>
 </p>
