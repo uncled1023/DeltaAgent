@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/Interfaces/Web/img/delta.svg" alt="Delta" width="72" height="72" />
+  <img src="src/Interfaces/Phone/Delta.Phone/Platforms/Android/Resources/mipmap-xxxhdpi/appicon_round.png" alt="Delta" width="96" height="96" />
 </p>
 
 <h1 align="center">Delta</h1>
