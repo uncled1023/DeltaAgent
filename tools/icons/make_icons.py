@@ -3,7 +3,7 @@ Renders Delta as the apps' icons, drawn by the website's own src/Interfaces/Web/
 docs/design/README.md, "Its shapes") in a headless Edge or Chrome. Every icon is the same: the resting orb with the
 corner-size network, frozen at one frame (resting, the smaller networks read as lumpy polyhedra rather than an orb, and
 the full one is too fine; chosen 2026-12-19). Writes the Android launcher icons (adaptive + monochrome + legacy; the
-Today widget shows the round one), the splash image, the watch's launcher icon and the desktop app's icon.
+Today widget shows the round one), the splash image, the watch's launcher icon, the desktop app's icon, and the web icon.
 
     python -I tools/icons/make_icons.py [preview.png]      # from anywhere; paths are relative to this file
 
@@ -29,6 +29,7 @@ RES = os.path.join(PHONE, "Platforms", "Android", "Resources")
 SHAPES = os.path.join(REPO, "src", "Interfaces", "Web", "js", "shapes.js")
 WATCH_ICON = os.path.join(REPO, "src", "Interfaces", "Watch", "resources", "drawables", "launcher_icon.png")
 DESKTOP_ICON = os.path.join(REPO, "src", "Interfaces", "Desktop", "Delta.Desktop", "delta.ico")
+WEB_ICON = os.path.join(REPO, "src", "Interfaces", "Web", "img", "delta.png")
 SPLASH_ICON = os.path.join(PHONE, "Resources", "Splash", "splash.png")
 
 PAGE = (0x0C, 0x10, 0x24)          # DeltaTheme.Page (dark), the website's dark
@@ -206,6 +207,8 @@ def main():
         save(mono, os.path.join(d, "appicon_monochrome.png"), round(108 * k))
         save(masked(full, "square"), os.path.join(d, "appicon.png"), round(48 * k))
         save(masked(full, "circle"), os.path.join(d, "appicon_round.png"), round(48 * k))
+
+    save(masked(full, "circle"), WEB_ICON, 192)
 
     splash = centred(art["splash"], M)
     save(splash, SPLASH_ICON, 456)
