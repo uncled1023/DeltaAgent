@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <Version>1.0.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
@@ -29,8 +30,8 @@
     <!-- The web interface (src/Interfaces/Web). The service's content root is its own folder, so the files go into wwwroot next to the exe in every build. -->
     <Content Include="..\..\Interfaces\Web\**" Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="specialists\*.md" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Speech to text and audio helpers (Transcriber.cs, Ears.cs), run with the wake-word training's Python. -->
-    <None Update="Scripts\*.py" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Speech to text, audio, and Garmin Connect helpers (Transcriber.cs, Ears.cs, GarminConnector.cs), run with Delta's shared Python venv. -->
+    <None Update="Scripts\*.py;Scripts\*.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- "Hey Delta" retraining (WakeWordTrainer.cs): its scripts, and the model the phone ships with, beside the app. -->
     <None Include="..\..\..\tools\wakeword\*.py;..\..\..\tools\wakeword\*.yml;..\..\..\tools\wakeword\requirements.txt" Link="wakeword\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\Interfaces\Phone\Delta.Phone\Resources\Raw\wakeword\hey_delta.onnx" Link="wakeword\hey_delta.onnx" CopyToOutputDirectory="PreserveNewest" />

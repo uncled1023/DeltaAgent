@@ -14,6 +14,19 @@ public static class UpdateEndpoints
 {
     public static void MapUpdates(this RouteGroupBuilder api)
     {
+        // Signed-in browsers and paired devices can see what installers are published and download them directly.
+        api.MapGet("/updates/available", (DeltaOptions o, HttpContext http) =>
+            !IsCaller(http) ? DevicesOnly()
+            : Results.Ok(new UpdateStore(o.DataDirectory).Available().Select(m => new
+            {
+                component = m.Component,
+                version = m.Version,
+                file = m.File,
+                size = m.Size,
+                published = m.Published,
+                url = $"/api/updates/{m.Component}/file",
+            })));
+
         foreach (var prefix in new[] { "/updates", "/spoke/updates" })
         {
             api.MapGet(prefix + "/key", (DeltaOptions o, HttpContext http) =>
@@ -27,12 +40,15 @@ public static class UpdateEndpoints
                 : Results.NotFound(new { error = "Nothing published." }));
 
             api.MapGet(prefix + "/{component}/file", (string component, DeltaOptions o, HttpContext http) =>
-                !IsDevice(http) ? DevicesOnly()
+                !(prefix == "/updates" ? IsCaller(http) : IsDevice(http)) ? DevicesOnly()
                 : new UpdateStore(o.DataDirectory).Latest(component) is { } latest
                     ? Results.File(latest.File, "application/octet-stream", Path.GetFileName(latest.File), enableRangeProcessing: true)
                 : Results.NotFound(new { error = "Nothing published." }));
         }
     }
+
+    private static bool IsCaller(HttpContext http) =>
+        http.Items[DeviceAuth.CallerKey] is Caller { Device: not null };
 
     private static bool IsDevice(HttpContext http) =>
         http.Items[DeviceAuth.CallerKey] is Caller { Device: { Kind: not Devices.SessionKind } };

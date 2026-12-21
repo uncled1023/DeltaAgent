@@ -169,7 +169,7 @@ public sealed class GoogleSignIn
     /// browser comes back, <paramref name="done"/> keeps the sign-in (with whose it is).
     /// </summary>
     public static GoogleSignIn Start(string workspace, GoogleWork.Client client, Func<string, string?, Task> done, HttpMessageHandler? handler = null,
-        Func<int>? port = null)
+        Func<int>? port = null, string[]? scopes = null)
     {
         if (Pending.TryRemove(workspace, out var old))
         {
@@ -181,18 +181,19 @@ public sealed class GoogleSignIn
         var challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
         var state = Base64Url(RandomNumberGenerator.GetBytes(16));
         _ = challenge;
-        var url = AuthorizeAddress(client, redirect, verifier, state);
+        var activeScopes = scopes is { Length: > 0 } ? scopes : GoogleWork.Scopes;
+        var url = AuthorizeAddress(client, redirect, verifier, state, activeScopes);
         var signIn = new GoogleSignIn { Url = url };
         // A plain socket on the loopback address: Windows' HTTP listener would need admin rights for it.
         var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, at);
         listener.Start();
         Pending[workspace] = signIn;
-        _ = signIn.ListenAsync(listener, client, redirect, verifier, state, done, handler);
+        _ = signIn.ListenAsync(listener, client, redirect, verifier, state, done, handler, activeScopes);
         return signIn;
     }
 
     private async Task ListenAsync(System.Net.Sockets.TcpListener listener, GoogleWork.Client client, string redirect, string verifier, string state,
-        Func<string, string?, Task> done, HttpMessageHandler? handler)
+        Func<string, string?, Task> done, HttpMessageHandler? handler, string[] scopes)
     {
         try
         {
@@ -215,7 +216,7 @@ public sealed class GoogleSignIn
                 }
                 try
                 {
-                    var (refresh, account) = await TradeAsync(client, query["code"] ?? "", redirect, verifier, handler);
+                    var (refresh, account) = await TradeAsync(client, query["code"] ?? "", redirect, verifier, handler, scopes);
                     await done(refresh, account);
                     Account = account;
                     State = "connected";
@@ -274,7 +275,7 @@ public sealed class GoogleSignIn
 
     /// <summary>The code for the sign-in that lasts, and whose it is.</summary>
     public static async Task<(string Refresh, string? Account)> TradeAsync(GoogleWork.Client client, string code, string redirect, string verifier,
-        HttpMessageHandler? handler = null)
+        HttpMessageHandler? handler = null, string[]? scopes = null)
     {
         using var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         http.Timeout = TimeSpan.FromSeconds(30);
@@ -290,11 +291,12 @@ public sealed class GoogleSignIn
         }
         var token = JsonNode.Parse(body);
         var refresh = (string?)token?["refresh_token"] ?? throw new InvalidOperationException("Google gave no lasting sign-in (no refresh token). Remove Delta at myaccount.google.com → Security → Your connections to third-party apps, then sign in again.");
+        var expected = scopes is { Length: > 0 } ? scopes : GoogleWork.Scopes;
         var granted = ((string?)token?["scope"] ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var missing = GoogleWork.Scopes.Where(s => s.StartsWith("https://", StringComparison.Ordinal) && !granted.Contains(s)).ToList();
-        if (granted.Length > 0 && missing.Count == GoogleWork.Scopes.Count(s => s.StartsWith("https://", StringComparison.Ordinal)))
+        var missing = expected.Where(s => s.StartsWith("https://", StringComparison.Ordinal) && !granted.Contains(s)).ToList();
+        if (granted.Length > 0 && missing.Count == expected.Count(s => s.StartsWith("https://", StringComparison.Ordinal)))
         {
-            throw new InvalidOperationException("Nothing was allowed: tick what Delta may read on Google's sign-in page.");
+            throw new InvalidOperationException("Nothing was allowed: tick what Delta may access on Google's sign-in page.");
         }
         return (refresh, GoogleWork.EmailOf((string?)token?["id_token"]));
     }
@@ -318,14 +320,14 @@ public sealed class GoogleSignIn
         return port;
     }
 
-    /// <summary>Google's sign-in page: read only, lasting (offline, asked every time so a refresh token comes), with PKCE.</summary>
-    public static string AuthorizeAddress(GoogleWork.Client client, string redirect, string verifier, string state) =>
+    /// <summary>Google's sign-in page: lasting (offline, asked every time so a refresh token comes), with PKCE.</summary>
+    public static string AuthorizeAddress(GoogleWork.Client client, string redirect, string verifier, string state, string[]? scopes = null) =>
         GoogleWork.AuthorizeUrl + "?" + string.Join("&", new Dictionary<string, string>
         {
             ["client_id"] = client.Id,
             ["redirect_uri"] = redirect,
             ["response_type"] = "code",
-            ["scope"] = string.Join(' ', GoogleWork.Scopes),
+            ["scope"] = string.Join(' ', scopes is { Length: > 0 } ? scopes : GoogleWork.Scopes),
             ["access_type"] = "offline",
             ["prompt"] = "consent",
             ["code_challenge"] = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))),
@@ -345,12 +347,12 @@ public static class GoogleWebSignIn
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
 
-    private sealed record Pending(string Workspace, string Verifier, string Redirect, DateTimeOffset Until);
+    private sealed record Pending(string Workspace, string Verifier, string Redirect, DateTimeOffset Until, string[]? Scopes);
 
     private static readonly ConcurrentDictionary<string, Pending> Waiting = new(StringComparer.Ordinal);
 
     /// <summary>Google's sign-in page for it, and the state the device tells Delta to wait for.</summary>
-    public static (string Url, string State) Start(string workspace, GoogleWork.Client client, string redirect)
+    public static (string Url, string State) Start(string workspace, GoogleWork.Client client, string redirect, string[]? scopes = null)
     {
         foreach (var old in Waiting.Where(w => w.Value.Workspace == workspace || w.Value.Until < DateTimeOffset.UtcNow).Select(w => w.Key).ToList())
         {
@@ -358,8 +360,8 @@ public static class GoogleWebSignIn
         }
         var verifier = GoogleSignIn.Base64Url(RandomNumberGenerator.GetBytes(48));
         var state = GoogleSignIn.Base64Url(RandomNumberGenerator.GetBytes(24));
-        Waiting[state] = new Pending(workspace, verifier, redirect, DateTimeOffset.UtcNow + Lifetime);
-        return (GoogleSignIn.AuthorizeAddress(client, redirect, verifier, state), state);
+        Waiting[state] = new Pending(workspace, verifier, redirect, DateTimeOffset.UtcNow + Lifetime, scopes);
+        return (GoogleSignIn.AuthorizeAddress(client, redirect, verifier, state, scopes), state);
     }
 
     /// <summary>The code the device brought back: traded for the lasting sign-in (and whose it is).</summary>
@@ -370,7 +372,7 @@ public static class GoogleWebSignIn
         {
             throw new InvalidOperationException("That sign-in is too old (or this workspace restarted since). Sign in again.");
         }
-        return await GoogleSignIn.TradeAsync(client, code, pending.Redirect, pending.Verifier, handler);
+        return await GoogleSignIn.TradeAsync(client, code, pending.Redirect, pending.Verifier, handler, pending.Scopes);
     }
 }
 

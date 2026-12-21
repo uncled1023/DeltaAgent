@@ -58,8 +58,14 @@ public static class RecordKinds
     /// </summary>
     public const string Shared = "shared";
 
+    /// <summary>A proactive move staged or queued by Delta or a workspace (<see cref="Actions"/>).</summary>
+    public const string Action = "action";
+
+    /// <summary>Daily personal health &amp; recovery summary projected from the Personal engine (<see cref="HealthStore"/>).</summary>
+    public const string Wellness = "wellness";
+
     public static readonly IReadOnlySet<string> All =
-        new HashSet<string>([Event, Booking, Loop, Person, Message, Notice, Package, Note, Activity, Insight, Suggestion, Health, Pattern, Shared],
+        new HashSet<string>([Event, Booking, Loop, Person, Message, Notice, Package, Note, Activity, Insight, Suggestion, Health, Pattern, Shared, Action, Wellness],
             StringComparer.Ordinal);
 }
 

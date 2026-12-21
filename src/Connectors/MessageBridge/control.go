@@ -47,6 +47,7 @@ type manager struct {
 	sups      map[string]*supervisor
 	delivered map[string]time.Time // per bridge: newest message Delta has accepted (the catch-up bookmark)
 	gmImport  func(since time.Time) // history import on the live Google Messages connection (nil when down)
+	senders   map[string]func(ctx context.Context, to, text string) error // live outbound senders keyed by channel
 }
 
 func (m *manager) setGMImporter(f func(since time.Time)) {
@@ -55,8 +56,25 @@ func (m *manager) setGMImporter(f func(since time.Time)) {
 	m.mu.Unlock()
 }
 
+func (m *manager) setSender(channel string, f func(ctx context.Context, to, text string) error) {
+	m.mu.Lock()
+	if m.senders == nil {
+		m.senders = map[string]func(ctx context.Context, to, text string) error{}
+	}
+	if f == nil {
+		delete(m.senders, channel)
+	} else {
+		m.senders[channel] = f
+	}
+	m.mu.Unlock()
+}
+
 func newManager(ctx context.Context, log zerolog.Logger) *manager {
-	m := &manager{ctx: ctx, log: log, status: map[string]*bridgeStatus{}, sups: map[string]*supervisor{}, delivered: map[string]time.Time{}}
+	m := &manager{
+		ctx: ctx, log: log,
+		status: map[string]*bridgeStatus{}, sups: map[string]*supervisor{}, delivered: map[string]time.Time{},
+		senders: map[string]func(ctx context.Context, to, text string) error{},
+	}
 	if raw, err := os.ReadFile(bookmarkPath()); err == nil {
 		_ = json.Unmarshal(raw, &m.delivered)
 	}
@@ -238,6 +256,7 @@ func (m *manager) serveControl() {
 		writeJSON(w, http.StatusOK, map[string]string{"account": account})
 	})
 	m.servePull(mux)
+	m.serveSend(mux)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Bridge-Key")), []byte(key)) != 1 {
 			http.Error(w, "forbidden", http.StatusForbidden)
@@ -261,4 +280,45 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+type sendRequest struct {
+	Channel string `json:"channel"`
+	To      string `json:"to"`
+	Text    string `json:"text"`
+}
+
+// serveSend registers POST /send for authenticated outbound messaging over a live bridge session.
+func (m *manager) serveSend(mux *http.ServeMux) {
+	mux.HandleFunc("POST /send", func(w http.ResponseWriter, r *http.Request) {
+		var req sendRequest
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expected JSON {channel, to, text}"})
+			return
+		}
+		req.Channel = strings.TrimSpace(strings.ToLower(req.Channel))
+		req.To = strings.TrimSpace(req.To)
+		req.Text = strings.TrimSpace(req.Text)
+		if req.Channel == "" {
+			req.Channel = "gmessages"
+		}
+		if req.To == "" || req.Text == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "to and text are required"})
+			return
+		}
+		m.mu.Lock()
+		sender := m.senders[req.Channel]
+		m.mu.Unlock()
+		if sender == nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": req.Channel + " is not connected for sending"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if err := sender(ctx, req.To, req.Text); err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "channel": req.Channel, "to": req.To})
+	})
 }

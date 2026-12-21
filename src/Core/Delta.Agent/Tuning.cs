@@ -44,6 +44,16 @@ public sealed partial class Tuning
         || (kind.StartsWith("insight:", StringComparison.Ordinal) && EnumText.Parse<InsightKind>(kind[8..]) is { } k
             && !k.AnyHour() && !k.Asked() && k != InsightKind.PackagePickup);  // a missed pickup goes back
 
+    /// <summary>
+    /// Glance-value alerts whose utility happens on the lock screen or watch without requiring a tap (e.g. flight check-in,
+    /// travel time, schedule conflict, delivery while away, at-store errands). Swiping these away after reading isn't failure,
+    /// so <see cref="SelfTuning.PlanDelivery"/> doesn't auto-mute them purely on low open rates (explicit Not Useful ratings
+    /// still demote them via <see cref="Insights.Demoted"/>).
+    /// </summary>
+    public static bool Glanceable(string kind) => kind == "place"
+        || (kind.StartsWith("insight:", StringComparison.Ordinal) && EnumText.Parse<InsightKind>(kind[8..]) is { } k
+            && k is InsightKind.CheckIn or InsightKind.DeliveryAway or InsightKind.TravelTime or InsightKind.ScheduleConflict or InsightKind.PackagePickup);
+
     private readonly DeltaOptions _options;
     private readonly IServiceProvider? _services;
     private readonly Dictionary<string, Tunable> _tunables;

@@ -145,14 +145,16 @@ export async function approveWorkspace(ws) {
  * Has Delta Host create, start, stop, update or remove a workspace on the server, signed by this browser (Host does only
  * what an approved device signed). Waits for Host's answer; throws with its reason when it didn't.
  */
-export async function askHost(op, name) {
+export async function askHost(op, name, extra) {
   const keys = await myKeys();
   const id = core.b64u(crypto.getRandomValues(new Uint8Array(12)));
-  const json = JSON.stringify(name ? { id, op, name } : { id, op });
+  const payload = { id, op, ...(name ? { name } : {}), ...(extra ?? {}) };
+  const json = JSON.stringify(payload);
   await api('POST', '/host', { json, signature: await core.signHost(keys.sign, keys.keyId, json) });
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 160; i++) {
     await new Promise(r => setTimeout(r, i < 10 ? 1000 : 3000));
-    const r = await api('GET', `/host/requests/${id}`);
+    let r;
+    try { r = await api('GET', `/host/requests/${id}`); } catch { continue; }  // server restarts mid-update
     if (r.done) {
       if (!r.ok) throw new Error(r.error || 'Delta Host couldn\'t do it.');
       return;

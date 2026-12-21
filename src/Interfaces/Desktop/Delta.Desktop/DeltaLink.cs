@@ -45,6 +45,9 @@ internal sealed class DeltaLink : IDisposable
 
     public LinkState State { get; private set; }
 
+    /// <summary>Latest published desktop version reported by Delta's <c>/api/me</c> (for instant update nudges).</summary>
+    public string? LatestDesktopVersion { get; private set; }
+
     /// <summary>The client it talks to Delta with (the updater's too).</summary>
     public HttpClient Http => _http;
 
@@ -106,6 +109,17 @@ internal sealed class DeltaLink : IDisposable
             }
             if (response.IsSuccessStatusCode)
             {
+                try
+                {
+                    using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+                    LatestDesktopVersion = doc.RootElement.TryGetProperty("desktopVersion", out var v) && v.ValueKind == JsonValueKind.String
+                        ? v.GetString()
+                        : null;
+                }
+                catch (JsonException)
+                {
+                    LatestDesktopVersion = null;
+                }
                 _misses = 0;
                 Set(LinkState.Online);
                 Reached?.Invoke();

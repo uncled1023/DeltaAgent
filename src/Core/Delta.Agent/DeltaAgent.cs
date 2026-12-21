@@ -30,7 +30,8 @@ public sealed record AskResult(string Reply, long MessageId, long TopicId, long 
 /// </summary>
 public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, Store store, ThreadStore thread, ThreadLock threadLock,
     TopicManager topics, MemoryIndex index, Contacts contacts, PersonReminders reminders, Weather weather, Home house,
-    Suggestions suggestions, People people, DeltaOptions options, ModelGate gate, ILogger<DeltaAgent> log)
+    Suggestions suggestions, People people, DeltaOptions options, ModelGate gate, ILogger<DeltaAgent> log, Feedback? feedback = null,
+    ComputeRouter? router = null, ToolVocabulary? vocabulary = null, LifeProfile? lifeProfile = null)
 {
     private const int MaxToolRounds = 8;
     private const int MaxTopicMessagesInContext = 30;
@@ -208,9 +209,11 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
         // background, and this turn goes on with the lists there are (it never waits on a workspace).
         _ = tools.RefreshRemoteAsync();
         var workspaceNames = tools.WorkspaceNames;
+        var learnedTools = vocabulary?.Match(asked);
+        var initialWanted = ToolCatalog.Wanted(asked, topicTools, workspaceNames, learnedTools);
         var requestTools = web
-            ? [.. ToolCatalog.Searchable(tools.Definitions, asked, topicTools, workspaceNames), .. WebTools()]
-            : ToolCatalog.Chosen(tools.Definitions, asked, topicTools, workspaceNames);
+            ? [.. ToolCatalog.Searchable(tools.Definitions, asked, topicTools, workspaceNames, learnedTools), .. WebTools()]
+            : ToolCatalog.Chosen(tools.Definitions, asked, topicTools, workspaceNames, learnedTools);
         var system = new List<TextBlockParam> { new() { Text = StaticPrompt(web), CacheControl = new CacheControlEphemeral() } };
         if (PinnedCore() is { } core)
         {
@@ -240,26 +243,27 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
 
         var toolsUsed = new List<string>();
         long input = 0, output = 0, cacheRead = 0;
-        // Working something out (the conversation is on the number tools, or this question gets to them): think harder and
-        // give the reply room, rather than the quick voice-reply effort.
-        var working = DeltaTools.WorkingOut.Any(ToolCatalog.Wanted(asked, topicTools, workspaceNames));
+        // Adaptive compute & effort routing (replaces static WorkingOut check with learned per-domain rules).
+        var route = router?.Choose(asked, topicTools, model, workspaceNames, learnedTools)
+            ?? FallbackRoute(asked, topicTools, model, workspaceNames, learnedTools);
+        var didToolSearch = false;
+        var toolErrorCount = 0;
         var reply = "";
         var finished = false;  // the model ended its turn itself (not cut off by the token cap or the round limit)
         var stretched = false;  // a round cut off at its token cap was asked again with more room (once per question)
 
         for (var round = 0; round < MaxToolRounds; round++)
         {
-            var maxTokens = stretched ? options.RetryMaxTokens
-                : working ? Math.Max(options.MaxTokensPerReply, options.WorkingMaxTokens) : options.MaxTokensPerReply;
+            var maxTokens = stretched ? options.RetryMaxTokens : route.MaxTokens;
             var parameters = new MessageCreateParams
             {
-                Model = model.Model,
+                Model = route.Model,
                 MaxTokens = maxTokens,
                 System = system,
                 Tools = requestTools,
                 Messages = messages,
             };
-            if (model.Provider != "ollama" && EffortFor(working ? options.WorkingEffort : options.Effort) is { } effort)
+            if (model.Provider != "ollama" && EffortFor(route.Effort) is { } effort)
             {
                 parameters = parameters with { OutputConfig = new OutputConfig { Effort = effort } };
             }
@@ -298,12 +302,12 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
             if (model.Provider == "ollama")
             {
                 // Local: no credit, so it only goes in the per-job breakdown, never the chat budget.
-                store.AddJobUsage(day, Store.Jobs.Chat, model.Model, usage.InputTokens, usage.OutputTokens, 0, 0, started.ElapsedMilliseconds);
+                store.AddJobUsage(day, Store.Jobs.Chat, route.Model, usage.InputTokens, usage.OutputTokens, 0, 0, started.ElapsedMilliseconds);
             }
             else
             {
                 store.AddUsage(day, usage.InputTokens, usage.OutputTokens, usage.CacheReadInputTokens ?? 0, usage.CacheCreationInputTokens ?? 0,
-                    UsageKind.Chat, Store.Jobs.Chat, model.Model, started.ElapsedMilliseconds);
+                    UsageKind.Chat, Store.Jobs.Chat, route.Model, started.ElapsedMilliseconds);
             }
 
             // Cut off at the token cap (thinking used it all, or the answer stopped mid-way; a tool call may be half written):
@@ -343,6 +347,7 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
                     var searched = string.Join(", ", serverTool.Input.Select(kv => $"{kv.Key}={kv.Value}"));
                     if (name.StartsWith("toolsearch", StringComparison.Ordinal))
                     {
+                        didToolSearch = true;
                         log.LogInformation("Tool search: {Input}", searched);
                         continue;
                     }
@@ -372,7 +377,18 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
                     log.LogInformation("Tool {Tool}({Input}) -> {Result}", toolUse.Name,
                         string.Join(", ", toolUse.Input.Select(kv => $"{kv.Key}={kv.Value}")), toolOutput);
                     toolsUsed.Add(toolUse.Name);
-                    working |= DeltaTools.WorkingOut.Contains(toolUse.Name);
+                    if (didToolSearch && !initialWanted(toolUse.Name))
+                    {
+                        vocabulary?.RecordDiscovery(text, toolUse.Name);
+                    }
+                    if (DeltaTools.IsSoftError(toolOutput))
+                    {
+                        toolErrorCount++;
+                    }
+                    route = router?.EscalateForTool(route, toolUse.Name, model)
+                        ?? (DeltaTools.WorkingOut.Contains(toolUse.Name)
+                            ? route with { Working = true, Effort = options.WorkingEffort, MaxTokens = Math.Max(options.MaxTokensPerReply, options.WorkingMaxTokens) }
+                            : route);
                     toolResults.Add(new ToolResultBlockParam { ToolUseID = toolUse.ID, Content = toolOutput });
                 }
                 else
@@ -406,19 +422,33 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
         {
             // "Done." only when the model finished on its own after its tools with nothing to add (it set the alarm). Cut off
             // (the token cap, or out of rounds) it hasn't answered, whatever it looked up: say so, never claim it did something.
+            if (!finished)
+            {
+                feedback?.Record(FeedbackKind.Chat, topicId.ToString(CultureInfo.InvariantCulture), FeedbackSignal.Cutoff,
+                    $"empty after cut-off (stretched={stretched}, tools={string.Join(",", toolsUsed)}): {Quarantine.Clip(text, 120)}", source);
+            }
             reply = !finished ? "I didn't get to the end of working that out. Ask me again, or break it into smaller pieces."
                 : toolsUsed.Count > 0 ? "Done."
                 : "Sorry, I don't have an answer for that.";
         }
         else if (!finished)
         {
+            feedback?.Record(FeedbackKind.Chat, topicId.ToString(CultureInfo.InvariantCulture), FeedbackSignal.Cutoff,
+                $"truncated (rounds={MaxToolRounds}, stretched={stretched}, tools={string.Join(",", toolsUsed)}): {Quarantine.Clip(text, 120)}", source);
             log.LogWarning("Reply was cut off ({Rounds} rounds, stretched: {Stretched}); showing what was written.", MaxToolRounds, stretched);
         }
+        else if (stretched)
+        {
+            feedback?.Record(FeedbackKind.Chat, topicId.ToString(CultureInfo.InvariantCulture), FeedbackSignal.Cutoff,
+                $"needed retry cap (tools={string.Join(",", toolsUsed)}): {Quarantine.Clip(text, 120)}", source);
+        }
         var result = Finish(reply, toolsUsed);
+        router?.RecordOutcome(route.Domain, route.Model, route.Effort, stretched, !finished, toolErrorCount,
+            result.ElapsedMs, input + output, result.MessageId);
         store.AddEpisode(source, topicId.ToString(CultureInfo.InvariantCulture), text, reply, toolsUsed,
             input, output, cacheRead, result.ElapsedMs);
         log.LogInformation("[{Source}] [{Model}] {Question} -> {Reply} ({Ms} ms, {In} in / {Out} out, {CacheRead} cached)",
-            source, model.Model, text, reply, result.ElapsedMs, input, output, cacheRead);
+            source, route.Model, text, reply, result.ElapsedMs, input, output, cacheRead);
         if (side is null)
         {
             topics.QueueShiftCheck(conversation);
@@ -607,14 +637,20 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
     {
         var pinned = thread.ProfileFacts().Where(f => f.Pinned).OrderByDescending(f => f.Id).ToList();
         var lessons = suggestions.Lessons();
-        if (pinned.Count == 0 && lessons.Count == 0)
+        var lifeBlock = lifeProfile?.PromptBlock(options.You.Name) ?? "";
+        if (pinned.Count == 0 && lessons.Count == 0 && lifeBlock.Length == 0)
         {
             return null;
         }
         var sb = new StringBuilder();
+        if (lifeBlock.Length > 0)
+        {
+            sb.Append(lifeBlock);
+        }
         if (pinned.Count > 0)
         {
-            sb.Append(CultureInfo.InvariantCulture, $"What you know about {options.You.Name} (pinned in their Notebook; trust these):\n");
+            sb.Append(sb.Length > 0 ? "\n" : "")
+              .Append(CultureInfo.InvariantCulture, $"What you know about {options.You.Name} (pinned in their Notebook; trust these):\n");
             Capped(pinned.Select(f => f.Text), options.PinnedCoreMaxChars, "Pinned Notebook facts");
         }
         if (lessons.Count > 0)
@@ -681,8 +717,17 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
             .Concat(considered.Topics.Select(t => (MemoryKind.Topic, t.Topic.Id, t.Score, t.Score >= options.MemoryMinScore))), question);
         var relevant = new MemoryIndex.Relevant([.. considered.Facts.Where(f => f.Score >= options.MemoryMinScore).Take(5)],
             [.. considered.Topics.Where(t => t.Score >= options.MemoryMinScore).Take(3)]);
-        // People mentioned by name or relationship ("my wife", "Milo") get their contact card.
-        var mentioned = contacts.Mentioned(previous is null ? question : $"{previous}\n{question}");
+        // People mentioned by name, relationship ("my wife", "Milo"), or role/description ("the treasurer").
+        var peopleQuery = previous is null ? question : $"{previous}\n{question}";
+        var mentioned = contacts.Mentioned(peopleQuery);
+        var seenNames = mentioned.Select(m => m.Person.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var rolePerson in people.ResolveByRole(peopleQuery))
+        {
+            if (seenNames.Add(rolePerson) && contacts.Resolve(rolePerson) is { } card)
+            {
+                mentioned.Add((card, contacts.RelationOf(card)));
+            }
+        }
         if (mentioned.Count > 0)
         {
             sb.Append("\nPeople mentioned (from Google Contacts, and what Delta learned about them from messages; data):\n");
@@ -742,6 +787,17 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
 
     [GeneratedRegex(@"\s*\[checked with:[^\]]*\]", RegexOptions.IgnoreCase)]
     private static partial Regex CheckedNote();
+
+    private ComputeRouteDecision FallbackRoute(string asked, IEnumerable<string> topicTools, ModelChoice model,
+        IEnumerable<string>? workspaces, IReadOnlySet<string>? extraTools)
+    {
+        var working = DeltaTools.WorkingOut.Any(ToolCatalog.Wanted(asked, topicTools, workspaces, extraTools));
+        var groups = ToolCatalog.MatchedGroups(asked, topicTools, workspaces, extraTools);
+        var domain = working ? "money" : groups.Count > 0 ? groups[0] : ComputeRouter.GeneralDomain;
+        var effort = working ? options.WorkingEffort : options.Effort;
+        var maxTokens = working ? Math.Max(options.MaxTokensPerReply, options.WorkingMaxTokens) : options.MaxTokensPerReply;
+        return new ComputeRouteDecision(domain, model.Model, effort, maxTokens, working, false);
+    }
 
     private static Effort? EffortFor(string? value) => value?.ToLowerInvariant() switch
     {

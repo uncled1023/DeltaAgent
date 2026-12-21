@@ -91,8 +91,14 @@ public sealed class Store(DeltaOptions options)
         public const string Watches = "watches";
         /// <summary>The nightly reflection: facts and lessons Delta proposes (<see cref="Reflection"/>).</summary>
         public const string Reflection = "reflection";
+        /// <summary>Weekly memory, lesson and specialist-note curation (<see cref="Curation"/>).</summary>
+        public const string Curation = "curation";
         /// <summary>Drafting and measuring item-spotting rules (<see cref="SelfTuning"/>).</summary>
         public const string SelfTune = "self-tune";
+        /// <summary>Drafting specialist brief refinements from standing notes and insight ratings (<see cref="SpecialistTuner"/>).</summary>
+        public const string SpecialistTune = "specialist-tune";
+        /// <summary>Weekly synthesis of the living State of Life profile (<see cref="LifeProfile"/>).</summary>
+        public const string LifeProfile = "life-profile";
         /// <summary>Reading shipping and delivery emails into packages (<see cref="Packages"/>).</summary>
         public const string Packages = "packages";
         /// <summary>Reading scanned envelopes from Informed Delivery, and photos of pickup slips (vision).</summary>

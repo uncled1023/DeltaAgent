@@ -39,7 +39,7 @@ public sealed partial class Watchtower(DeltaOptions options, Insights insights, 
     MailTriage mail, Geo geo, Feedback feedback, Suggestions suggestions, CarrierTracking carriers, MonarchData monarchData, CashPlans cashPlan,
     Shopping shopping, Places places, ILogger<Watchtower> log, Delta.Agent.Picture.Others? others = null, IOtherEvents? otherEvents = null,
     Delta.Agent.Picture.MatchTokens? tokens = null, Delta.Agent.Picture.WorkspaceJobs? jobs = null, IOtherLoops? otherLoops = null,
-    Outbox? outbox = null, Delta.Agent.Picture.PeopleIndex? peopleIndex = null)
+    Outbox? outbox = null, Delta.Agent.Picture.PeopleIndex? peopleIndex = null, Actions? actions = null)
     : BackgroundService
 {
     // ---- what every workspace holds -----------------------------------------------------------------------
@@ -116,6 +116,7 @@ public sealed partial class Watchtower(DeltaOptions options, Insights insights, 
             }
             if (fresh.Count > 0)
             {
+                actions?.StageForInsights(fresh);
                 log.LogInformation("Watchtower noticed: {Titles}", string.Join("; ", fresh.Select(f => f.Insight.Title)));
             }
             return fresh;

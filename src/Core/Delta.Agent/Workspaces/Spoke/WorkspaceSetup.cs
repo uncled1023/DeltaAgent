@@ -52,6 +52,12 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
                 "google-complete" => await CompleteGoogleAsync(request, ct),
                 "google-status" => await GoogleStatusAsync(ct),
                 "google-remove" => await RemoveGoogleAsync(ct),
+                "gcal-start" => StartGoogleCalendar(request),
+                "gcal-complete" => await CompleteGoogleCalendarAsync(request, ct),
+                "gcal-status" => GoogleCalendarStatus(),
+                "gcal-remove" => await RemoveGoogleCalendarAsync(ct),
+                "garmin-login" => await LoginGarminAsync(request, ct),
+                "garmin-remove" => RemoveGarmin(),
                 "ical-save" => await SaveIcalAsync(request, ct),
                 "ical-remove" => RemoveIcal((string?)request["name"]),
                 "maps-save" => await SaveMapsAsync((string?)request["key"], ct),
@@ -108,6 +114,16 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
                     ["account"] = account, ["needs"] = SignInNeeds.For(instance.Name).Of("google"),
                     ["kind"] = GoogleWork.Client.From(secrets.Get(GoogleWork.ClientSecret))?.Kind ?? "desktop",
                 } : null,
+            // Direct personal Google Calendar (read/write + proactive time blocking).
+            ["googleCalendar"] = c.GoogleCalendarAccount is { } gcalAccount && secrets.Has(Delta.Agent.GoogleCalendar.RefreshSecret)
+                ? new JsonObject
+                {
+                    ["account"] = gcalAccount,
+                    ["kind"] = GoogleWork.Client.From(secrets.Get(Delta.Agent.GoogleCalendar.ClientSecret))?.Kind ?? "web",
+                } : null,
+            // Garmin Connect (sleep, HRV, Body Battery, resting HR, stress, steps and workouts).
+            ["garmin"] = DescribeGarmin(c),
+            ["garminPython"] = Delta.Agent.GarminConnector.HasPython(WorkspaceEngine.Options(instance, secrets, defaults)),
             // Calendars read from their secret iCal address (never the address).
             ["ical"] = new JsonArray([.. c.Ical.Select(i => (JsonNode)new JsonObject { ["name"] = i.Name, ["whose"] = i.Whose })]),
             // The models it answers and cleans with (on its own key), and those it may choose.
@@ -759,6 +775,165 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
         secrets.Delete(GoogleWork.ClientSecret);
         instance.Update(c => c with { Connectors = c.Connectors with { GoogleAccount = null } });
         await SignInNeeds.For(instance.Name).FineAsync("google");
+        return new SetupResult(Describe(), Restart: true);
+    }
+
+    // ---- Personal Google Calendar (direct OAuth read/write + managed time blocking) --------------------------------------
+
+    private string GoogleCalendarPendingKey => $"{instance.Name}:gcal";
+
+    private SetupResult StartGoogleCalendar(JsonObject request)
+    {
+        var id = ((string?)request["clientId"])?.Trim() ?? "";
+        var given = ((string?)request["clientSecret"])?.Trim() ?? "";
+        var kept = GoogleWork.Client.From(secrets.Get(Delta.Agent.GoogleCalendar.ClientSecret));
+        var kind = (string?)request["kind"] is { } k ? (k == "web" ? "web" : "desktop") : kept?.Kind ?? "web";
+        var client = id.Length == 0 && given.Length == 0 && kept is not null ? kept with { Kind = kind }
+            : new GoogleWork.Client(id, given.Length > 0 ? given : kept?.Id == id ? kept.Secret : "", kind);
+        if (GoogleWork.Client.Problem(client.Id, client.Secret) is { } problem)
+        {
+            return SetupResult.Failed(problem);
+        }
+        if (client.Web)
+        {
+            var redirect = (string?)request["redirect"];
+            if (GoogleWork.RedirectProblem(redirect) is { } wrong)
+            {
+                return SetupResult.Failed(wrong);
+            }
+            secrets.Set(Delta.Agent.GoogleCalendar.ClientSecret, client.ToJson());
+            var (address, state) = GoogleWebSignIn.Start(GoogleCalendarPendingKey, client, redirect!, Delta.Agent.GoogleCalendar.Scopes);
+            return new SetupResult(new JsonObject { ["ok"] = true, ["web"] = true, ["url"] = address, ["state"] = state });
+        }
+        secrets.Set(Delta.Agent.GoogleCalendar.ClientSecret, client.ToJson());
+        var signIn = GoogleSignIn.Start(GoogleCalendarPendingKey, client, (refresh, account) =>
+        {
+            secrets.Set(Delta.Agent.GoogleCalendar.RefreshSecret, refresh);
+            instance.Update(c => c with { Connectors = c.Connectors with { GoogleCalendarAccount = account ?? "Google Calendar" } });
+            return Task.CompletedTask;
+        }, handler, GooglePort, Delta.Agent.GoogleCalendar.Scopes);
+        var opened = OpenBrowser(signIn.Url);
+        return new SetupResult(new JsonObject { ["ok"] = true, ["url"] = signIn.Url, ["opened"] = opened, ["machine"] = Environment.MachineName });
+    }
+
+    private async Task<SetupResult> CompleteGoogleCalendarAsync(JsonObject request, CancellationToken ct)
+    {
+        if (GoogleWork.Client.From(secrets.Get(Delta.Agent.GoogleCalendar.ClientSecret)) is not { Web: true } client)
+        {
+            return SetupResult.Failed("Start the Google Calendar sign-in again.");
+        }
+        if ((string?)request["state"] is not { Length: > 0 } state || (string?)request["code"] is not { Length: > 0 } code)
+        {
+            return SetupResult.Failed("Google didn't send a code back.");
+        }
+        try
+        {
+            var (refresh, account) = await GoogleWebSignIn.CompleteAsync(GoogleCalendarPendingKey, client, state, code, handler);
+            secrets.Set(Delta.Agent.GoogleCalendar.RefreshSecret, refresh);
+            instance.Update(c => c with { Connectors = c.Connectors with { GoogleCalendarAccount = account ?? "Google Calendar" } });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return SetupResult.Failed(ex.Message);
+        }
+        var reply = Describe();
+        reply["state"] = "connected";
+        return new SetupResult(reply, Restart: true);
+    }
+
+    private SetupResult GoogleCalendarStatus()
+    {
+        var signIn = GoogleSignIn.Of(GoogleCalendarPendingKey);
+        var signedIn = instance.Config.Connectors.GoogleCalendarAccount is not null && secrets.Has(Delta.Agent.GoogleCalendar.RefreshSecret);
+        if (signIn?.State == "waiting" || signIn is null && !signedIn)
+        {
+            return new SetupResult(new JsonObject { ["ok"] = true, ["state"] = signIn is null ? "none" : "waiting" });
+        }
+        if (signIn?.State == "failed")
+        {
+            return new SetupResult(new JsonObject { ["ok"] = true, ["state"] = "failed", ["error"] = signIn.Error });
+        }
+        var reply = Describe();
+        reply["state"] = "connected";
+        var first = signIn is { Told: false };
+        if (signIn is not null)
+        {
+            signIn.Told = true;
+        }
+        return new SetupResult(reply, Restart: first);
+    }
+
+    private async Task<SetupResult> RemoveGoogleCalendarAsync(CancellationToken ct)
+    {
+        if (secrets.Get(Delta.Agent.GoogleCalendar.RefreshSecret) is { } refresh)
+        {
+            try
+            {
+                using var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+                http.Timeout = TimeSpan.FromSeconds(20);
+                using var _ = await http.PostAsync(GoogleWork.RevokeUrl, new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = refresh }), ct);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            {
+            }
+        }
+        secrets.Delete(Delta.Agent.GoogleCalendar.RefreshSecret);
+        secrets.Delete(Delta.Agent.GoogleCalendar.ClientSecret);
+        instance.Update(c => c with { Connectors = c.Connectors with { GoogleCalendarAccount = null } });
+        return new SetupResult(Describe(), Restart: true);
+    }
+
+    // ---- Garmin Connect --------------------------------------------------------------------------------------------------
+
+    /// <summary>Executes Garmin Connect sign-in or token import (overridden in tests so Python isn't spawned).</summary>
+    public Func<Delta.Agent.DeltaOptions, string?, string?, string?, string?, string?, CancellationToken, Task<Delta.Agent.GarminLoginResult>> GarminLogin { get; init; }
+        = Delta.Agent.GarminConnector.LoginAsync;
+
+    private JsonObject? DescribeGarmin(WorkspaceConnectors c)
+    {
+        var opts = WorkspaceEngine.Options(instance, secrets, defaults);
+        var hasTokens = Delta.Agent.GarminConnector.HasTokens(opts);
+        if (c.GarminAccount is null && !hasTokens)
+        {
+            return null;
+        }
+        return new JsonObject
+        {
+            ["account"] = c.GarminAccount ?? "Garmin Connect",
+            ["hasTokens"] = hasTokens,
+            ["pythonReady"] = Delta.Agent.GarminConnector.HasPython(opts),
+        };
+    }
+
+    private async Task<SetupResult> LoginGarminAsync(JsonObject request, CancellationToken ct)
+    {
+        var opts = WorkspaceEngine.Options(instance, secrets, defaults);
+        var email = (string?)request["email"];
+        var password = (string?)request["password"];
+        var mfaCode = (string?)request["mfaCode"];
+        var oauth1 = (string?)request["oauth1"];
+        var oauth2 = (string?)request["oauth2"];
+        var result = await GarminLogin(opts, email, password, mfaCode, oauth1, oauth2, ct);
+        if (!result.Ok)
+        {
+            return SetupResult.Failed(result.Error ?? "Garmin Connect sign-in failed.");
+        }
+        if (result.MfaRequired)
+        {
+            return new SetupResult(new JsonObject { ["ok"] = true, ["mfaRequired"] = true, ["account"] = result.Account });
+        }
+        var account = string.IsNullOrWhiteSpace(result.Account) ? (email?.Trim() is { Length: > 0 } e ? e : "Garmin Connect") : result.Account.Trim();
+        instance.Update(c => c with { Connectors = c.Connectors with { GarminAccount = account } });
+        var reply = Describe();
+        reply["mfaRequired"] = false;
+        return new SetupResult(reply, Restart: true);
+    }
+
+    private SetupResult RemoveGarmin()
+    {
+        var opts = WorkspaceEngine.Options(instance, secrets, defaults);
+        Delta.Agent.GarminConnector.Disconnect(opts);
+        instance.Update(c => c with { Connectors = c.Connectors with { GarminAccount = null } });
         return new SetupResult(Describe(), Restart: true);
     }
 

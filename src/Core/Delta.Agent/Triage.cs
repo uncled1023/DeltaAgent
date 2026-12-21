@@ -30,12 +30,16 @@ public sealed record ReviewItem(string Subject, string Title, string Detail, str
 /// </remarks>
 public sealed class Triage(Loops loops, Insights insights, Corrections corrections, Feedback feedback, SourceLinks links, Later later,
     Delta.Agent.Compartments.Owners? owners = null, Delta.Agent.Picture.LoopsView? view = null, Delta.Agent.Picture.Others? others = null,
-    Delta.Agent.Picture.IItemCommands? commands = null)
+    Delta.Agent.Picture.IItemCommands? commands = null, Actions? actions = null)
 {
     public const string Done = "done";
     public const string LaterAction = "later";
     public const string NotAThing = "notAThing";
     public const string Drop = "drop";
+    public const string ApproveAction = "approveAction";
+    public const string UndoAction = "undoAction";
+    public const string CancelSend = "cancelSend";
+    public const string DismissAction = "dismissAction";
 
     /// <summary>The buttons for one loop.</summary>
     public static List<NoticeAction> For(Loop l) => For(l, $"loop:{l.Id}");
@@ -132,6 +136,14 @@ public sealed class Triage(Loops loops, Insights insights, Corrections correctio
                         return insights.Snooze(id, at);
                 }
                 return false;
+            case "action" when actions is not null:
+                return action switch
+                {
+                    ApproveAction => actions.ApproveAsync(id, via, CancellationToken.None).GetAwaiter().GetResult().Ok,
+                    UndoAction => actions.UndoAsync(id, via, CancellationToken.None).GetAwaiter().GetResult().Ok,
+                    CancelSend or DismissAction => actions.DismissOrCancel(id, via),
+                    _ => false,
+                };
         }
         return false;
     }
@@ -162,6 +174,10 @@ public sealed class Triage(Loops loops, Insights insights, Corrections correctio
             (Delta.Agent.Picture.RecordKinds.Insight, Done) => Command("react", new() { ["action"] = "done", ["via"] = via }),
             (Delta.Agent.Picture.RecordKinds.Insight, NotAThing) => Command("react", new() { ["action"] = InsightAction.NotUseful.Name(), ["via"] = via })
                 && Command("react", new() { ["action"] = "dismiss", ["via"] = via }),
+            (Delta.Agent.Picture.RecordKinds.Action, ApproveAction) => Command(ApproveAction, new() { ["via"] = via }),
+            (Delta.Agent.Picture.RecordKinds.Action, UndoAction) => Command(UndoAction, new() { ["via"] = via }),
+            (Delta.Agent.Picture.RecordKinds.Action, CancelSend) => Command(CancelSend, new() { ["via"] = via }),
+            (Delta.Agent.Picture.RecordKinds.Action, DismissAction) => Command(DismissAction, new() { ["via"] = via }),
             _ => false,
         };
     }

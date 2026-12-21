@@ -215,9 +215,33 @@ $config = (Get-Content (Join-Path $InstallDir "appsettings.json") -Raw | Convert
 $setup = if (Test-Path $setupFile) { (Get-Content $setupFile -Raw | ConvertFrom-Json).Delta } else { $null }
 $wakeWork = if ($setup.WakeWordWork) { $setup.WakeWordWork } elseif ($config.WakeWordWork) { $config.WakeWordWork } else { Join-Path $DataDir "wakeword-training" }
 $wakeScripts = if ($setup.WakeWordScripts) { $setup.WakeWordScripts } elseif ($config.WakeWordScripts) { $config.WakeWordScripts } else { Join-Path $InstallDir "wakeword" }
+$venv = Join-Path $wakeWork ".venv"
+$venvPython = Join-Path $venv "Scripts\python.exe"
+$venvPip = Join-Path $venv "Scripts\pip.exe"
+$scriptReqs = Join-Path $InstallDir "Scripts\requirements.txt"
+
+# If no Python venv exists yet and system Python is installed, create a lightweight venv for helper scripts (e.g. Garmin sync).
+if (-not (Test-Path $venvPython)) {
+    $sysPython = Get-Command python -ErrorAction SilentlyContinue
+    if ($sysPython) {
+        New-Item -ItemType Directory -Force $wakeWork | Out-Null
+        Write-Host "Creating Delta's Python virtual environment at $venv..."
+        & $sysPython.Source -m venv $venv
+    }
+}
+# Ensure helper script dependencies (garth, garminconnect) are installed before locking .venv read-only.
+if ((Test-Path $venvPython) -and (Test-Path $venvPip) -and (Test-Path $scriptReqs)) {
+    & $venvPython -c "import garth, garminconnect" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Installing Delta helper Python packages from $scriptReqs..."
+        & $venvPip install --quiet -r $scriptReqs
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "Couldn't install optional Python packages from $scriptReqs (Garmin Connect sync won't run until installed)."
+        }
+    }
+}
 if (Test-Path $wakeWork) {
     Add-Access $wakeWork (Allow $delta Modify)
-    $venv = Join-Path $wakeWork ".venv"
     $code = @()
     if (Test-Path $venv) {
         $code += $venv

@@ -29,7 +29,7 @@ public interface IHostActions
 /// what Host keeps for itself (the owner key it pinned, the requests it did) is in a folder Delta can't write
 /// (<see cref="HostProgram.PrivateFolder"/>).
 /// </summary>
-public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinPath, ILogger log, string version = "")
+public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinPath, ILogger log, string version = "", ReleaseUpdater? releases = null)
 {
     /// <summary>A signature older than this (or this far ahead) isn't taken.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
@@ -58,32 +58,61 @@ public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinP
             }
             Seen(request.Id, now);
             string? error = null;
+            var handedOff = false;
             try
             {
-                log.LogInformation("{Op} {Name}, as {By} asked.", request.Op, request.Name ?? "every workspace", envelope.Signature.By);
-                await (request.Op switch
+                log.LogInformation("{Op} {Name}, as {By} asked.", request.Op, request.Name ?? "host", envelope.Signature.By);
+                switch (request.Op)
                 {
                     // The code Delta made, with the owner check from the owner key Host trusts (pinned, and checked against
                     // this request's signature above): the workspace pins the owner key Delta shows only when it matches.
-                    "create" when envelope.Code is { } code && envelope.Hub is { } hub => actions.CreateAsync(request.Name!, hub,
-                        $"{code}-{SealFormat.OwnerCheck(envelope.Directory.OwnerPub!, request.Name!)}", ct),
-                    "create" => throw new InvalidOperationException("Delta sent no pairing code."),
-                    "start" => actions.StartAsync(request.Name!, ct),
-                    "stop" => actions.StopAsync(request.Name!, ct),
-                    "update" => actions.UpdateAsync(ct),
-                    "remove" => actions.RemoveAsync(request.Name!, ct),
-                    _ => throw new InvalidOperationException($"Unknown: {request.Op}"),
-                });
+                    case "create" when envelope.Code is { } code && envelope.Hub is { } hub:
+                        await actions.CreateAsync(request.Name!, hub, $"{code}-{SealFormat.OwnerCheck(envelope.Directory.OwnerPub!, request.Name!)}", ct);
+                        break;
+                    case "create":
+                        throw new InvalidOperationException("Delta sent no pairing code.");
+                    case "start":
+                        await actions.StartAsync(request.Name!, ct);
+                        break;
+                    case "stop":
+                        await actions.StopAsync(request.Name!, ct);
+                        break;
+                    case "update":
+                        await actions.UpdateAsync(ct);
+                        break;
+                    case "remove":
+                        await actions.RemoveAsync(request.Name!, ct);
+                        break;
+                    case "check-updates":
+                        if (releases is null) throw new InvalidOperationException("Release updater is not configured.");
+                        await releases.CheckAsync(now, ct);
+                        break;
+                    case "configure-releases":
+                        if (releases is null) throw new InvalidOperationException("Release updater is not configured.");
+                        releases.SaveConfig(request.Repo, request.Token, request.ClearToken);
+                        await releases.CheckAsync(now, ct);
+                        break;
+                    case "update-server":
+                        if (releases is null) throw new InvalidOperationException("Release updater is not configured.");
+                        handedOff = await releases.StageAndLaunchUpdateAsync(request.Id, file, ct);
+                        break;
+                    default:
+                        throw new InvalidOperationException($"Unknown: {request.Op}");
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 error = ex.Message;
                 log.LogWarning(ex, "{Op} {Name} failed.", request.Op, request.Name);
             }
-            queue.Answer(file, request.Id, new HostResult(error is null, error, DateTimeOffset.UtcNow.ToString("o")));
+            if (!handedOff)
+            {
+                queue.Answer(file, request.Id, new HostResult(error is null, error, DateTimeOffset.UtcNow.ToString("o")));
+            }
             done++;
         }
-        queue.WriteStatus(new HostStatus(DateTimeOffset.UtcNow.ToString("o"), version, actions.List()));
+        var releaseStatus = releases is not null ? await releases.MaybeCheckAsync(now, ct) : null;
+        queue.WriteStatus(new HostStatus(DateTimeOffset.UtcNow.ToString("o"), version, actions.List(), releaseStatus));
         queue.Prune(now);
         return done;
     }
@@ -172,8 +201,10 @@ public static class HostProgram
         builder.Services.AddSingleton(sp =>
         {
             var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("DeltaHost");
-            return new DeltaHost(new HostQueue(folder), WindowsHostActions.ForServer(log, options), Path.Combine(own, "owner.pin"), log,
-                typeof(HostProgram).Assembly.GetName().Version?.ToString() ?? "");
+            var ver = ReleaseUpdater.NormalizeVersion(typeof(HostProgram).Assembly.GetName().Version?.ToString());
+            var healthUrl = HostEndpoints.LocalHub(options.Urls) + "/api/health";
+            var releases = new ReleaseUpdater(own, options.DataDirectory, AppContext.BaseDirectory, healthUrl, ver, log);
+            return new DeltaHost(new HostQueue(folder), WindowsHostActions.ForServer(log, options), Path.Combine(own, "owner.pin"), log, ver, releases);
         });
         if (args.Contains("--repin"))
         {

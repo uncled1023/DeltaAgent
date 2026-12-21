@@ -5,17 +5,28 @@ using Delta.Sealing;
 namespace Delta.Host;
 
 /// <summary>
-/// What a device asks Delta Host to do with the workspaces on the server (docs/orchestrator.md, "Where workspaces run"):
-/// signed by one of the user's approved devices, so neither Delta nor a stolen sign-in can ask it alone.
+/// What a device asks Delta Host to do with the workspaces or server on this machine: signed by one of the user's
+/// approved devices, so neither Delta nor a stolen sign-in can ask it alone.
 /// </summary>
 /// <param name="Id">A fresh id per request: Host does each once.</param>
-/// <param name="Op">create, start, stop, update or remove.</param>
-/// <param name="Name">The workspace (none for update: every workspace's app is updated together).</param>
-public sealed record HostRequest(string Id, string Op, string? Name)
+/// <param name="Op">create, start, stop, update, remove, check-updates, update-server, or configure-releases.</param>
+/// <param name="Name">The workspace name (for workspace ops) or null for host-wide ops.</param>
+/// <param name="Repo">For configure-releases: GitHub <c>owner/repo</c>.</param>
+/// <param name="Token">For configure-releases: optional GitHub PAT for private repos (empty = keep/clear per <paramref name="ClearToken"/>).</param>
+/// <param name="ClearToken">For configure-releases: true to remove any stored GitHub token.</param>
+public sealed record HostRequest(string Id, string Op, string? Name, string? Repo = null, string? Token = null, bool ClearToken = false)
 {
-    public static readonly string[] Ops = ["create", "start", "stop", "update", "remove"];
+    public static readonly string[] Ops = ["create", "start", "stop", "update", "remove", "check-updates", "update-server", "configure-releases"];
+    private static readonly string[] HostWideOps = ["update", "check-updates", "update-server", "configure-releases"];
 
-    public string ToJson() => new JsonObject { ["id"] = Id, ["op"] = Op, ["name"] = Name }.ToJsonString();
+    public string ToJson()
+    {
+        var obj = new JsonObject { ["id"] = Id, ["op"] = Op, ["name"] = Name };
+        if (Repo is not null) obj["repo"] = Repo;
+        if (Token is not null) obj["token"] = Token;
+        if (ClearToken) obj["clearToken"] = true;
+        return obj.ToJsonString();
+    }
 
     /// <summary>The request a device signed, or null when it isn't one.</summary>
     public static HostRequest? Parse(string? json)
@@ -27,12 +38,20 @@ public sealed record HostRequest(string Id, string Op, string? Name)
             {
                 return null;
             }
+            var hostWide = HostWideOps.Contains(op);
             var name = (string?)o["name"];
-            if (op != "update" && (name is null || !Delta.Workspaces.WorkspaceHub.NamePattern().IsMatch(name) || name == "delta"))
+            if (!hostWide && (name is null || !Delta.Workspaces.WorkspaceHub.NamePattern().IsMatch(name) || name == "delta"))
             {
                 return null;
             }
-            return new HostRequest(id, op, op == "update" ? null : name);
+            var repo = (string?)o["repo"];
+            var token = (string?)o["token"];
+            var clearToken = (bool?)o["clearToken"] == true;
+            if (op == "configure-releases" && !string.IsNullOrWhiteSpace(repo) && !ReleaseUpdater.IsValidRepo(repo.Trim()))
+            {
+                return null;
+            }
+            return new HostRequest(id, op, hostWide ? null : name, repo?.Trim(), token, clearToken);
         }
         catch (JsonException)
         {
@@ -63,8 +82,23 @@ public sealed record HostResult(bool Ok, string? Error, string At);
 /// <summary>A workspace's service on the server, as Host sees it.</summary>
 public sealed record HostedWorkspace(string Name, string State);
 
-/// <summary>Host's state, written every half minute: when, its version, and the workspaces it runs.</summary>
-public sealed record HostStatus(string At, string Version, IReadOnlyList<HostedWorkspace> Workspaces);
+/// <summary>Latest GitHub release state as checked by Delta Host (no tokens ever exposed here).</summary>
+public sealed record ReleaseStatus(
+    string Repo,
+    bool HasToken,
+    string? LatestVersion,
+    bool UpdateAvailable,
+    string? PublishedAt,
+    string? Notes,
+    bool HasServer,
+    bool HasDesktop,
+    bool HasWorkspace,
+    bool HasPhone,
+    string? CheckedAt,
+    string? Error);
+
+/// <summary>Host's state, written every half minute: when, its version, the workspaces it runs, and latest GitHub release status.</summary>
+public sealed record HostStatus(string At, string Version, IReadOnlyList<HostedWorkspace> Workspaces, ReleaseStatus? Release = null);
 
 /// <summary>
 /// The folder Delta and Delta Host share (&lt;Delta's folder&gt;\host): requests in, results and Host's status out. Delta writes

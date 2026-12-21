@@ -211,12 +211,24 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
         var byPerson = new Dictionary<string, Exchange>(StringComparer.OrdinalIgnoreCase);
         using (var db = Db())
         {
-            foreach (var t in db.Texts.AsNoTracking().Where(t => !t.IsGroup && t.Kind != TextKind.Voicemail && t.Time >= since).OrderBy(t => t.Time)
-                .Select(t => new { t.Conversation, t.FromMe, t.Body, t.Time }).ToList())
+            foreach (var t in db.Texts.AsNoTracking().Where(t => t.Kind != TextKind.Voicemail && t.Time >= since).OrderBy(t => t.Time)
+                .Select(t => new { t.Conversation, t.IsGroup, t.Sender, t.FromMe, t.Body, t.Time }).ToList())
             {
-                if (t.Conversation.Length > 0 && t.Time > LastRead(t.Conversation))
+                if (!t.IsGroup)
                 {
-                    Get(t.Conversation).Texts.Add((t.Time, t.FromMe, t.Body));
+                    if (t.Conversation.Length > 0 && t.Time > LastRead(t.Conversation))
+                    {
+                        Get(t.Conversation).Texts.Add((t.Time, t.FromMe, t.Body));
+                    }
+                }
+                else if (!t.FromMe && !string.IsNullOrWhiteSpace(t.Sender) && contacts.Resolve(t.Sender) is { } speaker && !speaker.IsMe)
+                {
+                    // Group chat attribution: strictly attribute each message to its resolved sender with a [group: <name>] tag.
+                    if (t.Time > LastRead(speaker.Name))
+                    {
+                        var tag = string.IsNullOrWhiteSpace(t.Conversation) ? "[group] " : $"[group: {t.Conversation}] ";
+                        Get(speaker.Name).Texts.Add((t.Time, false, tag + t.Body));
+                    }
                 }
             }
             foreach (var e in db.Emails.AsNoTracking().Where(e => e.Date >= since && !e.Bulk && e.Known && e.Person != "").OrderBy(e => e.Date)
@@ -305,7 +317,9 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
             foreach (var n in known)
             {
                 sb.Append("- ").Append(waiting.ContainsKey(n.Id) ? $"[{n.Id}] " : "")
-                  .Append(n.Status is PersonNoteStatus.TurnedDown or PersonNoteStatus.Removed ? "(turned down) " : n.Kind == PersonNoteKind.Now ? "(going on) " : "").Append(n.Text)
+                  .Append(n.Status is PersonNoteStatus.TurnedDown or PersonNoteStatus.Removed ? "(turned down) "
+                      : n.Status == PersonNoteStatus.Superseded ? "(outdated) "
+                      : n.Kind == PersonNoteKind.Now ? "(going on) " : "").Append(n.Text)
                   .Append(waiting.ContainsKey(n.Id) ? $" (question waiting: {n.Ask})" : "").Append('\n');
             }
         }
@@ -511,6 +525,143 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
         Change(q => q.Where(n => n.Id == id && (n.Status == PersonNoteStatus.Kept || n.Status == PersonNoteStatus.Pending)),
             n => n.Status = PersonNoteStatus.Removed) == 1;
 
+    /// <summary>Marks a contradicted kept fact about someone as superseded by a newer one (reversible).</summary>
+    public bool SupersedeFact(long oldId, long? replacedById = null) =>
+        Change(q => q.Where(n => n.Id == oldId && n.Kind == PersonNoteKind.Fact && n.Status == PersonNoteStatus.Kept), n =>
+        {
+            n.Status = PersonNoteStatus.Superseded;
+            n.ValidUntil = DateTimeOffset.Now;
+            n.SupersededById = replacedById;
+        }) == 1;
+
+    /// <summary>Restores a previously superseded fact about someone back to kept.</summary>
+    public bool RestoreFact(long id) =>
+        Change(q => q.Where(n => n.Id == id && n.Kind == PersonNoteKind.Fact && n.Status == PersonNoteStatus.Superseded), n =>
+        {
+            n.Status = PersonNoteStatus.Kept;
+            n.ValidUntil = null;
+            n.SupersededById = null;
+        }) == 1;
+
+    /// <summary>All kept facts across every person, newest first (for weekly curation).</summary>
+    public List<PersonNote> AllKeptFacts() =>
+        Notes(q => q.Where(n => n.Kind == PersonNoteKind.Fact && n.Status == PersonNoteStatus.Kept).OrderBy(n => n.Person).ThenByDescending(n => n.Id));
+
+    // ---- relationship graph, per-person communication style, and role-based resolution ---------------------------
+
+    /// <summary>
+    /// Adds a directed edge to the person-to-person relationship graph (e.g. Milo -&gt; childOf -&gt; Paige).
+    /// Direct user statements auto-keep (<see cref="PersonRelationStatus.Kept"/>); external message inferences wait for approval.
+    /// </summary>
+    public PersonRelation AddRelation(string personA, string relation, string personB, PersonNoteSource source = PersonNoteSource.User)
+    {
+        var a = personA.Trim();
+        var rel = relation.Trim();
+        var b = personB.Trim();
+        var status = source == PersonNoteSource.User ? PersonRelationStatus.Kept : PersonRelationStatus.Pending;
+        using var db = Db();
+        var existing = db.PersonRelations.FirstOrDefault(r => r.PersonA == a && r.Relation == rel && r.PersonB == b);
+        if (existing is not null)
+        {
+            if (status == PersonRelationStatus.Kept && existing.Status == PersonRelationStatus.Pending)
+            {
+                existing.Status = PersonRelationStatus.Kept;
+                db.SaveChanges();
+            }
+            return existing;
+        }
+        var row = new PersonRelation { PersonA = a, Relation = rel, PersonB = b, Source = source, Status = status, Created = DateTimeOffset.Now };
+        db.PersonRelations.Add(row);
+        db.SaveChanges();
+        return row;
+    }
+
+    public bool DecideRelation(long id, bool keep)
+    {
+        if (!options.Engine)
+        {
+            return false;
+        }
+        using var db = Db();
+        return db.PersonRelations.Where(r => r.Id == id && r.Status == PersonRelationStatus.Pending)
+            .ExecuteUpdate(s => s.SetProperty(r => r.Status, keep ? PersonRelationStatus.Kept : PersonRelationStatus.TurnedDown)) == 1;
+    }
+
+    /// <summary>All kept (or optionally pending) relationship edges involving <paramref name="person"/>.</summary>
+    public List<PersonRelation> RelationsOf(string person, bool includePending = false) =>
+        Read(db => db.PersonRelations.AsNoTracking()
+            .Where(r => (r.PersonA == person || r.PersonB == person)
+                && (r.Status == PersonRelationStatus.Kept || (includePending && r.Status == PersonRelationStatus.Pending)))
+            .OrderByDescending(r => r.Id)
+            .ToList(), []);
+
+    /// <summary>Upserts per-person communication style and dynamics (fed into <see cref="ReplyDrafts"/> and chat context).</summary>
+    public PersonStyle SetStyle(string person, string? warmth = null, string? responseNorm = null, string? preferredChannel = null,
+        string? sensitiveTopics = null, string? workingHabits = null)
+    {
+        var name = person.Trim();
+        using var db = Db();
+        var row = db.PersonStyles.Find(name);
+        if (row is null)
+        {
+            row = new PersonStyle { Person = name };
+            db.PersonStyles.Add(row);
+        }
+        if (warmth is not null) row.Warmth = Quarantine.Clip(warmth.Trim(), 200);
+        if (responseNorm is not null) row.TypicalResponseNorm = Quarantine.Clip(responseNorm.Trim(), 200);
+        if (preferredChannel is not null) row.PreferredChannel = Quarantine.Clip(preferredChannel.Trim(), 60);
+        if (sensitiveTopics is not null) row.SensitiveTopics = Quarantine.Clip(sensitiveTopics.Trim(), 250);
+        if (workingHabits is not null) row.WorkingHabits = Quarantine.Clip(workingHabits.Trim(), 250);
+        row.Updated = DateTimeOffset.Now;
+        db.SaveChanges();
+        return row;
+    }
+
+    public PersonStyle? StyleOf(string person) =>
+        Read(db => db.PersonStyles.AsNoTracking().FirstOrDefault(s => s.Person == person.Trim()), null);
+
+    /// <summary>
+    /// Resolves people referenced by role or description rather than name (e.g. "the treasurer", "handling the newsletter")
+    /// against kept <see cref="PersonNote"/>s and <see cref="PersonRelation"/>s.
+    /// </summary>
+    public List<string> ResolveByRole(string query, int max = 3)
+    {
+        if (!options.Engine || string.IsNullOrWhiteSpace(query))
+        {
+            return [];
+        }
+        var tokens = ToolVocabulary.ExtractPhrases(query)
+            .SelectMany(p => p.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Where(t => t.Length >= 4)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (tokens.Count == 0)
+        {
+            return [];
+        }
+
+        var scores = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var note in AllKeptFacts())
+        {
+            var lower = note.Text.ToLowerInvariant();
+            var hits = tokens.Count(t => lower.Contains(t, StringComparison.Ordinal));
+            if (hits > 0)
+            {
+                scores[note.Person] = scores.GetValueOrDefault(note.Person) + hits;
+            }
+        }
+        foreach (var rel in Read(db => db.PersonRelations.AsNoTracking().Where(r => r.Status == PersonRelationStatus.Kept).ToList(), []))
+        {
+            var lower = $"{rel.Relation} {rel.PersonB}".ToLowerInvariant();
+            var hits = tokens.Count(t => lower.Contains(t, StringComparison.Ordinal));
+            if (hits > 0)
+            {
+                scores[rel.PersonA] = scores.GetValueOrDefault(rel.PersonA) + hits;
+            }
+        }
+        return [.. scores.OrderByDescending(kv => kv.Value).Take(max).Select(kv => kv.Key)];
+    }
+
     // ---- reading back -------------------------------------------------------------------------------------------
 
     public PersonNote? Get(long id) => Notes(q => q.Where(n => n.Id == id)).FirstOrDefault();
@@ -582,7 +733,10 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
     public string Describe(string person)
     {
         var p = Profile(person);
-        if (p.Facts.Count + p.Now.Count + p.HowYouWork.Count + (p.Needs?.Count ?? 0) + (p.Elsewhere?.Count ?? 0) == 0)
+        var relations = RelationsOf(person);
+        var style = StyleOf(person);
+        if (p.Facts.Count + p.Now.Count + p.HowYouWork.Count + (p.Needs?.Count ?? 0) + (p.Elsewhere?.Count ?? 0) + relations.Count == 0
+            && style is null)
         {
             return "";
         }
@@ -590,6 +744,26 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
         if (p.Facts.Count > 0)
         {
             sb.Append("  Known: ").Append(string.Join("; ", p.Facts.Select(f => f.Text))).Append('\n');
+        }
+        if (relations.Count > 0)
+        {
+            sb.Append("  Connections: ").Append(string.Join("; ", relations.Select(r => $"{r.PersonA} ({r.Relation}) {r.PersonB}"))).Append('\n');
+        }
+        if (style is not null)
+        {
+            var bits = new[]
+            {
+                style.Warmth.Length > 0 ? $"tone: {style.Warmth}" : "",
+                style.PreferredChannel.Length > 0 ? $"prefers {style.PreferredChannel}" : "",
+                style.TypicalResponseNorm.Length > 0 ? style.TypicalResponseNorm : "",
+                style.WorkingHabits.Length > 0 ? style.WorkingHabits : "",
+                style.SensitiveTopics.Length > 0 ? $"sensitive: {style.SensitiveTopics}" : "",
+            }.Where(x => x.Length > 0);
+            var joined = string.Join("; ", bits);
+            if (joined.Length > 0)
+            {
+                sb.Append("  Communication style: ").Append(joined).Append('\n');
+            }
         }
         if (p.Now.Count > 0)
         {

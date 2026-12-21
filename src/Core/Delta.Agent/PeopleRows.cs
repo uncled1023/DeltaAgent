@@ -50,6 +50,9 @@ public enum PersonNoteStatus
 
     /// <summary>The user took it away: not noted again.</summary>
     Removed,
+
+    /// <summary>Replaced by a newer contradicting fact during curation (reversible).</summary>
+    Superseded,
 }
 
 /// <summary>Where a note about someone came from.</summary>
@@ -120,6 +123,12 @@ public sealed class StoredPersonNote
 
     /// <summary>When its question went out in a "Talking with" notification (it goes out once).</summary>
     public DateTimeOffset? AskNotified { get; set; }
+
+    /// <summary>When this fact stopped being true (if superseded).</summary>
+    public DateTimeOffset? ValidUntil { get; set; }
+
+    /// <summary>The newer note that replaced this one, if superseded.</summary>
+    public long? SupersededById { get; set; }
 
     public PersonNote ToNote() => new(Id, Person, Kind, Topic, Text, Why, Ask, Until, Status, Source, Created, Happens, Version, SourceRef);
 }
@@ -202,4 +211,75 @@ public sealed class PeopleState
 
     /// <summary>When the weekly look for what people usually need last ran.</summary>
     public DateTimeOffset? NeedsLooked { get; set; }
+}
+
+/// <summary>Approval status of a directed edge in the person-to-person relationship graph.</summary>
+[JsonConverter(typeof(CamelCaseEnum<PersonRelationStatus>))]
+public enum PersonRelationStatus
+{
+    Pending,
+    Kept,
+    TurnedDown,
+    Removed,
+}
+
+/// <summary>Directed relationship edge between two people (<see cref="Data.EngineDb.PersonRelations"/>: e.g. Milo -> childOf -> Paige).</summary>
+[EntityTypeConfiguration(typeof(PersonRelationConfiguration))]
+public sealed class PersonRelation
+{
+    public long Id { get; set; }
+
+    public required string PersonA { get; set; }
+
+    /// <summary>Relationship label (e.g. childOf, spouseOf, siblingOf, boardMemberWith, managerOf, friendOf).</summary>
+    public required string Relation { get; set; }
+
+    public required string PersonB { get; set; }
+
+    public PersonNoteSource Source { get; set; }
+
+    public PersonRelationStatus Status { get; set; } = PersonRelationStatus.Pending;
+
+    public DateTimeOffset Created { get; set; }
+}
+
+internal sealed class PersonRelationConfiguration : IEntityTypeConfiguration<PersonRelation>
+{
+    public void Configure(EntityTypeBuilder<PersonRelation> rel)
+    {
+        rel.Property(r => r.PersonA).UseCollation("NOCASE");
+        rel.Property(r => r.PersonB).UseCollation("NOCASE");
+        rel.HasIndex(r => r.PersonA);
+        rel.HasIndex(r => r.PersonB);
+    }
+}
+
+/// <summary>Per-person communication style and working dynamics (<see cref="Data.EngineDb.PersonStyles"/>), fed into <see cref="ReplyDrafts"/> and <see cref="People"/>.</summary>
+[EntityTypeConfiguration(typeof(PersonStyleConfiguration))]
+public sealed class PersonStyle
+{
+    [Key]
+    public required string Person { get; set; }
+
+    /// <summary>Tone/warmth (e.g. "warm and casual", "concise and formal").</summary>
+    public string Warmth { get; set; } = "";
+
+    /// <summary>Typical response cadence/expectations (e.g. "replies quickly by text", "prefers batch emails").</summary>
+    public string TypicalResponseNorm { get; set; } = "";
+
+    /// <summary>Preferred channel ("text", "email", "messenger", "call").</summary>
+    public string PreferredChannel { get; set; } = "";
+
+    /// <summary>Topics to handle carefully or avoid.</summary>
+    public string SensitiveTopics { get; set; } = "";
+
+    /// <summary>Working habits or scheduling quirks.</summary>
+    public string WorkingHabits { get; set; } = "";
+
+    public DateTimeOffset Updated { get; set; }
+}
+
+internal sealed class PersonStyleConfiguration : IEntityTypeConfiguration<PersonStyle>
+{
+    public void Configure(EntityTypeBuilder<PersonStyle> style) => style.Property(s => s.Person).UseCollation("NOCASE");
 }

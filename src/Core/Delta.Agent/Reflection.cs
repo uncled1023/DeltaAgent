@@ -87,34 +87,54 @@ public sealed class Reflection(DeltaOptions options, Suggestions suggestions, Th
             var now = Now;
             var last = suggestions.LastRun();
             var since = last?.Time ?? now.AddDays(-FirstLookbackDays);
-            var pending = suggestions.Pending();
-            if (!force && pending.Count >= options.SuggestionsMaxPending)
-            {
-                return Skip(now, since, $"{pending.Count} suggestions are still waiting for you");
-            }
             var (digest, fresh) = await DigestAsync(since, now, ct);
             if (!force && fresh == 0 && last is { } l && now - l.Time < TimeSpan.FromDays(QuietRerunDays))
             {
                 return Skip(now, since, "nothing new since the last time");
             }
 
-            var room = Math.Max(1, options.SuggestionsMaxPending - pending.Count);
-            var maxFacts = Math.Min(options.ReflectionMaxFacts, room);
-            var maxLessons = Math.Min(options.ReflectionMaxLessons, room);
+            var maxFacts = options.ReflectionMaxFacts;
+            var maxLessons = options.ReflectionMaxLessons;
             var root = (await quarantine.JsonAsync(Store.Jobs.Reflection, Prompt.Of(Label.UserName, SystemPrompt(maxFacts, maxLessons)), Prompt.Of(Owners.For(options).All, digest), Schema, ct, "anthropic",
                 options.ReflectionModel)).RootElement;
             var candidates = Parse(root, maxFacts, maxLessons);
             var (keep, duplicates) = await NewOnlyAsync(candidates, ct);
             var proposed = new List<Suggestion>();
+            var autoCount = 0;
+
+            // Low-risk high-confidence facts from direct user chat/actions are auto-kept (reversible with Undo), never blocked by pending backlog.
+            var forPending = new List<(Candidate Candidate, float[]? Vector)>();
             foreach (var (c, vector) in keep)
+            {
+                if (Suggestions.CanAutoKeep(c.Kind, c.Source, c.Confidence))
+                {
+                    var id = suggestions.AddAutoKept(c.Kind, c.Text, c.Why, c.Source, vector, now);
+                    proposed.Add(suggestions.Get(id)!);
+                    autoCount++;
+                }
+                else
+                {
+                    forPending.Add((c, vector));
+                }
+            }
+
+            // Never freeze learning when pending queue is full: evict oldest medium-confidence guesses to make room for fresh items.
+            var pending = suggestions.Pending();
+            var room = options.SuggestionsMaxPending - pending.Count;
+            if (room < forPending.Count)
+            {
+                room += suggestions.EvictOldestMediumPending(forPending.Count - Math.Max(0, room));
+            }
+            foreach (var (c, vector) in forPending.OrderByDescending(x => x.Candidate.Confidence == SuggestionConfidence.High).Take(Math.Max(0, room)))
             {
                 var id = suggestions.Add(c.Kind, c.Text, c.Why, c.Source, c.Confidence, vector, now);
                 proposed.Add(suggestions.Get(id)!);
             }
-            var note = proposed.Count == 0 ? "nothing new to suggest" : $"{proposed.Count} new";
+            var note = proposed.Count == 0 ? "nothing new to suggest"
+                : autoCount > 0 ? $"{proposed.Count} new ({autoCount} auto-kept)" : $"{proposed.Count} new";
             suggestions.RecordRun(now, since, proposed.Count, duplicates.Count, note);
-            log.LogInformation("Reflection: {Count} suggestion(s) ({Duplicates} already known or turned down): {Texts}", proposed.Count,
-                duplicates.Count, string.Join("; ", proposed.Select(p => p.Text)));
+            log.LogInformation("Reflection: {Count} suggestion(s) ({Auto} auto-kept, {Duplicates} already known or turned down): {Texts}", proposed.Count,
+                autoCount, duplicates.Count, string.Join("; ", proposed.Select(p => p.Text)));
             return new Result(proposed, duplicates, note);
         }
         finally
@@ -351,9 +371,30 @@ public sealed class Reflection(DeltaOptions options, Suggestions suggestions, Th
                   .Append(c.Detail is { Length: > 0 } d ? $" (what was wrong: {d})" : "").Append('\n');
             }
         }
-        foreach (var g in reactions.Where(f => f.Kind == FeedbackKind.Tool).GroupBy(f => f.Subject).Take(10))
+        foreach (var g in reactions.Where(f => f.Kind == FeedbackKind.Tool && f.Signal == FeedbackSignal.Error).GroupBy(f => f.Subject).Take(10))
         {
             sb.Append(CultureInfo.InvariantCulture, $"- Tool {g.Key} failed {g.Count()}×: {Quarantine.Clip(g.First().Detail, 150)}\n");
+        }
+        foreach (var g in reactions.Where(f => f.Kind == FeedbackKind.Tool && f.Signal == FeedbackSignal.SoftError).GroupBy(f => f.Subject).Take(10))
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"- Tool {g.Key} hit an operational error {g.Count()}×: {Quarantine.Clip(g.First().Detail, 150)}\n");
+        }
+        foreach (var r in reactions.Where(f => f.Kind == FeedbackKind.Chat && f.Signal is FeedbackSignal.ThumbsDown or FeedbackSignal.ThumbsUp).Take(15))
+        {
+            var snippet = long.TryParse(r.Subject, out var mid) && thread.Message(mid) is { } m ? Quarantine.Clip(m.Text.ReplaceLineEndings(" "), 160) : null;
+            sb.Append(CultureInfo.InvariantCulture, $"- Chat rating ({r.Signal.Words()}, {r.Time:MMM d})")
+              .Append(snippet is not null ? $": \"{snippet}\"" : "")
+              .Append(r.Detail is { Length: > 0 } d ? $" ({Quarantine.Clip(d, 120)})" : "").Append('\n');
+        }
+        var cutoffs = reactions.Where(f => f.Kind == FeedbackKind.Chat && f.Signal == FeedbackSignal.Cutoff).ToList();
+        if (cutoffs.Count > 0)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"- {cutoffs.Count} chat repl{(cutoffs.Count == 1 ? "y" : "ies")} hit token or tool-round limits, e.g.: ")
+              .Append(string.Join(" | ", cutoffs.Take(4).Select(c => Quarantine.Clip(c.Detail ?? c.Subject, 100)))).Append('\n');
+        }
+        foreach (var e in reactions.Where(f => f.Kind == FeedbackKind.Loop && f.Signal == FeedbackSignal.Edited && f.Detail is { Length: > 0 }).Take(15))
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"- {user} rewrote an extracted loop ({e.Time:MMM d}): {Quarantine.Clip(e.Detail, 180)}\n");
         }
         var labels = corrections.Labels().Where(l => l.Label.Created >= since).Select(l => l.Label).ToList();
         fresh += labels.Count;

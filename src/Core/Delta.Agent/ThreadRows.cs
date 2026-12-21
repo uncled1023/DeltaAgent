@@ -199,6 +199,7 @@ internal sealed class StoredSideMessageConfiguration : IEntityTypeConfiguration<
 /// </summary>
 [Index(nameof(Label))]
 [Syncs(SyncEntity.Fact, nameof(Text), nameof(Pinned))]
+[EntityTypeConfiguration(typeof(StoredProfileFactConfiguration))]
 public sealed class StoredProfileFact
 {
     public long Id { get; set; }
@@ -223,7 +224,23 @@ public sealed class StoredProfileFact
 
     public string? Label { get; set; }
 
-    public ProfileFact ToFact() => new(Id, Text, Created, Pinned, TopicId, SuggestionId, SharedFrom);
+    /// <summary>False once superseded by a newer contradicting fact (reversible via <see cref="ThreadStore.RestoreProfileFact"/>).</summary>
+    public bool Active { get; set; } = true;
+
+    public DateTimeOffset? ValidFrom { get; set; }
+
+    public DateTimeOffset? ValidUntil { get; set; }
+
+    /// <summary>The newer fact that replaced this one, if superseded.</summary>
+    public long? SupersededById { get; set; }
+
+    public ProfileFact ToFact() => new(Id, Text, Created, Pinned, TopicId, SuggestionId, SharedFrom, Active, ValidFrom, ValidUntil, SupersededById);
+}
+
+internal sealed class StoredProfileFactConfiguration : IEntityTypeConfiguration<StoredProfileFact>
+{
+    public void Configure(EntityTypeBuilder<StoredProfileFact> fact) =>
+        fact.Property(f => f.Active).HasDefaultValue(true);
 }
 
 /// <summary>

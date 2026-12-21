@@ -323,6 +323,37 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
         [.. picture.RecordsFromOthers(RecordKinds.Health, owners.Self).Where(r => r.Id.Local == HealthProjector.Local)
             .OrderBy(r => r.Id.Owner, StringComparer.Ordinal).Select(r => (r.Id.Owner, r.Structure))];
 
+    /// <summary>
+    /// Projected personal wellness/readiness records from Open workspaces (<see cref="WellnessProjector"/>), formatted for
+    /// briefs and chat when running on the Hub (where local <see cref="HealthStore"/> has no engine data).
+    /// </summary>
+    public (string Summary, bool LowReadinessToday) WellnessSummary(int days, DateOnly today)
+    {
+        var cutoff = today.AddDays(-Math.Clamp(days, 1, 30));
+        var rows = new List<(DateOnly Day, string Note, bool Low)>();
+        foreach (var r in picture.RecordsFromOthers(RecordKinds.Wellness, owners.Self))
+        {
+            if (DateOnly.TryParseExact((string?)r.Structure["day"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+                && day >= cutoff)
+            {
+                var note = (string?)r.Content?["readinessNote"] ?? "";
+                var low = (bool?)r.Structure["lowReadiness"] == true;
+                if (note.Length > 0)
+                {
+                    rows.Add((day, note, low));
+                }
+            }
+        }
+        if (rows.Count == 0)
+        {
+            return ("", false);
+        }
+        var ordered = rows.OrderByDescending(x => x.Day).Take(Math.Min(days, 7)).ToList();
+        var lowToday = ordered.Any(x => x.Day == today && x.Low);
+        var summary = string.Join('\n', ordered.Select(x => $"- {x.Day:ddd MMM d}: {x.Note}{(x.Low ? " [low readiness]" : "")}"));
+        return (summary, lowToday);
+    }
+
     /// <summary>How useful the user found each kind of finding in the other workspaces (useful, rated), added up.</summary>
     public Dictionary<InsightKind, (int Useful, int Rated)> KindCounts()
     {

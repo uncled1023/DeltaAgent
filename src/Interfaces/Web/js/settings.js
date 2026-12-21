@@ -52,6 +52,7 @@ export function mount(section, ctx) {
     indexCheck: h('div', { class: 'stack' }, h('p', { class: 'secondary', text: 'Checking your settings…' })),
     me: h('p', { class: 'secondary' }),
     devices: h('div', { class: 'rows' }),
+    downloads: h('div', { class: 'rows' }),
     bodies: h('div', { class: 'rows' }),
     bodyRules: h('div', { class: 'stack' }),
     seal: h('div', { class: 'stack' }),
@@ -123,6 +124,9 @@ export function mount(section, ctx) {
         h('p', { class: 'hint', text: 'Everything that uses Delta: each pairs with it and gets its own key, and each website sign-in is one too. Remove one and it stops working with Delta at once. To open what your workspaces send, a device also needs approving once, by one of your devices that already can (Delta can\'t approve anything).' }),
         els.devices, ...(inApp() ? onWebsite('Pairing a new device', '#settings/devices') : [button('Pair a new device', { icon: 'add', kind: 'primary', onclick: newCode }), els.code]),
         h('p', { class: 'hint', text: 'On the phone: Settings → Connection → enter the code and tap Pair with Delta. The watch pairs with the phone (Settings → Watch on the phone).' })),
+      card('Install Delta on your devices',
+        h('p', { class: 'hint', text: 'Download directly from your Delta server. Double-clicking Delta.exe installs it to your user folder with a Start Menu shortcut, login autostart, and silent auto-updates.' }),
+        els.downloads),
       card('Shared devices',
         h('p', { class: 'hint', text: 'A voice device is used by whoever is in the room, so Delta answers as it would a guest: the house, the weather, general questions, and nothing of yours. Ask it for something of yours and your phone gets a quiet notification with “It’s me”. Tap that, or the button here, and it’s you there until it’s been quiet for 5 minutes.' }),
         els.bodyRules, els.bodies),
@@ -270,7 +274,29 @@ async function loadCheck(where, name) {
 
 // ---- account, paired devices and signed-in browsers ---------------------------------------------------------
 
-const devicesPage = () => { guard(loadDevices, els.devices); guard(loadSeal, els.seal); };
+const devicesPage = () => { guard(loadDevices, els.devices); guard(loadDownloads, els.downloads); guard(loadSeal, els.seal); };
+
+const INSTALLER_LABELS = {
+  desktop: ['computer', 'Desktop app (Windows)', 'Hovers in the corner with quick panel, ambient focus presence, and automatic updates.'],
+  workspace: ['lock', 'Standalone workspace (Windows)', 'Run a Sealed workspace on another PC (e.g. a work laptop) with zero admin rights.'],
+  phone: ['phone', 'Android phone app', 'Voice assistant, Health Connect sync, wake word, and Garmin watch companion.'],
+};
+
+async function loadDownloads() {
+  const list = await api('GET', '/updates/available').catch(() => []);
+  if (!list.length) {
+    els.downloads.replaceChildren(h('p', { class: 'secondary', text: 'No installers published on this server yet. Publish a GitHub release with scripts/release.ps1 and update Delta Host, or run scripts/publish-updates.ps1.' }));
+    return;
+  }
+  const rows = list.map(item => {
+    const [ic, title, desc] = INSTALLER_LABELS[item.component] ?? ['open', item.component, ''];
+    const mb = item.size ? `${(item.size / 1024 / 1024).toFixed(1)} MB` : '';
+    const sub = [`v${item.version}`, item.file, mb].filter(Boolean).join(' · ') + (desc ? ` — ${desc}` : '');
+    const dl = h('a', { class: 'btn primary small', href: item.url, attrs: { download: item.file }, text: 'Download' });
+    return row(ic, title, sub, dl);
+  });
+  els.downloads.replaceChildren(...rows);
+}
 
 /**
  * Every device and website sign-in, each with its encryption key beside it: paired when, last used, whether it can open what
@@ -532,15 +558,91 @@ async function loadWorkspaces() {
   return list;
 }
 
-/** Delta Host's row: what it runs here, and updating them all to Delta's version. */
+/** Delta Host's row: what it runs here, GitHub release update check, and 1-click update of Delta + workspaces + client builds. */
 function hostSummary(host, can) {
   const n = host.workspaces.length;
-  const update = can && n ? button('Update them', { kind: 'soft small', onclick: async () => {
-    const ok = await confirmDialog('Update the workspaces on this server?',
-      `Each one stops, gets the app Delta runs now${host.version ? ` (${host.version})` : ''}, and starts again if it was running. A minute or so.`, { ok: 'Update' });
-    if (ok && await attempt("Couldn't update them", () => seal.askHost('update'))) { toast('Updated.'); loadWorkspaces(); }
-  } }) : null;
-  return row('home', 'Delta Host', `Runs ${n ? `${n} workspace${n === 1 ? '' : 's'}` : 'no workspaces yet'} on this server`, update);
+  const rel = host.release;
+  const verText = host.version ? `v${host.version}` : '';
+  const pieces = [
+    `Runs ${n ? `${n} workspace${n === 1 ? '' : 's'}` : 'no workspaces yet'} on this server${verText ? ` · ${verText}` : ''}`,
+    rel?.repo ? `Releases: ${rel.repo}${rel.hasToken ? ' (private token set)' : ''}` : null,
+    rel?.updateAvailable && rel.latestVersion ? `Update available: v${rel.latestVersion}` : (rel?.latestVersion ? `Up to date (latest v${rel.latestVersion})` : null),
+    rel?.error ? `Last check: ${rel.error}` : null,
+  ].filter(Boolean);
+
+  const actions = [];
+  if (rel?.updateAvailable && rel.latestVersion) {
+    actions.push(pill(`v${rel.latestVersion} ready`, 'warn'));
+  }
+  if (can && rel?.updateAvailable && rel.hasServer) {
+    actions.push(button(`Update Delta to v${rel.latestVersion}`, { kind: 'primary small', onclick: async () => {
+      const extras = [rel.hasDesktop ? 'Desktop' : null, rel.hasWorkspace ? 'Laptop workspace' : null, rel.hasPhone ? 'Android' : null].filter(Boolean);
+      const clientMsg = extras.length ? ` and publishes signed updates for ${extras.join(', ')}` : '';
+      const ok = await confirmDialog(`Update Delta to v${rel.latestVersion}?`,
+        `Delta Host downloads v${rel.latestVersion} from ${rel.repo}, verifies SHA-256 checksums, swaps Delta & Delta Host (rolling back automatically if health checks fail), updates hosted workspaces${clientMsg}. Takes 1–2 minutes.`,
+        { ok: `Update to v${rel.latestVersion}` });
+      if (ok) {
+        toast(`Updating Delta to v${rel.latestVersion}…`);
+        if (await attempt("Couldn't update Delta", () => seal.askHost('update-server'))) {
+          toast(`Delta updated to v${rel.latestVersion}.`);
+          loadWorkspaces();
+        }
+      }
+    } }));
+  }
+  if (can) {
+    actions.push(button('Check for updates', { kind: 'soft small', onclick: async () => {
+      toast('Checking GitHub Releases…');
+      if (await attempt("Couldn't check for updates", () => seal.askHost('check-updates'))) {
+        loadWorkspaces();
+      }
+    } }));
+    actions.push(button('Release source', { kind: 'ghost small', onclick: () => configureReleases(rel) }));
+  }
+  if (can && n) {
+    actions.push(button('Update workspaces', { kind: 'ghost small', onclick: async () => {
+      const ok = await confirmDialog('Update the workspaces on this server?',
+        `Each one stops, gets the app Delta runs now${verText ? ` (${verText})` : ''}, and starts again if it was running. A minute or so.`, { ok: 'Update' });
+      if (ok && await attempt("Couldn't update them", () => seal.askHost('update'))) { toast('Updated.'); loadWorkspaces(); }
+    } }));
+  }
+  const line = row('home', 'Delta Host', pieces.join(' · '), h('div', { class: 'row-actions' }, actions));
+  if (rel?.updateAvailable && rel.notes) {
+    line.querySelector('.text').append(h('div', { class: 'sub', text: rel.notes }));
+  }
+  return line;
+}
+
+async function configureReleases(rel) {
+  const repo = h('input', { value: rel?.repo ?? 'uncled1023/DeltaAgent', autocomplete: 'off', spellcheck: false, placeholder: 'owner/repo' });
+  const token = h('input', { type: 'password', autocomplete: 'off', spellcheck: false, placeholder: rel?.hasToken ? 'Leave empty to keep stored token' : 'Optional: GitHub PAT for private repos' });
+  const clearToken = h('input', { type: 'checkbox' });
+  const status = h('p', { class: 'secondary', attrs: { 'aria-live': 'polite' } });
+  const ok = await dialog({
+    title: 'GitHub Release source',
+    body: [
+      h('p', { class: 'hint', text: 'Delta Host checks this GitHub repository for releases built with scripts/release.ps1. Signed by this approved browser and stored in host-private (unreadable by Delta).' }),
+      field('Repository (owner/repo)', repo),
+      field('GitHub token (optional)', token, { hint: 'Only needed if the repository is private (fine-grained token with Contents: Read).' }),
+      rel?.hasToken ? h('label', { class: 'written-down' }, clearToken, ' Remove saved GitHub token') : null,
+      status,
+    ].filter(Boolean),
+    actions: [
+      { label: 'Cancel', kind: 'ghost', onclick: close => close(false) },
+      { label: 'Save & check', kind: 'primary', onclick: async () => {
+        status.textContent = 'Saving and checking GitHub…';
+        try {
+          await seal.askHost('configure-releases', null, {
+            repo: repo.value.trim(),
+            token: token.value.trim() || undefined,
+            clearToken: clearToken.checked,
+          });
+          return true;
+        } catch (e) { status.textContent = e.message; return false; }
+      } },
+    ],
+  });
+  if (ok) { toast('Release source saved.'); loadWorkspaces(); }
 }
 
 const seen = w => w.online ? 'connected' : w.lastSeen ? `last there ${when(w.lastSeen)}` : 'never connected';
@@ -743,6 +845,16 @@ async function workspaceConnectors(w, parts) {
         button('Check', { kind: 'soft small', onclick: () => googleStatus(true) }),
         button('Change client', { kind: 'ghost small', onclick: () => googleSignIn(d) }),
         button('Sign out', { kind: 'ghost small', onclick: () => remove('the Google account', { op: 'google-remove' }) })]) : null,
+      d.googleCalendar ? connectorCard('event', 'Google Calendar', [d.googleCalendar.account,
+        'Read, create, update, RSVP and let Delta block prep/travel time directly on your calendar.',
+        d.googleCalendar.kind === 'web' ? 'Signed in from your devices (a Web client)' : `Signed in on ${w.name}'s computer (a Desktop client)`], [
+        button('Sign in again', { kind: 'soft small', onclick: () => gcalAgain(d) }),
+        button('Change client', { kind: 'ghost small', onclick: () => gcalSignIn(d) }),
+        button('Sign out', { kind: 'ghost small', onclick: () => remove('Google Calendar', { op: 'gcal-remove' }) })]) : null,
+      d.garmin ? connectorCard('walk', 'Garmin Connect', [d.garmin.account,
+        d.garmin.pythonReady ? 'Sleep, HRV, Body Battery, resting HR, stress, steps and workouts.' : 'Python venv not found yet: re-run install-service.ps1 as Administrator.'], [
+        button('Reconnect / tokens', { kind: 'soft small', onclick: () => garminSignIn(d) }),
+        button('Disconnect', { kind: 'ghost small', onclick: () => remove('Garmin Connect', { op: 'garmin-remove' }) })]) : null,
       ...(d.ical ?? []).map(c => connectorCard('event', `${workspaceTitle(c.name)} calendar`, [`From its iCal address, read only · ${whoseText(c.whose)}`], [
         button('Change', { kind: 'soft small', onclick: () => icalCalendar(d, c) }),
         button('Remove', { kind: 'ghost small', onclick: () => remove(`the ${c.name} calendar`, { op: 'ical-remove', name: c.name }) })])),
@@ -768,7 +880,7 @@ async function workspaceConnectors(w, parts) {
         button('Remove', { kind: 'ghost small', onclick: () => remove('the local model', { op: 'local-remove' }) })]) : null,
     ].filter(Boolean);
     parts.engine.textContent = ENGINE[d.engine] ?? d.engine;
-    const names = [ha ? 'Home Assistant' : null, d.google ? `Google (${d.google.account})` : null, ...(d.ical ?? []).map(c => `${workspaceTitle(c.name)} calendar`), ...d.mail.map(m => m.address), d.monarch ? 'Monarch' : null, d.bridge ? 'Message bridges' : null,
+    const names = [ha ? 'Home Assistant' : null, d.google ? `Google (${d.google.account})` : null, d.googleCalendar ? `Google Calendar (${d.googleCalendar.account})` : null, d.garmin ? `Garmin (${d.garmin.account})` : null, ...(d.ical ?? []).map(c => `${workspaceTitle(c.name)} calendar`), ...d.mail.map(m => m.address), d.monarch ? 'Monarch' : null, d.bridge ? 'Message bridges' : null,
       d.maps ? 'Google Maps' : null, d.localModel ? 'Local model' : null].filter(Boolean);
     parts.connected.replaceChildren(names.length
       ? h('div', { class: 'chips' }, names.map(n => h('span', { class: 'chip', text: n })))
@@ -778,7 +890,7 @@ async function workspaceConnectors(w, parts) {
       h('div', { class: 'tile-grid' }, ...connected,
         h('button', { class: 'card connector add', type: 'button', onclick: () => addConnector(d) },
           icon('add', 24), h('span', { class: 'title', text: 'Add a connector' }),
-          h('span', { class: 'hint', text: 'A Google account, a calendar, a mailbox, Home Assistant, Monarch, message bridges, Google Maps or a local model' }))));
+          h('span', { class: 'hint', text: 'Google Calendar, Garmin Connect, a Google account, iCal calendar, mailbox, Home Assistant, Monarch, message bridges, Google Maps or a local model' }))));
     drawModel(d);
     drawDesks(d);
   };
@@ -833,6 +945,10 @@ async function workspaceConnectors(w, parts) {
         need: 'its address and a long-lived access token (your profile → Security)', has: !!d.homeAssistant, start: () => homeAssistant(null) },
       { icon: 'cloud', title: 'A Google account', what: 'A company’s Google Workspace: Gmail, Calendar, Drive and Docs, read only, read live through Google’s own servers when it answers.',
         need: 'an OAuth client from Google’s personal mode onboarding (its client ID and secret): a Web application one to sign in from any device, or a Desktop app one to sign in on this workspace’s computer', has: !!d.google, start: () => googleSignIn(d) },
+      { icon: 'event', title: 'Google Calendar (read & write)', what: 'Direct personal Google Calendar: read, create, update, RSVP and let Delta block prep and travel time.',
+        need: 'a Google Cloud OAuth client (client ID and secret) with the Google Calendar API enabled', has: !!d.googleCalendar, start: () => gcalSignIn(d) },
+      { icon: 'walk', title: 'Garmin Connect', what: 'Sleep, HRV, Body Battery, resting HR, stress, steps and workouts for readiness-aware mornings and coaching.',
+        need: 'your Garmin Connect email and password (or OAuth tokens); your password is never saved, only the OAuth tokens', has: !!d.garmin, start: () => garminSignIn(d) },
       { icon: 'event', title: 'A calendar', what: 'Reads a Google calendar from its secret iCal address: meetings, with their changes and cancellations. Read only.',
         need: 'the calendar’s secret address in iCal format (Google Calendar on a computer → Settings → the calendar → Integrate calendar)', start: () => icalCalendar(d, null) },
       { icon: 'mail', title: 'A mailbox', what: 'Reads its mail: what needs a reply, bookings, packages and bills.',
@@ -1019,6 +1135,147 @@ async function workspaceConnectors(w, parts) {
     dialog({ title: `Signed in as ${st.google?.account ?? 'your Google account'}`,
       body: [h('p', { class: 'hint', text: `What ${w.name} can read, as Google's servers answered. One your organization doesn't allow says so.` }), h('div', { class: 'rows' }, lines)],
       actions: [{ label: 'Done', kind: 'primary', onclick: c => c(null) }] });
+  }
+
+  // Personal Google Calendar (direct OAuth read/write + managed time blocking).
+  async function gcalSignIn(d) {
+    const id = h('input', { autocomplete: 'off', spellcheck: false, placeholder: d.googleCalendar ? 'Leave empty to keep the one it has' : '….apps.googleusercontent.com' });
+    const secret = h('input', { type: 'password', autocomplete: 'off', spellcheck: false, placeholder: d.googleCalendar ? 'Leave empty to keep the one it has' : 'GOCSPX-…' });
+    const kind = h('select', {}, h('option', { value: 'web', text: 'Web application: sign in from any of your devices' }),
+      h('option', { value: 'desktop', text: `Desktop app: sign in on ${w.name}'s computer` }));
+    kind.value = d.googleCalendar?.kind ?? 'web';
+    const where = h('p', { class: 'hint' });
+    const explain = () => {
+      where.textContent = kind.value === 'web'
+        ? `Authorized redirect URI: ${googleCallback()}. Sign-in opens here, comes back to Delta, and this browser seals it on to ${w.name}.`
+        : `Google's sign-in opens on ${w.name}'s computer: sign in with your personal Google account and allow Google Calendar access.`;
+    };
+    kind.addEventListener('change', explain);
+    explain();
+    let tab = null;
+    const started = await form('Google Calendar (read & write)', [
+      h('p', { class: 'hint', text: `Enable the Google Calendar API in Google Cloud console, then enter its OAuth client here. Encrypted for ${w.name} on this browser.` }),
+      field('Kind of client', kind), field('Client ID', id), field('Client secret', secret), where,
+    ], () => {
+      if (kind.value === 'web' && !tab) tab = window.open('', '_blank');
+      return { op: 'gcal-start', kind: kind.value, clientId: id.value.trim(), clientSecret: secret.value.trim(), redirect: googleCallback() };
+    }, 'Sign in');
+    if (!started) { tab?.close(); return; }
+    if (started.web) await gcalWeb(started, tab); else { tab?.close(); await gcalWait(started); }
+  }
+
+  async function gcalAgain(d) {
+    const web = (d.googleCalendar?.kind ?? 'web') === 'web';
+    const tab = web ? window.open('', '_blank') : null;
+    try {
+      const started = await ask({ op: 'gcal-start', redirect: googleCallback() });
+      if (started.web) await gcalWeb(started, tab); else { tab?.close(); await gcalWait(started); }
+    } catch (e) {
+      tab?.close();
+      toast(`Google Calendar sign-in didn't start: ${e.message}`);
+    }
+  }
+
+  async function gcalWeb(started, tab) {
+    const status = h('p', { class: 'hint', text: 'Sign in to Google in the new tab and allow Calendar access. This finishes on its own.' });
+    body.prepend(status);
+    try {
+      await api('POST', `/workspaces/${encodeURIComponent(w.name)}/signin/expect`, { state: started.state });
+      if (tab) tab.location = started.url; else location.assign(started.url);
+      const until = Date.now() + 15 * 60000;
+      for (;;) {
+        if (Date.now() > until || !document.body.contains(body)) { status.remove(); return; }
+        await new Promise(r => setTimeout(r, 2000));
+        const got = await api('GET', `/workspaces/${encodeURIComponent(w.name)}/signin/code?state=${encodeURIComponent(started.state)}`);
+        if (got.refused) throw new Error(got.refused === 'access_denied' ? 'cancelled' : `Google said ${got.refused}`);
+        if (!got.code) continue;
+        status.textContent = `Connecting ${w.name} to Google Calendar…`;
+        const done = await ask({ op: 'gcal-complete', state: started.state, code: got.code });
+        status.remove();
+        redraw(done);
+        toast(`Google Calendar is connected to ${w.name}.`);
+        return;
+      }
+    } catch (e) {
+      tab?.close();
+      status.className = 'empty bad';
+      status.textContent = `Google Calendar didn't connect: ${e.message}`;
+    }
+  }
+
+  async function gcalWait(started) {
+    const where = started.machine ? `on ${started.machine}` : `on ${w.name}'s computer`;
+    const note = h('p', { class: 'hint', text: started.opened ? `Google's sign-in opened ${where}. Allow Google Calendar access there.` : `Open this ${where} to sign in:` });
+    const link = started.opened ? null : h('a', { href: started.url, target: '_blank', rel: 'noopener', text: 'Google’s sign-in', attrs: { style: 'word-break:break-all' } });
+    let done = false;
+    let stop;
+    const waiting = dialog({ title: 'Signing in to Google Calendar', body: [note, link, h('p', { class: 'secondary', text: 'Waiting for it…' })].filter(Boolean),
+      closer: c => { stop = c; }, actions: [{ label: 'Close', kind: 'ghost', onclick: c => c(null) }] });
+    waiting.then(() => { done = true; });
+    for (let i = 0; i < 300 && !done; i++) {
+      await new Promise(r => setTimeout(r, 2000));
+      if (done) return;
+      let st;
+      try { st = await ask({ op: 'gcal-status' }); } catch (e) { continue; }
+      if (st.state === 'waiting') continue;
+      stop(null);
+      if (st.state === 'failed') { toast(`Google Calendar sign-in didn't work: ${st.error}`); return; }
+      if (st.state === 'connected') { redraw(st); toast(`Google Calendar is connected to ${w.name}.`); }
+      return;
+    }
+  }
+
+  // Garmin Connect: sign in with email/password (+ automatic step-2 MFA prompt if requested) or paste OAuth token JSON.
+  async function garminSignIn(d) {
+    const mode = h('select', {},
+      h('option', { value: 'login', text: 'Sign in with Garmin email & password' }),
+      h('option', { value: 'tokens', text: 'Paste Garmin OAuth token JSON (oauth1 + oauth2)' }));
+    const email = h('input', { type: 'email', autocomplete: 'off', spellcheck: false, value: d.garmin?.account && d.garmin.account.includes('@') ? d.garmin.account : '', placeholder: 'you@example.com' });
+    const password = h('input', { type: 'password', autocomplete: 'off' });
+    const oauth1 = h('textarea', { rows: 3, autocomplete: 'off', spellcheck: false, placeholder: '{"oauth_token": "...", ...}' });
+    const oauth2 = h('textarea', { rows: 3, autocomplete: 'off', spellcheck: false, placeholder: '{"access_token": "...", ...}' });
+    const loginBox = h('div', { class: 'stack' },
+      field('Garmin email', email),
+      field('Garmin password', password, { hint: `Encrypted for ${w.name} here; used once to mint OAuth tokens and never stored.` }));
+    const tokenBox = h('div', { class: 'stack' },
+      field('oauth1_token.json', oauth1),
+      field('oauth2_token.json', oauth2, { hint: 'Validated before being kept inside this workspace.' }));
+    const showMode = () => {
+      loginBox.hidden = mode.value !== 'login';
+      tokenBox.hidden = mode.value !== 'tokens';
+    };
+    mode.addEventListener('change', showMode);
+    showMode();
+
+    const pythonWarning = d.garminPython === false
+      ? h('p', { class: 'empty bad', text: `Delta's Python environment wasn't found on ${w.name}'s server. Re-run install-service.ps1 as Administrator first.` })
+      : null;
+
+    const reply = await form('Garmin Connect', [
+      pythonWarning,
+      h('p', { class: 'hint', text: `Connects ${w.name} to Garmin Connect for sleep, HRV, Body Battery, resting HR, stress, steps and workouts.` }),
+      field('Method', mode),
+      loginBox,
+      tokenBox,
+    ].filter(Boolean), () => mode.value === 'tokens'
+      ? { op: 'garmin-login', oauth1: oauth1.value.trim(), oauth2: oauth2.value.trim() }
+      : { op: 'garmin-login', email: email.value.trim(), password: password.value }, 'Connect');
+
+    if (!reply) return;
+    if (reply.mfaRequired) {
+      const code = h('input', { autocomplete: 'one-time-code', spellcheck: false, placeholder: '6-digit code' });
+      const finished = await form('Garmin verification code', [
+        h('p', { class: 'hint', text: 'Garmin sent a verification code (email/SMS/authenticator). Enter it below to finish connecting.' }),
+        field('Verification code', code),
+      ], () => ({ op: 'garmin-login', mfaCode: code.value.trim() }), 'Verify');
+      if (finished) {
+        redraw(finished);
+        toast(`Garmin Connect is connected to ${w.name}.`);
+      }
+      return;
+    }
+    redraw(reply);
+    toast(`Garmin Connect is connected to ${w.name}.`);
   }
 
   // A calendar by its secret iCal address: whose it is, and the address (kept as a secret on the workspace's machine).

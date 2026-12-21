@@ -20,7 +20,8 @@ obj/
 *.aab
 *.keystore
 
-# Built distribution outputs (build.ps1)
+# Built distribution outputs (build.ps1, release.ps1)
+dist/
 src/Interfaces/Desktop/dist/
 src/Interfaces/Phone/dist/
 

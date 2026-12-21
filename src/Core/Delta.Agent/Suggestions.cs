@@ -25,9 +25,11 @@ public sealed record Suggestion(long Id, SuggestionKind Kind, string Text, strin
     public bool IsLesson => Kind == SuggestionKind.Lesson;
     public bool IsTuning => Kind == SuggestionKind.Tuning;
     public bool IsRoutine => Kind == SuggestionKind.Routine;
+    public bool IsSpecialistBrief => Kind == SuggestionKind.SpecialistBrief;
+    public bool IsAutonomyUpgrade => Kind == SuggestionKind.AutonomyUpgrade;
 
-    /// <summary>Shown under How I work (rules, Delta's own settings, routines) rather than About you.</summary>
-    public bool IsHowIWork => IsLesson || IsTuning || IsRoutine;
+    /// <summary>Shown under How I work (rules, Delta's own settings, routines, specialist briefs, autonomy upgrades) rather than About you.</summary>
+    public bool IsHowIWork => IsLesson || IsTuning || IsRoutine || IsSpecialistBrief || IsAutonomyUpgrade;
 }
 
 /// <summary>A standing instruction for how Delta works for the user (the Notebook's How I work).</summary>
@@ -46,7 +48,8 @@ public sealed record Lesson(long Id, string Text, DateTimeOffset Created, long? 
 /// </remarks>
 /// <param name="you">Who the user is (Delta's process only): where a kept detail goes. An engine proposes details too, and
 /// Delta asks them (<see cref="DetailIntake"/>); a yes there is only recorded here.</param>
-public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedback feedback, Tuning tuning, Routines routines, YouStore? you = null)
+public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedback feedback, Tuning tuning, Routines routines,
+    YouStore? you = null, SpecialistNotes? specialistNotes = null)
 {
     /// <summary>What the reflection may suggest (a setting change comes only from <see cref="SelfTuning"/>, a routine from habits).</summary>
     public static readonly SuggestionKind[] Kinds =
@@ -64,6 +67,16 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
     /// <summary>Turned down, deleted once kept, or left to expire: never proposed again.</summary>
     public static bool Refused(SuggestionStatus status) => status is SuggestionStatus.TurnedDown or SuggestionStatus.Removed or SuggestionStatus.Expired;
 
+    /// <summary>
+    /// Low-risk facts directly from the user's own chat or actions with high confidence can be auto-kept into About you
+    /// (announced in the morning brief with 1-tap Undo). Anything inferred from untrusted external data (email/texts/bills)
+    /// or any permanent rule/lesson/routine always waits for explicit user approval.
+    /// </summary>
+    public static bool CanAutoKeep(SuggestionKind kind, SuggestionSource source, SuggestionConfidence confidence) =>
+        confidence == SuggestionConfidence.High
+        && kind is SuggestionKind.Person or SuggestionKind.Preference or SuggestionKind.Default or SuggestionKind.Fact
+        && source is SuggestionSource.Chat or SuggestionSource.Actions;
+
     // ---- suggestions ----------------------------------------------------------------------------------------
 
     /// <summary>
@@ -80,6 +93,22 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
     public long? AddRoutine(string pattern, RoutineKind kind, string what, TimeOnly at, RoutineDays days, string text, string why) =>
         routines.All().Any(r => r.Kind == kind && r.What.Equals(what, StringComparison.OrdinalIgnoreCase) && r.At == at && r.Days == days)
             ? null : AddMeasured(SuggestionKind.Routine, $"routine:{pattern}", Routine.Encode(kind, what, at, days), text, why, 60);
+
+    /// <summary>
+    /// A proposed refinement to a specialist desk's brief (<see cref="SpecialistTuner"/>), waiting for explicit user approval.
+    /// Approving writes <c>&lt;data&gt;\specialists\{deskName}.md</c> with backup for 1-tap Undo and retires absorbed notes.
+    /// </summary>
+    public long? AddSpecialistBrief(string deskName, string revisedBrief, string summary, string why, IReadOnlyList<long>? absorbedNoteIds = null, int quietDays = 30) =>
+        AddMeasured(SuggestionKind.SpecialistBrief, $"specialist:{deskName}",
+            SpecialistBriefProposal.Encode(deskName, revisedBrief, absorbedNoteIds ?? []), summary, why, quietDays);
+
+    /// <summary>
+    /// A proposed autonomy tier upgrade after 4 consecutive approvals (0 undos) for an action pattern (<see cref="Actions"/>).
+    /// Never silently applied—requires explicit user approval.
+    /// </summary>
+    public long? AddAutonomyUpgrade(string patternKey, AutonomyTier fromTier, AutonomyTier toTier, string title, string text, string why, int quietDays = 30) =>
+        AddMeasured(SuggestionKind.AutonomyUpgrade, $"autonomy:{patternKey}",
+            AutonomyUpgradeProposal.Encode(patternKey, fromTier, toTier, title), text, why, quietDays);
 
     private long? AddMeasured(SuggestionKind kind, string setting, string value, string text, string why, int quietDays)
     {
@@ -157,6 +186,72 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         return row.Id;
     }
 
+    /// <summary>
+    /// Auto-keeps a low-risk, high-confidence fact from direct user chat or actions into About you, linking the fact back
+    /// so deleting or undoing it marks this suggestion Removed (never re-proposed).
+    /// </summary>
+    public long AddAutoKept(SuggestionKind kind, string text, string why, SuggestionSource source, float[]? embedding, DateTimeOffset? at = null)
+    {
+        var now = at ?? DateTimeOffset.Now;
+        long id;
+        using (var db = LocalDb.Open(options))
+        {
+            var row = db.Suggestions.Add(new StoredSuggestion
+            {
+                Kind = kind, Text = text, Why = why, Source = source, Confidence = SuggestionConfidence.High, Created = now,
+                Decided = now, Status = SuggestionStatus.AutoKept, Embedding = embedding is null ? null : MemoryIndex.ToBytes(embedding),
+            }).Entity;
+            db.SaveChanges();
+            id = row.Id;
+        }
+        var fact = thread.AddProfileFact(text, suggestionId: id, label: Compartments.Label.Delta);
+        using (var db = LocalDb.Open(options))
+        {
+            db.Suggestions.Where(s => s.Id == id).ExecuteUpdate(s => s.SetProperty(x => x.ResultId, fact.Id));
+        }
+        feedback.Record(FeedbackKind.Suggestion, id.ToString(CultureInfo.InvariantCulture), FeedbackSignal.AutoKept,
+            $"{kind.Name()}: {Quarantine.Clip(text, 200)}", "reflection");
+        return id;
+    }
+
+    /// <summary>Auto-kept suggestions from since <paramref name="since"/> (still active, for morning brief announcement with Undo).</summary>
+    public List<Suggestion> AutoKeptSince(DateTimeOffset since) =>
+        Query(q => q.Where(s => s.Status == SuggestionStatus.AutoKept && s.Created >= since).OrderByDescending(s => s.Id));
+
+    /// <summary>Undoes an auto-kept suggestion: removes its About you fact and remembers not to propose it again.</summary>
+    public bool UndoAutoKept(long id, string via)
+    {
+        if (Get(id) is not { Status: SuggestionStatus.AutoKept } s)
+        {
+            return false;
+        }
+        if (s.ResultId is { } factId)
+        {
+            thread.DeleteProfileFact(factId);
+        }
+        Removed(id, via);
+        return true;
+    }
+
+    /// <summary>Expires up to <paramref name="count"/> oldest medium-confidence pending suggestions to keep the queue fresh.</summary>
+    public int EvictOldestMediumPending(int count)
+    {
+        if (count <= 0)
+        {
+            return 0;
+        }
+        var now = DateTimeOffset.Now;
+        using var db = LocalDb.Open(options);
+        var ids = db.Suggestions.Where(s => s.Status == SuggestionStatus.Pending && s.Confidence == SuggestionConfidence.Medium && s.Kind != SuggestionKind.Tuning && s.Kind != SuggestionKind.Detail)
+            .OrderBy(s => s.Created).Take(count).Select(s => s.Id).ToList();
+        if (ids.Count == 0)
+        {
+            return 0;
+        }
+        return db.Suggestions.Where(s => ids.Contains(s.Id))
+            .ExecuteUpdate(s => s.SetProperty(x => x.Status, SuggestionStatus.Expired).SetProperty(x => x.Decided, now));
+    }
+
     /// <summary>Waiting for the user, newest first (expired ones are moved out first).</summary>
     public List<Suggestion> Pending()
     {
@@ -202,8 +297,8 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         {
             return DecideDetail(s, keep, text, detail, via);
         }
-        var words = Quarantine.Clip(text, s.IsTuning ? 1500 : 400) is { Length: > 0 } t ? t : s.Text;
-        // Only the item-spotting rules can be reworded; a number, a time or a routine is kept as measured.
+        var words = Quarantine.Clip(text, s.IsTuning ? 1500 : s.IsSpecialistBrief ? 8000 : 400) is { Length: > 0 } t ? t : s.Text;
+        // Only the item-spotting rules (and specialist briefs) can be reworded; a number, a time or a routine is kept as measured.
         if ((s.IsTuning && s.Setting != Tuning.Guidance) || s.IsRoutine)
         {
             words = s.Text;
@@ -217,6 +312,20 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         else if (keep && s.IsRoutine && Routine.Decode(s.Value) is { } r)
         {
             result = routines.Add(r.Kind, r.What, r.At, r.Days, id).Id;
+        }
+        else if (keep && s.IsSpecialistBrief && SpecialistBriefProposal.Decode(s.Value) is { } brief)
+        {
+            var chosenBrief = edited && words.Length >= 80 ? words : brief.Brief;
+            if (!SpecialistTuner.ApplyBrief(options, specialistNotes, brief.Desk, chosenBrief, brief.AbsorbedNoteIds))
+            {
+                return (true, null, $"Couldn't update the {brief.Desk} desk brief.");
+            }
+            words = s.Text;
+        }
+        else if (keep && s.IsAutonomyUpgrade && AutonomyUpgradeProposal.Decode(s.Value) is { } upgrade)
+        {
+            Actions.ApplyUpgradeInDb(options, upgrade.PatternKey, upgrade.ToTier);
+            words = s.Text;
         }
         else if (keep)
         {
@@ -287,8 +396,10 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
     {
         var now = DateTimeOffset.Now;
         var cutoff = now.AddDays(-Math.Max(1, options.SuggestionDays));
+        var mediumCutoff = now.AddDays(-Math.Max(1, options.SuggestionMediumDays));
         using var db = LocalDb.Open(options);
-        foreach (var s in db.Suggestions.Where(s => s.Status == SuggestionStatus.Pending && s.Created < cutoff))
+        foreach (var s in db.Suggestions.Where(s => s.Status == SuggestionStatus.Pending
+            && (s.Created < cutoff || (s.Confidence == SuggestionConfidence.Medium && s.Created < mediumCutoff))))
         {
             (s.Status, s.Decided) = (SuggestionStatus.Expired, now);
         }

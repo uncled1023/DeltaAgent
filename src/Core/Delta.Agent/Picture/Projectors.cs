@@ -622,3 +622,72 @@ public sealed class PatternProjector(Owners owners, Patterns patterns, RecordSha
             },
             new JsonObject { ["text"] = p.Text }))]);
 }
+
+/// <summary>
+/// Proactive actions staged or queued by this engine (<see cref="Actions"/>): plain in Open workspaces, sealed cards in
+/// Sealed workspaces so 1-tap approval/undo/cancel commands route back to the owning workspace via <see cref="ItemCommand"/>.
+/// </summary>
+public sealed class ActionProjector(Owners owners, Actions actions, RecordShape shape) : IProjector
+{
+    public string Kind => RecordKinds.Action;
+
+    public Task<IReadOnlyList<PictureRecord>?> ProjectAsync(CancellationToken ct)
+    {
+        var cutoff = DateTimeOffset.Now.AddHours(-24);
+        var items = actions.Recent(100)
+            .Where(a => a.Status is ActionStatus.Staged or ActionStatus.PendingSend
+                || (a.Status == ActionStatus.Executed && a.DecidedAt >= cutoff && !string.IsNullOrWhiteSpace(a.UndoPayloadJson)))
+            .Select(a => shape.Make(
+                ItemId.Of(owners.Self, Kind, a.Id),
+                new JsonObject
+                {
+                    ["actionKind"] = a.ActionKind.Name(),
+                    ["status"] = a.Status.Name(),
+                    ["patternKey"] = a.PatternKey,
+                    ["canUndo"] = a.Status == ActionStatus.Executed && !string.IsNullOrWhiteSpace(a.UndoPayloadJson),
+                    ["executeAt"] = a.ExecuteAt?.ToString("o"),
+                    ["created"] = a.Created.ToString("o"),
+                },
+                new JsonObject
+                {
+                    ["title"] = a.Title,
+                    ["summary"] = a.Summary,
+                    ["resultNote"] = a.ResultNote,
+                }))
+            .ToList();
+        return Task.FromResult<IReadOnlyList<PictureRecord>?>(items);
+    }
+}
+
+/// <summary>
+/// Daily personal health &amp; readiness metrics projected from <see cref="HealthStore"/> so Delta's orchestrator sees
+/// sleep, Body Battery, HRV, stress, and low-recovery flags when writing briefs or advising on load.
+/// </summary>
+public sealed class WellnessProjector(Owners owners, HealthStore health, RecordShape shape) : IProjector
+{
+    public string Kind => RecordKinds.Wellness;
+
+    public Task<IReadOnlyList<PictureRecord>?> ProjectAsync(CancellationToken ct)
+    {
+        var list = health.RecentDays(7).Select(d => shape.Make(
+            ItemId.Of(owners.Self, Kind, d.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+            new JsonObject
+            {
+                ["day"] = d.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                ["sleepMinutes"] = d.SleepMinutes,
+                ["sleepScore"] = d.SleepScore,
+                ["bodyBatteryNow"] = d.BodyBatteryNow,
+                ["bodyBatteryHigh"] = d.BodyBatteryHigh,
+                ["restingHr"] = d.RestingHr,
+                ["hrvStatus"] = d.HrvStatus,
+                ["avgStress"] = d.AvgStress,
+                ["steps"] = d.Steps,
+                ["lowReadiness"] = HealthStore.IsLowReadiness(d),
+            },
+            new JsonObject
+            {
+                ["readinessNote"] = d.ReadinessNote,
+            })).ToList();
+        return Task.FromResult<IReadOnlyList<PictureRecord>?>(list);
+    }
+}

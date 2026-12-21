@@ -110,7 +110,8 @@ public sealed record SpecialistDefinition(string Name, string Title, InsightKind
 /// </para>
 /// </summary>
 public sealed class Specialists(DeltaOptions options, SpecialistSources sources, Quarantine quarantine, Insights insights, SpecialistNotes notes,
-    ILogger<Specialists> log)
+    ILogger<Specialists> log, Suggestions? suggestions = null, ThreadStore? thread = null, Delta.Workspaces.Spoke.ReceivedContext? received = null,
+    ModelGate? gate = null)
     : BackgroundService
 {
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
@@ -267,10 +268,71 @@ public sealed class Specialists(DeltaOptions options, SpecialistSources sources,
     };
 
     /// <summary>
-    /// The dossier a specialist reads: what the user told it (first: it overrides the rest), its sources, then what it found
-    /// before and how the user took it.
+    /// Formats the user's kept lessons (How I work) and pinned About-you facts for a specialist dossier.
     /// </summary>
-    public async Task<string> DossierAsync(SpecialistDefinition d, CancellationToken ct)
+    public static string FormatUserGuidance(IReadOnlyList<string> lessons, IReadOnlyList<string> about, string user,
+        int lessonsMax = 2500, int aboutMax = 2500)
+    {
+        if (lessons.Count == 0 && about.Count == 0)
+        {
+            return "";
+        }
+        var sb = new StringBuilder();
+        if (lessons.Count > 0)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"## How {user} wants Delta to work (kept rules; follow where they apply)\n");
+            AppendCapped(sb, lessons, lessonsMax);
+            sb.Append('\n');
+        }
+        if (about.Count > 0)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"## Pinned facts about {user} (context)\n");
+            AppendCapped(sb, about, aboutMax);
+            sb.Append('\n');
+        }
+        return sb.ToString();
+
+        static void AppendCapped(StringBuilder target, IEnumerable<string> lines, int max)
+        {
+            var used = 0;
+            foreach (var line in lines)
+            {
+                used += line.Length + 3;
+                if (used > max)
+                {
+                    break;
+                }
+                target.Append("- ").Append(line).Append('\n');
+            }
+        }
+    }
+
+    private (string Text, Label Label) UserGuidance()
+    {
+        var allowLessons = gate is null || gate.Model.Allows(Label.Lessons);
+        var allowAbout = gate is null || gate.Model.Allows(Label.AboutYou);
+        var lessons = allowLessons
+            ? (suggestions?.Lessons().OrderByDescending(l => l.Id).Select(l => l.Text) ?? [])
+                .Concat(received?.Lessons ?? [])
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            : [];
+        var about = allowAbout
+            ? (thread?.ProfileFacts().Where(f => f.Pinned).OrderByDescending(f => f.Id).Select(f => f.Text) ?? [])
+                .Concat(received?.About ?? [])
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            : [];
+        var label = (lessons.Count > 0 ? Label.Lessons : Label.None) | (about.Count > 0 ? Label.AboutYou : Label.None);
+        return (FormatUserGuidance(lessons, about, options.You.Name, options.LessonsMaxChars, Math.Min(options.PinnedCoreMaxChars, 2500)), label);
+    }
+
+    /// <summary>
+    /// The dossier a specialist reads: what the user told it (first: it overrides the rest), kept rules and pinned facts,
+    /// its sources, then what it found before and how the user took it.
+    /// </summary>
+    public Task<string> DossierAsync(SpecialistDefinition d, CancellationToken ct) =>
+        DossierWithLabelAsync(d, ct).ContinueWith(t => t.Result.Dossier, ct, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
+    private async Task<(string Dossier, Label Label)> DossierWithLabelAsync(SpecialistDefinition d, CancellationToken ct)
     {
         var now = Now;
         var sb = new StringBuilder().Append(CultureInfo.InvariantCulture, $"Today is {now:dddd, MMMM d, yyyy}.\n\n");
@@ -293,6 +355,11 @@ public sealed class Specialists(DeltaOptions options, SpecialistSources sources,
             }
             sb.Append('\n');
         }
+        var (guidance, guidanceLabel) = UserGuidance();
+        if (guidance.Length > 0)
+        {
+            sb.Append(guidance);
+        }
         sb.Append(await sources.BuildAsync(d.Sources, now, ct));
         var history = insights.Recent(d.Kind, 60);
         sb.Append("\n## What you found before (last 60 days) and how the user took it\n");
@@ -312,7 +379,7 @@ public sealed class Specialists(DeltaOptions options, SpecialistSources sources,
             };
             sb.Append(CultureInfo.InvariantCulture, $"- key {i.Insight.Key[(d.Name.Length + 1)..]}: {i.Insight.Title} ({how}{(i.Reaction is { } r ? $", rated {r.Words()}" : "")}, first {i.Created:MMM d})\n");
         }
-        return sb.ToString();
+        return (sb.ToString(), guidanceLabel);
     }
 
     private string Rules(SpecialistDefinition d) =>
@@ -340,7 +407,7 @@ public sealed class Specialists(DeltaOptions options, SpecialistSources sources,
     {
         var now = Now;
         var basis = sources.Basis(d.Sources);
-        var dossier = await DossierAsync(d, ct);
+        var (dossier, guidanceLabel) = await DossierWithLabelAsync(d, ct);
         var found = await LookAsync(dossier);
         // A finding that dates things by "tonight" or "tomorrow" is wrong as soon as the day turns, and often wrong already
         // (the model works out how far off a date is badly): ask once more, saying which, so it names the dates.
@@ -362,7 +429,7 @@ public sealed class Specialists(DeltaOptions options, SpecialistSources sources,
 
         async Task<List<Insight>> LookAsync(string user)
         {
-            var root = (await quarantine.JsonAsync($"{Store.Jobs.Specialist}:{d.Name}", Prompt.Of(Label.UserName, d.Brief + Rules(d)), Prompt.Of(Owners.For(options).All, user), FindingsSchema, ct, "anthropic",
+            var root = (await quarantine.JsonAsync($"{Store.Jobs.Specialist}:{d.Name}", Prompt.Of(Label.UserName, d.Brief + Rules(d)), Prompt.Of(Owners.For(options).All | guidanceLabel, user), FindingsSchema, ct, "anthropic",
                 string.IsNullOrWhiteSpace(d.Model) ? options.InsightModel : d.Model, maxTokens: 20000)).RootElement;
             return root.GetProperty("findings").EnumerateArray().Take(d.MaxFindings)
                 .Select(f => (Key: Key(f.GetProperty("key").GetString()), Title: Quarantine.Clip(f.GetProperty("title").GetString(), 100),
@@ -436,11 +503,11 @@ public sealed class Specialists(DeltaOptions options, SpecialistSources sources,
     /// <summary>A question from Delta's chat, answered from the specialist's dossier (not saved as findings).</summary>
     public async Task<string> AskAsync(SpecialistDefinition d, string question, CancellationToken ct)
     {
-        var dossier = await DossierAsync(d, ct);
+        var (dossier, guidanceLabel) = await DossierWithLabelAsync(d, ct);
         var system = d.Brief + Rules(d) +
             "\n\nRight now Delta is asking you a question from its chat with the user, instead of your daily look. Answer it from the dossier: " +
             "plainly, with the numbers, short enough to read on a phone. Findings rules about keys, counts and naming days by date don't apply.";
-        var root = (await quarantine.JsonAsync($"{Store.Jobs.Specialist}:{d.Name}:ask", Prompt.Of(Label.UserName, system), Prompt.Of(Owners.For(options).All, $"{dossier}\n\n## The question\n{question}"), AnswerSchema, ct,
+        var root = (await quarantine.JsonAsync($"{Store.Jobs.Specialist}:{d.Name}:ask", Prompt.Of(Label.UserName, system), Prompt.Of(Owners.For(options).All | guidanceLabel, $"{dossier}\n\n## The question\n{question}"), AnswerSchema, ct,
             "anthropic", string.IsNullOrWhiteSpace(d.Model) ? options.InsightModel : d.Model, maxTokens: 20000)).RootElement;
         return root.GetProperty("answer").GetString() ?? "";
     }

@@ -45,6 +45,33 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.ToTable("Accounts");
                 });
 
+            modelBuilder.Entity("Delta.Agent.AutonomyPolicy", b =>
+                {
+                    b.Property<string>("PatternKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ConsecutiveApprovals")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Tier")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TotalUndos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Updated")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpgradeOfferedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("PatternKey");
+
+                    b.ToTable("AutonomyPolicies");
+                });
+
             modelBuilder.Entity("Delta.Agent.BirthdayWish", b =>
                 {
                     b.Property<DateOnly>("Day")
@@ -128,6 +155,118 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.HasKey("Key");
 
                     b.ToTable("CachedRoutes");
+                });
+
+            modelBuilder.Entity("Delta.Agent.ComputeRouteRule", b =>
+                {
+                    b.Property<string>("Domain")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Effort")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FrictionCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ModelTier")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SuccessCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Updated")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Domain");
+
+                    b.ToTable("ComputeRouteRules");
+                });
+
+            modelBuilder.Entity("Delta.Agent.ComputeTurnOutcome", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("At")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("CutOff")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Domain")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Effort")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ElapsedMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("MessageId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Stretched")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Tokens")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ToolErrors")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.HasIndex("Domain", "At");
+
+                    b.ToTable("ComputeTurnOutcomes");
+                });
+
+            modelBuilder.Entity("Delta.Agent.CurationRun", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DetailJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FactsSuperseded")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("LessonsProposed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("NotesRetired")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PersonNotesSuperseded")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Time")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CurationRuns");
                 });
 
             modelBuilder.Entity("Delta.Agent.DeviceKey", b =>
@@ -374,6 +513,107 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.ToTable("FlightStatusesSeen");
                 });
 
+            modelBuilder.Entity("Delta.Agent.Goal", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Created")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("TargetDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Updated")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Why")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Goals");
+                });
+
+            modelBuilder.Entity("Delta.Agent.GoalLink", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Created")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("GoalId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TargetGid")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GoalId", "TargetGid")
+                        .IsUnique();
+
+                    b.ToTable("GoalLinks");
+                });
+
+            modelBuilder.Entity("Delta.Agent.GoalMilestone", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CompletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("Due")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("GoalId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GoalId", "Status");
+
+                    b.ToTable("GoalMilestones");
+                });
+
             modelBuilder.Entity("Delta.Agent.InterruptionCount", b =>
                 {
                     b.Property<DateOnly>("Day")
@@ -407,6 +647,26 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.HasKey("Subject");
 
                     b.ToTable("LaterItems");
+                });
+
+            modelBuilder.Entity("Delta.Agent.LearnedToolPhrase", b =>
+                {
+                    b.Property<string>("Phrase")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ToolName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Hits")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastSeen")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Phrase", "ToolName");
+
+                    b.ToTable("LearnedToolPhrases");
                 });
 
             modelBuilder.Entity("Delta.Agent.LeaveCheck", b =>
@@ -608,6 +868,156 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.HasKey("PlaceId");
 
                     b.ToTable("PlaceNudges");
+                });
+
+            modelBuilder.Entity("Delta.Agent.Playbook", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ConditionsJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CooldownMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Created")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastTriggered")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Removed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("StepsJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Tier")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TriggerConfigJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TriggerKind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Playbooks");
+                });
+
+            modelBuilder.Entity("Delta.Agent.PlaybookRun", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("PlaybookId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TriggerDetail")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TriggeredAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlaybookId", "TriggeredAt");
+
+                    b.ToTable("PlaybookRuns");
+                });
+
+            modelBuilder.Entity("Delta.Agent.ProposedAction", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ActionKind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Created")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DecidedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExecuteAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("InsightId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PatternKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResultNote")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UndoPayloadJson")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key");
+
+                    b.HasIndex("Status", "ExecuteAt");
+
+                    b.ToTable("ProposedActions");
                 });
 
             modelBuilder.Entity("Delta.Agent.ReflectionRun", b =>
@@ -1155,6 +1565,40 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.ToTable("Lessons");
                 });
 
+            modelBuilder.Entity("Delta.Agent.StoredLifeProfile", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ActivePriorities")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CommunicationPreferences")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CurrentLoad")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DecisionHeuristics")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Updated")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserEditedFields")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("LifeProfiles");
+                });
+
             modelBuilder.Entity("Delta.Agent.StoredMessage", b =>
                 {
                     b.Property<long>("Id")
@@ -1424,6 +1868,11 @@ namespace Delta.Agent.Data.Migrations.Delta
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("Active")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("Created")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1443,12 +1892,21 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.Property<long?>("SuggestionId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("SupersededById")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<long?>("TopicId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("ValidFrom")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ValidUntil")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -1510,6 +1968,11 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.Property<string>("AboutTitle")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("Active")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("Created")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1523,6 +1986,12 @@ namespace Delta.Agent.Data.Migrations.Delta
 
                     b.Property<string>("Specialist")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("SupersededById")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly?>("ValidUntil")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -2157,6 +2626,24 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.ToTable("WorkspaceLinks");
                 });
 
+            modelBuilder.Entity("Delta.Agent.GoalLink", b =>
+                {
+                    b.HasOne("Delta.Agent.Goal", null)
+                        .WithMany("Links")
+                        .HasForeignKey("GoalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Delta.Agent.GoalMilestone", b =>
+                {
+                    b.HasOne("Delta.Agent.Goal", null)
+                        .WithMany("Milestones")
+                        .HasForeignKey("GoalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Delta.Agent.RoutineRun", b =>
                 {
                     b.HasOne("Delta.Agent.Routine", null)
@@ -2173,6 +2660,13 @@ namespace Delta.Agent.Data.Migrations.Delta
                         .HasForeignKey("TopicId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Delta.Agent.Goal", b =>
+                {
+                    b.Navigation("Links");
+
+                    b.Navigation("Milestones");
                 });
 
             modelBuilder.Entity("Delta.Agent.Routine", b =>

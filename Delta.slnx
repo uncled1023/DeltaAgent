@@ -3,6 +3,7 @@
     <Project Path="src/Core/Delta.Shared/Delta.Shared.csproj" />
     <Project Path="src/Core/Delta.Agent/Delta.Agent.csproj" />
     <Project Path="src/Core/Delta.Workspace/Delta.Workspace.csproj" />
+    <Project Path="src/Core/Delta.Setup/Delta.Setup.csproj" />
   </Folder>
   <Folder Name="/Interfaces/">
     <Project Path="src/Interfaces/Desktop/Delta.Desktop/Delta.Desktop.csproj" />
@@ -12,5 +13,6 @@
     <Project Path="tests/Delta.Desktop.Tests/Delta.Desktop.Tests.csproj" />
     <Project Path="tests/Delta.Workspace.Tests/Delta.Workspace.Tests.csproj" />
     <Project Path="tests/Delta.Phone.Tests/Delta.Phone.Tests.csproj" />
+    <Project Path="tests/Delta.Setup.Tests/Delta.Setup.Tests.csproj" />
   </Folder>
 </Solution>

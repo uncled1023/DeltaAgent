@@ -145,7 +145,14 @@ public sealed record WorkspaceConnectors
     /// </summary>
     [JsonPropertyName("google")] public string? GoogleAccount { get; init; }
 
-    [JsonIgnore] public bool Any => Mail.Count > 0 || Calendars.Count > 0 || Ical.Count > 0 || GoogleAccount is not null || SharedCalendars.Count > 0 || TodoLists.Count > 0 || People.Count > 0
+    /// <summary>Direct personal Google Calendar OAuth account (read/write + managed time blocking; <see cref="Delta.Agent.GoogleCalendar"/>).</summary>
+    [JsonPropertyName("googleCalendar")] public string? GoogleCalendarAccount { get; init; }
+
+    /// <summary>Garmin Connect account (sleep, HRV, Body Battery, resting HR, stress, steps and workouts; tokens live in <c>&lt;data&gt;/garmin</c>).</summary>
+    [JsonPropertyName("garmin")] public string? GarminAccount { get; init; }
+
+    [JsonIgnore] public bool Any => Mail.Count > 0 || Calendars.Count > 0 || Ical.Count > 0 || GoogleAccount is not null || GoogleCalendarAccount is not null
+        || GarminAccount is not null || SharedCalendars.Count > 0 || TodoLists.Count > 0 || People.Count > 0
         || HomeControl || Monarch || Bridge;
 }
 

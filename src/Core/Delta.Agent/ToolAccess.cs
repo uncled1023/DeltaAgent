@@ -31,13 +31,13 @@ public static class ToolAccess
         "aboutPerson", "findPerson", "upcomingBirthdays", "emailsNeedingReply", "recentEmails", "searchEmails", "recentTexts",
         "openLoops", "trips",
         // Delta's own memory and what it keeps an eye on.
-        "mySuggestions", "placeReminders", "myWatches", "myPatterns", "searchMemory",
+        "mySuggestions", "placeReminders", "myWatches", "myPatterns", "searchMemory", "listPlaybooks", "myGoals", "healthSummary",
         // The workspaces, read through Delta.
         "searchWorkspaces", "workspaceItem", "workspaceTools",
     };
 
     /// <summary>Tools that make a draft for the user to send themselves: Delta never sends it.</summary>
-    public static readonly IReadOnlySet<string> Drafts = new HashSet<string>(StringComparer.Ordinal) { "draftReply" };
+    public static readonly IReadOnlySet<string> Drafts = new HashSet<string>(StringComparer.Ordinal) { "draftReply", "saveGmailDraft" };
 
     /// <summary>What <paramref name="tool"/> does: <see cref="Read"/>, <see cref="Draft"/> or <see cref="Act"/>.</summary>
     public static string Level(string tool) =>

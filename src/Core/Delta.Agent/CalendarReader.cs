@@ -84,22 +84,36 @@ public sealed record FreeSlot(DateOnly Day, List<string> Mine, List<string> Thei
 /// what they publish (<paramref name="shared"/>), whatever Delta's own settings still name.
 /// </summary>
 /// <param name="http">How iCal addresses are read (tests); the shared client by default.</param>
-public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, ISharedCalendars? shared = null, HttpClient? http = null)
+public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, ISharedCalendars? shared = null, HttpClient? http = null,
+    GoogleCalendar? googleCalendar = null)
 {
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
 
     /// <summary>
     /// Events from <paramref name="from"/> to <paramref name="to"/> (local), in start order; <paramref name="calendars"/> =
     /// Calendars by default. Delta without an engine reads no calendar of its own: your calendars are a workspace's connector.
+    /// Reads direct personal Google Calendar OAuth when connected, retaining Home Assistant calendar as seamless fallback.
     /// </summary>
     public async Task<List<CalendarEvent>> EventsAsync(DateTime from, DateTime to, CancellationToken ct, string[]? calendars = null)
     {
+        var list = new List<CalendarEvent>();
+        var defaultMine = calendars is null;
+        if (defaultMine && options.Engine && googleCalendar is { Connected: true })
+        {
+            try
+            {
+                list.AddRange(await googleCalendar.ListEventsAsync(from, to, ct));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException && !ct.IsCancellationRequested)
+            {
+                // Fall back to configured iCal / Home Assistant calendars below.
+            }
+        }
         calendars ??= options.Engine ? options.Calendars : [];
         if (calendars.Length == 0)
         {
-            return [];
+            return Distinct(list);
         }
-        var list = new List<CalendarEvent>();
         // Those read from their secret iCal address, then Home Assistant's.
         foreach (var id in calendars.Where(c => c.StartsWith(DeltaOptions.IcalPrefix, StringComparison.Ordinal)))
         {

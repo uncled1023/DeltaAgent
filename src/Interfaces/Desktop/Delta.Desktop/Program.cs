@@ -12,6 +12,11 @@ internal static class Program
             Environment.Exit(Updater.ApplyUpdate(target, pid, version));
             return;
         }
+        ApplicationConfiguration.Initialize();
+        if (Installer.MaybeHandle(args))
+        {
+            return;
+        }
         using var only = new Mutex(true, @"Local\Delta.Desktop", out var first);
         using var called = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Delta.Desktop.Called");
         if (!first)
@@ -19,7 +24,6 @@ internal static class Program
             called.Set();
             return;
         }
-        ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Log.Write(e.Exception);
         var updated = args is ["--updated", var v] ? v : null;

@@ -1,8 +1,20 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Delta.Agent.Compartments;
 
 namespace Delta.Agent;
+
+/// <summary>Priority tier inside the daily background token budget: learning jobs yield once the live reserve is reached.</summary>
+[JsonConverter(typeof(CamelCaseEnum<BackgroundPriority>))]
+public enum BackgroundPriority
+{
+    /// <summary>Live awareness: email triage, texts, watches, packages, bookings, captures, briefs (up to 100% of budget).</summary>
+    Live,
+
+    /// <summary>Learning &amp; maintenance: reflection, self-tuning, evals, curation (capped so live triage never starves).</summary>
+    Learning,
+}
 
 /// <summary>
 /// The quarantined model: reads untrusted content (email, meeting notes, texts, voicemail
@@ -16,7 +28,7 @@ public sealed class Quarantine(DeltaOptions options, IHttpClientFactory httpFact
     /// <param name="job">What this read is for (a <see cref="Store.Jobs"/> name), for the per-job usage breakdown.</param>
     /// <param name="provider">"ollama" or "anthropic"; null = <see cref="DeltaOptions.MailTriageProvider"/>.</param>
     /// <exception cref="BackgroundPausedException">
-    /// On Claude, once today's background budget is used up. Callers must leave the item unread (not mark it
+    /// On Claude, once today's background budget (or learning reserve) is used up. Callers must leave the item unread (not mark it
     /// done), so it's read after midnight. The local model is never used as a stand-in: it reads too poorly.
     /// </exception>
     /// <param name="model">On Claude, a model other than <see cref="DeltaOptions.BackgroundModel"/> (the daily review uses Sonnet).</param>
@@ -30,24 +42,31 @@ public sealed class Quarantine(DeltaOptions options, IHttpClientFactory httpFact
     /// </param>
     /// <param name="system">The instructions, labelled (the user's name in them is Delta's).</param>
     /// <param name="user">The material, labelled by where it came from. The gate refuses a part this process's model may not see.</param>
+    /// <param name="priority">Budget priority tier; inferred from <paramref name="job"/> when omitted.</param>
     public async Task<JsonDocument> JsonAsync(string job, Prompt system, Prompt user, object schema, CancellationToken ct, string? provider = null,
-        string? model = null, IReadOnlyList<(string Base64, string MediaType)>? images = null, int maxTokens = 8000)
+        string? model = null, IReadOnlyList<(string Base64, string MediaType)>? images = null, int maxTokens = 8000, BackgroundPriority? priority = null)
     {
         gate.Check(job, system, user);
-        return await ReadAsync(job, system.Text, user.Text, schema, ct, provider, model, images, maxTokens);
+        return await ReadAsync(job, system.Text, user.Text, schema, ct, provider, model, images, maxTokens, priority ?? PriorityOf(job));
     }
 
     private async Task<JsonDocument> ReadAsync(string job, string system, string user, object schema, CancellationToken ct, string? provider,
-        string? model, IReadOnlyList<(string Base64, string MediaType)>? images, int maxTokens)
+        string? model, IReadOnlyList<(string Base64, string MediaType)>? images, int maxTokens, BackgroundPriority priority)
     {
         var claude = images is { Count: > 0 } || (provider ?? options.MailTriageProvider).Equals("anthropic", StringComparison.OrdinalIgnoreCase);
-        if (claude && OverBudget)
+        if (claude && OverBudgetFor(priority))
         {
-            if (_warnedDay != Today)
+            if (priority == BackgroundPriority.Live && _warnedDay != Today)
             {
                 _warnedDay = Today;
                 log.LogWarning("Background daily budget reached ({Budget} tokens): reading paused until midnight.",
                     options.BackgroundDailyTokenBudget);
+            }
+            else if (priority == BackgroundPriority.Learning && _warnedLearningDay != Today)
+            {
+                _warnedLearningDay = Today;
+                log.LogInformation("Background learning budget share ({Ratio:P0} of {Budget} tokens) reached: learning jobs paused to reserve capacity for live triage.",
+                    options.BackgroundLearningBudgetRatio, options.BackgroundDailyTokenBudget);
             }
             throw new BackgroundPausedException();
         }
@@ -55,8 +74,25 @@ public sealed class Quarantine(DeltaOptions options, IHttpClientFactory httpFact
             : await OllamaAsync(job, system, user, schema, ct);
     }
 
+    /// <summary>Default budget priority for a background job name.</summary>
+    public static BackgroundPriority PriorityOf(string job) => job switch
+    {
+        Store.Jobs.Reflection or Store.Jobs.SelfTune or Store.Jobs.LearningEval or Store.Jobs.Curation or Store.Jobs.SpecialistTune or Store.Jobs.LifeProfile => BackgroundPriority.Learning,
+        _ => BackgroundPriority.Live,
+    };
+
+    /// <summary>Whether today's background usage has reached the cap for <paramref name="priority"/>.</summary>
+    public bool OverBudgetFor(BackgroundPriority priority)
+    {
+        var used = store.TokensUsed(Today, UsageKind.Background);
+        var cap = priority == BackgroundPriority.Learning
+            ? (long)(options.BackgroundDailyTokenBudget * Math.Clamp(options.BackgroundLearningBudgetRatio, 0.1, 1.0))
+            : options.BackgroundDailyTokenBudget;
+        return used >= cap;
+    }
+
     /// <summary>Background reading on Claude has used today's budget and is paused until midnight.</summary>
-    public bool OverBudget => store.TokensUsed(Today, UsageKind.Background) >= options.BackgroundDailyTokenBudget;
+    public bool OverBudget => OverBudgetFor(BackgroundPriority.Live);
 
     /// <summary>Background reading's tokens today, and its daily budget (what a workspace tells Delta's usage page).</summary>
     public (long Used, long Budget) BackgroundToday => (store.TokensUsed(Today, UsageKind.Background), options.BackgroundDailyTokenBudget);
@@ -67,6 +103,7 @@ public sealed class Quarantine(DeltaOptions options, IHttpClientFactory httpFact
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
     private DateOnly? _warnedDay;
+    private DateOnly? _warnedLearningDay;
 
     private async Task<JsonDocument> OllamaAsync(string job, string system, string user, object schema, CancellationToken ct)
     {

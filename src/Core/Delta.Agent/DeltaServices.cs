@@ -45,6 +45,8 @@ public static class DeltaServices
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.PersonProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.HealthProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.PatternProjector>();
+        services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.ActionProjector>();
+        services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.WellnessProjector>();
         services.AddSingleton<Delta.Agent.Picture.Publisher>();
         services.AddSingleton<Delta.Agent.Picture.CommandApplier>();
         services.AddSingleton<Quarantine>();
@@ -67,7 +69,42 @@ public static class DeltaServices
 
         services.AddSingleton<Tuning>(sp => new Tuning(options, sp));
 
+        services.AddSingleton<ComputeRouter>();
+
+        services.AddSingleton<ToolVocabulary>();
+
+        services.AddSingleton<SpecialistTuner>();
+
         services.AddSingleton<Routines>();
+
+        services.AddSingleton<GoogleCalendar>(sp => new GoogleCalendar(options, log: sp.GetRequiredService<ILogger<GoogleCalendar>>()));
+
+        services.AddSingleton<IActionExecutor>(sp => new LocalActionExecutor(
+            () => sp.GetRequiredService<DeltaTools>(),
+            () => sp.GetService<MailOutbox>(),
+            sp.GetService<GoogleCalendar>(),
+            sp.GetService<ReplyDrafts>(),
+            sp.GetService<Outbox>()));
+
+        services.AddSingleton<Actions>();
+
+        services.AddSingleton<ActionDispatcher>();
+
+        services.AddSingleton<MailOutbox>();
+
+        services.AddSingleton<Playbooks>();
+
+        services.AddSingleton<PlaybookRunner>();
+
+        services.AddSingleton<Goals>();
+
+        services.AddSingleton<HealthStore>();
+
+        services.AddSingleton<GarminConnector>();
+
+        services.AddSingleton<LifeProfile>();
+
+        services.AddSingleton<DesktopPresence>();
 
         services.AddSingleton<Suggestions>();
 
@@ -76,6 +113,8 @@ public static class DeltaServices
         services.AddSingleton<SelfTuning>();
 
         services.AddSingleton<Reflection>();
+
+        services.AddSingleton<Curation>();
 
         services.AddSingleton<PhoneCommands>();
 
@@ -168,7 +207,9 @@ public static class DeltaServices
 
             sp.GetService<WorkspaceHub>(), sp.GetService<Delta.Agent.Picture.Others>(),
             () => sp.GetService<Delta.Agent.Picture.InsightsView>(), () => sp.GetService<Delta.Agent.Picture.IItemCommands>(),
-            () => sp.GetService<WorkspaceIngress>(), sp.GetService<DeltaSettings>(), sp.GetService<YouStore>()));  // a workspace has neither
+            () => sp.GetService<WorkspaceIngress>(), sp.GetService<DeltaSettings>(), sp.GetService<YouStore>(),
+            sp.GetService<GoogleCalendar>(), sp.GetService<MailOutbox>(), sp.GetService<Playbooks>(),
+            sp.GetService<Goals>(), sp.GetService<HealthStore>()));  // a workspace has neither
 
         services.AddSingleton<HomeTools>();
 
@@ -395,9 +436,15 @@ public static class DeltaServices
     {
         services.AddHostedService(sp => sp.GetRequiredService<RoutineRunner>());
 
+        services.AddHostedService(sp => sp.GetRequiredService<ActionDispatcher>());
+
+        services.AddHostedService(sp => sp.GetRequiredService<PlaybookRunner>());
+
         services.AddHostedService(sp => sp.GetRequiredService<SelfTuning>());
 
         services.AddHostedService(sp => sp.GetRequiredService<Reflection>());
+
+        services.AddHostedService(sp => sp.GetRequiredService<Curation>());
 
         services.AddHostedService(sp => sp.GetRequiredService<People>());
 

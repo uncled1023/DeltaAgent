@@ -66,6 +66,14 @@ public sealed class DeltaDb(string path) : LocalDb(path)
 
     public DbSet<YourEmail> Emails => Set<YourEmail>();
 
+    public DbSet<StoredLifeProfile> LifeProfiles => Set<StoredLifeProfile>();
+
+    public DbSet<Goal> Goals => Set<Goal>();
+
+    public DbSet<GoalMilestone> GoalMilestones => Set<GoalMilestone>();
+
+    public DbSet<GoalLink> GoalLinks => Set<GoalLink>();
+
     /// <summary>Delta's database in <paramref name="options"/>' folder, migrated to the latest.</summary>
     /// <exception cref="InvalidOperationException">In a workspace's process, whose <c>delta.db</c> is its engine's.</exception>
     public static new DeltaDb Open(DeltaOptions options) => !options.Engine

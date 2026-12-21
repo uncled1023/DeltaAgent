@@ -648,6 +648,101 @@ public static class EngineApi
             var s = monarch.Status();
             return Results.Ok(new { connected = monarch.Connected, connectedAt = s.ConnectedAt, error = s.LastError });
         });
+
+        // ---- Phase 3 & 4 Engine-scoped endpoints (forwarded by Delta Hub to Open workspaces via EngineForward) ----
+
+        api.MapGet("/actions", (Actions actions) => Results.Ok(new
+        {
+            active = actions.Active(),
+            recent = actions.Recent(30),
+            policies = actions.AllPolicies(),
+        }));
+
+        api.MapPost("/actions/{id:long}/approve", async (long id, Actions actions, CancellationToken ct) =>
+        {
+            var res = await actions.ApproveAsync(id, "web", ct);
+            return res.Ok ? Results.Ok(new { ok = true, message = res.Message }) : Results.BadRequest(new { error = res.Message });
+        });
+
+        api.MapPost("/actions/{id:long}/undo", async (long id, Actions actions, CancellationToken ct) =>
+        {
+            var res = await actions.UndoAsync(id, "web", ct);
+            return res.Ok ? Results.Ok(new { ok = true, message = res.Message }) : Results.BadRequest(new { error = res.Message });
+        });
+
+        api.MapPost("/actions/{id:long}/cancel", (long id, Actions actions) =>
+            actions.DismissOrCancel(id, "web") ? Results.Ok(new { ok = true }) : Results.NotFound());
+
+        api.MapGet("/playbooks", (Playbooks playbooks) => Results.Ok(new
+        {
+            playbooks = playbooks.All(includeDisabled: true),
+            runs = playbooks.RecentRuns(max: 25),
+        }));
+
+        api.MapDelete("/playbooks/{id:long}", (long id, Playbooks playbooks) =>
+            playbooks.Delete(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
+
+        api.MapGet("/outbox/allowlist", (MailOutbox outbox) => Results.Ok(new
+        {
+            allowlist = outbox.Allowlist(),
+            recent = outbox.RecentLog(30),
+        }));
+
+        api.MapDelete("/outbox/allowlist/{id:long}", (long id, MailOutbox outbox) =>
+            outbox.RevokeAllow(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
+
+        api.MapGet("/calendar/blocks", (GoogleCalendar cal) => Results.Ok(new
+        {
+            connected = cal.Connected,
+            blocks = cal.ManagedBlocks(),
+        }));
+
+        api.MapGet("/wellness", (int? days, HealthStore health) =>
+        {
+            var span = Math.Clamp(days ?? 7, 1, 90);
+            return Results.Ok(new
+            {
+                summary = health.Summary(span),
+                days = health.RecentDays(span),
+                workouts = health.RecentWorkouts(span),
+                samples = health.RecentSamples(days: span),
+                connectors = health.Connectors(),
+            });
+        });
+
+        // Android Health Connect (and optional external health bridge) ingestion into the workspace's unified HealthStore.
+        api.MapPost("/health/ingest", (HealthIngestRequest req, HealthStore health) =>
+        {
+            var src = EnumText.Parse<HealthSource>(req.Source) ?? HealthSource.HealthConnect;
+            var count = 0;
+            foreach (var d in req.Days ?? [])
+            {
+                if (DateOnly.TryParse(d.Day, System.Globalization.CultureInfo.InvariantCulture, out var day))
+                {
+                    health.UpsertDaily(day, src, new HealthDailyPatch(d.SleepMinutes, d.DeepMinutes, d.RemMinutes, d.SleepScore,
+                        d.BodyBatteryHigh, d.BodyBatteryLow, d.BodyBatteryNow, d.RestingHr, d.HrvStatus, d.HrvMs, d.AvgStress, d.Steps, d.ActiveMinutes));
+                    count++;
+                }
+            }
+            foreach (var w in req.Workouts ?? [])
+            {
+                if (!string.IsNullOrWhiteSpace(w.ExternalId) && DateTimeOffset.TryParse(w.Start, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var st))
+                {
+                    health.UpsertWorkout(w.ExternalId, src, st, w.DurationMinutes, w.ActivityType ?? "workout", w.DistanceMeters, w.AvgHr, w.Calories, w.TrainingLoad);
+                    count++;
+                }
+            }
+            foreach (var s in req.Samples ?? [])
+            {
+                if (!string.IsNullOrWhiteSpace(s.Metric) && DateTimeOffset.TryParse(s.RecordedAt, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var at))
+                {
+                    health.AddSample(s.Metric, s.Value, s.Unit ?? "", at, src);
+                    count++;
+                }
+            }
+            health.UpdateConnectorState(src.Name(), lastSync: DateTimeOffset.Now, error: "");
+            return Results.Ok(new { ok = true, ingested = count });
+        });
     }
 
     /// <summary>

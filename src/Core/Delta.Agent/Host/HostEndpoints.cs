@@ -26,7 +26,13 @@ public static class HostEndpoints
                 return Refused;
             }
             var status = Queue(options).Status(DateTimeOffset.UtcNow);
-            return Results.Ok(new { running = status is not null, version = status?.Version, workspaces = status?.Workspaces ?? [] });
+            return Results.Ok(new
+            {
+                running = status is not null,
+                version = status?.Version,
+                workspaces = status?.Workspaces ?? [],
+                release = status?.Release,
+            });
         });
 
         api.MapPost("/host", (HostCall call, DeltaOptions options, KeyDirectory keys, Devices devices, HttpContext http) =>

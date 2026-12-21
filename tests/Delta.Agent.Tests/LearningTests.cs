@@ -142,16 +142,17 @@ public sealed class LearningTests : IDisposable
         });
         var report = await delta.GetRequiredService<SelfTuning>().RunAsync(false, CancellationToken.None);
 
-        Assert.Contains(report, l => l.StartsWith("Re-check threshold: proposed", StringComparison.Ordinal));
-        var offered = Assert.Single(delta.GetRequiredService<Suggestions>().Pending(), s => s.Setting == Tuning.ReviewScore);
-        Assert.Contains("20 past corrections", offered.Why);
-        Assert.Equal("0.40", delta.GetRequiredService<Tuning>().Value(Tuning.ReviewScore));  // Delta asks first
+        // A decisive F1 jump (+0.08+ with no increase in needless real re-checks) auto-applies via TuningBy.Delta (with Undo).
+        Assert.Contains(report, l => l.StartsWith("Re-check threshold: auto-applied 0.90", StringComparison.Ordinal));
+        var tuning = delta.GetRequiredService<Tuning>();
+        Assert.Equal("0.90", tuning.Value(Tuning.ReviewScore));
+        Assert.Equal(TuningBy.Delta, tuning.Last(Tuning.ReviewScore)!.By);
 
         // What's kept goes down to the workspaces whose settings let the rules in: a Sealed one by default too.
         var context = delta.GetRequiredService<WorkspaceContext>();
         Assert.Contains("rules", new WorkspaceSettings { Out = "structure" }.Incoming);
         var sealedOne = await context.ForAsync("work", new WorkspaceSettings { Out = "structure", In = ["howIWork", "rules"] }, CancellationToken.None);
-        Assert.Equal(0.4, (double?)sealedOne["rules"]?["reviewMinScore"]);
+        Assert.Equal(0.9, (double?)sealedOne["rules"]?["reviewMinScore"]);
         var noRules = await context.ForAsync("work", new WorkspaceSettings { Out = "structure", In = ["howIWork"] }, CancellationToken.None);
         Assert.Null(noRules["rules"]);
         // The embedding model goes to every workspace, whatever it receives: search scores compare across them.

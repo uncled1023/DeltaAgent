@@ -17,7 +17,7 @@ public sealed record ThreadMessage(long Id, DateTimeOffset Time, long TopicId, M
 /// (<paramref name="SuggestionId"/>) or the workspace that shared it (<paramref name="SharedFrom"/>); none, the user added it.
 /// </summary>
 public sealed record ProfileFact(long Id, string Text, DateTimeOffset Created, bool Pinned, long? TopicId = null, long? SuggestionId = null,
-    string? SharedFrom = null);
+    string? SharedFrom = null, bool Active = true, DateTimeOffset? ValidFrom = null, DateTimeOffset? ValidUntil = null, long? SupersededById = null);
 
 /// <param name="Category">What it was about, for the Notebook's icon.</param>
 /// <param name="Label">What it was made from (its messages, <see cref="Withholding"/>), as kept; null before it's packaged.</param>
@@ -304,11 +304,40 @@ public sealed partial class ThreadStore(DeltaOptions options)
 
     // ---- profile ("About you": always in context) ---------------------------
 
-    public List<ProfileFact> ProfileFacts()
+    public List<ProfileFact> ProfileFacts(bool includeInactive = false)
     {
         Withhold();
         using var db = Db();
-        return [.. db.ProfileFacts.AsNoTracking().OrderByDescending(f => f.Pinned).ThenBy(f => f.Id).AsEnumerable().Select(f => f.ToFact())];
+        return [.. db.ProfileFacts.AsNoTracking().Where(f => includeInactive || f.Active)
+            .OrderByDescending(f => f.Pinned).ThenBy(f => f.Id).AsEnumerable().Select(f => f.ToFact())];
+    }
+
+    /// <summary>Marks a contradicted fact inactive and links the newer fact that replaced it (reversible).</summary>
+    public bool SupersedeProfileFact(long oldId, long? replacedById = null, DateTimeOffset? validUntil = null)
+    {
+        lock (_gate)
+        {
+            using var db = Db();
+            return db.ProfileFacts.Where(f => f.Id == oldId && f.Active)
+                .ExecuteUpdate(s => s.SetProperty(f => f.Active, false)
+                    .SetProperty(f => f.ValidUntil, validUntil ?? DateTimeOffset.Now)
+                    .SetProperty(f => f.SupersededById, replacedById)
+                    .SetProperty(f => f.Embedding, (byte[]?)null)) == 1;
+        }
+    }
+
+    /// <summary>Restores a previously superseded fact back into active memory (clears its embedding so it re-indexes).</summary>
+    public bool RestoreProfileFact(long id)
+    {
+        lock (_gate)
+        {
+            using var db = Db();
+            return db.ProfileFacts.Where(f => f.Id == id && !f.Active)
+                .ExecuteUpdate(s => s.SetProperty(f => f.Active, true)
+                    .SetProperty(f => f.ValidUntil, (DateTimeOffset?)null)
+                    .SetProperty(f => f.SupersededById, (long?)null)
+                    .SetProperty(f => f.Embedding, (byte[]?)null)) == 1;
+        }
     }
 
     /// <param name="topicId">The memory it's kept from.</param>
@@ -363,7 +392,7 @@ public sealed partial class ThreadStore(DeltaOptions options)
     {
         Withhold();
         using var db = Db();
-        var facts = db.ProfileFacts.Where(f => f.Embedding == null).Select(f => new { f.Id, f.Text }).AsEnumerable()
+        var facts = db.ProfileFacts.Where(f => f.Active && f.Embedding == null).Select(f => new { f.Id, f.Text }).AsEnumerable()
             .Select(f => (MemoryKind.Fact, f.Id, f.Text));
         var topics = db.Topics.Where(t => t.Packaged && t.Embedding == null).AsNoTracking().AsEnumerable()
             .Select(t => (MemoryKind.Topic, t.Id, $"{t.Title}. {t.Summary} {string.Join(" ", t.Facts)} {string.Join(" ", t.OpenItems)}"));
@@ -385,7 +414,7 @@ public sealed partial class ThreadStore(DeltaOptions options)
         Withhold();
         using var db = Db();
         var rows = kind == MemoryKind.Fact
-            ? db.ProfileFacts.Where(f => f.Embedding != null).Select(f => new { f.Id, f.Embedding }).ToList()
+            ? db.ProfileFacts.Where(f => f.Active && f.Embedding != null).Select(f => new { f.Id, f.Embedding }).ToList()
             : db.Topics.Where(t => t.Packaged && t.Embedding != null).Select(t => new { t.Id, t.Embedding }).ToList();
         return [.. rows.Select(r => (r.Id, MemoryIndex.FromBytes(r.Embedding!)))];
     }

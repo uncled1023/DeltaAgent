@@ -79,6 +79,9 @@ public enum FeedbackKind
 
     /// <summary>Something Delta proposed to learn.</summary>
     Suggestion,
+
+    /// <summary>A proactive action staged, executed, undone, or cancelled (<see cref="Actions"/>).</summary>
+    Action,
 }
 
 /// <summary>What the user did, or what happened: one word for every kind of reaction.</summary>
@@ -111,6 +114,7 @@ public enum FeedbackSignal
 
     // What they did with something Delta proposed to learn.
     Kept,
+    AutoKept,
     TurnedDown,
     Removed,
 
@@ -127,8 +131,14 @@ public enum FeedbackSignal
     ThumbsUp,
     ThumbsDown,
 
-    /// <summary>A tool that failed.</summary>
+    /// <summary>A reply hit its token or tool-round limit.</summary>
+    Cutoff,
+
+    /// <summary>A tool that failed with an exception.</summary>
     Error,
+
+    /// <summary>A tool returned an operational error, unconfigured, or unavailable message.</summary>
+    SoftError,
 }
 
 /// <summary>What became of a notification: the strongest reaction to it, none, or sent before the phone reported reactions.</summary>

@@ -29,6 +29,12 @@ public enum SuggestionKind
 
     /// <summary>One of the user's details Delta isn't sure of, typed (<see cref="DetailProposal"/>): kept by <see cref="YouStore"/>.</summary>
     Detail,
+
+    /// <summary>A proposed refinement to a specialist desk's brief (<see cref="SpecialistTuner"/>), written on approval.</summary>
+    SpecialistBrief,
+
+    /// <summary>A proposed autonomy tier upgrade for an action pattern after 4 consecutive approvals (<see cref="Actions"/>).</summary>
+    AutonomyUpgrade,
 }
 
 /// <summary>Where in what Delta saw a suggestion came from.</summary>
@@ -79,6 +85,9 @@ public enum SuggestionStatus
 {
     Pending,
     Kept,
+
+    /// <summary>Auto-kept from direct user chat or actions (reversible with Undo).</summary>
+    AutoKept,
 
     /// <summary>Kept, in the user's own words.</summary>
     Edited,
@@ -168,4 +177,24 @@ public sealed class ReflectionRun
     public int Duplicates { get; set; }
 
     public string Note { get; set; } = "";
+}
+
+/// <summary>One weekly memory/lesson/note curation pass: when, what changed, and audit details.</summary>
+public sealed class CurationRun
+{
+    public long Id { get; set; }
+
+    public DateTimeOffset Time { get; set; }
+
+    public int FactsSuperseded { get; set; }
+
+    public int LessonsProposed { get; set; }
+
+    public int NotesRetired { get; set; }
+
+    public int PersonNotesSuperseded { get; set; }
+
+    public string Summary { get; set; } = "";
+
+    public string DetailJson { get; set; } = "";
 }

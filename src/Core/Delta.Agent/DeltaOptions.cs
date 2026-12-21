@@ -297,6 +297,9 @@ public sealed class DeltaOptions
     /// </summary>
     public string PictureOut { get; set; } = "full";
 
+    /// <summary>True for Delta itself and Open workspaces (<c>PictureOut == "full"</c>); false for Sealed workspaces.</summary>
+    public bool IsOpenWorkspace => string.Equals(PictureOut, "full", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// In a workspace: it never notifies itself; what it would show goes to Delta as candidates (Picture.OutboxProjector), each
     /// with the channel it asks for, and Delta decides (docs/orchestrator.md, "Attention").
@@ -541,8 +544,20 @@ public sealed class DeltaOptions
     /// <summary>With this many suggestions waiting for the user, Delta doesn't propose more.</summary>
     public int SuggestionsMaxPending { get; set; } = 15;
 
-    /// <summary>A suggestion left this many days without an answer expires (and isn't proposed again).</summary>
+    /// <summary>A high-confidence suggestion left this many days without an answer expires (and isn't proposed again).</summary>
     public int SuggestionDays { get; set; } = 30;
+
+    /// <summary>A medium-confidence (inferred) suggestion expires faster so the queue stays fresh.</summary>
+    public int SuggestionMediumDays { get; set; } = 14;
+
+    /// <summary>Share of <see cref="BackgroundDailyTokenBudget"/> available to learning/curation/tuning jobs (rest reserved for live triage &amp; watches).</summary>
+    public double BackgroundLearningBudgetRatio { get; set; } = 0.75;
+
+    /// <summary>When the weekly memory/lesson/specialist-note curator runs (local time; within 3 hours after).</summary>
+    public string CurationTime { get; set; } = "04:00";
+
+    /// <summary>Which day of the week the curator runs.</summary>
+    public DayOfWeek CurationDay { get; set; } = DayOfWeek.Sunday;
 
     /// <summary>A suggestion this similar to something known or already proposed counts as the same (sentence similarity).</summary>
     public double SuggestionDuplicateScore { get; set; } = 0.85;

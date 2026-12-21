@@ -37,6 +37,14 @@ public abstract class LocalDb(string path) : DataContext(path)
 
     public DbSet<RoutineRun> RoutineRuns => Set<RoutineRun>();
 
+    public DbSet<ProposedAction> ProposedActions => Set<ProposedAction>();
+
+    public DbSet<AutonomyPolicy> AutonomyPolicies => Set<AutonomyPolicy>();
+
+    public DbSet<Playbook> Playbooks => Set<Playbook>();
+
+    public DbSet<PlaybookRun> PlaybookRuns => Set<PlaybookRun>();
+
     public DbSet<SpecialistRun> SpecialistRuns => Set<SpecialistRun>();
 
     public DbSet<TripTake> TripTakes => Set<TripTake>();
@@ -51,11 +59,19 @@ public abstract class LocalDb(string path) : DataContext(path)
 
     public DbSet<ReflectionRun> ReflectionRuns => Set<ReflectionRun>();
 
+    public DbSet<CurationRun> CurationRuns => Set<CurationRun>();
+
     public DbSet<StoredSpecialistNote> SpecialistNotes => Set<StoredSpecialistNote>();
 
     public DbSet<StoredTuningChange> TuningChanges => Set<StoredTuningChange>();
 
     public DbSet<TuningTrial> TuningTrials => Set<TuningTrial>();
+
+    public DbSet<ComputeRouteRule> ComputeRouteRules => Set<ComputeRouteRule>();
+
+    public DbSet<ComputeTurnOutcome> ComputeTurnOutcomes => Set<ComputeTurnOutcome>();
+
+    public DbSet<LearnedToolPhrase> LearnedToolPhrases => Set<LearnedToolPhrase>();
 
     public DbSet<WatchtowerState> WatchtowerStates => Set<WatchtowerState>();
 

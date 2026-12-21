@@ -63,13 +63,13 @@ public sealed class OutboxProjector(Owners owners, Outbox outbox, RecordShape sh
         {
             if (ItemId.TryParse(part, out var gid))
             {
-                if (gid.Owner != owners.Self || gid.Kind is not (RecordKinds.Loop or RecordKinds.Insight))
+                if (gid.Owner != owners.Self || gid.Kind is not (RecordKinds.Loop or RecordKinds.Insight or RecordKinds.Action))
                 {
                     return null;
                 }
                 ids.Add(gid.ToString());
             }
-            else if (part.Split(':') is [var kind and (RecordKinds.Loop or RecordKinds.Insight), var local] && long.TryParse(local, out _))
+            else if (part.Split(':') is [var kind and (RecordKinds.Loop or RecordKinds.Insight or RecordKinds.Action), var local] && long.TryParse(local, out _))
             {
                 ids.Add(ItemId.Of(owners.Self, kind, local).ToString());
             }
@@ -193,9 +193,10 @@ public sealed class Attention : BackgroundService
 
     /// <summary>The buttons a workspace's notification may ask for: each acts on its items there (<see cref="Triage.Act"/>).</summary>
     public static readonly IReadOnlySet<string> Actions =
-        new HashSet<string>([Triage.Done, Triage.LaterAction, Triage.NotAThing, Triage.Drop], StringComparer.Ordinal);
+        new HashSet<string>([Triage.Done, Triage.LaterAction, Triage.NotAThing, Triage.Drop,
+            Triage.ApproveAction, Triage.UndoAction, Triage.CancelSend, Triage.DismissAction], StringComparer.Ordinal);
 
-    /// <summary>What a candidate is about: global ids of its own workspace's findings and loops, each; null unless all are.</summary>
+    /// <summary>What a candidate is about: global ids of its own workspace's findings, loops, and actions, each; null unless all are.</summary>
     private static string? About(PictureRecord r)
     {
         if ((string?)r.Structure["about"] is not { Length: > 0 } named)
@@ -205,7 +206,7 @@ public sealed class Attention : BackgroundService
         var ids = new List<string>();
         foreach (var part in named.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
-            if (!ItemId.TryParse(part, out var gid) || gid.Owner != r.Owner || gid.Kind is not (RecordKinds.Loop or RecordKinds.Insight))
+            if (!ItemId.TryParse(part, out var gid) || gid.Owner != r.Owner || gid.Kind is not (RecordKinds.Loop or RecordKinds.Insight or RecordKinds.Action))
             {
                 return null;
             }
@@ -232,6 +233,10 @@ public sealed class Attention : BackgroundService
             Triage.Done => "Done",
             Triage.LaterAction => "Later…",
             Triage.NotAThing => "Not a thing",
+            Triage.ApproveAction => "Run",
+            Triage.UndoAction => "Undo",
+            Triage.CancelSend => "Cancel",
+            Triage.DismissAction => "Dismiss",
             _ => "Drop it",
         }, about, Opens: a == Triage.LaterAction))];
     }

@@ -9,6 +9,7 @@ internal sealed class DesktopApp : ApplicationContext
 {
     private readonly SettingsStore _settings;
     private readonly DeltaLink _link;
+    private readonly FocusMonitor _focus;
     private readonly OrbWindow _orb;
     private readonly PanelWindow _panel;
     private readonly MainWindow _window;
@@ -29,6 +30,7 @@ internal sealed class DesktopApp : ApplicationContext
         _settings = settings;
         _updated = updated;
         _link = new DeltaLink(settings);
+        _focus = new FocusMonitor(settings, _link);
         _updater = new Updater(settings, () => _link.Http);
         if (updated is null)
         {
@@ -71,7 +73,7 @@ internal sealed class DesktopApp : ApplicationContext
                 Updater.Confirm(version);
                 _updated = null;
             }
-            _ = _updater.MaybeCheckAsync(_ending.Token);
+            _ = _updater.MaybeCheckAsync(_ending.Token, _link.LatestDesktopVersion);
             foreach (var view in new[] { _panel.View, _window.View }.Where(v => v.Page is "offline" or "refused"))
             {
                 ShowRightPage(view);
@@ -107,6 +109,7 @@ internal sealed class DesktopApp : ApplicationContext
             _window.Apply();
             _screen.Start();
             _link.Start();
+            _focus.Start();
             ShowRightPage(_panel.View);
             Refresh();
             // Started by you: Delta's window. Started with Windows: only the orb, unless there's pairing to do.
@@ -543,6 +546,7 @@ internal sealed class DesktopApp : ApplicationContext
             _calls.Unregister(null);
             _screen.Dispose();
             _shortcut.Dispose();
+            _focus.Dispose();
             _link.Dispose();
             _tray.Dispose();
             _panel.Dispose();

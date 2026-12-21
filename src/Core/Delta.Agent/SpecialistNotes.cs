@@ -1,5 +1,6 @@
 using Delta.Agent.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Delta.Agent;
 
@@ -19,6 +20,7 @@ public sealed record SpecialistNote(long Id, string Specialist, string Note, str
 }
 
 /// <summary>A note as kept (<see cref="SpecialistNotes"/>, every process's own).</summary>
+[EntityTypeConfiguration(typeof(StoredSpecialistNoteConfiguration))]
 public sealed class StoredSpecialistNote
 {
     public long Id { get; set; }
@@ -38,7 +40,22 @@ public sealed class StoredSpecialistNote
     /// <summary>What the user said (their message), when the note is the chat's summary of it.</summary>
     public string? Said { get; set; }
 
+    /// <summary>False once retired (e.g. about a past trip or superseded); reversible via <see cref="SpecialistNotes.Restore"/>.</summary>
+    public bool Active { get; set; } = true;
+
+    /// <summary>Optional expiration date after which this note no longer enters dossiers.</summary>
+    public DateOnly? ValidUntil { get; set; }
+
+    /// <summary>The newer note that replaced this one, if superseded.</summary>
+    public long? SupersededById { get; set; }
+
     public SpecialistNote ToNote() => new(Id, Specialist, Note, AboutKey, AboutTitle, Created, Said);
+}
+
+internal sealed class StoredSpecialistNoteConfiguration : IEntityTypeConfiguration<StoredSpecialistNote>
+{
+    public void Configure(EntityTypeBuilder<StoredSpecialistNote> note) =>
+        note.Property(n => n.Active).HasDefaultValue(true);
 }
 
 /// <summary>
@@ -54,24 +71,47 @@ public sealed class SpecialistNotes(DeltaOptions options)
         var row = db.SpecialistNotes.Add(new StoredSpecialistNote
         {
             Specialist = specialist, Note = Quarantine.Clip(note, 1000), AboutKey = aboutKey, AboutTitle = aboutTitle, Created = DateTimeOffset.Now,
-            Said = said is { Length: > 0 } ? Quarantine.Clip(said.Trim(), 1000) : null,
+            Said = said is { Length: > 0 } ? Quarantine.Clip(said.Trim(), 1000) : null, Active = true,
         }).Entity;
         db.SaveChanges();
         return row.ToNote();
     }
 
-    /// <summary>A specialist's notes from the last <paramref name="days"/> days, newest first.</summary>
-    public List<SpecialistNote> For(string specialist, int days = 365) => Query(specialist, days);
+    /// <summary>A specialist's active notes from the last <paramref name="days"/> days, newest first.</summary>
+    public List<SpecialistNote> For(string specialist, int days = 365, bool includeInactive = false) => Query(specialist, days, includeInactive);
 
-    /// <summary>Every specialist's notes from the last <paramref name="days"/> days, newest first.</summary>
-    public List<SpecialistNote> All(int days = 365) => Query(null, days);
+    /// <summary>Every specialist's active notes from the last <paramref name="days"/> days, newest first.</summary>
+    public List<SpecialistNote> All(int days = 365, bool includeInactive = false) => Query(null, days, includeInactive);
 
-    private List<SpecialistNote> Query(string? specialist, int days)
+    private List<SpecialistNote> Query(string? specialist, int days, bool includeInactive)
     {
         var since = DateTimeOffset.Now.AddDays(-days);
+        var today = DateOnly.FromDateTime(DateTime.Now);
         using var db = LocalDb.Open(options);
-        return [.. db.SpecialistNotes.AsNoTracking().Where(n => (specialist == null || n.Specialist == specialist) && n.Created > since)
+        return [.. db.SpecialistNotes.AsNoTracking()
+            .Where(n => (specialist == null || n.Specialist == specialist) && n.Created > since
+                && (includeInactive || (n.Active && (n.ValidUntil == null || n.ValidUntil >= today))))
             .OrderByDescending(n => n.Id).AsEnumerable().Select(n => n.ToNote())];
+    }
+
+    /// <summary>Retires an expired or superseded note so it no longer bloats specialist dossiers (reversible).</summary>
+    public bool Retire(long id, DateOnly? validUntil = null, long? supersededById = null)
+    {
+        using var db = LocalDb.Open(options);
+        return db.SpecialistNotes.Where(n => n.Id == id && n.Active)
+            .ExecuteUpdate(s => s.SetProperty(n => n.Active, false)
+                .SetProperty(n => n.ValidUntil, validUntil ?? DateOnly.FromDateTime(DateTime.Now))
+                .SetProperty(n => n.SupersededById, supersededById)) == 1;
+    }
+
+    /// <summary>Restores a previously retired note back into active specialist dossiers.</summary>
+    public bool Restore(long id)
+    {
+        using var db = LocalDb.Open(options);
+        return db.SpecialistNotes.Where(n => n.Id == id && !n.Active)
+            .ExecuteUpdate(s => s.SetProperty(n => n.Active, true)
+                .SetProperty(n => n.ValidUntil, (DateOnly?)null)
+                .SetProperty(n => n.SupersededById, (long?)null)) == 1;
     }
 
     public bool Remove(long id)

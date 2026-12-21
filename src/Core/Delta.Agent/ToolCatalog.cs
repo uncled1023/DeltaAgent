@@ -31,9 +31,9 @@ public static class ToolCatalog
         ("phone", "the phone: alarms, timers, reminders, settings like do not disturb",
             ["setAlarm", "setTimer", "setReminder", "phoneSetting"],
             ["alarm", "timer", "remind", "wake", "disturb", "dnd", "volume", "flashlight", "wifi", "bluetooth", "setting", "silent", "ringer"]),
-        ("calendar", "calendars: yours, shared ones (a partner's, a group's), free evenings, adding events",
-            ["getCalendarEvents", "createCalendarEvent", "theirCalendar", "freeEvenings"],
-            ["calendar", "schedule", "meeting", "appointment", "event", "free", "busy", "evening", "plans", "council"]),
+        ("calendar", "calendars: yours, shared ones (a partner's, a group's), free evenings, adding, updating, deleting and blocking events",
+            ["getCalendarEvents", "createCalendarEvent", "updateCalendarEvent", "deleteCalendarEvent", "blockTime", "theirCalendar", "freeEvenings"],
+            ["calendar", "schedule", "meeting", "appointment", "event", "free", "busy", "evening", "plans", "council", "block time", "reschedule", "cancel event"]),
         ("lists", "to-do lists (notes, reminders): adding, reading, checking items off", ["addTodo", "getTodos", "completeTodo"],
             ["list", "todo", "to-do", "to do", "note", "reminders list", "check off", "done", "finished"]),
         ("shopping", "the shopping list: adding, what's on it by store, what's usually bought by now, checking things off",
@@ -48,8 +48,8 @@ public static class ToolCatalog
             ["remember", "rememberRule", "searchMemory", "mySuggestions", "answerSuggestions", "myPatterns", "yourDetails", "proposeDetail"],
             ["remember", "rule", "from now on", "always", "never", "suggest", "pattern", "habit", "forgot", "usually", "address", "po box",
              "post office", "nickname", "go by", "call me", "my name", "email address", "time zone", "zip"]),
-        ("people", "people: what you know about someone, birthdays, reminders for when you talk, drafting replies",
-            ["aboutPerson", "noteAboutPerson", "answerPersonFacts", "findPerson", "upcomingBirthdays", "remindWhenTalking", "draftReply"],
+        ("people", "people: what you know about someone, birthdays, reminders for when you talk, drafting replies and saving Gmail drafts",
+            ["aboutPerson", "noteAboutPerson", "answerPersonFacts", "findPerson", "upcomingBirthdays", "remindWhenTalking", "draftReply", "saveGmailDraft"],
             ["birthday", "who is", "who's", "know about", "contact", "talk to", "next time", "reply", "draft", "respond"]),
         ("messages", "email and texts", ["emailsNeedingReply", "recentEmails", "searchEmails", "recentTexts"],
             ["email", "mail", "inbox", "text", "message", "sms", "wrote", "sent"]),
@@ -83,27 +83,37 @@ public static class ToolCatalog
             ["noticed", "askSpecialist", "correctSpecialist"],
             ["notice", "noticed", "insight", "dismiss", "smartest", "best way", "should i", "plan my", "afford", "strategy", "where is our money", "actually", "that's wrong", "correction",
              "not right", "they have", "already", "skip the", "ignore"]),
+        ("playbooks", "automated playbooks: event-driven or scheduled multi-step routines (creating, listing, updating, deleting)",
+            ["createPlaybook", "listPlaybooks", "updatePlaybook", "deletePlaybook"],
+            ["playbook", "playbooks", "automation", "automate", "routine", "whenever", "automatically", "if nobody", "when my flight"]),
+        ("goals", "long-running goals, missions, milestones, and linked items across workspaces",
+            ["createGoal", "updateGoal", "myGoals", "linkToGoal"],
+            ["goal", "goals", "mission", "milestone", "objective", "priority", "priorities", "progress"]),
+        ("health", "personal health, sleep, recovery, Body Battery, HRV, steps, and recent workouts",
+            ["healthSummary"],
+            ["sleep", "slept", "recovery", "recovered", "body battery", "hrv", "resting heart", "workout", "workouts", "steps", "stress", "garmin", "health"]),
     ];
 
     private static readonly Dictionary<string, string[]> GroupsOf = Groups.SelectMany(g => g.Tools.Select(t => (t, g.Name)))
         .GroupBy(x => x.t).ToDictionary(g => g.Key, g => g.Select(x => x.Name).ToArray());
 
     /// <summary>The groups a tool is in: its listed groups, or "home" for one of Home Assistant's (home_...).</summary>
-    private static string[] GroupOf(string tool) =>
+    public static string[] GroupOf(string tool) =>
         GroupsOf.TryGetValue(tool, out var groups) ? groups : HomeTools.IsHaName(tool) ? ["home"] : [];
 
     /// <summary>Whether a tool loads up front: core, or in no group at all.</summary>
     public static bool UpFront(string tool) => Core.Contains(tool) || GroupOf(tool).Length == 0;
 
     /// <summary>
-    /// For Claude: every tool and the search tool; deferred unless core, in a group the request's words call for, or already
-    /// used in the open topic (<see cref="Wanted"/>).
+    /// For Claude: every tool and the search tool; deferred unless core, in a group the request's words call for, already
+    /// used in the open topic, or preloaded via <paramref name="extraTools"/> (<see cref="ToolVocabulary"/>).
     /// </summary>
     /// <param name="workspaces">The linked workspaces' names: saying one calls for the workspace tools.</param>
+    /// <param name="extraTools">Additional tools preloaded by learned phrase mappings (<see cref="ToolVocabulary"/>).</param>
     public static List<ToolUnion> Searchable(IReadOnlyList<ToolUnion> all, string text = "", IEnumerable<string>? usedInTopic = null,
-        IEnumerable<string>? workspaces = null)
+        IEnumerable<string>? workspaces = null, IReadOnlySet<string>? extraTools = null)
     {
-        var wanted = Wanted(text, usedInTopic ?? [], workspaces);
+        var wanted = Wanted(text, usedInTopic ?? [], workspaces, extraTools);
         return
         [
             new ToolUnion(new ToolSearchToolBm25_20251119 { Type = ToolSearchToolBm25_20251119Type.ToolSearchToolBm25_20251119 }),
@@ -112,19 +122,54 @@ public static class ToolCatalog
     }
 
     /// <summary>
-    /// For the local model: the core tools, the groups the request's words call for, and what the open topic already used.
+    /// For the local model: the core tools, the groups the request's words call for, what the open topic already used,
+    /// and any learned preload tools (<paramref name="extraTools"/>).
     /// </summary>
-    public static List<ToolUnion> Chosen(IReadOnlyList<ToolUnion> all, string text, IEnumerable<string> usedInTopic, IEnumerable<string>? workspaces = null)
+    public static List<ToolUnion> Chosen(IReadOnlyList<ToolUnion> all, string text, IEnumerable<string> usedInTopic,
+        IEnumerable<string>? workspaces = null, IReadOnlySet<string>? extraTools = null)
     {
-        var wanted = Wanted(text, usedInTopic, workspaces);
+        var wanted = Wanted(text, usedInTopic, workspaces, extraTools);
         return [.. all.Where(t => !t.TryPickTool(out var tool) || wanted(tool.Name))];
     }
 
+    /// <summary>The tool groups triggered by the request text, topic tools, workspace names, and learned extra tools.</summary>
+    public static List<string> MatchedGroups(string text, IEnumerable<string> usedInTopic, IEnumerable<string>? workspaces = null,
+        IReadOnlySet<string>? extraTools = null)
+    {
+        var lower = text.ToLowerInvariant();
+        var groups = Groups.Where(g => g.Words.Any(w => lower.Contains(w, StringComparison.Ordinal))).Select(g => g.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var said = lower.Split([' ', ',', '.', '?', '!', '\'', '"', ':', ';', '(', ')'], StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        if ((workspaces ?? []).Any(w => said.Contains(w.ToLowerInvariant())))
+        {
+            groups.Add("workspaces");
+        }
+        foreach (var tool in usedInTopic)
+        {
+            foreach (var g in GroupOf(tool))
+            {
+                groups.Add(g);
+            }
+        }
+        if (extraTools is not null)
+        {
+            foreach (var tool in extraTools)
+            {
+                foreach (var g in GroupOf(tool))
+                {
+                    groups.Add(g);
+                }
+            }
+        }
+        return [.. groups.Order(StringComparer.Ordinal)];
+    }
+
     /// <summary>
-    /// Whether a tool loads for this request: up front anyway, in a group its words call for, or used in the topic. A linked
-    /// workspace's name (<paramref name="workspaces"/>), said as a word, calls for the workspace tools.
+    /// Whether a tool loads for this request: up front anyway, in a group its words call for, used in the topic, or matched
+    /// by <paramref name="extraTools"/>. A linked workspace's name (<paramref name="workspaces"/>), said as a word, calls for the workspace tools.
     /// </summary>
-    public static Func<string, bool> Wanted(string text, IEnumerable<string> usedInTopic, IEnumerable<string>? workspaces = null)
+    public static Func<string, bool> Wanted(string text, IEnumerable<string> usedInTopic, IEnumerable<string>? workspaces = null,
+        IReadOnlySet<string>? extraTools = null)
     {
         var lower = text.ToLowerInvariant();
         var groups = Groups.Where(g => g.Words.Any(w => lower.Contains(w, StringComparison.Ordinal))).Select(g => g.Name)
@@ -135,7 +180,7 @@ public static class ToolCatalog
             groups.Add("workspaces");
         }
         var used = usedInTopic.ToHashSet(StringComparer.Ordinal);
-        return name => UpFront(name) || used.Contains(name) || GroupOf(name).Any(groups.Contains);
+        return name => UpFront(name) || used.Contains(name) || (extraTools?.Contains(name) == true) || GroupOf(name).Any(groups.Contains);
     }
 
     /// <summary>The system prompt's line about what can be searched for (Claude only).</summary>

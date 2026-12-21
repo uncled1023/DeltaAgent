@@ -36,9 +36,19 @@ internal sealed class Updater(SettingsStore settings, Func<HttpClient> http)
     private DateTimeOffset _last = DateTimeOffset.MinValue;
 
     /// <summary>Checks when it's been a while (called whenever Delta answers).</summary>
-    public async Task MaybeCheckAsync(CancellationToken ct)
+    public async Task MaybeCheckAsync(CancellationToken ct, string? serverDesktopVersion = null)
     {
-        if (settings.Current.Updates == "off" || settings.Token is null || DateTimeOffset.UtcNow - _last < Every)
+        if (settings.Current.Updates == "off" || settings.Token is null)
+        {
+            return;
+        }
+        var nudged = serverDesktopVersion is { Length: > 0 } sv
+            && Version.TryParse(sv, out var advertised)
+            && Version.TryParse(Running, out var current)
+            && advertised > current
+            && sv != settings.Current.FailedUpdate
+            && Ready?.Manifest.Version != sv;
+        if (!nudged && DateTimeOffset.UtcNow - _last < Every)
         {
             return;
         }

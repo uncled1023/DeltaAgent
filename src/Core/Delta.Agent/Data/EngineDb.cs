@@ -84,6 +84,10 @@ public sealed class EngineDb(string path) : LocalDb(path)
 
     public DbSet<PeopleState> PeopleStates => Set<PeopleState>();
 
+    public DbSet<PersonRelation> PersonRelations => Set<PersonRelation>();
+
+    public DbSet<PersonStyle> PersonStyles => Set<PersonStyle>();
+
     public DbSet<StoredText> Texts => Set<StoredText>();
 
     public DbSet<TextRef> TextRefs => Set<TextRef>();
@@ -97,6 +101,20 @@ public sealed class EngineDb(string path) : LocalDb(path)
     public DbSet<StoredShoppingItem> ShoppingItems => Set<StoredShoppingItem>();
 
     public DbSet<ShoppingDismissal> ShoppingDismissals => Set<ShoppingDismissal>();
+
+    public DbSet<SendAllowlist> SendAllowlist => Set<SendAllowlist>();
+
+    public DbSet<OutboundMessageLog> OutboundMessages => Set<OutboundMessageLog>();
+
+    public DbSet<ManagedCalendarBlock> ManagedCalendarBlocks => Set<ManagedCalendarBlock>();
+
+    public DbSet<HealthDaily> HealthDays => Set<HealthDaily>();
+
+    public DbSet<HealthWorkout> HealthWorkouts => Set<HealthWorkout>();
+
+    public DbSet<HealthSample> HealthSamples => Set<HealthSample>();
+
+    public DbSet<HealthConnectorState> HealthConnectors => Set<HealthConnectorState>();
 
     /// <summary>The engine's database in <paramref name="options"/>' folder, migrated to the latest.</summary>
     /// <exception cref="InvalidOperationException">In Delta's process, which has no engine and must never read one's data.</exception>

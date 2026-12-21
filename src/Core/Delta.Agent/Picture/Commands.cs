@@ -70,6 +70,8 @@ public sealed class CommandApplier
         [RecordKinds.Suggestion] = ["keep", "turn-down"],
         // A note its engine made about someone (args: note, the note's id; text, the user's words): kept, dropped, or forgotten.
         [RecordKinds.Person] = ["keep-note", "drop-note", "remove-note"],
+        // Proactive actions executed locally inside the owning workspace (including Sealed workspaces).
+        [RecordKinds.Action] = [Triage.ApproveAction, Triage.UndoAction, Triage.CancelSend, Triage.DismissAction],
     };
 
     private readonly Owners _owners;
@@ -85,16 +87,18 @@ public sealed class CommandApplier
     private readonly Suggestions? _suggestions;
     private readonly People? _people;
     private readonly Specialists? _desks;
+    private readonly Actions? _actions;
     private readonly ILogger<CommandApplier> _log;
     private readonly DeltaOptions _options;
 
     public CommandApplier(DeltaOptions options, Owners owners, Loops loops, Corrections corrections, LoopMerge merge, Packages packages,
         Insights insights, Contacts contacts, MailTriage mail, Publisher publisher, Itineraries itineraries, ILogger<CommandApplier> log,
-        Suggestions? suggestions = null, People? people = null, Specialists? desks = null)
+        Suggestions? suggestions = null, People? people = null, Specialists? desks = null, Actions? actions = null)
     {
         _suggestions = suggestions;
         _people = people;
         _desks = desks;
+        _actions = actions;
         (_owners, _loops, _corrections, _merge, _packages, _insights, _contacts, _mail, _publisher, _itineraries, _log) =
             (owners, loops, corrections, merge, packages, insights, contacts, mail, publisher, itineraries, log);
         _options = options;
@@ -209,6 +213,12 @@ public sealed class CommandApplier
             (RecordKinds.Insight, "react") => EnumText.Parse<InsightAction>(Arg("action")) is not { } action
                 ? CommandResult.Refused("action must be useful, notUseful, dismiss, done or mute")
                 : Result(_insights.React(id, action, Arg("via") ?? "app")),
+            (RecordKinds.Action, Triage.ApproveAction) => _actions is null ? CommandResult.Refused("Actions are not available here.")
+                : _actions.ApproveAsync(id, Arg("via") ?? "app", CancellationToken.None).GetAwaiter().GetResult() is { Ok: true } ? CommandResult.Done : CommandResult.Refused("Action failed."),
+            (RecordKinds.Action, Triage.UndoAction) => _actions is null ? CommandResult.Refused("Actions are not available here.")
+                : _actions.UndoAsync(id, Arg("via") ?? "app", CancellationToken.None).GetAwaiter().GetResult() is { Ok: true } ? CommandResult.Done : CommandResult.Refused("Undo failed."),
+            (RecordKinds.Action, Triage.CancelSend or Triage.DismissAction) => _actions is null ? CommandResult.Refused("Actions are not available here.")
+                : Result(_actions.DismissOrCancel(id, Arg("via") ?? "app")),
             _ => CommandResult.Refused($"{c.Verb} can't be done to a {target.Kind}."),
         };
     }

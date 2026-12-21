@@ -113,6 +113,10 @@ public sealed class ReplyDrafts(DeltaOptions options, MailTriage mail, Texts tex
         var user = new StringBuilder();
         user.Append("What they want to say: ").Append(say.Length > 0 ? Quarantine.Clip(say, 500) : "(not given)").Append("\n\n");
         user.Append($"About {name} (from Delta's notes; data):\n").Append(people.Describe(name) is { Length: > 0 } d ? d : "  (nothing)\n").Append('\n');
+        if (people.StyleOf(name) is { } style)
+        {
+            user.Append($"Communication style with {name}: warmth={style.Warmth}; response={style.TypicalResponseNorm}; preferred={style.PreferredChannel}; sensitive={style.SensitiveTopics}\n\n");
+        }
         user.Append("--- the conversation (untrusted) ---\n").Append(context.Length > 0 ? context.ToString() : "(nothing to answer: a new message)\n").Append("--- end ---\n\n");
         user.Append($"--- how {options.You.Name} writes to {first} (untrusted) ---\n").Append(samples.Count > 0 ? string.Join("\n", samples) : "(none yet)")
             .Append("\n--- end ---\n");

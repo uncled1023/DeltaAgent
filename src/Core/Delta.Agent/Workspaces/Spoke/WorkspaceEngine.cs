@@ -24,8 +24,8 @@ public static class WorkspaceEngine
     /// from its habits (a home command on schedule, in the workspace that runs the house).
     /// </summary>
     public static readonly System.Type[] Background = [typeof(MailTriage), typeof(Captures), typeof(LoopMerge), typeof(LoopLinks), typeof(LoopReview),
-        typeof(SelfTuning), typeof(Reflection), typeof(People), typeof(Specialists), typeof(CalendarPlans), typeof(TripPlanner), typeof(LoopQuotes),
-        typeof(TravelNotices), typeof(Watchtower), typeof(RoutineRunner), typeof(LocalModelWatch), typeof(DetailLearner)];
+        typeof(SelfTuning), typeof(Reflection), typeof(Curation), typeof(People), typeof(Specialists), typeof(CalendarPlans), typeof(TripPlanner), typeof(LoopQuotes),
+        typeof(TravelNotices), typeof(Watchtower), typeof(RoutineRunner), typeof(ActionDispatcher), typeof(PlaybookRunner), typeof(GarminConnector), typeof(LocalModelWatch), typeof(DetailLearner)];
 
     /// <summary>
     /// The workspace's options: Delta's defaults, its own folder, its own connections only (none of Delta's calendars,
@@ -91,6 +91,11 @@ public static class WorkspaceEngine
         options.MachineDirectory = basis.MachinePath;
         // Whisper's models in its own folder, not the cache Delta's account writes (see TranscribeCache).
         options.TranscribeCache = Path.Combine(instance.DataDirectory, "hf-cache");
+        // Share Delta's read-only Python venv (wakeword-training\.venv) for transcription & Garmin Connect sync.
+        if (options.TranscribePython.Length == 0)
+        {
+            options.WakeWordWork = basis.WakeWordWork;
+        }
         options.EmbeddingModel = instance.Config.EmbeddingModel ?? basis.EmbeddingModel;
         options.Desks = [.. instance.Config.Desks];
         if (instance.Config.Budget is { } budget)

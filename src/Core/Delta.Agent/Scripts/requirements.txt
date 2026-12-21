@@ -1,0 +1,4 @@
+# Python packages used by Delta's helper scripts (Scripts/garmin_sync.py).
+# Installed automatically by scripts/install-service.ps1 into Delta's shared Python venv.
+garth>=0.5.0
+garminconnect>=0.2.25

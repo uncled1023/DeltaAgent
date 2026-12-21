@@ -17,6 +17,12 @@ if (args is ["host", ..])
     Environment.ExitCode = await Delta.Host.HostProgram.RunAsync(args);
     return;
 }
+// `Delta.Agent.exe host-apply <plan.json>`: detached self-updater launched by DeltaHost outside <apps>\app.
+if (args is ["host-apply", var planPath])
+{
+    Environment.ExitCode = OperatingSystem.IsWindows() ? await Delta.Host.ReleaseUpdater.RunApplyAsync(planPath) : 1;
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -174,6 +180,10 @@ if (args is ["route-check", ..])
     options.DryRunTools = true;
     await app.Services.GetRequiredService<HomeTools>().RefreshAsync(CancellationToken.None);  // hosted services don't run here
     var agent = app.Services.GetRequiredService<DeltaAgent>();
+    var router = app.Services.GetRequiredService<ComputeRouter>();
+    var vocab = app.Services.GetRequiredService<ToolVocabulary>();
+    var currentModel = app.Services.GetRequiredService<ModelSelection>().Current;
+    var workspaces = app.Services.GetRequiredService<DeltaTools>().WorkspaceNames;
     (string Ask, string[] Tools)[] cases =
     [
         ("Wake me up at 6:15 tomorrow", ["setAlarm"]),
@@ -204,16 +214,22 @@ if (args is ["route-check", ..])
         ("What do you know about Robin lately?", ["aboutPerson"]),
     ];
     var right = 0;
+    var preloadedHits = 0;
     foreach (var (ask, expected) in cases)
     {
         await agent.NewTopicAsync(CancellationToken.None);  // each request on its own, as if asked fresh
+        var extra = vocab.Match(ask);
+        var wanted = ToolCatalog.Wanted(ask, [], workspaces, extra);
+        var preloaded = expected.Any(wanted);
+        preloadedHits += preloaded ? 1 : 0;
+        var plan = router.Choose(ask, [], currentModel, workspaces, extra);
         var result = await agent.AskAsync(ask, "route-check", CancellationToken.None);
         var ok = result.ToolsUsed.Any(expected.Contains);
         right += ok ? 1 : 0;
-        Console.WriteLine($"{(ok ? "ok  " : "MISS")} \"{ask}\" -> {(result.ToolsUsed.Count == 0 ? "(no tool)" : string.Join(", ", result.ToolsUsed))}" +
+        Console.WriteLine($"{(ok ? "ok  " : "MISS")} [{(preloaded ? "preload" : "search ")}|{plan.Domain}:{plan.Effort}] \"{ask}\" -> {(result.ToolsUsed.Count == 0 ? "(no tool)" : string.Join(", ", result.ToolsUsed))} ({result.ElapsedMs} ms)" +
             (ok ? "" : $" (expected {string.Join(" or ", expected)})") + $"\n      {result.Reply.ReplaceLineEndings(" ")}");
     }
-    Console.WriteLine($"\n{right} of {cases.Length} went to the right tool.");
+    Console.WriteLine($"\n{right} of {cases.Length} went to the right tool; {preloadedHits} of {cases.Length} preloaded up front.");
     return;
 }
 
@@ -338,15 +354,15 @@ if (args is ["packages", ..])
     return;
 }
 
-// `Delta.Agent.exe selftune [--rules]`: one self-tuning pass now (--rules: draft and measure item-spotting rules even if
-// it isn't time yet). Run it against a copy of delta.db (Delta__DataDirectory).
+// `Delta.Agent.exe selftune [--rules] [--specialists]`: one self-tuning pass now (--rules: draft and measure item-spotting
+// rules even if it isn't time yet; --specialists: draft specialist brief updates now). Run against a copy of delta.db.
 if (args is ["selftune", ..])
 {
-    foreach (var line in await app.Services.GetRequiredService<SelfTuning>().RunAsync(args.Contains("--rules"), CancellationToken.None))
+    foreach (var line in await app.Services.GetRequiredService<SelfTuning>().RunAsync(args.Contains("--rules"), CancellationToken.None, args.Contains("--specialists")))
     {
         Console.WriteLine(line);
     }
-    foreach (var s in app.Services.GetRequiredService<Suggestions>().Pending().Where(s => s.IsTuning))
+    foreach (var s in app.Services.GetRequiredService<Suggestions>().Pending().Where(s => s.IsTuning || s.IsSpecialistBrief))
     {
         Console.WriteLine($"\nProposed ({s.Setting} = {s.Value}):\n{s.Text}\n    why: {s.Why}");
     }
@@ -390,6 +406,19 @@ if (args is ["reflect", ..])
         Console.WriteLine($"(already known or turned down) {dup}");
     }
     Console.WriteLine(result.Note);
+    return;
+}
+
+// curate: run one weekly memory/lesson/specialist-note curation pass now and print what changed.
+if (args is ["curate", ..])
+{
+    var curation = app.Services.GetRequiredService<Curation>();
+    var result = await curation.RunAsync(true, CancellationToken.None);
+    foreach (var action in result.Actions)
+    {
+        Console.WriteLine($"- {action}");
+    }
+    Console.WriteLine(result.Summary);
     return;
 }
 
@@ -514,12 +543,22 @@ EngineApi.MapHabits(api.MapGroup("/delta"));
 // Who you are: your names, time zone, email and postal addresses, post office (Facts/YouApi.cs).
 YouApi.Map(api);
 
-// Who's asking: the device (or website session) and, for a session, the account.
-api.MapGet("/me", (HttpContext http) =>
+// Who's asking: the device (or website session) and, for a session, the account. Also reports latest published desktop
+// version so connected Desktop PCs pick up updates within ~30 seconds instead of waiting up to 6 hours.
+api.MapGet("/me", (DeltaOptions o, HttpContext http) =>
 {
     var caller = (Caller)http.Items[DeviceAuth.CallerKey]!;
-    return caller.Device is not { } d ? Results.NotFound()
-        : Results.Ok(new { device = new { d.Id, d.Name, d.Kind, d.Paired, owner = d.Who == Who.Owner }, username = caller.IsAdmin ? d.PairedBy : null });
+    if (caller.Device is not { } d)
+    {
+        return Results.NotFound();
+    }
+    var desktopVersion = d.Kind == "pc" ? new Delta.Updates.UpdateStore(o.DataDirectory).LatestVersion("desktop") : null;
+    return Results.Ok(new
+    {
+        device = new { d.Id, d.Name, d.Kind, d.Paired, owner = d.Who == Who.Owner },
+        username = caller.IsAdmin ? d.PairedBy : null,
+        desktopVersion,
+    });
 });
 
 // Sign out of the website (ends this browser's session).
@@ -1404,14 +1443,114 @@ api.MapDelete("/profile/{id:long}", (long id, ThreadStore thread, Suggestions su
 
 // ---- Learning: what Delta proposes to keep (Suggested), and the lessons kept (How I work) ----
 
-// Waiting for the user, newest first, plus when Delta last reflected.
+// Waiting for the user, newest first, plus recent auto-kept facts (undoable) and when Delta last reflected.
 api.MapGet("/suggestions", (Suggestions suggestions, Delta.Agent.Picture.PictureStore picture, WorkspaceHub hub) => Results.Ok(new
 {
     pending = suggestions.Pending(),
+    autoKept = suggestions.AutoKeptSince(DateTimeOffset.Now.AddDays(-7)),
     lastRun = suggestions.LastRun() is { } r ? new { r.Time, r.Proposed, r.Note } : null,
     // What each workspace's own reflection proposes: in plain from an Open one, a sealed card from a Sealed one.
     elsewhere = Delta.Agent.Picture.WorkspaceSuggestions.Pending(picture, hub.Links().Select(l => l.Name)),
 }));
+
+// Undo a suggestion Delta auto-kept from your own chat/actions (removes the fact and remembers not to propose it again).
+api.MapPost("/suggestions/{id:long}/undo", (long id, Suggestions suggestions) =>
+    suggestions.UndoAutoKept(id, "web") ? Results.Ok(new { ok = true }) : Results.NotFound());
+
+// Restore a superseded About-you fact or retired specialist note.
+api.MapPost("/profile/{id:long}/restore", (long id, ThreadStore thread) =>
+    thread.RestoreProfileFact(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
+
+api.MapPost("/specialists/notes/{id:long}/restore", (long id, SpecialistNotes notes) =>
+    notes.Restore(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
+
+// Adaptive compute routing rules, turn outcomes, and learned tool preload phrases.
+api.MapGet("/routing", (ComputeRouter router, ToolVocabulary vocabulary) => Results.Ok(new
+{
+    rules = router.Rules(),
+    outcomes = router.RecentOutcomes(50),
+    phrases = vocabulary.All(1, 200),
+}));
+
+// Specialist brief self-tuning: trigger on demand and 1-tap Undo of approved overrides.
+api.MapPost("/specialists/tune", async (bool? force, SpecialistTuner tuner, CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(new { report = await tuner.RunAsync(force ?? true, ct) });
+    }
+    catch (BackgroundPausedException ex)
+    {
+        return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+api.MapPost("/specialists/{name}/undo", (string name, DeltaOptions o) =>
+    SpecialistTuner.UndoBrief(o, name) ? Results.Ok(new { ok = true }) : Results.NotFound());
+
+// ---- Phase 4: Hub-scoped Living State of Life, Goals & Desktop Focus Presence ----
+// (Engine-scoped Actions, Playbooks, Outbox, Calendar Blocks & Wellness/Health Ingest live in EngineApi.Map so Hub forwards them to Open workspaces.)
+
+api.MapGet("/life-profile", (LifeProfile profile) => Results.Ok(profile.Current()));
+
+api.MapPut("/life-profile", (LifeProfileEdit edit, LifeProfile profile) =>
+    Results.Ok(profile.Update(edit.ActivePriorities, edit.CurrentLoad, edit.DecisionHeuristics, edit.CommunicationPreferences, byUser: true)));
+
+api.MapPost("/life-profile/refresh", async (LifeProfile profile, CancellationToken ct) =>
+{
+    try
+    {
+        return Results.Ok(await profile.RefreshAsync(ct));
+    }
+    catch (BackgroundPausedException ex)
+    {
+        return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+api.MapGet("/goals", (Goals goals) => Results.Ok(new
+{
+    goals = goals.All(),
+    review = goals.WeeklyReviewSummary(DateOnly.FromDateTime(DateTime.Today)),
+}));
+
+api.MapPost("/goals", (GoalCreate req, Goals goals) =>
+{
+    var target = DateOnly.TryParse(req.TargetDate, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : (DateOnly?)null;
+    var prio = EnumText.Parse<GoalPriority>(req.Priority) ?? GoalPriority.Normal;
+    return Results.Ok(goals.Create(req.Title, req.Why ?? "", target, prio, req.Notes ?? ""));
+});
+
+// Windows Desktop coarse ambient focus presence (never window titles or screen contents).
+api.MapGet("/presence/desktop", (DesktopPresence presence) => Results.Ok(new
+{
+    state = presence.CurrentState(),
+    holdingNonUrgent = presence.ShouldHoldNonUrgent(),
+    devices = presence.All(),
+}));
+
+api.MapPost("/presence/desktop", (DesktopPresenceRequest req, DesktopPresence presence) =>
+{
+    var state = EnumText.Parse<DesktopFocusState>(req.State) ?? DesktopFocusState.Available;
+    var snap = presence.Report(req.Device ?? "desktop", state);
+    return Results.Ok(new { ok = true, snap.Device, snap.State, holdingNonUrgent = presence.ShouldHoldNonUrgent() });
+});
+
+// Weekly memory/lesson/note curation history & on-demand trigger.
+api.MapGet("/curation", (Curation curation) => Results.Ok(new { runs = curation.RecentRuns(20) }));
+
+api.MapPost("/curation/run", async (Curation curation, CancellationToken ct) =>
+{
+    try
+    {
+        var result = await curation.RunAsync(true, ct);
+        return Results.Ok(result);
+    }
+    catch (BackgroundPausedException ex)
+    {
+        return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
 
 // A workspace's suggestion kept there, and in Delta's own too (How I work, or About you) so it reaches every workspace that
 // may receive it. The text is the user's (a device opened a Sealed one's card): Delta never reads it from the workspace.
@@ -2002,3 +2141,20 @@ public sealed record SignInRequest(string? Username, string? Password, string? B
 public sealed record PasswordRequest(string? Current, string? New);
 
 public sealed record HomeRemindRequest(string? Task, string? When);
+
+public sealed record LifeProfileEdit(string? ActivePriorities, string? CurrentLoad, string? DecisionHeuristics, string? CommunicationPreferences);
+
+public sealed record GoalCreate(string Title, string? Why, string? TargetDate, string? Priority, string? Notes);
+
+public sealed record HealthIngestDay(string Day, int? SleepMinutes, int? DeepMinutes, int? RemMinutes, int? SleepScore,
+    int? BodyBatteryHigh, int? BodyBatteryLow, int? BodyBatteryNow, int? RestingHr, string? HrvStatus, double? HrvMs,
+    int? AvgStress, int? Steps, int? ActiveMinutes);
+
+public sealed record HealthIngestWorkout(string ExternalId, string Start, double DurationMinutes, string? ActivityType,
+    double? DistanceMeters, int? AvgHr, int? Calories, double? TrainingLoad);
+
+public sealed record HealthIngestSample(string Metric, double Value, string? Unit, string RecordedAt);
+
+public sealed record HealthIngestRequest(string? Source, List<HealthIngestDay>? Days, List<HealthIngestWorkout>? Workouts, List<HealthIngestSample>? Samples);
+
+public sealed record DesktopPresenceRequest(string? Device, string? State);

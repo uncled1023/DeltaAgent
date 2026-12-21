@@ -420,6 +420,11 @@ public sealed partial class DeltaTools
     private readonly Packages _packages;
     private readonly People _people;
     private readonly MailNotices _notices;
+    private readonly GoogleCalendar? _googleCalendar;
+    private readonly MailOutbox? _mailOutbox;
+    private readonly Playbooks? _playbooks;
+    private readonly Goals? _goals;
+    private readonly HealthStore? _health;
 
     public DeltaTools(HomeAssistant ha, ThreadStore thread, MemoryIndex index, Contacts contacts, MailTriage mail, Loops loops, Texts texts,
         PersonReminders reminders, Itineraries itineraries, Corrections corrections, Feedback feedback, PhoneCommands phone, Watches watches,
@@ -429,8 +434,15 @@ public sealed partial class DeltaTools
         Shopping? shopping = null, Errands? errands = null, Insights? insights = null, Captures? captures = null,
         Delta.Workspaces.WorkspaceHub? workspaces = null, Delta.Agent.Picture.Others? others = null,
         Func<Delta.Agent.Picture.InsightsView?>? insightsView = null, Func<Delta.Agent.Picture.IItemCommands?>? commands = null,
-        Func<Delta.Workspaces.WorkspaceIngress?>? ingress = null, DeltaSettings? settings = null, YouStore? you = null)
+        Func<Delta.Workspaces.WorkspaceIngress?>? ingress = null, DeltaSettings? settings = null, YouStore? you = null,
+        GoogleCalendar? googleCalendar = null, MailOutbox? mailOutbox = null, Playbooks? playbooks = null,
+        Goals? goals = null, HealthStore? health = null)
     {
+        _goals = goals;
+        _health = health;
+        _googleCalendar = googleCalendar;
+        _mailOutbox = mailOutbox;
+        _playbooks = playbooks;
         _you = you;
         _ingress = ingress;
         _others = others;
@@ -526,6 +538,213 @@ public sealed partial class DeltaTools
              ("end", "string", "Local end, YYYY-MM-DD HH:MM (default: one hour after start)", false),
              ("location", "string", "Optional location", false)],
             CreateEventAsync);
+
+        if (_googleCalendar is not null)
+        {
+            Add("updateCalendarEvent", "Update an existing event on the user's personal Google Calendar by event id.",
+                [("eventId", "string", "Google Calendar event id", true),
+                 ("summary", "string", "New event title", false),
+                 ("start", "string", "New local start, YYYY-MM-DD HH:MM", false),
+                 ("end", "string", "New local end, YYYY-MM-DD HH:MM", false),
+                 ("location", "string", "New location", false)],
+                async (i, ct) =>
+                {
+                    if (!_googleCalendar.Connected)
+                    {
+                        return "Personal Google Calendar OAuth isn't connected yet.";
+                    }
+                    var id = Str(i, "eventId") ?? "";
+                    var ok = await _googleCalendar.UpdateEventAsync(id, Str(i, "summary"), ParseLocal(Str(i, "start")),
+                        ParseLocal(Str(i, "end")), Str(i, "location"), ct: ct);
+                    return ok ? $"Updated calendar event {id}." : $"Couldn't update calendar event {id}.";
+                });
+
+            Add("deleteCalendarEvent", "Delete an event from the user's personal Google Calendar by event id.",
+                [("eventId", "string", "Google Calendar event id", true)],
+                async (i, ct) =>
+                {
+                    if (!_googleCalendar.Connected)
+                    {
+                        return "Personal Google Calendar OAuth isn't connected yet.";
+                    }
+                    var id = Str(i, "eventId") ?? "";
+                    return await _googleCalendar.DeleteEventAsync(id, ct: ct) ? $"Deleted calendar event {id}." : $"Couldn't delete calendar event {id}.";
+                });
+
+            Add("blockTime", "Create or move a Delta-managed time block on the user's calendar (travel buffer, focus, prep, recovery).",
+                [("title", "string", "Block title", true),
+                 ("start", "string", "Local start, YYYY-MM-DD HH:MM", true),
+                 ("end", "string", "Local end, YYYY-MM-DD HH:MM (default: 30 minutes after start)", false),
+                 ("sourceKey", "string", "Optional stable key so Delta can move or remove this block later", false)],
+                async (i, ct) =>
+                {
+                    var title = Str(i, "title") ?? "Focus block";
+                    var start = ParseLocal(Str(i, "start")) ?? throw new ArgumentException("start must be YYYY-MM-DD HH:MM");
+                    var end = ParseLocal(Str(i, "end")) ?? start.AddMinutes(30);
+                    var key = Str(i, "sourceKey") is { Length: > 0 } k ? k : $"chat:{start:yyyyMMddHHmm}:{Watchtower.Norm(title)}";
+                    if (_googleCalendar.Connected)
+                    {
+                        var block = await _googleCalendar.UpsertManagedBlockAsync(key, title, start, end, ct: ct);
+                        return block is not null ? $"Blocked \"{title}\" on {start:ddd MMM d h:mm tt}-{end:h:mm tt}." : "Couldn't create calendar block.";
+                    }
+                    return await CreateEventAsync(new Dictionary<string, JsonElement>
+                    {
+                        ["summary"] = JsonSerializer.SerializeToElement(title),
+                        ["start"] = JsonSerializer.SerializeToElement(start.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)),
+                        ["end"] = JsonSerializer.SerializeToElement(end.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)),
+                    }, ct);
+                });
+        }
+
+        if (_mailOutbox is not null)
+        {
+            Add("saveGmailDraft", "Save an email draft directly into the user's Gmail Drafts folder (preserving reply threading when inReplyTo is given). Never sends it.",
+                [("to", "string", "Recipient email address", true),
+                 ("subject", "string", "Email subject", true),
+                 ("body", "string", "Plain-text email body", true),
+                 ("account", "string", "Optional mailbox name", false),
+                 ("inReplyTo", "string", "Optional Message-ID being replied to", false)],
+                async (i, ct) =>
+                {
+                    var res = await _mailOutbox.SaveGmailDraftAsync(Str(i, "account") ?? "", Str(i, "to") ?? "",
+                        Str(i, "subject") ?? "", Str(i, "body") ?? "", Str(i, "inReplyTo"), ct);
+                    return res.Message;
+                });
+        }
+
+        if (_playbooks is not null)
+        {
+            Add("listPlaybooks", "List the user's configured event-driven or scheduled playbooks.", [],
+                (_, _) =>
+                {
+                    var list = _playbooks.All(includeDisabled: true);
+                    return Task.FromResult(list.Count == 0
+                        ? "No playbooks configured yet."
+                        : string.Join("\n", list.Select(p => $"#{p.Id} [{(p.Enabled ? "on" : "off")}, {p.Tier.Name()}, {p.TriggerKind.Name()}] {p.Name}: {p.Description}")));
+                });
+
+            Add("createPlaybook", "Create an event-driven or scheduled playbook (e.g. turn off lights when nobody is home, block travel time, alert on flight delay).",
+                [("name", "string", "Short playbook name", true),
+                 ("description", "string", "What the playbook does", true),
+                 ("triggerKind", "string", "schedule, presence, homeState, flightChange, beforeEvent, or insightKind", true),
+                 ("triggerConfig", "string", "JSON trigger configuration", true),
+                 ("steps", "string", "JSON array of steps [{kind, title, payload}]", true),
+                 ("tier", "string", "stage (default), actAndNotify, or autonomous", false)],
+                (i, _) =>
+                {
+                    var trigger = EnumText.Parse<PlaybookTriggerKind>(Str(i, "triggerKind")) ?? throw new ArgumentException("Invalid triggerKind.");
+                    var tier = EnumText.Parse<AutonomyTier>(Str(i, "tier")) ?? AutonomyTier.Stage;
+                    var steps = JsonSerializer.Deserialize<List<PlaybookStep>>(Str(i, "steps") ?? "[]", JsonSerializerOptions.Web) ?? [];
+                    if (steps.Count == 0)
+                    {
+                        return Task.FromResult("A playbook needs at least one step.");
+                    }
+                    var pb = _playbooks.Create(Str(i, "name") ?? "Playbook", Str(i, "description") ?? "", trigger, Str(i, "triggerConfig") ?? "{}", steps, tier);
+                    return Task.FromResult($"Created playbook #{pb.Id} \"{pb.Name}\" ({pb.TriggerKind.Name()}, tier: {pb.Tier.Name()}).");
+                });
+
+            Add("updatePlaybook", "Enable, disable, or change the autonomy tier of a playbook by id.",
+                [("id", "integer", "Playbook id", true),
+                 ("enabled", "boolean", "Whether the playbook is enabled", false),
+                 ("tier", "string", "stage, actAndNotify, or autonomous", false)],
+                (i, _) =>
+                {
+                    var id = i.TryGetValue("id", out var idEl) && idEl.TryGetInt64(out var parsedId) ? parsedId : 0L;
+                    var enabled = i.TryGetValue("enabled", out var eEl) && eEl.ValueKind is JsonValueKind.True or JsonValueKind.False ? eEl.GetBoolean() : (bool?)null;
+                    var tier = EnumText.Parse<AutonomyTier>(Str(i, "tier"));
+                    return Task.FromResult(_playbooks.Update(id, enabled: enabled, tier: tier) ? $"Updated playbook #{id}." : $"No playbook #{id}.");
+                });
+
+            Add("deletePlaybook", "Remove a playbook by id.",
+                [("id", "integer", "Playbook id", true)],
+                (i, _) =>
+                {
+                    var id = i.TryGetValue("id", out var idEl) && idEl.TryGetInt64(out var parsedId) ? parsedId : 0L;
+                    return Task.FromResult(_playbooks.Delete(id) ? $"Deleted playbook #{id}." : $"No playbook #{id}.");
+                });
+        }
+
+        if (_goals is not null)
+        {
+            Add("myGoals", "List the user's active (or all) long-running goals, milestones, and linked items.",
+                [("status", "string", "Optional filter: active, paused, completed, dropped (default: active)", false)],
+                (i, _) =>
+                {
+                    var status = Str(i, "status") is { Length: > 0 } st ? EnumText.Parse<GoalStatus>(st) : GoalStatus.Active;
+                    var list = _goals.All(status);
+                    if (list.Count == 0)
+                    {
+                        return Task.FromResult("No matching goals yet.");
+                    }
+                    return Task.FromResult(string.Join("\n", list.Select(g =>
+                        $"#{g.Id} [{g.Priority.Name()}, {g.Status.Name()}] {g.Title}"
+                        + (g.TargetDate is { } d ? $" (target {d:yyyy-MM-dd})" : "")
+                        + (g.Milestones.Count > 0 ? $" — {g.Milestones.Count(m => m.Status == MilestoneStatus.Done)}/{g.Milestones.Count} milestones done" : "")
+                        + (g.Links.Count > 0 ? $" ({g.Links.Count} links)" : ""))));
+                });
+
+            Add("createGoal", "Create a new multi-step goal or mission.",
+                [("title", "string", "Short goal title", true),
+                 ("why", "string", "Why this goal matters", false),
+                 ("targetDate", "string", "Optional target date YYYY-MM-DD", false),
+                 ("priority", "string", "low, normal (default), or high", false)],
+                (i, _) =>
+                {
+                    var target = DateOnly.TryParse(Str(i, "targetDate"), CultureInfo.InvariantCulture, out var d) ? d : (DateOnly?)null;
+                    var prio = EnumText.Parse<GoalPriority>(Str(i, "priority")) ?? GoalPriority.Normal;
+                    var g = _goals.Create(Str(i, "title") ?? "Goal", Str(i, "why") ?? "", target, prio);
+                    return Task.FromResult($"Created goal #{g.Id} \"{g.Title}\" ({g.Priority.Name()}).");
+                });
+
+            Add("updateGoal", "Update a goal's status, priority, target date, or add/complete a milestone.",
+                [("id", "integer", "Goal id", true),
+                 ("status", "string", "active, paused, completed, or dropped", false),
+                 ("priority", "string", "low, normal, or high", false),
+                 ("addMilestone", "string", "Optional new milestone title to add", false),
+                 ("completeMilestoneId", "integer", "Optional milestone id to mark done", false)],
+                (i, _) =>
+                {
+                    var id = i.TryGetValue("id", out var idEl) && idEl.TryGetInt64(out var parsedId) ? parsedId : 0L;
+                    if (i.TryGetValue("completeMilestoneId", out var mEl) && mEl.TryGetInt64(out var mid))
+                    {
+                        return Task.FromResult(_goals.SetMilestoneStatus(mid, MilestoneStatus.Done) ? $"Marked milestone #{mid} done." : $"No milestone #{mid}.");
+                    }
+                    if (Str(i, "addMilestone") is { Length: > 0 } mt)
+                    {
+                        return Task.FromResult(_goals.AddMilestone(id, mt) is { } m ? $"Added milestone #{m.Id} \"{m.Title}\" to goal #{id}." : $"No goal #{id}.");
+                    }
+                    var ok = _goals.Update(id, status: EnumText.Parse<GoalStatus>(Str(i, "status")), priority: EnumText.Parse<GoalPriority>(Str(i, "priority")));
+                    return Task.FromResult(ok ? $"Updated goal #{id}." : $"No goal #{id}.");
+                });
+
+            Add("linkToGoal", "Link a loop, note, trip, person, or playbook (by global id) to a goal.",
+                [("goalId", "integer", "Goal id", true),
+                 ("targetGid", "string", "Target global id (e.g. personal:loop:42)", true),
+                 ("label", "string", "Short description of the linked item", false)],
+                (i, _) =>
+                {
+                    var goalId = i.TryGetValue("goalId", out var idEl) && idEl.TryGetInt64(out var parsedId) ? parsedId : 0L;
+                    var link = _goals.Link(goalId, Str(i, "targetGid") ?? "", Str(i, "label") ?? "");
+                    return Task.FromResult(link is not null ? $"Linked {link.TargetGid} to goal #{goalId}." : $"Couldn't link to goal #{goalId}.");
+                });
+        }
+
+        if (_health is not null || _others is not null)
+        {
+            Add("healthSummary", "Summarize the user's recent sleep, recovery, Body Battery, HRV, resting heart rate, steps, and workouts.",
+                [("days", "integer", "Days to look back, 1-30 (default 7)", false)],
+                (i, _) =>
+                {
+                    var days = i.TryGetValue("days", out var dEl) && dEl.TryGetInt32(out var n) ? Math.Clamp(n, 1, 30) : 7;
+                    var summary = _health?.Summary(days) ?? "";
+                    if (summary.Length == 0 && _others is not null)
+                    {
+                        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.Now, _zone).DateTime);
+                        summary = _others.WellnessSummary(days, today).Summary;
+                    }
+                    return Task.FromResult(summary.Length > 0 ? summary : "No health or recovery data has synced yet.");
+                });
+        }
 
         Add("addTodo", $"Add an item to one of the user's lists ({lists}).",
             [("list", "string", lists, true), ("item", "string", "The item text", true),
@@ -1460,7 +1679,11 @@ public sealed partial class DeltaTools
         try
         {
             var result = await handler(input, ct);
-            if (!result.StartsWith("Failed", StringComparison.Ordinal))
+            if (IsSoftError(result))
+            {
+                _feedback.Record(FeedbackKind.Tool, name, FeedbackSignal.SoftError, result, "chat");
+            }
+            else
             {
                 RecordAction(name, input);
             }
@@ -1472,6 +1695,15 @@ public sealed partial class DeltaTools
             return $"The {name} tool failed: {ex.Message}";
         }
     }
+
+    /// <summary>True when a tool returned an operational error/unconfigured/unavailable reply instead of succeeding.</summary>
+    public static bool IsSoftError(string result) =>
+        result.StartsWith("Failed", StringComparison.OrdinalIgnoreCase)
+        || result.StartsWith("Unknown tool", StringComparison.OrdinalIgnoreCase)
+        || result.Contains("isn't connected", StringComparison.OrdinalIgnoreCase)
+        || result.Contains("not connected", StringComparison.OrdinalIgnoreCase)
+        || result.Contains("unavailable", StringComparison.OrdinalIgnoreCase)
+        || result.Contains("couldn't ", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// What the user had Delta do, in the activity log, so habits show up (an alarm at 6:30 on weekdays, milk on the list
@@ -1907,21 +2139,28 @@ public sealed partial class DeltaTools
     {
         var start = ParseLocal(Str(i, "start")) ?? throw new ArgumentException("start must be YYYY-MM-DD HH:MM");
         var end = ParseLocal(Str(i, "end")) ?? start.AddHours(1);
+        var summary = Str(i, "summary") ?? "";
+        var location = Str(i, "location");
+        if (_googleCalendar is { Connected: true })
+        {
+            var eventId = await _googleCalendar.CreateEventAsync(summary, start, end, location, "Set by Delta", ct: ct);
+            return $"Created \"{summary}\" on {start:ddd MMM d h:mm tt} (id: {eventId})." + await TheirClashesAsync(summary, start, end, ct);
+        }
         var data = new JsonObject
         {
             ["entity_id"] = _options.Calendars.FirstOrDefault(c => !c.StartsWith(DeltaOptions.IcalPrefix, StringComparison.Ordinal))
                 ?? throw new InvalidOperationException("Its calendars are read only (from their iCal address): nothing to add the event to."),
-            ["summary"] = Str(i, "summary"),
+            ["summary"] = summary,
             ["start_date_time"] = start.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
             ["end_date_time"] = end.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
             ["description"] = "Set by Delta",
         };
-        if (Str(i, "location") is { Length: > 0 } location)
+        if (location is { Length: > 0 })
         {
             data["location"] = location;
         }
         await _ha.CallServiceAsync("calendar", "create_event", data, ct: ct);
-        return $"Created \"{Str(i, "summary")}\" on {start:ddd MMM d h:mm tt}." + await TheirClashesAsync(Str(i, "summary") ?? "", start, end, ct);
+        return $"Created \"{summary}\" on {start:ddd MMM d h:mm tt}." + await TheirClashesAsync(summary, start, end, ct);
     }
 
     private async Task<string> AddTodoAsync(IReadOnlyDictionary<string, JsonElement> i, CancellationToken ct)

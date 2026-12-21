@@ -94,6 +94,24 @@ public sealed class UpdateStore(string dataDirectory)
         return null;
     }
 
+    /// <summary>The newest published version string for <paramref name="component"/>, or null if none is published.</summary>
+    public string? LatestVersion(string component) =>
+        Latest(component) is { } latest ? UpdateManifest.Parse(latest.Manifest)?.Version : null;
+
+    /// <summary>Metadata for all currently published components (for the Web UI download buttons).</summary>
+    public IReadOnlyList<UpdateManifest> Available()
+    {
+        var list = new List<UpdateManifest>();
+        foreach (var component in UpdateManifest.Components)
+        {
+            if (Latest(component) is { } latest && UpdateManifest.Parse(latest.Manifest) is { } m)
+            {
+                list.Add(m);
+            }
+        }
+        return list;
+    }
+
     private IEnumerable<Version> Versions(string component)
     {
         var dir = Path.Combine(Folder, component);

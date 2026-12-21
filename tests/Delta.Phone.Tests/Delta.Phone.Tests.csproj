@@ -29,6 +29,7 @@
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Voice\RoomTimers.cs" Link="Linked\RoomTimers.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Voice\RoomTalk.cs" Link="Linked\RoomTalk.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\OldSettings.cs" Link="Linked\OldSettings.cs" />
+    <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\HealthConnectSync.cs" Link="Linked\HealthConnectSync.cs" />
   </ItemGroup>
 
   <ItemGroup>
