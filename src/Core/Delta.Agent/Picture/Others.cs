@@ -329,7 +329,23 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
     /// </summary>
     public (string Summary, bool LowReadinessToday) WellnessSummary(int days, DateOnly today)
     {
-        var cutoff = today.AddDays(-Math.Clamp(days, 1, 30));
+        var rows = Wellness(today.AddDays(-Math.Clamp(days, 1, 30)));
+        if (rows.Count == 0)
+        {
+            return ("", false);
+        }
+        var ordered = rows.OrderByDescending(x => x.Day).Take(Math.Min(days, 7)).ToList();
+        var lowToday = ordered.Any(x => x.Day == today && x.Low);
+        var summary = string.Join('\n', ordered.Select(x => $"- {x.Day:ddd MMM d}: {x.Note}{(x.Low ? " [low readiness]" : "")}"));
+        return (summary, lowToday);
+    }
+
+    /// <summary>Today's readiness, for the Today page; null when no workspace has any yet.</summary>
+    public (string Note, bool Low)? WellnessToday(DateOnly today) =>
+        Wellness(today).Where(x => x.Day == today).Select(x => ((string, bool)?)(x.Note, x.Low)).FirstOrDefault();
+
+    private List<(DateOnly Day, string Note, bool Low)> Wellness(DateOnly cutoff)
+    {
         var rows = new List<(DateOnly Day, string Note, bool Low)>();
         foreach (var r in picture.RecordsFromOthers(RecordKinds.Wellness, owners.Self))
         {
@@ -344,14 +360,7 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
                 }
             }
         }
-        if (rows.Count == 0)
-        {
-            return ("", false);
-        }
-        var ordered = rows.OrderByDescending(x => x.Day).Take(Math.Min(days, 7)).ToList();
-        var lowToday = ordered.Any(x => x.Day == today && x.Low);
-        var summary = string.Join('\n', ordered.Select(x => $"- {x.Day:ddd MMM d}: {x.Note}{(x.Low ? " [low readiness]" : "")}"));
-        return (summary, lowToday);
+        return rows;
     }
 
     /// <summary>How useful the user found each kind of finding in the other workspaces (useful, rated), added up.</summary>

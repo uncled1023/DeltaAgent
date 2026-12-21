@@ -1,6 +1,6 @@
 // Delta's website: the frame (sidebar on wide screens, tabs along the bottom on phones), signing in, and the
 // pages, each its own module loaded the first time it's opened: Today (the home page, as in the app), Chat, Loops, Trips,
-// Notes, Shopping, Packages, Money, Goals, Actions, Notebook, Settings, and the evening review.
+// Notes, Shopping, Packages, Money, Goals, Actions, Wellness, Notebook, Settings, and the evening review.
 import { api, h, icon, dialog, onSignedOut, pageWorkspaces, withIn, SignedOut } from './ui.js';
 import { createOrb } from './orb.js';
 
@@ -111,6 +111,7 @@ const PAGES = {
   money: page('Money', () => import('./money.js')),
   goals: page('Goals', () => import('./goals.js')),
   actions: page('Actions', () => import('./actions.js')),
+  wellness: page('Wellness', () => import('./wellness.js')),
   history: page('History', () => import('./history.js')),
   notebook: page('Notebook', () => import('./notebook.js')),
   settings: page('Settings', () => import('./settings.js')),
@@ -166,6 +167,7 @@ const MORE = [
   { view: 'money', icon: 'money', title: 'Money', sub: 'Cash plan, cards, promotions, what recurs' },
   { view: 'goals', icon: 'flag', title: 'Goals', sub: "What you're working toward, and Delta's picture of your life right now" },
   { view: 'actions', icon: 'bolt', title: 'Actions', sub: 'What waits for your tap, what Delta may do by itself, playbooks' },
+  { view: 'wellness', icon: 'heart', title: 'Wellness', sub: 'How you slept and recovered, trends, workouts' },
   { view: 'notebook', icon: 'notebook', title: 'Notebook', sub: 'What Delta knows and remembers' },
   { view: 'history', icon: 'history', title: 'History', sub: 'What you and Delta changed, and undoing it' },
   { view: 'settings', icon: 'settings', title: 'Settings', sub: 'Account, devices, model, briefs, bridges and more' },

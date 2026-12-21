@@ -116,6 +116,10 @@ function render(t) {
   const main = [];
   if (t.weather) main.push(weatherCard(t.weather));
   if (t.counts) main.push(metrics(t.counts));
+  if (t.wellness) {
+    main.push(card('Wellness', [linked('delta://wellness', 'today-row', badge('heart', t.wellness.low ? 'amber' : 'green'),
+      rowText(t.wellness.low ? 'Low recovery today' : 'How you recovered', t.wellness.note))]));
+  }
   main.push(upNext(t.events ?? []));
   if (t.needsYou?.length) main.push(card('Needs you', t.needsYou.map(needRow)));
   if (t.noticed?.length) main.push(card('Delta noticed', t.noticed.map(noticedRow)));

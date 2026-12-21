@@ -105,7 +105,9 @@ public static class DeltaServices
 
         services.AddSingleton<HealthStore>();
 
-        services.AddSingleton<GarminConnector>();
+        services.AddSingleton<IHealthConnector, GarminConnector>();
+
+        services.AddSingleton<HealthSync>();
 
         services.AddSingleton<LifeProfile>();
 

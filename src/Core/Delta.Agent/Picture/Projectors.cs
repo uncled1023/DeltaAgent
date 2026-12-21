@@ -686,7 +686,7 @@ public sealed class WellnessProjector(Owners owners, HealthStore health, RecordS
             },
             new JsonObject
             {
-                ["readinessNote"] = d.ReadinessNote,
+                ["readinessNote"] = HealthStore.ComputeReadinessNote(d),
             })).ToList();
         return Task.FromResult<IReadOnlyList<PictureRecord>?>(list);
     }

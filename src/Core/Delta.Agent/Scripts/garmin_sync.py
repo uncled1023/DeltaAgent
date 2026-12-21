@@ -70,7 +70,9 @@ def sync(token_dir: str, days: int, out_path: str) -> None:
         if bb_now is None and isinstance(bb, list) and bb:
             last = bb[-1]
             if isinstance(last, dict):
-                bb_now = last.get("charged") or last.get("bodyBatteryMostRecentValue")
+                # [[time, level], ...]: the latest level ("charged" is how much it went up, not where it is).
+                levels = [v[1] for v in (last.get("bodyBatteryValuesArray") or []) if isinstance(v, list) and len(v) > 1 and v[1] is not None]
+                bb_now = levels[-1] if levels else None
 
         active_sec = (stats.get("moderateIntensityMinutes") or 0) + 2 * (stats.get("vigorousIntensityMinutes") or 0)
         out_days.append({
@@ -100,7 +102,7 @@ def sync(token_dir: str, days: int, out_path: str) -> None:
         if not start_time:
             continue
         if " " in start_time and "T" not in start_time:
-            start_time = start_time.replace(" ", "T") + "Z"
+            start_time = start_time.replace(" ", "T") + ("Z" if a.get("startTimeGMT") else "")
         out_workouts.append({
             "externalId": str(a["activityId"]),
             "start": start_time,

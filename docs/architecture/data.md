@@ -219,7 +219,8 @@ values, who and why. The History page shows them and puts them back.
   its parent, which columns don't count as a change on their own (`Quiet`) or
   are never kept (`Omit`: a device's token), and why it can't be put back
   (`Fixed`: a message that's been sent). Copies of what's elsewhere (email,
-  bank transactions, health samples) aren't logged. A new list the user can
+  bank transactions, what a watch sends) aren't logged; a day or workout typed
+  in by hand is. A new list the user can
   edit needs the attribute.
 - **Triggers write it** (`ChangeTriggers`), because a bulk `ExecuteUpdate` or a
   cascade never reaches `SaveChanges`. They're made from the model each time a

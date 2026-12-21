@@ -184,6 +184,12 @@ public sealed class TodayPage : ContentPage
         {
             _content.Children.Add(WeatherCard(weather, () => WeatherApps.OpenAsync(_services.GetRequiredService<AssistantSettings>().WeatherApp)));
         }
+        if (t["wellness"] is JsonObject wellness)
+        {
+            var low = (bool?)wellness["low"] == true;
+            _content.Children.Add(DeltaTheme.Card(Tappable(Item(DeltaTheme.Badge(Icons.Health, low ? DeltaTheme.Amber : DeltaTheme.Green),
+                low ? "Low recovery today" : "How you recovered", (string?)wellness["note"]), "delta://wellness")));
+        }
         _content.Children.Add(UpNextCard(t["events"] as JsonArray ?? [], () => Navigation.PushAsync(new SchedulePage(_delta))));
         if (t["counts"] is JsonObject counts)
         {

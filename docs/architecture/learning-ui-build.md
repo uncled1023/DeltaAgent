@@ -166,32 +166,42 @@ What had to work first, or the page would have shown settings nothing followed:
 
 ## C. Wellness (`#wellness`)
 
-- [ ] **C1. API.** Missing endpoints:
-  - `POST /health/sync` (Garmin now, which reuses
-    `GarminConnector.SyncAsync` and returns the new connector state);
-  - `POST /health/manual` (a day's values or a workout, with source
-    `manual`, through the existing upsert);
-  - `DELETE /health/workouts/{id}` (manual entries only);
-  - `PUT /health/connectors/{name}` (enabled).
-- [ ] **C2. Page:**
-  - **Today strip:** readiness note (with the low-readiness look when
-    `IsLowReadiness`), sleep (with deep/REM breakdown), body battery
-    high/low/now, resting HR, HRV with its status, stress, steps and active
-    minutes.
-  - **Trends:** 7 / 30 / 90-day switch and SVG sparklines/bars for sleep,
-    resting HR, HRV, body battery and steps. Missing days show as gaps, not
-    zeros.
-  - **Workouts:** type, duration, distance, average HR, load. Manual ones
-    can be deleted.
-  - **Sources:** Garmin and Health Connect with last sync, last error, an
-    enable switch and Sync now. A source that isn't set up links to
-    Settings › Connectors.
-  - **Add manually:** a dialog.
+- [x] **C1. API** (`HealthApi.cs`, `HealthSync.cs`):
+  - `GET /wellness?days=` (1 to 90): the days, workouts, sources, and which
+    fields can be typed in;
+  - `POST /health/connectors/{name}/sync` starts a fetch and answers at once;
+    the page looks again until it's in. One fetch at a time, whether the page
+    or the two-hourly job started it. 409 says why it can't;
+  - `PUT /health/connectors/{name}` (enabled). Off means nothing is fetched,
+    and what a phone sends is ignored;
+  - `PUT /health/days/{day}` types in a day's values, or takes them away. What
+    a device knows is never replaced, and the answer names what was kept;
+  - `POST /health/workouts`, and `DELETE /health/workouts/{id}` for typed ones.
+- [x] **C2. Page** (`js/wellness.js`, charts in `js/chart.js`):
+  - **Today strip:** a low-recovery notice, sleep (with deep and REM), Body
+    Battery, resting HR, HRV, stress, steps and active minutes. When today has
+    nothing yet it shows the latest day, under its own date.
+  - **Trends:** 7, 30 or 90 days of sleep, resting HR, HRV, Body Battery and
+    steps, a chart each. A missing day is a gap, never a zero. The pointer or
+    arrow keys read a day; "Show the numbers" has them as a table.
+  - **Workouts,** and deleting typed ones.
+  - **Sources:** last fetch, last error, a switch, Sync now, and Connect when
+    it isn't set up. Health Connect shows once a phone has sent something.
+  - **Fill in a day** and **Add a workout.**
   - The workspace picker shows only workspaces that have health data.
-- [ ] **C3. Today card:** a one-line readiness summary that links to
-  `#wellness`, shown only when there is data.
-- [ ] **C4. Tests:** sync endpoint with a faked connector; a manual upsert
-  does not overwrite device fields from other sources; day ranges.
+- [x] **C3. Today card:** one line that links to `#wellness`, only when there
+  is data for today.
+- [x] **C4. Tests:** `WellnessTests.cs`.
+
+What was wrong underneath, and is fixed:
+
+- Low recovery went by Body Battery *now*, so every evening looked like a bad
+  night. It goes by the day's peak.
+- Typed-in days and workouts are in the change log and can be put back. What a
+  watch sends isn't, so it doesn't flood it.
+
+Not done: nothing on the phone reads Android's Health Connect yet, though the
+server takes it (`POST /health/ingest`) and Settings says the phone app does.
 
 ## D. Notebook: suggestions, desks, people
 
@@ -303,8 +313,11 @@ routes as the web pages, through `DeltaClient`.
   - What isn't drawing (`Assistant/ActionForm.cs`) is tested on plain .NET.
   - Still to do: look at it on a phone. It builds, but hasn't been seen
     running.
-- [ ] **G-C. Wellness:** the today strip, trend charts (`GraphicsView`),
-  workouts and sources.
+- [x] **G-C. Wellness** (`WellnessPage.cs`, `DayChart.cs`, under More): the
+  same as the website, and the line on Today. Slide along a chart to read a day.
+  - What isn't drawing (`Assistant/WellnessForm.cs`) is tested on plain .NET.
+  - Still to do: look at it on a phone. It builds, but hasn't been seen
+    running.
 - [ ] **G-D. Notebook:** auto-kept with undo, Desks, and person relations
   and style on `PeoplePage`.
 - [ ] **G-E. Learning:** the Settings › Delta › Learning screens.

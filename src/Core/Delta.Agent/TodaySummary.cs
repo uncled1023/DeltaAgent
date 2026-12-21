@@ -297,6 +297,8 @@ public sealed class TodaySummary(DeltaOptions options, Geo geo, Loops loops, Mai
             });
         });
 
+        await Part("wellness", () => Task.FromResult<JsonNode?>(others?.WellnessToday(DateOnly.FromDateTime(today)) is { } w
+            ? new JsonObject { ["day"] = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["note"] = HealthStore.WithoutLow(w.Note), ["low"] = w.Low } : null));
         await Part("alerts", async () =>
         {
             var alerts = new JsonArray();

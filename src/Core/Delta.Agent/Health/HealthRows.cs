@@ -13,7 +13,11 @@ public enum HealthSource
     Manual,
 }
 
-/// <summary>Canonical merged daily health &amp; recovery snapshot (<see cref="Data.EngineDb.HealthDays"/>).</summary>
+/// <summary>
+/// Canonical merged daily health &amp; recovery snapshot (<see cref="Data.EngineDb.HealthDays"/>). The change log has what the
+/// user types in, not what a source sends (<see cref="HealthStore"/> writes that unlogged).
+/// </summary>
+[Logged("healthDay", "Health for a day", nameof(Day), Quiet = [nameof(ReadinessNote), nameof(SourceSummaryJson), nameof(Updated)])]
 public sealed class HealthDaily
 {
     [Key]
@@ -54,6 +58,7 @@ public sealed class HealthDaily
 }
 
 /// <summary>A deduplicated workout or activity session (<see cref="Data.EngineDb.HealthWorkouts"/>).</summary>
+[Logged("workout", "Workout", nameof(ActivityType), Quiet = [nameof(ExternalId)])]
 [Microsoft.EntityFrameworkCore.Index(nameof(Source), nameof(ExternalId), IsUnique = true)]
 [Microsoft.EntityFrameworkCore.Index(nameof(Start))]
 public sealed class HealthWorkout
@@ -98,6 +103,7 @@ public sealed class HealthSample
 
 /// <summary>Sync state and last error for one health connector (<see cref="Data.EngineDb.HealthConnectors"/>).</summary>
 [PrimaryKey(nameof(Connector))]
+[Logged("healthSource", "Where health comes from", nameof(Connector), Quiet = [nameof(LastSync), nameof(Cursor), nameof(LastError)])]
 public sealed class HealthConnectorState
 {
     public required string Connector { get; set; }

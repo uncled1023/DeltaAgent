@@ -25,7 +25,7 @@ public static class WorkspaceEngine
     /// </summary>
     public static readonly System.Type[] Background = [typeof(MailTriage), typeof(Captures), typeof(LoopMerge), typeof(LoopLinks), typeof(LoopReview),
         typeof(SelfTuning), typeof(Reflection), typeof(Curation), typeof(People), typeof(Specialists), typeof(CalendarPlans), typeof(TripPlanner), typeof(LoopQuotes),
-        typeof(TravelNotices), typeof(Watchtower), typeof(RoutineRunner), typeof(ActionDispatcher), typeof(PlaybookRunner), typeof(GarminConnector), typeof(LocalModelWatch), typeof(DetailLearner)];
+        typeof(TravelNotices), typeof(Watchtower), typeof(RoutineRunner), typeof(ActionDispatcher), typeof(PlaybookRunner), typeof(HealthSync), typeof(LocalModelWatch), typeof(DetailLearner)];
 
     /// <summary>
     /// The workspace's options: Delta's defaults, its own folder, its own connections only (none of Delta's calendars,

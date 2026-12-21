@@ -124,6 +124,12 @@ public static class TodayAging
             }
         }
 
+        // How you recovered is that day's.
+        if (t["wellness"] is JsonObject wellness && Day(wellness["day"]) != date)
+        {
+            t["wellness"] = null;
+        }
+
         // The brief is today's: last night's wrap-up isn't this morning's brief.
         if (t["brief"] is JsonObject brief && (Day(brief["date"]) ?? (Instant(t["at"])?.Date)) is { } briefDay && briefDay != date)
         {

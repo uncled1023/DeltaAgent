@@ -656,52 +656,7 @@ public static class EngineApi
 
         ActionsApi.MapEngine(api);
 
-        api.MapGet("/wellness", (int? days, HealthStore health) =>
-        {
-            var span = Math.Clamp(days ?? 7, 1, 90);
-            return Results.Ok(new
-            {
-                summary = health.Summary(span),
-                days = health.RecentDays(span),
-                workouts = health.RecentWorkouts(span),
-                samples = health.RecentSamples(days: span),
-                connectors = health.Connectors(),
-            });
-        });
-
-        // Android Health Connect (and optional external health bridge) ingestion into the workspace's unified HealthStore.
-        api.MapPost("/health/ingest", (HealthIngestRequest req, HealthStore health) =>
-        {
-            var src = EnumText.Parse<HealthSource>(req.Source) ?? HealthSource.HealthConnect;
-            var count = 0;
-            foreach (var d in req.Days ?? [])
-            {
-                if (DateOnly.TryParse(d.Day, System.Globalization.CultureInfo.InvariantCulture, out var day))
-                {
-                    health.UpsertDaily(day, src, new HealthDailyPatch(d.SleepMinutes, d.DeepMinutes, d.RemMinutes, d.SleepScore,
-                        d.BodyBatteryHigh, d.BodyBatteryLow, d.BodyBatteryNow, d.RestingHr, d.HrvStatus, d.HrvMs, d.AvgStress, d.Steps, d.ActiveMinutes));
-                    count++;
-                }
-            }
-            foreach (var w in req.Workouts ?? [])
-            {
-                if (!string.IsNullOrWhiteSpace(w.ExternalId) && DateTimeOffset.TryParse(w.Start, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var st))
-                {
-                    health.UpsertWorkout(w.ExternalId, src, st, w.DurationMinutes, w.ActivityType ?? "workout", w.DistanceMeters, w.AvgHr, w.Calories, w.TrainingLoad);
-                    count++;
-                }
-            }
-            foreach (var s in req.Samples ?? [])
-            {
-                if (!string.IsNullOrWhiteSpace(s.Metric) && DateTimeOffset.TryParse(s.RecordedAt, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var at))
-                {
-                    health.AddSample(s.Metric, s.Value, s.Unit ?? "", at, src);
-                    count++;
-                }
-            }
-            health.UpdateConnectorState(src.Name(), lastSync: DateTimeOffset.Now, error: "");
-            return Results.Ok(new { ok = true, ingested = count });
-        });
+        HealthApi.MapEngine(api);
     }
 
     /// <summary>

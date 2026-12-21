@@ -26,8 +26,15 @@ public sealed record HealthDailyPatch(
 public interface IHealthConnector
 {
     string Name { get; }
+
+    /// <summary>What the user reads ("Garmin").</summary>
+    string Title { get; }
+
     HealthSource Source { get; }
-    bool Configured { get; }
+
+    /// <summary>Why it can't be fetched from (it isn't connected), for the user; empty when it can.</summary>
+    string Unavailable { get; }
+
     Task<int> SyncAsync(int lookbackDays, CancellationToken ct);
 }
 
@@ -47,12 +54,53 @@ public sealed class HealthStore(DeltaOptions options)
         _ => 1,
     };
 
+    /// <summary>What a source sends isn't a change of the user's or Delta's: the log has only what's typed in.</summary>
+    private static ChangeScope? Copied(HealthSource source) => source == HealthSource.Manual ? null : ChangeScope.Unlogged();
+
+    /// <summary>
+    /// What the user typed in for a day: sets <paramref name="patch"/>, and takes away what they typed before for
+    /// <paramref name="clear"/>. What a source like Garmin has stands.
+    /// </summary>
+    /// <returns>The day (null: nothing is left of it), and the fields that stayed as a source says.</returns>
+    public (HealthDaily? Day, IReadOnlyList<string> Kept) SetByHand(DateOnly day, HealthDailyPatch patch, IReadOnlyCollection<string> clear)
+    {
+        var manual = HealthSource.Manual.Name();
+        using (var db = EngineDb.Open(options))
+        {
+            if (clear.Count > 0 && db.HealthDays.Find(day) is { } row)
+            {
+                var from = ParseSources(row.SourceSummaryJson);
+                foreach (var field in clear.Where(f => from.GetValueOrDefault(f) == manual))
+                {
+                    db.Entry(row).Property(char.ToUpperInvariant(field[0]) + field[1..]).CurrentValue = null;
+                    from.Remove(field);
+                }
+                row.SourceSummaryJson = JsonSerializer.Serialize(from);
+                row.ReadinessNote = ComputeReadinessNote(row);
+                if (from.Count == 0)
+                {
+                    db.HealthDays.Remove(row);
+                }
+                db.SaveChanges();
+            }
+        }
+        var typed = typeof(HealthDailyPatch).GetProperties().Where(p => p.GetValue(patch) is not null).Select(p => char.ToLowerInvariant(p.Name[0]) + p.Name[1..]).ToList();
+        if (typed.Count == 0)
+        {
+            return (Day(day), []);
+        }
+        var before = Day(day) is { } was ? ParseSources(was.SourceSummaryJson) : [];
+        var kept = typed.Where(f => EnumText.Parse<HealthSource>(before.GetValueOrDefault(f)) is { } s && Priority(s) > Priority(HealthSource.Manual)).ToList();
+        return kept.Count == typed.Count ? (Day(day), kept) : (UpsertDaily(day, HealthSource.Manual, patch), kept);
+    }
+
     /// <summary>
     /// Merges <paramref name="patch"/> into <see cref="HealthDaily"/> for <paramref name="day"/> using per-field source
     /// priority. Higher-priority sources win; equal-priority updates refresh in place; lower-priority fills only missing fields.
     /// </summary>
     public HealthDaily UpsertDaily(DateOnly day, HealthSource source, HealthDailyPatch patch, DateTimeOffset? now = null)
     {
+        using var copy = Copied(source);
         using var db = EngineDb.Open(options);
         var row = db.HealthDays.Find(day);
         if (row is null)
@@ -132,6 +180,7 @@ public sealed class HealthStore(DeltaOptions options)
     public HealthWorkout UpsertWorkout(string externalId, HealthSource source, DateTimeOffset start, double durationMinutes,
         string activityType, double? distanceMeters = null, int? avgHr = null, int? calories = null, double? trainingLoad = null)
     {
+        using var copy = Copied(source);
         using var db = EngineDb.Open(options);
         var exact = db.HealthWorkouts.FirstOrDefault(w => w.Source == source && w.ExternalId == externalId);
         if (exact is not null)
@@ -150,7 +199,8 @@ public sealed class HealthStore(DeltaOptions options)
         // Cross-source overlap deduplication: same window (±10 min start, ±20% duration).
         var from = start.AddMinutes(-10);
         var to = start.AddMinutes(10);
-        var overlap = db.HealthWorkouts.Where(w => w.Start >= from && w.Start <= to).AsEnumerable()
+        // (Two from one source are two: it knows its own.)
+        var overlap = db.HealthWorkouts.Where(w => w.Start >= from && w.Start <= to && w.Source != source).AsEnumerable()
             .FirstOrDefault(w => Math.Abs(w.DurationMinutes - durationMinutes) <= Math.Max(3, Math.Max(w.DurationMinutes, durationMinutes) * 0.20));
 
         if (overlap is not null)
@@ -196,6 +246,23 @@ public sealed class HealthStore(DeltaOptions options)
         return row;
     }
 
+    /// <summary>Deletes a workout the user typed in. False: it's from a source, which would only send it again. Null: there's none.</summary>
+    public bool? DeleteWorkout(long id)
+    {
+        using var db = EngineDb.Open(options);
+        if (db.HealthWorkouts.Find(id) is not { } row)
+        {
+            return null;
+        }
+        if (row.Source != HealthSource.Manual)
+        {
+            return false;
+        }
+        db.HealthWorkouts.Remove(row);
+        db.SaveChanges();
+        return true;
+    }
+
     /// <summary>Records an extensible key-value time-series sample (weight, BP, SpO2, caffeine, etc.).</summary>
     public HealthSample AddSample(string metric, double value, string unit, DateTimeOffset recordedAt, HealthSource source)
     {
@@ -213,8 +280,25 @@ public sealed class HealthStore(DeltaOptions options)
         return row;
     }
 
+    /// <summary>Whether the user wants what it sends (until they say otherwise).</summary>
+    public bool Enabled(string connector) => Connector(connector)?.Enabled ?? true;
+
+    public HealthConnectorState? Connector(string connector) => Connectors().FirstOrDefault(c => c.Connector == connector);
+
+    public void SetEnabled(string connector, bool on)
+    {
+        using var db = EngineDb.Open(options);
+        if (db.HealthConnectors.Find(connector) is not { } row)
+        {
+            db.HealthConnectors.Add(row = new HealthConnectorState { Connector = connector });
+        }
+        row.Enabled = on;
+        db.SaveChanges();
+    }
+
     public void UpdateConnectorState(string connector, DateTimeOffset? lastSync = null, string? cursor = null, string? error = null)
     {
+        using var quiet = ChangeScope.Unlogged();
         using var db = EngineDb.Open(options);
         var row = db.HealthConnectors.Find(connector);
         if (row is null)
@@ -290,13 +374,25 @@ public sealed class HealthStore(DeltaOptions options)
             .Take(100)];
     }
 
-    /// <summary>True when today's metrics indicate low recovery (sleep &lt; 6h, sleep score &lt; 60, or Body Battery &lt; 35).</summary>
+    /// <summary>
+    /// True when the day's metrics indicate low recovery (sleep &lt; 6h, sleep score &lt; 60, Body Battery never above 35, or a
+    /// low HRV). Body Battery by its peak, which is what the night gave back: it's low every evening.
+    /// </summary>
     public static bool IsLowReadiness(HealthDaily? today) =>
         today is not null && (
             (today.SleepMinutes is > 0 and < 360)
             || (today.SleepScore is > 0 and < 60)
-            || (today.BodyBatteryNow is > 0 and < 35)
-            || (today.HrvStatus is { Length: > 0 } hrv && hrv.Contains("low", StringComparison.OrdinalIgnoreCase)));
+            || ((today.BodyBatteryHigh ?? today.BodyBatteryNow) is > 0 and < 35)
+            || (Hrv(today) is { } hrv && (hrv.Contains("low", StringComparison.OrdinalIgnoreCase) || hrv.Contains("poor", StringComparison.OrdinalIgnoreCase))));
+
+    /// <summary>The HRV status in words ("Balanced"); null when there's none, which Garmin says as "NONE".</summary>
+    public static string? Hrv(HealthDaily d) => d.HrvStatus?.Trim() is not { Length: > 0 } s || s.Equals("none", StringComparison.OrdinalIgnoreCase) ? null
+        : char.ToUpperInvariant(s[0]) + s[1..].Replace('_', ' ').ToLowerInvariant();
+
+    private const string LowRecovery = "Low recovery — ";
+
+    /// <summary>The note alone, for where being low is shown its own way.</summary>
+    public static string WithoutLow(string note) => note.StartsWith(LowRecovery, StringComparison.Ordinal) ? note[LowRecovery.Length..] : note;
 
     public static string ComputeReadinessNote(HealthDaily d)
     {
@@ -313,7 +409,7 @@ public sealed class HealthStore(DeltaOptions options)
         {
             parts.Add($"Body Battery peak {bh}");
         }
-        if (d.HrvStatus is { Length: > 0 } hrv)
+        if (Hrv(d) is { } hrv)
         {
             parts.Add($"HRV {hrv}" + (d.HrvMs is { } ms ? $" ({ms:0}ms)" : ""));
         }
@@ -329,8 +425,7 @@ public sealed class HealthStore(DeltaOptions options)
         {
             return "";
         }
-        var prefix = IsLowReadiness(d) ? "Low recovery — " : "";
-        return prefix + string.Join(", ", parts);
+        return (IsLowReadiness(d) ? LowRecovery : "") + string.Join(", ", parts);
     }
 
     /// <summary>Compact human-readable health summary for briefs, specialists, and the <c>healthSummary</c> chat tool.</summary>
@@ -346,7 +441,7 @@ public sealed class HealthStore(DeltaOptions options)
         if (recent.Count > 0)
         {
             var latest = recent[0];
-            sb.Append(CultureInfo.InvariantCulture, $"Latest ({latest.Day:ddd MMM d}): {(latest.ReadinessNote.Length > 0 ? latest.ReadinessNote : "metrics recorded")}.\n");
+            sb.Append(CultureInfo.InvariantCulture, $"Latest ({latest.Day:ddd MMM d}): {(ComputeReadinessNote(latest) is { Length: > 0 } note ? note : "metrics recorded")}.\n");
             var sleepDays = recent.Where(d => d.SleepMinutes is > 0).Select(d => d.SleepMinutes!.Value).ToList();
             var stepDays = recent.Where(d => d.Steps is > 0).Select(d => d.Steps!.Value).ToList();
             if (sleepDays.Count > 1)
@@ -365,7 +460,7 @@ public sealed class HealthStore(DeltaOptions options)
             sb.Append(CultureInfo.InvariantCulture, $"Recent workouts ({workouts.Count} in {days}d):\n");
             foreach (var w in workouts.Take(6))
             {
-                var dist = w.DistanceMeters is > 100 and var dm ? $", {dm / 1609.344:0.1} mi" : "";
+                var dist = w.DistanceMeters is > 100 and var dm ? $", {dm / 1609.344:0.0} mi" : "";
                 var hr = w.AvgHr is > 0 and var h ? $", avg HR {h}" : "";
                 sb.Append(CultureInfo.InvariantCulture, $"- {w.Start:ddd MMM d}: {w.ActivityType} ({w.DurationMinutes:0}m{dist}{hr})\n");
             }
@@ -373,7 +468,7 @@ public sealed class HealthStore(DeltaOptions options)
         return sb.ToString().TrimEnd();
     }
 
-    private static Dictionary<string, string> ParseSources(string json)
+    internal static Dictionary<string, string> ParseSources(string json)
     {
         try
         {

@@ -10,12 +10,12 @@ public sealed record GarminLoginResult(bool Ok, bool MfaRequired = false, string
 /// <summary>
 /// Garmin Connect health connector: invokes <c>Scripts/garmin_sync.py</c> (using <c>garth</c> + <c>garminconnect</c> in
 /// Delta's existing Python venv, same subprocess pattern as <see cref="Transcriber"/>) with OAuth tokens stored under
-/// <c>&lt;data&gt;\garmin\</c>. Polls early morning (post-wake) and every 2 hours during the day.
+/// <c>&lt;data&gt;\garmin\</c>. <see cref="HealthSync"/> says when.
 /// </summary>
-public sealed class GarminConnector(DeltaOptions options, HealthStore health, ILogger<GarminConnector> log)
-    : Job, IHealthConnector
+public sealed class GarminConnector(DeltaOptions options, HealthStore health) : IHealthConnector
 {
     public string Name => "garmin";
+    public string Title => "Garmin";
     public HealthSource Source => HealthSource.Garmin;
 
     public static string TokenDirectory(DeltaOptions options) => options.DataPath("garmin");
@@ -36,7 +36,8 @@ public sealed class GarminConnector(DeltaOptions options, HealthStore health, IL
     private string Python => PythonPath(options);
     private static string Script => ScriptPath;
 
-    public bool Configured => options.Engine && HasPython(options) && HasTokens(options);
+    public string Unavailable => !options.Engine || !HasTokens(options) ? "Garmin isn't connected."
+        : HasPython(options) ? "" : "Delta's Python environment isn't set up, so Garmin can't be read. Re-run install-service.ps1 as Administrator.";
 
     /// <summary>
     /// Headless sign-in or token import driven by Settings → Workspaces → Connectors (passes credentials on stdin, never argv).
@@ -129,32 +130,11 @@ public sealed class GarminConnector(DeltaOptions options, HealthStore health, IL
         }
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        await Task.Delay(TimeSpan.FromMinutes(3), stoppingToken);
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                if (Configured)
-                {
-                    await SyncAsync(3, stoppingToken);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogWarning(ex, "Garmin Connect sync failed.");
-                health.UpdateConnectorState(Name, error: ex.Message);
-            }
-            await Task.Delay(TimeSpan.FromHours(2), stoppingToken);
-        }
-    }
-
     public async Task<int> SyncAsync(int lookbackDays, CancellationToken ct)
     {
-        if (!Configured)
+        if (Unavailable is { Length: > 0 } why)
         {
-            return 0;
+            throw new InvalidOperationException(why);
         }
         var outFile = Path.Combine(Path.GetTempPath(), $"delta-garmin-{Guid.NewGuid():N}.json");
         try
@@ -174,20 +154,19 @@ public sealed class GarminConnector(DeltaOptions options, HealthStore health, IL
 
             using var proc = Process.Start(start) ?? throw new InvalidOperationException("Couldn't start Python for Garmin sync.");
             using var kill = ct.Register(() => { try { proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } });
+            var printed = proc.StandardOutput.ReadToEndAsync(ct);  // read, or a full pipe would stop it
             var stderr = await proc.StandardError.ReadToEndAsync(ct);
             await proc.WaitForExitAsync(ct);
+            await printed;
             if (proc.ExitCode != 0 || !File.Exists(outFile))
             {
-                var err = string.IsNullOrWhiteSpace(stderr) ? $"exit code {proc.ExitCode}" : Quarantine.Clip(stderr.Trim(), 300);
-                health.UpdateConnectorState(Name, error: err);
-                throw new InvalidOperationException($"garmin_sync.py failed: {err}");
+                // The last line says what went wrong; those before it are where in the script.
+                var last = stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
+                throw new InvalidOperationException(last is null ? $"Reading Garmin failed (exit code {proc.ExitCode})." : Quarantine.Clip(last, 300));
             }
 
             var json = await File.ReadAllTextAsync(outFile, ct);
-            var count = IngestJson(health, json);
-            health.UpdateConnectorState(Name, lastSync: DateTimeOffset.Now, error: "");
-            log.LogInformation("Garmin Connect synced {Count} record(s).", count);
-            return count;
+            return IngestJson(health, json);
         }
         finally
         {
