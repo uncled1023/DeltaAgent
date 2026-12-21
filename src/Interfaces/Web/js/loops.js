@@ -1,6 +1,6 @@
 // Loops: what you owe people and what you're waiting on, from every source. Each one opens in place to be
 // rewritten (what, who, which way), given a due date, snoozed, closed or deleted.
-import { api, engineApi, ownerOf, localOf, noteHref, h, icon, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, confirmDialog, field, autogrow, calendarDay, today, age, placeholder, SignedOut } from './ui.js';
+import { api, engineApi, ownerOf, localOf, noteHref, h, icon, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, confirmDialog, field, autogrow, calendarDay, today, age, placeholder, whileSaving, SignedOut } from './ui.js';
 import * as seal from './seal.js';
 
 const TABS = [
@@ -93,6 +93,7 @@ async function loadNoticed() {
         i.correctable ? button('Correct', { icon: 'edit', kind: 'ghost small', onclick: async () => { if (await correctInsight(i)) setTimeout(() => loadNoticed(), 45000); } }) : null,
         i.id != null || i.gid ? button('Talk about it', { icon: 'chat', kind: 'ghost small', onclick: async () => { if (await talkAbout(i)) loadNoticed(); } }) : null,
         button('Never again', { icon: 'delete', kind: 'ghost small', onclick: () => react(i, 'mute', 'Delta won’t mention it again.') })))));
+  whileSaving('loops-noticed', shown, loadNoticed, els.noticed);
 }
 
 async function load() {
@@ -104,10 +105,15 @@ async function load() {
     ]);
     render();
     seal.openCards(all, render);  // a Sealed workspace's, on an approved browser: what and who
+    savingLoops();
   } catch (e) {
     if (!(e instanceof SignedOut)) placeholder(els.list, `Couldn't load loops: ${e.message}`, 'bad');
   }
 }
+
+// A change on its way to a workspace: looked at again until it's there; not while one is open in the editor (that would lose
+// what's typed), which waits for the next look.
+const savingLoops = () => whileSaving('loops', all, () => openId === null ? load() : savingLoops(), els.list);
 
 // A snooze is a day ("2026-12-12": back at its start) or a time ("2026-12-12T09:00", from Later… on a notification or the
 // review); both compare as text against the local time now.

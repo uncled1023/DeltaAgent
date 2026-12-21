@@ -1,6 +1,6 @@
 // Money: the cash plan, the cards and their promotions, what's coming, what Delta noticed about money, and what recurs.
 // From Monarch (synced daily) and the cards' emails; card terms Monarch doesn't have are edited here (or told to Delta in chat).
-import { api, engineApi, workspacePicker, chosenWorkspace, workspaceTitle, h, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, field, day, placeholder, SignedOut } from './ui.js';
+import { api, engineApi, workspacePicker, chosenWorkspace, workspaceTitle, h, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, field, day, placeholder, whileSaving, SignedOut } from './ui.js';
 import { workspaceName } from './loops.js';
 
 let els;
@@ -209,6 +209,7 @@ async function loadNoticed() {
         i.correctable ? button('Correct', { icon: 'edit', kind: 'ghost small', onclick: async () => { if (await correctInsight(i)) setTimeout(() => loadNoticed(), 45000); } }) : null,
         i.id != null || i.gid ? button('Talk about it', { icon: 'chat', kind: 'ghost small', onclick: async () => { if (await talkAbout(i)) loadNoticed(); } }) : null))),
   ] : []));
+  whileSaving('money-noticed', items, loadNoticed, els.noticed);
 }
 
 // ---- what recurs ---------------------------------------------------------------------------------------------------

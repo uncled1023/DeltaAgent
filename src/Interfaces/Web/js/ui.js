@@ -273,6 +273,31 @@ export async function attempt(what, task) {
   try { await task(); return true; } catch (e) { if (!(e instanceof SignedOut)) toast(`${what}: ${e.message}`); return false; }
 }
 
+// ---- saving… ----------------------------------------------------------------------------------
+
+const saving = new Map();  // a part of a page → its next look
+
+/**
+ * A change on its way to another workspace shows as "saving…" (the row's pending) until that workspace has it, a second or
+ * so later, or once it's back online: while any row shown is pending, the part (key) loads again, soon and then less often
+ * (1, 2, 4, 8 s, then every 30 s). It stops once nothing is pending or the part isn't on screen (its page shows it afresh).
+ * A newer load of the same part takes over from the last; one the user caused (another click) starts again from 1 s.
+ */
+export function whileSaving(key, rows, reload, el) {
+  const last = saving.get(key);
+  clearTimeout(last?.timer);
+  if (!rows.some(r => r?.pending)) { saving.delete(key); return; }
+  const next = { tries: last?.looked ? last.tries + 1 : 1, looked: false };
+  const look = () => {
+    if (!el?.isConnected || el.closest('[hidden]')) { saving.delete(key); return; }
+    if (document.hidden) { next.timer = setTimeout(look, 5000); return; }  // the tab's in the background: when it's back
+    next.looked = true;
+    reload();
+  };
+  next.timer = setTimeout(look, Math.min(1000 * 2 ** (next.tries - 1), 30000));
+  saving.set(key, next);
+}
+
 // ---- dialogs --------------------------------------------------------------------------------
 
 /**

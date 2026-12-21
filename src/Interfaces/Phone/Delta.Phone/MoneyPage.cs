@@ -14,6 +14,7 @@ public sealed class MoneyPage : ContentPage
 {
     private readonly DeltaClient _delta;
     private readonly VerticalStackLayout _content = new() { Padding = new Thickness(16, 8, 16, 28), Spacing = 10 };
+    private readonly SavingLook _saving = new();
 
     public MoneyPage(DeltaClient delta)
     {
@@ -32,6 +33,12 @@ public sealed class MoneyPage : ContentPage
     {
         base.OnAppearing();
         await LoadAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _saving.Stop();
     }
 
     private async Task LoadAsync()
@@ -65,6 +72,7 @@ public sealed class MoneyPage : ContentPage
             AddCards(plan);
         }
         AddNoticed(noticed);
+        _saving.After(noticed, LoadAsync);  // a reaction on its way to another workspace: looked at again until it's there
         if (plan is not null)
         {
             AddComing(plan);

@@ -2,7 +2,7 @@
 // and today's mail from the USPS scans, from every workspace. #packages/<key> is one package: its card, what to do, and its
 // history (key: Delta's own number, or another workspace's global id; that one's history stays in its workspace).
 // The cards are worked out by Delta, so this page, the app and chat say the same thing.
-import { api, engineApi, chosenWorkspace, h, icon, button, toast, attempt, confirmDialog, placeholder, day, SignedOut } from './ui.js';
+import { api, engineApi, chosenWorkspace, h, icon, button, toast, attempt, confirmDialog, placeholder, day, whileSaving, SignedOut } from './ui.js';
 import { shrink } from './attach.js';
 import { workspaceName } from './loops.js';
 
@@ -29,6 +29,7 @@ async function showList() {
   try {
     data = await api('GET', '/packages?days=3');
     renderList();
+    whileSaving('packages', data.packages, () => { if (!location.hash.startsWith('#packages/')) showList(); }, els.body);
   } catch (e) {
     if (!(e instanceof SignedOut)) placeholder(els.body, `Couldn't load: ${e.message}`, 'bad');
   }
@@ -71,9 +72,10 @@ export function summary(p) {
 
 // ---- one package --------------------------------------------------------------------------------------
 
-async function showPackage(id) {
+/** One package; again (quiet: without "Loading…" first) while a change to it is on its way to its workspace. */
+async function showPackage(id, quiet = false) {
   els.head.replaceChildren(h('a', { class: 'btn ghost small back-link', href: '#packages' }, icon('back', 18), h('span', { text: 'Packages' })));
-  placeholder(els.body, 'Loading…');
+  if (!quiet) placeholder(els.body, 'Loading…');
   let p;
   try {
     p = await api('GET', `/packages/${encodeURIComponent(id)}`);
@@ -120,6 +122,8 @@ async function showPackage(id) {
       h('h1', { class: 'package-title', text: c.title }), c.subtitle ? h('p', { class: 'secondary', text: c.subtitle }) : null, chip(c), steps, tiles, ...notes),
     actions.length ? h('div', { class: 'package-actions' }, ...actions) : null,
     history.length ? h('div', { class: 'card' }, h('h2', { text: 'Updates' }), h('div', { class: 'events' }, ...history)) : null));
+  const here = location.hash;  // only while it's still the package open
+  whileSaving('package', [c], () => { if (location.hash === here) showPackage(id, true); }, els.body);
 }
 
 const tile = (label, value, sub) => h('div', { class: 'tile' }, h('span', { class: 'hint', text: label }), h('span', { class: 'tile-value', text: value }),

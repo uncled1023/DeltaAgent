@@ -445,7 +445,9 @@ The rules above are kept by code, not by care:
 - **Commands** are safe to apply twice. One the workspace couldn't do just
   now is tried again, later each time; one it can't do, or not taken in a
   week, is shown on Today. A done command stays pending until the records that
-  carry the change have come.
+  carry the change have come. A page showing a pending item ("saving…") loads
+  again on its own until it isn't: after 1, 2, 4 and 8 seconds, then every
+  30 seconds, while it's on screen.
 - **A record Delta can't take** (a kind it doesn't know, text from a Sealed
   workspace, a label it may not hold) is skipped and the rest taken; the
   settings check shows why, never what.

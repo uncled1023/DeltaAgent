@@ -13,6 +13,7 @@ public sealed class PackagesPage : ContentPage
 {
     private readonly DeltaClient _delta;
     private readonly VerticalStackLayout _content = new() { Padding = new Thickness(16, 8, 16, 28), Spacing = 10 };
+    private readonly SavingLook _saving = new();
 
     public PackagesPage(DeltaClient delta)
     {
@@ -41,6 +42,12 @@ public sealed class PackagesPage : ContentPage
         await LoadAsync();
     }
 
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _saving.Stop();
+    }
+
     private async Task LoadAsync()
     {
         JsonObject? data;
@@ -56,6 +63,7 @@ public sealed class PackagesPage : ContentPage
         }
         _content.Children.Clear();
         var cards = (data?["packages"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        _saving.After(cards, LoadAsync);  // a change on its way to another workspace: looked at again until it's there
         var waiting = cards.Where(c => (bool?)c["waiting"] == true).ToList();
         var rest = cards.Except(waiting).ToList();
         if (cards.Count == 0)
@@ -149,6 +157,7 @@ public sealed class PackagePage : ContentPage
     private readonly DeltaClient _delta;
     private readonly string _id;
     private readonly VerticalStackLayout _content = new() { Padding = new Thickness(16, 8, 16, 28), Spacing = 12 };
+    private readonly SavingLook _saving = new();
 
     /// <param name="id">The card's key: Delta's own package's number, or another workspace's global id.</param>
     public PackagePage(DeltaClient delta, string id, string title)
@@ -165,6 +174,12 @@ public sealed class PackagePage : ContentPage
     {
         base.OnAppearing();
         await LoadAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _saving.Stop();
     }
 
     private async Task LoadAsync()
@@ -186,6 +201,7 @@ public sealed class PackagePage : ContentPage
             _content.Children.Add(TripUi.Note("This package isn't there any more."));
             return;
         }
+        _saving.After([card], LoadAsync);  // a change on its way to its workspace: looked at again until it's there
         var top = new VerticalStackLayout { Spacing = 12 };
         top.Children.Add(PackageUi.Head(card));
         top.Children.Add(PackageUi.Steps(card));
