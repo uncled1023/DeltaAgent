@@ -12,6 +12,12 @@
     <ProjectReference Include="..\..\src\Core\Delta.Agent\Delta.Agent.csproj" />
   </ItemGroup>
 
+  <!-- Four at a time (xunit.runner.json), not one for each core: every test opens SQLite databases of its own, and on a machine with
+       many cores they mostly wait on each other's locks (16 at once: slower than 4, and five times the CPU). -->
+  <ItemGroup>
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
