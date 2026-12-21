@@ -1494,6 +1494,9 @@ api.MapPost("/specialists/{name}/undo", (string name, DeltaOptions o) =>
 // Life profile and goals: GoalsApi.cs.
 GoalsApi.Map(api);
 
+// Finding any workspace's item by its words, for links (a goal's): Picture/ItemSearch.cs.
+Delta.Agent.Picture.ItemSearch.Map(api);
+
 // Windows Desktop coarse ambient focus presence (never window titles or screen contents).
 api.MapGet("/presence/desktop", (DesktopPresence presence) => Results.Ok(new
 {

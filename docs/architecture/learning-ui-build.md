@@ -24,7 +24,35 @@ Rules for every stage:
   endpoint (same style as `Phase*Tests.cs`). Tick an item when it is
   committed.
 - The **desktop app gets every page for free** (WebView2 shows the site).
-  The **phone** uses native pages, so its work is a separate stage at the end.
+- **The phone gets each stage in the same branch.** The phone uses native
+  pages (`src/Interfaces/Phone/Delta.Phone`, code-only MAUI). A stage isn't
+  done until its phone page is.
+  - Management screens call the same routes directly through `DeltaClient`,
+    as lessons, people notes, cards and tuning do. Their reads are saved for
+    offline use.
+  - Only changes that must work with no signal go through the sync journal
+    (`Sync.cs` kinds). None in this plan need to, so none are added.
+  - New pages open from the More sheet (`AppShell.ShowMoreMenu`).
+
+The pattern every stage follows (settled by the review of stage A):
+
+- **Stores own the rules.** Clipping lengths, checking that a child belongs to
+  its parent, and "nothing changed, so nothing is written" live in the store,
+  so chat, the website and the phone all get them. Routes only read the
+  request and pick the status code.
+- **Pages send only what changed.** A form that was open doesn't put back
+  something changed meanwhile in chat or on the phone.
+- **A redraw never loses typing.** Unsaved text is kept in drafts (or the page
+  is patched in place) when something next to it changes.
+- **Routes return data, not prompt text.** Text written for a brief stays in
+  the brief.
+- **Links are real global ids** (`owner:kind:id`), chosen with the shared
+  `pickItem` (over `GET /items/search`) and opened with `itemHref`.
+- **Every route is tested over HTTP** on a loopback server
+  (`GoalsRoutesTests.cs`), including the JSON names and refusals.
+- **A delete either asks first or can be undone.**
+- Hub route files hold hub data only. Engine data goes in `EngineApi`, with a
+  `/delta` copy where the hub has its own.
 
 Where data lives decides how a page reaches it:
 
@@ -34,6 +62,9 @@ Where data lives decides how a page reaches it:
 | Actions, autonomy, playbooks | LocalDb (hub **and** each engine) | engine **plus** a `/delta/...` hub copy (like `MapHabits`) | `engineApi` + "Delta" choice in the picker |
 | Wellness, outbox, calendar blocks, relations, styles | EngineDb | engine | `engineApi` |
 | Curation, routing, vocabulary, specialists, suggestions, tuning | LocalDb (hub) | hub | `api` |
+
+Order of work: A → (review) → G-A → B + G-B → C + G-C → D (with D3b) + G-D →
+E + G-E → F + G-F.
 
 ## Navigation
 
@@ -52,8 +83,9 @@ on an existing page:
 - [x] **A1. Goals API** (`Goals/GoalsApi.cs`, hub). Code that's missing:
   - `Goals.Delete` (hard delete, with milestones and links going with it);
   - `UpdateMilestone` (title, due) and `DeleteMilestone`;
-  - a way to clear `TargetDate`: `Update` takes `Optional<DateOnly?>`, or
-    a `clearTargetDate` flag.
+  - a way to clear `TargetDate`: a `clearTargetDate` flag on `Update`;
+  - `Review`: per goal, what's overdue, what's next and whether it stalled.
+    The brief's `WeeklyReviewSummary` is written from it.
 
   Routes:
   - `GET /goals?status=`
@@ -75,17 +107,20 @@ on an existing page:
   - Milestones are a checklist: add, rename, set a due date, done / skip,
     delete.
   - Linked items appear as chips that open the item (loop, note, trip and
-    so on). "Link…" searches `/notebook/relevant`.
-  - The weekly review text sits at the top.
+    so on). "Link…" searches every workspace through `GET /items/search`
+    (`Picture/ItemSearch.cs`).
+  - The weekly review sits at the top.
 - [x] **A3. Life profile panel** on the same page ("Right now"): four fields
   that save on change.
   - A small "you edited this" mark on each user-edited field, with "Let
     Delta update it" to clear the mark.
-  - The time Delta last refreshed it, and a **Refresh now** button (`POST
+  - The time Delta last refreshed it (`Refreshed`, apart from `Updated`, which
+    a hand edit moves too), and a **Refresh now** button (`POST
     /life-profile/refresh`, which shows the 503 "background paused" state).
   - API change: `PUT /life-profile` also takes `release: [field]`, to drop a
     user-edited mark without clearing the text.
-- [x] **A4. Tests:** every route; a milestone round trip; a delete cascades;
+- [x] **A4. Tests:** every route over HTTP, except the refresh (it needs a
+  model); a milestone round trip; a delete cascades;
   clearing the target date; releasing a field lets `RefreshAsync` rewrite
   it.
 
@@ -205,8 +240,31 @@ picker. The picker includes "Delta" for the hub's own LocalDb.
     /people/relations/{id}`, and `GET|PUT /people/{name}/style`.
   - Add `relations` and `style` to `PersonProfile` so the page needs only
     one load.
-  - *Open question (below):* nothing in Delta proposes relations or styles
-    yet.
+- [ ] **D3b. Delta proposes relations and styles.** Today nothing calls
+  `AddRelation`, `SetStyle` or `DecideRelation`. The People job reads each
+  person's new messages with one model call (`People.ReadAsync`); this adds
+  two things to that same call:
+  - **`relations`:** `{relation, other, why}`, only for relationships the
+    messages state in so many words. This keeps the job's existing rule
+    against working out who's related to whom from hints. They're written
+    with `AddRelation(source: Texts|Email)`, so they arrive **pending**.
+    The `why` (the evidence) is stored on a new `PersonRelation.Why`
+    column.
+  - **`style`:** the five style fields, as observed. They fill only the
+    fields the user hasn't edited. `PersonStyle` gets `UserEditedFields`,
+    which works the same way as the life profile (EF migration): a field
+    the user edits is never overwritten, and "Let Delta update it" releases
+    it.
+  - The other person in a relation is resolved through `Contacts.NameFor`,
+    so "my sister Robin" points at the same person as the contact card.
+  - Bump `People.NoteVersion`, so people already read are read again once
+    under the new rules (the existing versioned re-read).
+  - Pending relations show on the person's page with Keep / Turn down, and
+    in the Notebook's pending people count.
+  - Tests: a stated relation is proposed as pending and a hinted one isn't
+    (prompt contract, checked with a stubbed model answer); a user-edited
+    style field survives a learned update; a turned-down relation isn't
+    proposed again.
 - [ ] **D4. How I work:** a "Run tuning now" button (`POST /tuning/run`).
   Show tuning trials next to the changes.
 - [ ] **D5. Tests:** the specialists GET shape; a brief edit writes history
@@ -249,19 +307,27 @@ picker. The picker includes "Delta" for the hub's own LocalDb.
   - "Goals this week": milestones due within 7 days.
   - The readiness line (C3).
 
-## G. Phone (native pages)
+## G. Phone (native pages, one per stage)
 
-- [ ] **G1.** Native pages, the same as the web ones, in the order Actions →
-  Goals → Wellness → the Notebook additions, all using the same
-  endpoints. This is planned separately once A–F are done.
+Each stage's phone page lands with that stage. All of them use the same
+routes as the web pages, through `DeltaClient`.
 
-## Open questions
+- [ ] **G-A. Goals** (`GoalsPage.cs`, under More):
+  - goals by status, each opening to a sheet with its fields, a milestone
+    checklist (tap to tick) and links;
+  - "Right now" as four fields with "changed by you" marks.
+- [ ] **G-B. Actions:** the queue (approve, cancel with countdown, undo),
+  autonomy tiers, playbooks (list, enable, run now, edit), and sending.
+- [ ] **G-C. Wellness:** the today strip, trend charts (`GraphicsView`),
+  workouts and sources.
+- [ ] **G-D. Notebook:** auto-kept with undo, Desks, and person relations
+  and style on `PeoplePage`.
+- [ ] **G-E. Learning:** the Settings › Delta › Learning screens.
+- [ ] **G-F. Today:** the same cards as the web.
 
-1. **Person relations and styles are never written by Delta.** Nothing calls
-   `AddRelation`, `SetStyle` or `DecideRelation`. D3 lets the user fill them
-   in by hand. Should Delta also *propose* them (the People job writes
-   relations as `pending` and styles from message history), as a stage
-   in this branch?
-2. **Phone pages in this branch or later?** Stage G is written as later.
-3. **Navigation:** three new top-level pages (Goals, Actions, Wellness), as
-   above, or fewer, e.g. Goals under Notebook?
+## Decided (2026-12-21)
+
+- Delta proposes relations and styles (D3b), in this branch.
+- Phone pages are built in this branch, with each stage (G).
+- Navigation: the three new top-level pages (Goals, Actions, Wellness), under
+  More on phones.

@@ -826,8 +826,8 @@ mark { background: rgba(143, 157, 255, .28); color: var(--text); border-radius: 
 .goals-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
 .goals-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .goals-side { display: flex; flex-direction: column; gap: 16px; }
-.goals-review summary { cursor: pointer; font: 700 15px/20px var(--font); }
-.goals-review p { margin: 10px 0 0; white-space: pre-line; }
+.goals-review h2 { margin: 0; font: 700 15px/20px var(--font); }
+.goals-review .item-main { padding: 0; }
 .goal .item-main { gap: 4px; }
 .goal-progress { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .goal-progress progress { width: 140px; height: 6px; border: 0; border-radius: 3px; background: var(--field); appearance: none; overflow: hidden; }
@@ -848,8 +848,8 @@ mark { background: rgba(143, 157, 255, .28); color: var(--text); border-radius: 
 .goal-link a:hover { text-decoration: underline; }
 .chip-x { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; opacity: .7; }
 .chip-x:hover { opacity: 1; background: var(--hover); }
-.link-choices { max-height: 50vh; margin-top: 12px; overflow-y: auto; }
-.link-choice { width: 100%; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.pick-list { max-height: 50vh; margin-top: 12px; overflow-y: auto; }
+.pick-item { width: 100%; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .life-profile .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .life-profile h2 { margin: 0; font: 700 15px/20px var(--font); }
 .stack.tight { gap: 4px; margin-top: 0; }

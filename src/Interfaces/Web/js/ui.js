@@ -349,6 +349,58 @@ export function confirmDialog(title, message, { ok = 'OK', danger = false } = {}
   }).then(v => v === true);
 }
 
+// ---- items in any workspace ----------------------------------------------------------------------------
+
+/** The icon for a kind of item (a global id's middle part). */
+export const ITEM_ICON = { loop: 'loops', note: 'note', booking: 'flight', person: 'person', package: 'package' };
+
+/** Where an item opens on this website, by its global id ("hgc:loop:450"); null when no page shows it. */
+export function itemHref(gid) {
+  const [owner, kind, ...rest] = String(gid ?? '').split(':');
+  const local = rest.join(':');
+  if (!local) return null;
+  if (kind === 'loop') return '#loops';
+  if (kind === 'note') return `#notes/${encodeURIComponent(local)}/${encodeURIComponent(owner)}`;
+  if (kind === 'booking') return '#trips';
+  if (kind === 'person') return '#notebook';
+  if (kind === 'package') return `#packages/${encodeURIComponent(gid)}`;
+  return null;
+}
+
+/**
+ * Choose an item from any workspace (GET /items/search, over the picture): a dialog that searches as you type. kinds limits
+ * what's offered ("loop", "note", "booking", "person", "package"); exclude leaves out global ids already chosen. Resolves to
+ * { gid, kind, owner, title, sub } or undefined.
+ */
+export function pickItem({ title, kinds = [], exclude = [], placeholder: hint = 'Search loops, notes, bookings, people, packages' }) {
+  const taken = new Set(exclude);
+  const search = h('input', { type: 'search', attrs: { placeholder: hint, 'aria-label': 'Search', autocomplete: 'off' } });
+  const list = h('div', { class: 'list pick-list', attrs: { 'aria-live': 'polite' } });
+  let close, latest = 0, typing = 0;
+  const look = async () => {
+    const mine = ++latest;
+    const params = new URLSearchParams({ q: search.value.trim() });
+    if (kinds.length) params.set('kinds', kinds.join(','));
+    let items;
+    try {
+      items = (await api('GET', `/items/search?${params}`)).items;
+    } catch (e) {
+      if (mine === latest && !(e instanceof SignedOut)) placeholder(list, `Couldn't search: ${e.message}`, 'bad');
+      return;
+    }
+    if (mine !== latest) return;  // a newer search is on its way
+    const shown = items.filter(i => !taken.has(i.gid));
+    if (!shown.length) { placeholder(list, search.value.trim() ? 'Nothing matches.' : 'Nothing to choose yet.'); return; }
+    list.replaceChildren(...shown.map(i => h('button', { class: 'item item-row pick-item', type: 'button', onclick: () => close(i) },
+      icon(ITEM_ICON[i.kind] ?? 'info', 18),
+      h('span', { class: 'item-main static' }, h('span', { class: 'item-title normal', text: i.title }), i.sub ? h('span', { class: 'item-sub', text: i.sub }) : null),
+      h('span', { class: 'hint', text: workspaceTitle(i.owner) }))));
+  };
+  search.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(look, 200); });
+  look();
+  return dialog({ title, wide: true, closer: c => { close = c; }, body: [search, list] });
+}
+
 /** A labelled field: label, control, optional hint; "yours" marks a field you changed by hand. */
 /** Where a page sits, each step but the last a link back to it: Settings › Workspaces › Personal. */
 export function breadcrumb(steps) {

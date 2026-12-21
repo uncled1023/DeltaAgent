@@ -1586,6 +1586,9 @@ namespace Delta.Agent.Data.Migrations.Delta
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Refreshed")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Updated")
                         .IsRequired()
                         .HasColumnType("TEXT");

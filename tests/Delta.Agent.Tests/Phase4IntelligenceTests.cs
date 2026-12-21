@@ -89,7 +89,7 @@ public sealed class Phase4IntelligenceTests : IDisposable
         var g = goals.Create("Run spring half marathon", "Build aerobic base", new DateOnly(2027, 4, 15), GoalPriority.High);
         var m1 = goals.AddMilestone(g.Id, "Complete 10-mile long run", new DateOnly(2026, 12, 10))!;  // overdue
         var m2 = goals.AddMilestone(g.Id, "Register for race", new DateOnly(2027, 1, 15))!;
-        Assert.True(goals.SetMilestoneStatus(m2.Id, MilestoneStatus.Done));
+        Assert.True(goals.SetMilestoneStatus(g.Id, m2.Id, MilestoneStatus.Done));
         var link = goals.Link(g.Id, "personal:loop:42", "Book travel hotel");
         Assert.NotNull(link);
 

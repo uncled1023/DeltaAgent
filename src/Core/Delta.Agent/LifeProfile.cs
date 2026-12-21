@@ -32,12 +32,16 @@ public sealed class StoredLifeProfile
     /// <summary>Comma-separated field names manually edited by the user, preserved during automated weekly synthesis.</summary>
     public string UserEditedFields { get; set; } = "";
 
+    /// <summary>When anything in it last changed, by the user or by Delta.</summary>
     public DateTimeOffset Updated { get; set; }
+
+    /// <summary>When Delta last rewrote it from what it learned (<see cref="LifeProfile.RefreshAsync"/>); null: never.</summary>
+    public DateTimeOffset? Refreshed { get; set; }
 }
 
 /// <summary>Snapshot of the living "State of Life" profile.</summary>
 public sealed record LifeProfileSnapshot(string ActivePriorities, string CurrentLoad, string DecisionHeuristics,
-    string CommunicationPreferences, DateTimeOffset Updated, IReadOnlySet<string> UserEditedFields)
+    string CommunicationPreferences, DateTimeOffset Updated, IReadOnlySet<string> UserEditedFields, DateTimeOffset? Refreshed = null)
 {
     public bool IsEmpty => string.IsNullOrWhiteSpace(ActivePriorities)
         && string.IsNullOrWhiteSpace(CurrentLoad)
@@ -79,39 +83,41 @@ public sealed class LifeProfile(DeltaOptions options, ThreadStore thread, Sugges
         return row is null ? Empty() : ToSnapshot(row);
     }
 
-    /// <summary>Updates one or more fields (when <paramref name="byUser"/> is true, marks edited fields so weekly synthesis preserves them).</summary>
+    /// <summary>
+    /// Changes fields; a null one is left as it is. By the user (<paramref name="byUser"/>), a field set is marked theirs, so
+    /// Delta's refreshes leave it alone, and a field cleared or named in <paramref name="release"/> is given back to Delta (its
+    /// text stays). By Delta, fields the user made theirs are skipped, and the time of the refresh is kept. Nothing is written
+    /// when nothing differs.
+    /// </summary>
     public LifeProfileSnapshot Update(string? activePriorities = null, string? currentLoad = null,
-        string? decisionHeuristics = null, string? communicationPreferences = null, bool byUser = true)
+        string? decisionHeuristics = null, string? communicationPreferences = null, bool byUser = true, IEnumerable<string>? release = null)
     {
         if (options.Engine)
         {
             return Empty();
         }
         using var db = DeltaDb.Open(options);
-        var row = db.LifeProfiles.Find(StoredLifeProfile.Only);
-        if (row is null)
-        {
-            row = new StoredLifeProfile { Id = StoredLifeProfile.Only };
-            db.LifeProfiles.Add(row);
-        }
+        var row = db.LifeProfiles.Find(StoredLifeProfile.Only) ?? new StoredLifeProfile { Id = StoredLifeProfile.Only };
         var edited = ParseEdited(row.UserEditedFields);
+        var changed = false;
 
-        void Apply(string field, string? incoming, Action<string> set)
+        void Apply(string field, string? incoming, Func<string> get, Action<string> set)
         {
-            if (incoming is null)
+            if (incoming is null || (!byUser && edited.Contains(field)))
             {
-                return;
+                return;  // unchanged, or the user's own (a refresh leaves it alone)
             }
-            if (!byUser && edited.Contains(field))
+            var text = Quarantine.Clip(incoming.Trim(), 600);
+            if (text != get())
             {
-                return;  // Respect user-edited fields during automated refreshes.
+                set(text);
+                changed = true;
             }
-            set(Quarantine.Clip(incoming.Trim(), 600));
             if (byUser)
             {
-                if (string.IsNullOrWhiteSpace(incoming))
+                if (text.Length == 0)
                 {
-                    edited.Remove(field);  // Clearing a field lets Delta synthesize it again.
+                    edited.Remove(field);  // clearing a field lets Delta write it again
                 }
                 else
                 {
@@ -120,12 +126,33 @@ public sealed class LifeProfile(DeltaOptions options, ThreadStore thread, Sugges
             }
         }
 
-        Apply("activePriorities", activePriorities, v => row.ActivePriorities = v);
-        Apply("currentLoad", currentLoad, v => row.CurrentLoad = v);
-        Apply("decisionHeuristics", decisionHeuristics, v => row.DecisionHeuristics = v);
-        Apply("communicationPreferences", communicationPreferences, v => row.CommunicationPreferences = v);
-        row.UserEditedFields = string.Join(',', edited.Order(StringComparer.Ordinal));
-        row.Updated = DateTimeOffset.Now;
+        Apply("activePriorities", activePriorities, () => row.ActivePriorities, v => row.ActivePriorities = v);
+        Apply("currentLoad", currentLoad, () => row.CurrentLoad, v => row.CurrentLoad = v);
+        Apply("decisionHeuristics", decisionHeuristics, () => row.DecisionHeuristics, v => row.DecisionHeuristics = v);
+        Apply("communicationPreferences", communicationPreferences, () => row.CommunicationPreferences, v => row.CommunicationPreferences = v);
+        if (byUser && release is not null)
+        {
+            edited.ExceptWith(release);
+        }
+        var marks = string.Join(',', edited.Order(StringComparer.Ordinal));
+        var marksChanged = marks != row.UserEditedFields;
+        if (!changed && !marksChanged && byUser)
+        {
+            return ToSnapshot(row);
+        }
+        if (db.Entry(row).State == EntityState.Detached)
+        {
+            db.LifeProfiles.Add(row);
+        }
+        row.UserEditedFields = marks;
+        if (changed)
+        {
+            row.Updated = DateTimeOffset.Now;
+        }
+        if (!byUser)
+        {
+            row.Refreshed = DateTimeOffset.Now;
+        }
         db.SaveChanges();
         return ToSnapshot(row);
     }
@@ -133,27 +160,8 @@ public sealed class LifeProfile(DeltaOptions options, ThreadStore thread, Sugges
     /// <summary>The fields a person can edit, by their JSON names.</summary>
     public static readonly IReadOnlyList<string> Fields = ["activePriorities", "currentLoad", "decisionHeuristics", "communicationPreferences"];
 
-    /// <summary>
-    /// Gives fields back to Delta: drops their user-edited marks and keeps the text, so the next refresh may rewrite them.
-    /// Unknown names are ignored.
-    /// </summary>
-    public LifeProfileSnapshot Release(IEnumerable<string> fields)
-    {
-        if (options.Engine)
-        {
-            return Empty();
-        }
-        using var db = DeltaDb.Open(options);
-        if (db.LifeProfiles.Find(StoredLifeProfile.Only) is not { } row)
-        {
-            return Empty();
-        }
-        var edited = ParseEdited(row.UserEditedFields);
-        edited.ExceptWith(fields);
-        row.UserEditedFields = string.Join(',', edited.Order(StringComparer.Ordinal));
-        db.SaveChanges();
-        return ToSnapshot(row);
-    }
+    /// <summary>Gives fields back to Delta: drops their user-edited marks and keeps the text, so the next refresh may rewrite them.</summary>
+    public LifeProfileSnapshot Release(IEnumerable<string> fields) => Update(release: fields);
 
     /// <summary>Formats a compact (~500 token max) prompt block for DeltaAgent, briefs, and specialists.</summary>
     public string PromptBlock(string userName) => FormatPromptBlock(Current(), userName);
@@ -265,7 +273,7 @@ public sealed class LifeProfile(DeltaOptions options, ThreadStore thread, Sugges
     private static LifeProfileSnapshot Empty() => new("", "", "", "", DateTimeOffset.MinValue, new HashSet<string>());
 
     private static LifeProfileSnapshot ToSnapshot(StoredLifeProfile row) =>
-        new(row.ActivePriorities, row.CurrentLoad, row.DecisionHeuristics, row.CommunicationPreferences, row.Updated, ParseEdited(row.UserEditedFields));
+        new(row.ActivePriorities, row.CurrentLoad, row.DecisionHeuristics, row.CommunicationPreferences, row.Updated, ParseEdited(row.UserEditedFields), row.Refreshed);
 
     private static HashSet<string> ParseEdited(string csv) =>
         csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);

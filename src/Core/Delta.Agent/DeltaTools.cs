@@ -707,7 +707,7 @@ public sealed partial class DeltaTools
                     var id = i.TryGetValue("id", out var idEl) && idEl.TryGetInt64(out var parsedId) ? parsedId : 0L;
                     if (i.TryGetValue("completeMilestoneId", out var mEl) && mEl.TryGetInt64(out var mid))
                     {
-                        return Task.FromResult(_goals.SetMilestoneStatus(mid, MilestoneStatus.Done) ? $"Marked milestone #{mid} done." : $"No milestone #{mid}.");
+                        return Task.FromResult(_goals.SetMilestoneStatus(id, mid, MilestoneStatus.Done) ? $"Marked milestone #{mid} done." : $"Goal #{id} has no milestone #{mid}.");
                     }
                     if (Str(i, "addMilestone") is { Length: > 0 } mt)
                     {

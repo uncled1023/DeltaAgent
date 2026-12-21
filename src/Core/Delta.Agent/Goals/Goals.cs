@@ -93,23 +93,36 @@ public sealed class GoalLink
     public DateTimeOffset Created { get; set; }
 }
 
+/// <summary>One active goal as the weekly review sees it: what's overdue, what's next, whether it has stalled.</summary>
+public sealed record GoalReview(long GoalId, string Title, GoalPriority Priority, DateOnly? TargetDate, int Done, int Total,
+    IReadOnlyList<GoalMilestone> Overdue, GoalMilestone? Next, bool Stalled, int Linked);
+
 /// <summary>
 /// Multi-step Goals &amp; Missions store (<see cref="DeltaDb"/>): tracks long-running goals, milestones, cross-workspace links,
-/// and produces the weekly Chief-of-Staff goal review digest (spotting overdue/stalled milestones and connecting incoming loops).
+/// and produces the weekly Chief-of-Staff goal review (spotting overdue/stalled milestones and connecting incoming loops).
+/// Every change goes through here, from the website, the app and chat alike: lengths are clipped here, and a milestone or a
+/// link is only ever changed through the goal it belongs to.
 /// </summary>
 public sealed class Goals(DeltaOptions options)
 {
+    public const int TitleMax = 200;
+    public const int WhyMax = 1000;
+    public const int NotesMax = 4000;
+
+    /// <summary>A goal with no change for this long is stalled.</summary>
+    public const int StalledDays = 14;
+
     public Goal Create(string title, string why = "", DateOnly? targetDate = null, GoalPriority priority = GoalPriority.Normal, string notes = "")
     {
         var now = DateTimeOffset.Now;
         var row = new Goal
         {
-            Title = title.Trim(),
-            Why = why.Trim(),
+            Title = Clip(title, TitleMax),
+            Why = Clip(why, WhyMax),
             TargetDate = targetDate,
             Status = GoalStatus.Active,
             Priority = priority,
-            Notes = notes.Trim(),
+            Notes = Clip(notes, NotesMax),
             Created = now,
             Updated = now,
         };
@@ -150,7 +163,8 @@ public sealed class Goals(DeltaOptions options)
 
     /// <summary>
     /// Changes the given parts of a goal; a null part is left as it is. <paramref name="clearTargetDate"/> removes the target
-    /// date (a null <paramref name="targetDate"/> can't, since null means "unchanged").
+    /// date (a null <paramref name="targetDate"/> can't, since null means "unchanged"). Nothing is written, and the goal isn't
+    /// marked as touched, when nothing differs. False when there's no such goal.
     /// </summary>
     public bool Update(long id, string? title = null, string? why = null, DateOnly? targetDate = null, GoalStatus? status = null,
         GoalPriority? priority = null, string? notes = null, bool clearTargetDate = false)
@@ -160,13 +174,13 @@ public sealed class Goals(DeltaOptions options)
         {
             return false;
         }
-        if (title is { Length: > 0 })
+        if (!string.IsNullOrWhiteSpace(title))
         {
-            row.Title = title.Trim();
+            row.Title = Clip(title, TitleMax);
         }
         if (why is not null)
         {
-            row.Why = why.Trim();
+            row.Why = Clip(why, WhyMax);
         }
         if (clearTargetDate)
         {
@@ -186,54 +200,52 @@ public sealed class Goals(DeltaOptions options)
         }
         if (notes is not null)
         {
-            row.Notes = notes.Trim();
+            row.Notes = Clip(notes, NotesMax);
         }
-        row.Updated = DateTimeOffset.Now;
-        db.SaveChanges();
+        if (db.ChangeTracker.HasChanges())
+        {
+            row.Updated = DateTimeOffset.Now;
+            db.SaveChanges();
+        }
         return true;
     }
 
-    public GoalMilestone? AddMilestone(long goalId, string title, DateOnly? due = null)
+    /// <summary>Deletes a goal; its milestones and links go with it (the foreign keys cascade).</summary>
+    public bool Delete(long id)
+    {
+        using var db = DeltaDb.Open(options);
+        return db.Goals.Where(g => g.Id == id).ExecuteDelete() > 0;
+    }
+
+    public GoalMilestone? AddMilestone(long goalId, string title, DateOnly? due = null, MilestoneStatus status = MilestoneStatus.Open)
     {
         using var db = DeltaDb.Open(options);
         if (db.Goals.Find(goalId) is not { } goal)
         {
             return null;
         }
-        var row = new GoalMilestone { GoalId = goalId, Title = title.Trim(), Due = due, Status = MilestoneStatus.Open };
+        var row = new GoalMilestone
+        {
+            GoalId = goalId, Title = Clip(title, TitleMax), Due = due, Status = status,
+            CompletedAt = status == MilestoneStatus.Done ? DateTimeOffset.Now : null,
+        };
         db.GoalMilestones.Add(row);
         goal.Updated = DateTimeOffset.Now;
         db.SaveChanges();
         return row;
     }
 
-    /// <summary>Deletes a goal with its milestones and links.</summary>
-    public bool Delete(long id)
+    /// <summary>Renames a milestone of the goal or moves its due date; <paramref name="clearDue"/> removes the due date.</summary>
+    public bool UpdateMilestone(long goalId, long milestoneId, string? title = null, DateOnly? due = null, bool clearDue = false)
     {
         using var db = DeltaDb.Open(options);
-        db.GoalMilestones.Where(m => m.GoalId == id).ExecuteDelete();
-        db.GoalLinks.Where(l => l.GoalId == id).ExecuteDelete();
-        return db.Goals.Where(g => g.Id == id).ExecuteDelete() > 0;
-    }
-
-    /// <summary>The milestone, if it belongs to the goal (routes name both, so one goal's page can't change another's).</summary>
-    public GoalMilestone? Milestone(long goalId, long milestoneId)
-    {
-        using var db = DeltaDb.Open(options);
-        return db.GoalMilestones.AsNoTracking().FirstOrDefault(m => m.Id == milestoneId && m.GoalId == goalId);
-    }
-
-    /// <summary>Renames a milestone or moves its due date; <paramref name="clearDue"/> removes the due date.</summary>
-    public bool UpdateMilestone(long milestoneId, string? title = null, DateOnly? due = null, bool clearDue = false)
-    {
-        using var db = DeltaDb.Open(options);
-        if (db.GoalMilestones.Find(milestoneId) is not { } row)
+        if (db.GoalMilestones.FirstOrDefault(m => m.Id == milestoneId && m.GoalId == goalId) is not { } row)
         {
             return false;
         }
         if (!string.IsNullOrWhiteSpace(title))
         {
-            row.Title = title.Trim();
+            row.Title = Clip(title, TitleMax);
         }
         if (clearDue)
         {
@@ -243,51 +255,35 @@ public sealed class Goals(DeltaOptions options)
         {
             row.Due = due;
         }
-        if (db.Goals.Find(row.GoalId) is { } goal)
-        {
-            goal.Updated = DateTimeOffset.Now;
-        }
-        db.SaveChanges();
+        Touch(db, goalId);
         return true;
     }
 
-    public bool DeleteMilestone(long milestoneId)
+    public bool SetMilestoneStatus(long goalId, long milestoneId, MilestoneStatus status)
     {
         using var db = DeltaDb.Open(options);
-        if (db.GoalMilestones.Find(milestoneId) is not { } row)
+        if (db.GoalMilestones.FirstOrDefault(m => m.Id == milestoneId && m.GoalId == goalId) is not { } row)
+        {
+            return false;
+        }
+        if (row.Status != status)
+        {
+            row.Status = status;
+            row.CompletedAt = status == MilestoneStatus.Done ? DateTimeOffset.Now : null;
+        }
+        Touch(db, goalId);
+        return true;
+    }
+
+    public bool DeleteMilestone(long goalId, long milestoneId)
+    {
+        using var db = DeltaDb.Open(options);
+        if (db.GoalMilestones.FirstOrDefault(m => m.Id == milestoneId && m.GoalId == goalId) is not { } row)
         {
             return false;
         }
         db.GoalMilestones.Remove(row);
-        if (db.Goals.Find(row.GoalId) is { } goal)
-        {
-            goal.Updated = DateTimeOffset.Now;
-        }
-        db.SaveChanges();
-        return true;
-    }
-
-    /// <summary>Removes one link by its id.</summary>
-    public bool Unlink(long goalId, long linkId)
-    {
-        using var db = DeltaDb.Open(options);
-        return db.GoalLinks.Where(l => l.GoalId == goalId && l.Id == linkId).ExecuteDelete() > 0;
-    }
-
-    public bool SetMilestoneStatus(long milestoneId, MilestoneStatus status)
-    {
-        using var db = DeltaDb.Open(options);
-        if (db.GoalMilestones.Find(milestoneId) is not { } row)
-        {
-            return false;
-        }
-        row.Status = status;
-        row.CompletedAt = status == MilestoneStatus.Done ? DateTimeOffset.Now : null;
-        if (db.Goals.Find(row.GoalId) is { } goal)
-        {
-            goal.Updated = DateTimeOffset.Now;
-        }
-        db.SaveChanges();
+        Touch(db, goalId);
         return true;
     }
 
@@ -306,14 +302,14 @@ public sealed class Goals(DeltaOptions options)
         var existing = db.GoalLinks.FirstOrDefault(l => l.GoalId == goalId && l.TargetGid == gid);
         if (existing is not null)
         {
-            if (label.Length > 0)
+            if (label.Trim().Length > 0)
             {
-                existing.Label = label.Trim();
+                existing.Label = Clip(label, TitleMax);
                 db.SaveChanges();
             }
             return existing;
         }
-        var row = new GoalLink { GoalId = goalId, TargetGid = gid, Label = label.Trim(), Created = DateTimeOffset.Now };
+        var row = new GoalLink { GoalId = goalId, TargetGid = Clip(gid, TitleMax), Label = Clip(label, TitleMax), Created = DateTimeOffset.Now };
         db.GoalLinks.Add(row);
         goal.Updated = DateTimeOffset.Now;
         db.SaveChanges();
@@ -326,46 +322,78 @@ public sealed class Goals(DeltaOptions options)
         return db.GoalLinks.Where(l => l.GoalId == goalId && l.TargetGid == targetGid.Trim()).ExecuteDelete() > 0;
     }
 
-    /// <summary>Builds a weekly Chief-of-Staff goal review digest highlighting stalled or overdue milestones.</summary>
+    /// <summary>Removes one link of the goal by its id.</summary>
+    public bool Unlink(long goalId, long linkId)
+    {
+        using var db = DeltaDb.Open(options);
+        return db.GoalLinks.Where(l => l.GoalId == goalId && l.Id == linkId).ExecuteDelete() > 0;
+    }
+
+    /// <summary>The active goals as the weekly review sees them, in the order <see cref="All"/> gives.</summary>
+    public List<GoalReview> Review(DateOnly today)
+    {
+        var now = DateTimeOffset.Now;
+        return [.. All(GoalStatus.Active).Select(g =>
+        {
+            var open = g.Milestones.Where(m => m.Status == MilestoneStatus.Open).OrderBy(m => m.Due ?? DateOnly.MaxValue).ThenBy(m => m.Id).ToList();
+            var overdue = open.Where(m => m.Due is { } d && d < today).ToList();
+            return new GoalReview(g.Id, g.Title, g.Priority, g.TargetDate,
+                g.Milestones.Count(m => m.Status == MilestoneStatus.Done), g.Milestones.Count(m => m.Status != MilestoneStatus.Skipped),
+                overdue, open.Except(overdue).FirstOrDefault(), (now - g.Updated).TotalDays >= StalledDays, g.Links.Count);
+        })];
+    }
+
+    /// <summary>The weekly Chief-of-Staff goal review as text for briefs (the pages and the app show <see cref="Review"/>).</summary>
     public string WeeklyReviewSummary(DateOnly today)
     {
-        var active = All(GoalStatus.Active);
-        if (active.Count == 0)
+        var review = Review(today);
+        if (review.Count == 0)
         {
             return "";
         }
         var sb = new StringBuilder("Active goals & missions:\n");
-        foreach (var g in active)
+        foreach (var g in review)
         {
-            var open = g.Milestones.Where(m => m.Status == MilestoneStatus.Open).OrderBy(m => m.Due ?? DateOnly.MaxValue).ToList();
-            var done = g.Milestones.Count(m => m.Status == MilestoneStatus.Done);
-            var overdue = open.Where(m => m.Due is { } d && d < today).ToList();
-            var stale = (DateTimeOffset.Now - g.Updated).TotalDays >= 14;
-            sb.Append(CultureInfo.InvariantCulture, $"- #{g.Id} [{g.Priority.Name()}] {g.Title}");
+            sb.Append(CultureInfo.InvariantCulture, $"- #{g.GoalId} [{g.Priority.Name()}] {g.Title}");
             if (g.TargetDate is { } td)
             {
                 sb.Append(CultureInfo.InvariantCulture, $" (target {td:MMM d, yyyy})");
             }
-            sb.Append(CultureInfo.InvariantCulture, $": {done}/{g.Milestones.Count} milestones done");
-            if (overdue.Count > 0)
+            sb.Append(CultureInfo.InvariantCulture, $": {g.Done}/{g.Total} milestones done");
+            if (g.Overdue.Count > 0)
             {
-                sb.Append(CultureInfo.InvariantCulture, $"; {overdue.Count} OVERDUE ({string.Join(", ", overdue.Select(m => m.Title))})");
+                sb.Append(CultureInfo.InvariantCulture, $"; {g.Overdue.Count} OVERDUE ({string.Join(", ", g.Overdue.Select(m => m.Title))})");
             }
-            else if (open.Count > 0)
+            else if (g.Next is { } next)
             {
-                var next = open[0];
                 sb.Append(CultureInfo.InvariantCulture, $"; next: {next.Title}{(next.Due is { } nd ? $" by {nd:MMM d}" : "")}");
             }
-            if (stale)
+            if (g.Stalled)
             {
-                sb.Append(" [STALLED >= 14d]");
+                sb.Append(CultureInfo.InvariantCulture, $" [STALLED >= {StalledDays}d]");
             }
-            if (g.Links.Count > 0)
+            if (g.Linked > 0)
             {
-                sb.Append(CultureInfo.InvariantCulture, $" ({g.Links.Count} linked items)");
+                sb.Append(CultureInfo.InvariantCulture, $" ({g.Linked} linked items)");
             }
             sb.Append('\n');
         }
         return sb.ToString().TrimEnd();
     }
+
+    /// <summary>Saves a change to one of the goal's milestones, marking the goal touched only when something changed.</summary>
+    private static void Touch(DeltaDb db, long goalId)
+    {
+        if (!db.ChangeTracker.HasChanges())
+        {
+            return;
+        }
+        if (db.Goals.Find(goalId) is { } goal)
+        {
+            goal.Updated = DateTimeOffset.Now;
+        }
+        db.SaveChanges();
+    }
+
+    private static string Clip(string? text, int max) => Quarantine.Clip((text ?? "").Trim(), max);
 }

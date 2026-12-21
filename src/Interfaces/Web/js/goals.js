@@ -1,9 +1,13 @@
 // Goals: what you're working toward, each with its milestones and the things linked to it (a loop, a trip, a note), and
 // "Right now": Delta's picture of your life this week (priorities, load, how you decide, how you like to be told things).
 // Delta keeps both up to date from what it learns; everything here is yours to change, and what you change it leaves alone.
-import { api, h, icon, button, toast, attempt, placeholder, dialog, confirmDialog, field, autogrow, calendarDay, when, today, ownerOf, localOf, SignedOut } from './ui.js';
+import { api, h, icon, button, toast, attempt, placeholder, dialog, confirmDialog, field, autogrow, calendarDay, when, today, itemHref, pickItem, SignedOut } from './ui.js';
 
-let els, data = null, profile = null, openId = null, filter = 'active';
+let els, data = null, profile = null, openId = null, filter = 'active', loading = 0;
+
+// What's typed but not saved yet, by goal: the list is drawn again whenever a milestone or a link changes, and that must not
+// lose it. drafts: the goal's changed fields; steps: the milestone being added.
+const drafts = new Map(), steps = new Map();
 
 const FILTERS = [['active', 'Active'], ['paused', 'Paused'], ['completed', 'Done'], ['dropped', 'Dropped'], ['', 'All']];
 const STATUS = { active: 'Active', paused: 'Paused', completed: 'Done', dropped: 'Dropped' };
@@ -44,22 +48,35 @@ function drawFilters() {
 }
 
 async function load() {
+  const mine = ++loading;
   if (!data) placeholder(els.list, 'Loading…');
   try {
-    data = await api('GET', `/goals${filter ? `?status=${filter}` : ''}`);
+    const fresh = await api('GET', `/goals${filter ? `?status=${filter}` : ''}`);
+    if (mine !== loading) return;  // another filter was chosen, or something changed, since
+    data = fresh;
     render();
   } catch (e) {
-    if (!(e instanceof SignedOut)) placeholder(els.list, `Couldn't load: ${e.message}`, 'bad');
+    if (mine === loading && !(e instanceof SignedOut)) placeholder(els.list, `Couldn't load: ${e.message}`, 'bad');
   }
 }
 
 function render() {
-  els.review.replaceChildren(filter === 'active' && data.review
-    ? h('details', { class: 'card goals-review' }, h('summary', { text: "This week's review" }), h('p', { class: 'secondary lines', text: data.review }))
-    : '');
+  const telling = filter === 'active' ? data.review.filter(r => r.overdue.length || r.stalled || r.next) : [];
+  els.review.replaceChildren(...(telling.length ? [h('div', { class: 'card goals-review' }, h('h2', { text: 'This week' }), ...telling.map(reviewRow))] : []));
   els.list.replaceChildren(...(data.goals.length ? data.goals.map(row) : [h('p', { class: 'empty', text: filter === 'active'
     ? 'No goals yet. Add one here, or tell Delta ("I want to run a half marathon in April"). It keeps track of the milestones and checks in each week.'
     : 'Nothing here.' })]));
+}
+
+/** How a goal is going: what's overdue, else what's next, and whether nothing has happened for a while. */
+function reviewRow(r) {
+  const says = [
+    ...r.overdue.map(m => h('span', { class: 'item-sub wrap tone-warn', text: `${m.title} was due ${calendarDay(m.due)}` })),
+    r.next ? h('span', { class: 'item-sub wrap', text: `Next: ${r.next.title}${r.next.due ? `, by ${calendarDay(r.next.due)}` : ''}` }) : null,
+    r.stalled ? h('span', { class: 'item-sub wrap', text: 'No change in two weeks' }) : null,
+  ];
+  return h('button', { class: 'item-main', type: 'button', onclick: () => { openId = r.goalId; render(); } },
+    h('span', { class: 'item-title', text: r.title }), says);
 }
 
 function row(g) {
@@ -96,19 +113,39 @@ function select(options, value, label) {
   return s;
 }
 
+/** The goal's fields as Delta has them, as the form shows them. */
+const saved = g => ({ title: g.title, why: g.why, targetDate: g.targetDate ?? '', priority: g.priority, status: g.status, notes: g.notes });
+
 function editor(g) {
-  const title = h('input', { value: g.title, attrs: { maxlength: '200' } });
-  const why = autogrow(h('textarea', { value: g.why, rows: 2, maxLength: 1000, placeholder: 'Why it matters' }));
-  const target = h('input', { type: 'date', value: g.targetDate ?? '' });
-  const priority = select(PRIORITY, g.priority, 'Priority');
-  const status = select(STATUS, g.status, 'Status');
-  const notes = autogrow(h('textarea', { value: g.notes, rows: 2, maxLength: 4000, placeholder: 'Anything else Delta should keep in mind' }));
+  const was = saved(g);
+  const draft = drafts.get(g.id) ?? {};
+  const value = name => draft[name] ?? was[name];
+  // Only what differs from Delta's is kept, and only that is sent: a change made elsewhere meanwhile (in chat, on the phone)
+  // isn't put back by a form that was open.
+  const keep = (name, control) => {
+    control.addEventListener('input', () => {
+      if (control.value === was[name]) delete draft[name]; else draft[name] = control.value;
+      if (Object.keys(draft).length) drafts.set(g.id, draft); else drafts.delete(g.id);
+    });
+    return control;
+  };
+  const title = keep('title', h('input', { value: value('title'), attrs: { maxlength: '200' } }));
+  const why = keep('why', autogrow(h('textarea', { value: value('why'), rows: 2, maxLength: 1000, placeholder: 'Why it matters' })));
+  const target = keep('targetDate', h('input', { type: 'date', value: value('targetDate') }));
+  const priority = keep('priority', select(PRIORITY, value('priority'), 'Priority'));
+  const status = keep('status', select(STATUS, value('status'), 'Status'));
+  const notes = keep('notes', autogrow(h('textarea', { value: value('notes'), rows: 2, maxLength: 4000, placeholder: 'Anything else Delta should keep in mind' })));
   const save = async e => {
     e.preventDefault();
-    if (!title.value.trim()) { toast('It needs a title.'); return; }
-    if (await attempt("Couldn't save it", () => api('PUT', `/goals/${g.id}`, {
-      title: title.value.trim(), why: why.value.trim(), targetDate: target.value, priority: priority.value, status: status.value, notes: notes.value.trim(),
-    }))) { toast('Saved.'); load(); }
+    const changes = { ...draft };
+    if (!Object.keys(changes).length) { toast('Nothing to save.'); return; }
+    if (changes.title !== undefined && !changes.title.trim()) { toast('It needs a title.'); return; }
+    if (await attempt("Couldn't save it", () => api('PUT', `/goals/${g.id}`, changes))) {
+      for (const name in changes) if (draft[name] === changes[name]) delete draft[name];  // typed on since: still unsaved
+      if (!Object.keys(draft).length) drafts.delete(g.id);
+      toast('Saved.');
+      load();
+    }
   };
   return h('div', { class: 'editor' },
     h('form', { class: 'stack', onsubmit: save },
@@ -152,6 +189,8 @@ async function remove(g) {
   if (!await confirmDialog(`Delete "${g.title}"?`, 'Its milestones and links go with it. To keep it on record instead, set it to Dropped or Done.', { ok: 'Delete', danger: true })) return;
   if (await attempt("Couldn't delete it", () => api('DELETE', `/goals/${g.id}`))) {
     openId = null;
+    drafts.delete(g.id);
+    steps.delete(g.id);
     toast('Deleted.');
     load();
   }
@@ -160,12 +199,18 @@ async function remove(g) {
 // ---- milestones -------------------------------------------------------------------------------------------
 
 function milestones(g) {
-  const name = h('input', { attrs: { maxlength: '200', placeholder: 'Add a milestone', 'aria-label': 'New milestone' } });
-  const due = h('input', { type: 'date', attrs: { 'aria-label': 'Due' } });
+  const step = steps.get(g.id) ?? { title: '', due: '' };
+  const name = h('input', { value: step.title, attrs: { maxlength: '200', placeholder: 'Add a milestone', 'aria-label': 'New milestone' } });
+  const due = h('input', { type: 'date', value: step.due, attrs: { 'aria-label': 'Due' } });
+  for (const control of [name, due]) control.addEventListener('input', () => steps.set(g.id, { title: name.value, due: due.value }));
   const add = async e => {
     e.preventDefault();
     if (!name.value.trim()) return;
-    if (await attempt("Couldn't add it", () => api('POST', `/goals/${g.id}/milestones`, { title: name.value.trim(), due: due.value || null }))) load();
+    if (await attempt("Couldn't add it", () => api('POST', `/goals/${g.id}/milestones`, { title: name.value.trim(), due: due.value || null }))) {
+      steps.delete(g.id);
+      await load();
+      els.list.querySelector('.goal.open .goal-add input')?.focus();  // for the next one
+    }
   };
   const ordered = [...g.milestones].sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.id - b.id);
   return h('section', { class: 'goal-section' },
@@ -191,9 +236,17 @@ function milestone(g, m) {
       m.status === 'skipped'
         ? button('Bring back', { icon: 'undo', iconOnly: true, kind: 'ghost', onclick: () => setStatus('open') })
         : m.status === 'open' ? button('Skip', { icon: 'snooze', iconOnly: true, kind: 'ghost', onclick: () => setStatus('skipped') }) : null,
-      button('Delete', { icon: 'delete', iconOnly: true, kind: 'ghost', onclick: async () => {
-        if (await attempt("Couldn't delete it", () => api('DELETE', `/goals/${g.id}/milestones/${m.id}`))) load();
-      } })));
+      button('Delete', { icon: 'delete', iconOnly: true, kind: 'ghost', onclick: () => removeMilestone(g, m) })));
+}
+
+async function removeMilestone(g, m) {
+  if (!await attempt("Couldn't delete it", () => api('DELETE', `/goals/${g.id}/milestones/${m.id}`))) return;
+  toast(`Deleted "${m.title}".`, {
+    action: 'Undo', onAction: async () => {
+      if (await attempt("Couldn't undo", () => api('POST', `/goals/${g.id}/milestones`, { title: m.title, due: m.due, status: m.status }))) load();
+    },
+  });
+  load();
 }
 
 function editMilestone(g, m) {
@@ -216,23 +269,12 @@ function editMilestone(g, m) {
 
 // ---- links ------------------------------------------------------------------------------------------------
 
-/** Where a linked item opens on this website, by its global id ("personal:loop:42", "trip:lisbon-2027"). */
-function hrefOf(gid) {
-  const parts = gid.split(':');
-  const kind = parts.length >= 3 ? parts[parts.length - 2] : parts[0];
-  if (kind === 'loop') return '#loops';
-  if (kind === 'trip') return `#trips/${encodeURIComponent(localOf(gid))}`;
-  if (kind === 'note' || kind === 'capture') return `#notes/${localOf(gid)}${ownerOf(gid) && parts.length >= 3 ? `/${parts[0]}` : ''}`;
-  if (kind === 'package') return `#packages/${encodeURIComponent(localOf(gid))}`;
-  return null;
-}
-
 function links(g) {
   return h('section', { class: 'goal-section' },
     h('h3', { class: 'section-title', text: 'Linked' }),
     h('div', { class: 'goal-links' },
       ...g.links.map(l => {
-        const href = hrefOf(l.targetGid);
+        const href = itemHref(l.targetGid);
         const label = l.label || l.targetGid;
         return h('span', { class: 'chip goal-link' },
           href ? h('a', { href, text: label }) : h('span', { text: label, attrs: { title: l.targetGid } }),
@@ -243,32 +285,9 @@ function links(g) {
       button('Link…', { icon: 'add', kind: 'ghost small', onclick: () => pickLink(g) })));
 }
 
-/** Choose a loop or a trip to link (what Delta can open again from a goal). */
 async function pickLink(g) {
-  let choices = [];
-  const search = h('input', { type: 'search', attrs: { placeholder: 'Search loops and trips', 'aria-label': 'Search' } });
-  const list = h('div', { class: 'list link-choices' }, h('p', { class: 'hint', text: 'Loading…' }));
-  let close;
-  const draw = () => {
-    const q = search.value.trim().toLowerCase();
-    const shown = choices.filter(c => !g.links.some(l => l.targetGid === c.gid) && (!q || c.label.toLowerCase().includes(q))).slice(0, 40);
-    list.replaceChildren(...(shown.length ? shown.map(c => h('button', { class: 'item item-row link-choice', type: 'button', onclick: async () => {
-      if (await attempt("Couldn't link it", () => api('POST', `/goals/${g.id}/links`, { gid: c.gid, label: c.label }))) { close(); load(); }
-    } }, icon(c.icon, 18), h('span', { class: 'item-main static' }, h('span', { class: 'item-title normal', text: c.label }), c.sub ? h('span', { class: 'item-sub', text: c.sub }) : null)))
-      : [h('p', { class: 'hint', text: 'Nothing matches.' })]));
-  };
-  search.addEventListener('input', draw);
-  const shown = dialog({ title: `Link to "${g.title}"`, wide: true, closer: c => { close = c; }, body: [search, list] });
-  const [loops, trips] = await Promise.all([
-    api('GET', '/loops?all=true').catch(() => []),
-    api('GET', '/trips').catch(() => ({ trips: [] })),
-  ]);
-  choices = [
-    ...loops.filter(l => l.gid && l.status === 'open').map(l => ({ gid: l.gid, label: l.what, sub: l.person, icon: 'loops' })),
-    ...(trips.trips ?? []).map(t => ({ gid: `trip:${t.key}`, label: t.destination, sub: [t.start && calendarDay(t.start, false), t.end && calendarDay(t.end, false)].filter(Boolean).join(' – '), icon: 'flight' })),
-  ];
-  draw();
-  return shown;
+  const item = await pickItem({ title: `Link to "${g.title}"`, exclude: g.links.map(l => l.targetGid) });
+  if (item && await attempt("Couldn't link it", () => api('POST', `/goals/${g.id}/links`, { gid: item.gid, label: item.title }))) load();
 }
 
 // ---- right now (the life profile) ---------------------------------------------------------------------------
@@ -282,45 +301,46 @@ async function loadProfile() {
   }
 }
 
+/**
+ * The four fields, each saved when you leave it. A save changes only that field's mark, never the text on the page: you may be
+ * typing in the next one by the time it's back.
+ */
 function renderProfile() {
-  const yours = new Set(profile.userEditedFields ?? []);
-  const fresh = profile.updated && !profile.updated.startsWith('0001');
-  const save = async (name, area) => {
-    if (area.value.trim() === (profile[name] ?? '')) return;
-    let changed;
-    if (await attempt("Couldn't save it", async () => { changed = await api('PUT', '/life-profile', { [name]: area.value.trim() }); })) {
-      profile = changed;
-      toast(area.value.trim() ? "Saved. Delta won't change it." : 'Cleared. Delta fills it in again at its next look.');
-      renderProfile();
-    }
+  const told = h('p', { class: 'hint' });
+  const marks = [];
+  const showMarks = () => {
+    told.textContent = profile.refreshed
+      ? `Delta's picture of your life this week, from ${when(profile.refreshed)}. Change anything: what you change, it leaves alone.`
+      : "Delta's picture of your life this week. It writes this from what it learns; you can fill it in yourself.";
+    marks.forEach(show => show());
   };
-  const release = async name => {
-    let changed;
-    if (await attempt("Couldn't save that", async () => { changed = await api('PUT', '/life-profile', { release: [name] }); })) {
-      profile = changed;
-      toast('Delta may update it again.');
-      renderProfile();
-    }
+  const change = async (body, says) => {
+    if (!await attempt("Couldn't save it", async () => { profile = await api('PUT', '/life-profile', body); })) return;
+    toast(says);
+    showMarks();
   };
+  const fields = PROFILE_FIELDS.map(([name, label, hint]) => {
+    const area = autogrow(h('textarea', { value: profile[name] ?? '', rows: 2, maxLength: 600, placeholder: hint }));
+    area.addEventListener('change', () => {
+      const text = area.value.trim();
+      if (text !== (profile[name] ?? '')) change({ [name]: text }, text ? "Saved. Delta won't change it." : 'Cleared. Delta fills it in again at its next look.');
+    });
+    const box = field(label, area, { wide: true });
+    const yours = h('span', { class: 'yours', text: 'changed by you' });
+    box.querySelector('label').append(yours);
+    const release = button('Let Delta update it', { kind: 'ghost small', onclick: () => change({ release: [name] }, 'Delta may update it again.') });
+    marks.push(() => { yours.hidden = release.hidden = !profile.userEditedFields.includes(name); });
+    return h('div', { class: 'stack tight' }, box, release);
+  });
+  showMarks();
   els.side.replaceChildren(h('div', { class: 'card life-profile' },
     h('div', { class: 'card-head' }, h('h2', { text: 'Right now' }),
       button('Refresh now', { icon: 'refresh', kind: 'ghost small', onclick: refreshProfile })),
-    h('p', { class: 'hint', text: fresh
-      ? `Delta's picture of your life this week, updated ${when(profile.updated)}. Change anything: what you change, it leaves alone.`
-      : "Delta's picture of your life this week. It writes this from what it learns; you can fill it in yourself." }),
-    ...PROFILE_FIELDS.map(([name, label, hint]) => {
-      const area = autogrow(h('textarea', { value: profile[name] ?? '', rows: 2, maxLength: 600, placeholder: hint }));
-      area.addEventListener('change', () => save(name, area));
-      return h('div', { class: 'stack tight' },
-        field(label, area, { yours: yours.has(name), wide: true }),
-        yours.has(name) ? button('Let Delta update it', { kind: 'ghost small', onclick: () => release(name) }) : null);
-    })));
+    told, ...fields));
 }
 
 async function refreshProfile() {
-  let fresh;
-  if (await attempt("Couldn't refresh it", async () => { fresh = await api('POST', '/life-profile/refresh'); })) {
-    profile = fresh;
+  if (await attempt("Couldn't refresh it", async () => { profile = await api('POST', '/life-profile/refresh'); })) {
     toast('Updated.');
     renderProfile();
   }

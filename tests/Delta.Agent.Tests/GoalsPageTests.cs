@@ -58,17 +58,17 @@ public sealed class GoalsPageTests : IDisposable
         var g = goals.Create("Learn to sail");
         var m = goals.AddMilestone(g.Id, "Book a lesson", new DateOnly(2027, 1, 10))!;
 
-        Assert.True(goals.UpdateMilestone(m.Id, title: "Book two lessons"));
+        Assert.True(goals.UpdateMilestone(g.Id, m.Id, title: "Book two lessons"));
         Assert.Equal(new DateOnly(2027, 1, 10), goals.Get(g.Id)!.Milestones.Single().Due);
 
-        Assert.True(goals.UpdateMilestone(m.Id, title: "   ", clearDue: true));
+        Assert.True(goals.UpdateMilestone(g.Id, m.Id, title: "   ", clearDue: true));
         var changed = goals.Get(g.Id)!.Milestones.Single();
         Assert.Equal("Book two lessons", changed.Title);
         Assert.Null(changed.Due);
 
-        Assert.True(goals.DeleteMilestone(m.Id));
+        Assert.True(goals.DeleteMilestone(g.Id, m.Id));
         Assert.Empty(goals.Get(g.Id)!.Milestones);
-        Assert.False(goals.DeleteMilestone(m.Id));
+        Assert.False(goals.DeleteMilestone(g.Id, m.Id));
     }
 
     [Fact]
@@ -79,8 +79,10 @@ public sealed class GoalsPageTests : IDisposable
         var b = goals.Create("B");
         var m = goals.AddMilestone(a.Id, "Step")!;
 
-        Assert.NotNull(goals.Milestone(a.Id, m.Id));
-        Assert.Null(goals.Milestone(b.Id, m.Id));
+        Assert.False(goals.SetMilestoneStatus(b.Id, m.Id, MilestoneStatus.Done));
+        Assert.False(goals.UpdateMilestone(b.Id, m.Id, title: "Hijacked"));
+        Assert.False(goals.DeleteMilestone(b.Id, m.Id));
+        Assert.Equal(("Step", MilestoneStatus.Open), (goals.Get(a.Id)!.Milestones.Single().Title, goals.Get(a.Id)!.Milestones.Single().Status));
     }
 
     [Fact]
@@ -155,6 +157,85 @@ public sealed class GoalsPageTests : IDisposable
         var refreshed = profile.Update(currentLoad: "Quieter now", decisionHeuristics: "Overwrite?", byUser: false);
         Assert.Equal("Quieter now", refreshed.CurrentLoad);
         Assert.Equal("Sleep first", refreshed.DecisionHeuristics);
+    }
+
+    [Fact]
+    public void ASaveThatChangesNothingDoesntTouchTheGoal()
+    {
+        var goals = new Goals(_options);
+        var g = goals.Create("Learn to sail", why: "Summers at the lake");
+        using (var db = DeltaDb.Open(_options))
+        {
+            db.Goals.Find(g.Id)!.Updated = DateTimeOffset.Now.AddDays(-20);
+            db.SaveChanges();
+        }
+        Assert.Contains(goals.Review(DateOnly.FromDateTime(DateTime.Today)), r => r.GoalId == g.Id && r.Stalled);
+
+        Assert.True(goals.Update(g.Id, title: "Learn to sail", why: "Summers at the lake", status: GoalStatus.Active));
+        Assert.True(goals.Review(DateOnly.FromDateTime(DateTime.Today)).Single(r => r.GoalId == g.Id).Stalled);
+
+        Assert.True(goals.Update(g.Id, notes: "Booked a first lesson"));
+        Assert.False(goals.Review(DateOnly.FromDateTime(DateTime.Today)).Single(r => r.GoalId == g.Id).Stalled);
+    }
+
+    [Fact]
+    public void LongTextIsClippedForEveryCaller()
+    {
+        var goals = new Goals(_options);
+        var g = goals.Create(new string('t', 500), why: new string('w', 5000), notes: new string('n', 9000));
+        var m = goals.AddMilestone(g.Id, new string('m', 500))!;
+        var link = goals.Link(g.Id, "personal:loop:1", new string('l', 500))!;
+
+        var loaded = goals.Get(g.Id)!;
+        Assert.Equal((Goals.TitleMax, Goals.WhyMax, Goals.NotesMax), (loaded.Title.Length, loaded.Why.Length, loaded.Notes.Length));
+        Assert.Equal(Goals.TitleMax, m.Title.Length);
+        Assert.Equal(Goals.TitleMax, link.Label.Length);
+    }
+
+    [Fact]
+    public void TheReviewSaysWhatsOverdueWhatsNextAndCountsOnlyWhatCounts()
+    {
+        var goals = new Goals(_options);
+        var g = goals.Create("Half marathon", priority: GoalPriority.High);
+        goals.AddMilestone(g.Id, "10-mile run", new DateOnly(2026, 12, 10));
+        goals.AddMilestone(g.Id, "Register", new DateOnly(2027, 1, 15));
+        goals.AddMilestone(g.Id, "Shoes", status: MilestoneStatus.Done);
+        goals.AddMilestone(g.Id, "Pacer group", status: MilestoneStatus.Skipped);
+        var paused = goals.Create("Spanish");
+        goals.Update(paused.Id, status: GoalStatus.Paused);
+
+        var r = Assert.Single(goals.Review(new DateOnly(2026, 12, 20)));
+        Assert.Equal((g.Id, 1, 3, false, 0), (r.GoalId, r.Done, r.Total, r.Stalled, r.Linked));
+        Assert.Equal("10-mile run", Assert.Single(r.Overdue).Title);
+        Assert.Equal("Register", r.Next?.Title);
+        Assert.Contains("1 OVERDUE (10-mile run)", goals.WeeklyReviewSummary(new DateOnly(2026, 12, 20)));
+    }
+
+    [Fact]
+    public void AUserEditIsntARefreshAndAnEmptyReleaseWritesNothing()
+    {
+        var profile = NewProfile();
+        var none = profile.Release(["currentLoad"]);
+        Assert.Equal(DateTimeOffset.MinValue, none.Updated);
+        using (var db = DeltaDb.Open(_options))
+        {
+            Assert.Empty(db.LifeProfiles);
+        }
+
+        var mine = profile.Update(currentLoad: "Busy month", byUser: true);
+        Assert.Null(mine.Refreshed);
+        Assert.NotEqual(DateTimeOffset.MinValue, mine.Updated);
+
+        var same = profile.Update(currentLoad: "Busy month", byUser: true);
+        Assert.Equal(mine.Updated, same.Updated);
+
+        var delta = profile.Update(activePriorities: "Training", currentLoad: "Not mine to change", byUser: false);
+        Assert.NotNull(delta.Refreshed);
+        Assert.Equal("Busy month", delta.CurrentLoad);
+
+        var both = profile.Update(decisionHeuristics: "Sleep first", release: ["currentLoad"]);
+        Assert.Equal(["decisionHeuristics"], both.UserEditedFields.Order());
+        Assert.Equal("Busy month", both.CurrentLoad);
     }
 
     private LifeProfile NewProfile()

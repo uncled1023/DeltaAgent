@@ -3,19 +3,23 @@ using System.Globalization;
 namespace Delta.Agent;
 
 /// <summary>
-/// Goals and the life profile, for the website's Goals page (docs/architecture/learning-ui-build.md, stage A). Both live in
-/// DeltaDb, so these are hub routes. Everything Delta can change here, the user can change too.
+/// Goals and the life profile, for the website's Goals page and the app's (docs/architecture/learning-ui-build.md, stage A).
+/// Both live in DeltaDb, so these are hub routes. Everything Delta can change here, the user can change too. Each change
+/// answers with the whole goal (or profile) as it is now, so a page shows it without asking again.
 /// </summary>
 public static class GoalsApi
 {
     /// <summary>A new goal. <c>targetDate</c> is <c>YYYY-MM-DD</c>.</summary>
-    public sealed record GoalCreate(string Title, string? Why, string? TargetDate, string? Priority, string? Notes);
+    public sealed record GoalCreate(string? Title, string? Why, string? TargetDate, string? Priority, string? Notes);
 
     /// <summary>A change to a goal: a missing part stays as it is; an empty <c>targetDate</c> removes the date.</summary>
     public sealed record GoalChange(string? Title, string? Why, string? TargetDate, string? Status, string? Priority, string? Notes);
 
-    /// <summary>A new or changed milestone: a missing part stays as it is; an empty <c>due</c> removes the date.</summary>
-    public sealed record MilestoneRequest(string? Title, string? Due);
+    /// <summary>
+    /// A new or changed milestone: a missing part stays as it is; an empty <c>due</c> removes the date. <c>status</c> (open,
+    /// done, skipped) is for a new one, so an undone delete comes back as it was.
+    /// </summary>
+    public sealed record MilestoneRequest(string? Title, string? Due, string? Status);
 
     public sealed record MilestoneStatusRequest(string? Status);
 
@@ -26,7 +30,7 @@ public static class GoalsApi
     /// text stays; the next refresh may rewrite them).
     /// </summary>
     public sealed record LifeProfileEdit(string? ActivePriorities, string? CurrentLoad, string? DecisionHeuristics,
-        string? CommunicationPreferences, List<string>? Release);
+        string? CommunicationPreferences, List<string?>? Release);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -34,12 +38,13 @@ public static class GoalsApi
 
         api.MapPut("/life-profile", (LifeProfileEdit edit, LifeProfile profile) =>
         {
-            if (edit.Release?.FirstOrDefault(f => !LifeProfile.Fields.Contains(f)) is { } unknown)
+            var release = edit.Release?.Select(f => f ?? "").ToList() ?? [];
+            if (release.FirstOrDefault(f => !LifeProfile.Fields.Contains(f)) is { } unknown)
             {
                 return Results.BadRequest(new { error = $"There's no field called \"{unknown}\"." });
             }
-            var shown = profile.Update(edit.ActivePriorities, edit.CurrentLoad, edit.DecisionHeuristics, edit.CommunicationPreferences, byUser: true);
-            return Results.Ok(edit.Release is { Count: > 0 } release ? profile.Release(release) : shown);
+            return Results.Ok(profile.Update(edit.ActivePriorities, edit.CurrentLoad, edit.DecisionHeuristics, edit.CommunicationPreferences,
+                byUser: true, release: release));
         });
 
         api.MapPost("/life-profile/refresh", async (LifeProfile profile, CancellationToken ct) =>
@@ -54,18 +59,15 @@ public static class GoalsApi
             }
         });
 
+        // The goals, and for the active ones how each is going this week (overdue, next, stalled).
         api.MapGet("/goals", (string? status, Goals goals) =>
         {
-            GoalStatus? only = null;
-            if (!string.IsNullOrWhiteSpace(status))
+            if (!TryEnum<GoalStatus>(status, out var only))
             {
-                if (EnumText.Parse<GoalStatus>(status) is not { } s)
-                {
-                    return Results.BadRequest(new { error = $"\"{status}\" isn't a goal status." });
-                }
-                only = s;
+                return Results.BadRequest(new { error = $"\"{status}\" isn't a goal status." });
             }
-            return Results.Ok(new { goals = goals.All(only), review = goals.WeeklyReviewSummary(DateOnly.FromDateTime(DateTime.Today)) });
+            var review = only is null or GoalStatus.Active ? goals.Review(DateOnly.FromDateTime(DateTime.Today)) : [];
+            return Results.Ok(new { goals = goals.All(only), review });
         });
 
         api.MapGet("/goals/{id:long}", (long id, Goals goals) => goals.Get(id) is { } g ? Results.Ok(g) : NoGoal());
@@ -85,7 +87,7 @@ public static class GoalsApi
                 return Results.BadRequest(new { error = $"\"{req.Priority}\" isn't a priority." });
             }
             var made = goals.Create(req.Title, req.Why ?? "", target, priority ?? GoalPriority.Normal, req.Notes ?? "");
-            return Results.Ok(goals.Get(made.Id) ?? made);
+            return Results.Ok(goals.Get(made.Id));
         });
 
         api.MapPut("/goals/{id:long}", (long id, GoalChange req, Goals goals) =>
@@ -106,9 +108,7 @@ public static class GoalsApi
             {
                 return Results.BadRequest(new { error = $"\"{req.Priority}\" isn't a priority." });
             }
-            return goals.Update(id, req.Title, req.Why, target, status, priority, req.Notes, clearTarget)
-                ? Results.Ok(goals.Get(id))
-                : NoGoal();
+            return goals.Update(id, req.Title, req.Why, target, status, priority, req.Notes, clearTarget) ? Results.Ok(goals.Get(id)) : NoGoal();
         });
 
         api.MapDelete("/goals/{id:long}", (long id, Goals goals) => goals.Delete(id) ? Results.Ok(new { ok = true }) : NoGoal());
@@ -123,7 +123,11 @@ public static class GoalsApi
             {
                 return BadDate(req.Due);
             }
-            return goals.AddMilestone(id, req.Title, due) is null ? NoGoal() : Results.Ok(goals.Get(id));
+            if (!TryEnum<MilestoneStatus>(req.Status, out var status))
+            {
+                return Results.BadRequest(new { error = $"\"{req.Status}\" isn't a milestone status." });
+            }
+            return goals.AddMilestone(id, req.Title, due, status ?? MilestoneStatus.Open) is null ? NoGoal() : Results.Ok(goals.Get(id));
         });
 
         api.MapPut("/goals/{id:long}/milestones/{mid:long}", (long id, long mid, MilestoneRequest req, Goals goals) =>
@@ -136,7 +140,15 @@ public static class GoalsApi
             {
                 return BadDate(req.Due);
             }
-            return goals.Milestone(id, mid) is null || !goals.UpdateMilestone(mid, req.Title, due, clearDue) ? NoMilestone() : Results.Ok(goals.Get(id));
+            if (!TryEnum<MilestoneStatus>(req.Status, out var status))
+            {
+                return Results.BadRequest(new { error = $"\"{req.Status}\" isn't a milestone status." });
+            }
+            if (!goals.UpdateMilestone(id, mid, req.Title, due, clearDue) || (status is { } s && !goals.SetMilestoneStatus(id, mid, s)))
+            {
+                return NoMilestone();
+            }
+            return Results.Ok(goals.Get(id));
         });
 
         api.MapPost("/goals/{id:long}/milestones/{mid:long}/status", (long id, long mid, MilestoneStatusRequest req, Goals goals) =>
@@ -145,17 +157,21 @@ public static class GoalsApi
             {
                 return Results.BadRequest(new { error = $"\"{req.Status}\" isn't a milestone status." });
             }
-            return goals.Milestone(id, mid) is null || !goals.SetMilestoneStatus(mid, status) ? NoMilestone() : Results.Ok(goals.Get(id));
+            return goals.SetMilestoneStatus(id, mid, status) ? Results.Ok(goals.Get(id)) : NoMilestone();
         });
 
         api.MapDelete("/goals/{id:long}/milestones/{mid:long}", (long id, long mid, Goals goals) =>
-            goals.Milestone(id, mid) is null || !goals.DeleteMilestone(mid) ? NoMilestone() : Results.Ok(goals.Get(id)));
+            goals.DeleteMilestone(id, mid) ? Results.Ok(goals.Get(id)) : NoMilestone());
 
         api.MapPost("/goals/{id:long}/links", (long id, LinkRequest req, Goals goals) =>
         {
             if (string.IsNullOrWhiteSpace(req.Gid))
             {
                 return Results.BadRequest(new { error = "Say which item to link." });
+            }
+            if (!Picture.ItemId.TryParse(req.Gid.Trim(), out _))
+            {
+                return Results.BadRequest(new { error = $"\"{req.Gid}\" isn't an item's id (workspace:kind:id)." });
             }
             return goals.Link(id, req.Gid, req.Label ?? "") is null ? NoGoal() : Results.Ok(goals.Get(id));
         });
