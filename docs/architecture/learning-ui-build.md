@@ -312,10 +312,13 @@ picker. The picker includes "Delta" for the hub's own LocalDb.
 Each stage's phone page lands with that stage. All of them use the same
 routes as the web pages, through `DeltaClient`.
 
-- [ ] **G-A. Goals** (`GoalsPage.cs`, under More):
-  - goals by status, each opening to a sheet with its fields, a milestone
-    checklist (tap to tick) and links;
+- [x] **G-A. Goals** (`GoalsPage.cs`, under More):
+  - goals by status, each opening to its own page (`GoalPage`) with its
+    fields, a milestone checklist (tap to tick) and links;
   - "Right now" as four fields with "changed by you" marks.
+  - What isn't drawing (`Assistant/GoalForm.cs`) is tested on plain .NET.
+  - Still to do: look at it on a phone. It builds, but hasn't been seen
+    running.
 - [ ] **G-B. Actions:** the queue (approve, cancel with countdown, undo),
   autonomy tiers, playbooks (list, enable, run now, edit), and sending.
 - [ ] **G-C. Wellness:** the today strip, trend charts (`GraphicsView`),

@@ -20,6 +20,7 @@
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\Offline\Overlay.cs" Link="Linked\Overlay.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\TurnFollower.cs" Link="Linked\TurnFollower.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\LoopRef.cs" Link="Linked\LoopRef.cs" />
+    <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\GoalForm.cs" Link="Linked\GoalForm.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\Offline\OfflineLog.cs" Link="Linked\OfflineLog.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\Local\LocalTools.cs" Link="Linked\LocalTools.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\Local\RuleAssistant.cs" Link="Linked\RuleAssistant.cs" />

@@ -217,6 +217,11 @@ public static class SourceLinks
         {
             return shop.Navigation.PushAsync(new ShoppingPage(shopClient));
         }
+        if (target is "goals" or "packages" && Shell.Current is { } page
+            && IPlatformApplication.Current?.Services.GetService<DeltaClient>() is { } pageClient)
+        {
+            return page.Navigation.PushAsync(target == "goals" ? new GoalsPage(pageClient) : new PackagesPage(pageClient));
+        }
         // Notes, or one note ("notes/12", or another workspace's: "notes/12/hgc").
         if ((target == "notes" || target.StartsWith("notes/", StringComparison.Ordinal)) && Shell.Current is { } n
             && IPlatformApplication.Current?.Services.GetService<DeltaClient>() is { } notes)

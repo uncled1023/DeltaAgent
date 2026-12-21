@@ -103,6 +103,7 @@ public static class Icons
     public const string Mailbox = "\ue89b";  // markunread_mailbox
     public const string Hide = "\ue8f5";  // visibility_off
     public const string Landing = "\ue904";  // flight_land
+    public const string Goals = "\uf0c6";  // flag
 }
 
 /// <summary>An icon drawn filled (the icon font's FILL axis; outlined otherwise), e.g. a favorite's star.</summary>
