@@ -130,6 +130,31 @@ public sealed class LifeProfile(DeltaOptions options, ThreadStore thread, Sugges
         return ToSnapshot(row);
     }
 
+    /// <summary>The fields a person can edit, by their JSON names.</summary>
+    public static readonly IReadOnlyList<string> Fields = ["activePriorities", "currentLoad", "decisionHeuristics", "communicationPreferences"];
+
+    /// <summary>
+    /// Gives fields back to Delta: drops their user-edited marks and keeps the text, so the next refresh may rewrite them.
+    /// Unknown names are ignored.
+    /// </summary>
+    public LifeProfileSnapshot Release(IEnumerable<string> fields)
+    {
+        if (options.Engine)
+        {
+            return Empty();
+        }
+        using var db = DeltaDb.Open(options);
+        if (db.LifeProfiles.Find(StoredLifeProfile.Only) is not { } row)
+        {
+            return Empty();
+        }
+        var edited = ParseEdited(row.UserEditedFields);
+        edited.ExceptWith(fields);
+        row.UserEditedFields = string.Join(',', edited.Order(StringComparer.Ordinal));
+        db.SaveChanges();
+        return ToSnapshot(row);
+    }
+
     /// <summary>Formats a compact (~500 token max) prompt block for DeltaAgent, briefs, and specialists.</summary>
     public string PromptBlock(string userName) => FormatPromptBlock(Current(), userName);
 

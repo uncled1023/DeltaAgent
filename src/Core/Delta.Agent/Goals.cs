@@ -148,8 +148,12 @@ public sealed class Goals(DeltaOptions options)
             .ThenByDescending(g => g.Id)];
     }
 
+    /// <summary>
+    /// Changes the given parts of a goal; a null part is left as it is. <paramref name="clearTargetDate"/> removes the target
+    /// date (a null <paramref name="targetDate"/> can't, since null means "unchanged").
+    /// </summary>
     public bool Update(long id, string? title = null, string? why = null, DateOnly? targetDate = null, GoalStatus? status = null,
-        GoalPriority? priority = null, string? notes = null)
+        GoalPriority? priority = null, string? notes = null, bool clearTargetDate = false)
     {
         using var db = DeltaDb.Open(options);
         if (db.Goals.Find(id) is not { } row)
@@ -164,7 +168,11 @@ public sealed class Goals(DeltaOptions options)
         {
             row.Why = why.Trim();
         }
-        if (targetDate is not null)
+        if (clearTargetDate)
+        {
+            row.TargetDate = null;
+        }
+        else if (targetDate is not null)
         {
             row.TargetDate = targetDate;
         }
@@ -197,6 +205,73 @@ public sealed class Goals(DeltaOptions options)
         goal.Updated = DateTimeOffset.Now;
         db.SaveChanges();
         return row;
+    }
+
+    /// <summary>Deletes a goal with its milestones and links.</summary>
+    public bool Delete(long id)
+    {
+        using var db = DeltaDb.Open(options);
+        db.GoalMilestones.Where(m => m.GoalId == id).ExecuteDelete();
+        db.GoalLinks.Where(l => l.GoalId == id).ExecuteDelete();
+        return db.Goals.Where(g => g.Id == id).ExecuteDelete() > 0;
+    }
+
+    /// <summary>The milestone, if it belongs to the goal (routes name both, so one goal's page can't change another's).</summary>
+    public GoalMilestone? Milestone(long goalId, long milestoneId)
+    {
+        using var db = DeltaDb.Open(options);
+        return db.GoalMilestones.AsNoTracking().FirstOrDefault(m => m.Id == milestoneId && m.GoalId == goalId);
+    }
+
+    /// <summary>Renames a milestone or moves its due date; <paramref name="clearDue"/> removes the due date.</summary>
+    public bool UpdateMilestone(long milestoneId, string? title = null, DateOnly? due = null, bool clearDue = false)
+    {
+        using var db = DeltaDb.Open(options);
+        if (db.GoalMilestones.Find(milestoneId) is not { } row)
+        {
+            return false;
+        }
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            row.Title = title.Trim();
+        }
+        if (clearDue)
+        {
+            row.Due = null;
+        }
+        else if (due is not null)
+        {
+            row.Due = due;
+        }
+        if (db.Goals.Find(row.GoalId) is { } goal)
+        {
+            goal.Updated = DateTimeOffset.Now;
+        }
+        db.SaveChanges();
+        return true;
+    }
+
+    public bool DeleteMilestone(long milestoneId)
+    {
+        using var db = DeltaDb.Open(options);
+        if (db.GoalMilestones.Find(milestoneId) is not { } row)
+        {
+            return false;
+        }
+        db.GoalMilestones.Remove(row);
+        if (db.Goals.Find(row.GoalId) is { } goal)
+        {
+            goal.Updated = DateTimeOffset.Now;
+        }
+        db.SaveChanges();
+        return true;
+    }
+
+    /// <summary>Removes one link by its id.</summary>
+    public bool Unlink(long goalId, long linkId)
+    {
+        using var db = DeltaDb.Open(options);
+        return db.GoalLinks.Where(l => l.GoalId == goalId && l.Id == linkId).ExecuteDelete() > 0;
     }
 
     public bool SetMilestoneStatus(long milestoneId, MilestoneStatus status)

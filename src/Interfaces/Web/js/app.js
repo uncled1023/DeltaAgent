@@ -1,6 +1,6 @@
 // Delta's website: the frame (sidebar on wide screens, tabs along the bottom on phones), signing in, and the
 // pages, each its own module loaded the first time it's opened: Today (the home page, as in the app), Chat, Loops, Trips,
-// Notes, Shopping, Packages, Money, Notebook, Settings, and the evening review.
+// Notes, Shopping, Packages, Money, Goals, Notebook, Settings, and the evening review.
 import { api, h, icon, dialog, onSignedOut, SignedOut } from './ui.js';
 import { createOrb } from './orb.js';
 
@@ -109,6 +109,7 @@ const PAGES = {
   shopping: page('Shopping', () => import('./shopping.js')),
   packages: page('Packages', () => import('./packages.js')),
   money: page('Money', () => import('./money.js')),
+  goals: page('Goals', () => import('./goals.js')),
   notebook: page('Notebook', () => import('./notebook.js')),
   settings: page('Settings', () => import('./settings.js')),
   review: page('Evening review', () => import('./review.js')),  // from Today's evening wrap-up
@@ -161,6 +162,7 @@ const MORE = [
   { view: 'shopping', icon: 'shopping', title: 'Shopping', sub: 'The list by store, what you usually buy by now' },
   { view: 'packages', icon: 'package', title: 'Packages', sub: "On the way, at the post office, today's mail" },
   { view: 'money', icon: 'money', title: 'Money', sub: 'Cash plan, cards, promotions, what recurs' },
+  { view: 'goals', icon: 'flag', title: 'Goals', sub: "What you're working toward, and Delta's picture of your life right now" },
   { view: 'notebook', icon: 'notebook', title: 'Notebook', sub: 'What Delta knows and remembers' },
   { view: 'settings', icon: 'settings', title: 'Settings', sub: 'Account, devices, model, briefs, bridges and more' },
 ];

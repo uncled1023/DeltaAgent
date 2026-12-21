@@ -1491,35 +1491,8 @@ api.MapPost("/specialists/{name}/undo", (string name, DeltaOptions o) =>
 // ---- Phase 4: Hub-scoped Living State of Life, Goals & Desktop Focus Presence ----
 // (Engine-scoped Actions, Playbooks, Outbox, Calendar Blocks & Wellness/Health Ingest live in EngineApi.Map so Hub forwards them to Open workspaces.)
 
-api.MapGet("/life-profile", (LifeProfile profile) => Results.Ok(profile.Current()));
-
-api.MapPut("/life-profile", (LifeProfileEdit edit, LifeProfile profile) =>
-    Results.Ok(profile.Update(edit.ActivePriorities, edit.CurrentLoad, edit.DecisionHeuristics, edit.CommunicationPreferences, byUser: true)));
-
-api.MapPost("/life-profile/refresh", async (LifeProfile profile, CancellationToken ct) =>
-{
-    try
-    {
-        return Results.Ok(await profile.RefreshAsync(ct));
-    }
-    catch (BackgroundPausedException ex)
-    {
-        return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-});
-
-api.MapGet("/goals", (Goals goals) => Results.Ok(new
-{
-    goals = goals.All(),
-    review = goals.WeeklyReviewSummary(DateOnly.FromDateTime(DateTime.Today)),
-}));
-
-api.MapPost("/goals", (GoalCreate req, Goals goals) =>
-{
-    var target = DateOnly.TryParse(req.TargetDate, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : (DateOnly?)null;
-    var prio = EnumText.Parse<GoalPriority>(req.Priority) ?? GoalPriority.Normal;
-    return Results.Ok(goals.Create(req.Title, req.Why ?? "", target, prio, req.Notes ?? ""));
-});
+// Life profile and goals: GoalsApi.cs.
+GoalsApi.Map(api);
 
 // Windows Desktop coarse ambient focus presence (never window titles or screen contents).
 api.MapGet("/presence/desktop", (DesktopPresence presence) => Results.Ok(new
@@ -2141,10 +2114,6 @@ public sealed record SignInRequest(string? Username, string? Password, string? B
 public sealed record PasswordRequest(string? Current, string? New);
 
 public sealed record HomeRemindRequest(string? Task, string? When);
-
-public sealed record LifeProfileEdit(string? ActivePriorities, string? CurrentLoad, string? DecisionHeuristics, string? CommunicationPreferences);
-
-public sealed record GoalCreate(string Title, string? Why, string? TargetDate, string? Priority, string? Notes);
 
 public sealed record HealthIngestDay(string Day, int? SleepMinutes, int? DeepMinutes, int? RemMinutes, int? SleepScore,
     int? BodyBatteryHigh, int? BodyBatteryLow, int? BodyBatteryNow, int? RestingHr, string? HrvStatus, double? HrvMs,

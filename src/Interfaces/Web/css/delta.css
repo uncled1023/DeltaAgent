@@ -821,3 +821,39 @@ mark { background: rgba(143, 157, 255, .28); color: var(--text); border-radius: 
 .btn.icon-only.busy::after { margin: 0; }
 @keyframes btn-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .btn.busy::after { animation-duration: 2.4s; } }
+
+/* ---- goals: what you're working toward, and "right now" (the life profile) ---- */
+.goals-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.goals-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.goals-side { display: flex; flex-direction: column; gap: 16px; }
+.goals-review summary { cursor: pointer; font: 700 15px/20px var(--font); }
+.goals-review p { margin: 10px 0 0; white-space: pre-line; }
+.goal .item-main { gap: 4px; }
+.goal-progress { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.goal-progress progress { width: 140px; height: 6px; border: 0; border-radius: 3px; background: var(--field); appearance: none; overflow: hidden; }
+.goal-progress progress::-webkit-progress-bar { background: var(--field); }
+.goal-progress progress::-webkit-progress-value { background: var(--success); border-radius: 3px; }
+.goal-progress progress::-moz-progress-bar { background: var(--success); border-radius: 3px; }
+.goal-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.goal-section { display: flex; flex-direction: column; gap: 8px; }
+.goal-section .section-title { margin: 8px 0 0; }
+.goal-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.goal-add input:not([type="date"]) { flex: 1 1 200px; }
+.goal-add input[type="date"] { width: auto; }
+.milestone .item-row { min-height: 48px; }
+.check.on { border-color: var(--success); background: var(--success); color: var(--act-ink); }
+.goal-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.goal-link { padding-right: 2px; }
+.goal-link a { color: inherit; text-decoration: none; }
+.goal-link a:hover { text-decoration: underline; }
+.chip-x { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; opacity: .7; }
+.chip-x:hover { opacity: 1; background: var(--hover); }
+.link-choices { max-height: 50vh; margin-top: 12px; overflow-y: auto; }
+.link-choice { width: 100%; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.life-profile .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.life-profile h2 { margin: 0; font: 700 15px/20px var(--font); }
+.stack.tight { gap: 4px; margin-top: 0; }
+.stack.tight > .btn { align-self: flex-start; }
+@media (max-width: 1180px) {
+  .goals-layout { grid-template-columns: minmax(0, 1fr); }
+}
