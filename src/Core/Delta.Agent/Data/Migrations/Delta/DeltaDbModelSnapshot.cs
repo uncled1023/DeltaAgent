@@ -2561,6 +2561,28 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.ToTable("UsageDays");
                 });
 
+            modelBuilder.Entity("Delta.Agent.WatchedState", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LookedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Since")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("WatchedStates");
+                });
+
             modelBuilder.Entity("Delta.Agent.WatchtowerState", b =>
                 {
                     b.Property<int>("Id")

@@ -36,7 +36,7 @@ public static class ActionForm
     public static string StatusOf(string? status) => status switch
     {
         "executed" => "Done", "undone" => "Undone", "dismissed" => "Not done", "expired" => "Expired",
-        "sent" => "Sent", "cancelled" => "Stopped", "failed" => "Failed", _ => status ?? "",
+        "sent" => "Sent", "cancelled" => "Stopped", "failed" => "Failed", "unsure" => "May have been sent", _ => status ?? "",
     };
 
     public static string PlaceName(string place) => place.Length == 0 ? "Delta itself" : Workspaces.Name(place);
@@ -90,9 +90,12 @@ public static class ActionForm
         }.OfType<string>());
     }
 
-    /// <summary>A field's value as the form shows it: what's there, else what the server says it starts as.</summary>
+    /// <summary>
+    /// A field's value as the form shows it: what's there. What the server says it starts as is for a new one (no
+    /// <paramref name="given"/>): something left empty in one that's kept stays empty.
+    /// </summary>
     public static string Value(JsonObject field, JsonObject? given) =>
-        given?[(string?)field["name"] ?? ""] is JsonValue v ? v.ToString() : (string?)field["default"] ?? "";
+        given is null ? (string?)field["default"] ?? "" : given[(string?)field["name"] ?? ""] is JsonValue v ? v.ToString() : "";
 
     /// <summary>What a trigger or a step takes, from the form; whatever else was there is kept.</summary>
     public static JsonObject Filled(JsonObject? given, IEnumerable<(string Name, string Value)> typed)

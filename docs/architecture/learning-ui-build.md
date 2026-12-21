@@ -155,6 +155,12 @@ What had to work first, or the page would have shown settings nothing followed:
 - An action is done once, however many times it's tapped. A failed undo stays
   "done", and says why.
 - A travel block is before the event it's for. A stopped message is in the log.
+- A message is sent at most once. It's marked "may have been sent" before it
+  goes, and stays so when whoever sends it doesn't answer or Delta stops.
+- A message in its minute is checked again as it goes: turned off meanwhile, or
+  over ten minutes late, it waits for a tap.
+- How the house and people were is kept (`WatchedStates`), so a restart is
+  nobody arriving, and what happened while nobody looked isn't news.
 - Locking a door or closing a gate has no Undo, on purpose: that would put an
   unlock button in a notification.
 

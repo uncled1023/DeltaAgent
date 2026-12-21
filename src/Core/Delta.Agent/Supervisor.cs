@@ -41,7 +41,8 @@ public sealed class Supervisor(IServiceProvider services, ILogger<Supervisor> lo
                 }
                 var name = service.GetType().Name;
                 failed.TryGetValue(service, out var retry);
-                if (service.ExecuteTask is not { IsFaulted: true } task)
+                // Cancelled counts too: nobody stops one loop alone, so it's a request that ran out of time and got away.
+                if (service.ExecuteTask is not { IsCompleted: true, IsCompletedSuccessfully: false } task)
                 {
                     if (retry?.Restarted is { } restarted && now - restarted > Longest)
                     {

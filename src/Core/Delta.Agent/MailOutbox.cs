@@ -1,3 +1,4 @@
+using System.Net;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -57,14 +58,15 @@ public sealed class OutboundMessageLog
 
     public string BodyPreview { get; set; } = "";
 
-    /// <summary>"draft", "sent", "cancelled", or "failed".</summary>
+    /// <summary>"draft", "sent", "cancelled", "failed", or "unsure" (it may have gone: whoever sends it didn't answer).</summary>
     public required string Status { get; set; }
 
     public long? ActionId { get; set; }
 }
 
 /// <summary>Result of a draft/send/queue operation.</summary>
-public sealed record OutboxResult(bool Ok, string Message, long? ActionId = null);
+/// <param name="Unsure">Not <paramref name="Ok"/>, but it may have gone all the same.</param>
+public sealed record OutboxResult(bool Ok, string Message, long? ActionId = null, bool Unsure = false);
 
 /// <summary>
 /// Safe outbound messaging &amp; real Gmail Drafts:
@@ -270,21 +272,36 @@ public sealed class MailOutbox(DeltaOptions options, Actions actions, Outbox out
 
         var mime = BuildMimeMessage(options.You.Name, account.Address, toAddress, subject, body, inReplyTo);
         var (smtpHost, smtpPort) = SmtpEndpoint(account);
+        var sending = false;
         try
         {
             using var smtp = new SmtpClient();
             await smtp.ConnectAsync(smtpHost, smtpPort, SecureSocketOptions.StartTls, ct);
             await smtp.AuthenticateAsync(account.Address, password, ct);
+            sending = true;
             await smtp.SendAsync(mime, ct);
-            await smtp.DisconnectAsync(true, ct);
+            try
+            {
+                await smtp.DisconnectAsync(true, ct);
+            }
+            catch (Exception ex)
+            {
+                log?.LogDebug(ex, "Saying goodbye to {Host} failed; the email was taken.", smtpHost);
+            }
             LogOutbound("email", toAddress, contactName, ruleKey, mime.Subject ?? "", body, "sent", actionId);
             log?.LogInformation("Sent email to {To} ({Subject}).", toAddress, mime.Subject);
             return new(true, $"Sent email to {toAddress}.", actionId);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (sending || ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            LogOutbound("email", toAddress, contactName, ruleKey, mime.Subject ?? "", body, "failed", actionId);
+            // Refused (SmtpCommandException) is sure. Anything else once it was being handed over isn't.
+            var unsure = sending && ex is not SmtpCommandException;
             log?.LogWarning(ex, "SMTP send to {To} failed.", toAddress);
+            LogOutbound("email", toAddress, contactName, ruleKey, mime.Subject ?? "", body, unsure ? "unsure" : "failed", actionId);
+            if (unsure)
+            {
+                return new(false, $"{MayHaveGone} The mail server didn't confirm it.", actionId, true);
+            }
             return new(false, $"Failed to send email: {ex.Message}", actionId);
         }
     }
@@ -323,16 +340,33 @@ public sealed class MailOutbox(DeltaOptions options, Actions actions, Outbox out
                 }
                 var err = await resp.Content.ReadAsStringAsync(ct);
                 log?.LogWarning("MessageBridge /send returned {Status}: {Body}", resp.StatusCode, err);
+                if (resp.StatusCode == HttpStatusCode.GatewayTimeout)
+                {
+                    LogOutbound("text", to, contactName, ruleKey, "", body, "unsure", actionId);
+                    return new(false, $"{MayHaveGone} The message bridge ran out of time.", actionId, true);
+                }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            // Handed over with no answer: it may have gone, so the phone isn't asked to send it as well.
+            catch (Exception ex) when (ex is not HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError })
+            {
+                log?.LogWarning(ex, "MessageBridge /send didn't answer.");
+                LogOutbound("text", to, contactName, ruleKey, "", body, "unsure", actionId);
+                return new(false, $"{MayHaveGone} The message bridge didn't answer.", actionId, true);
+            }
+            catch (HttpRequestException ex)
             {
                 log?.LogWarning(ex, "MessageBridge /send failed; checking phone fallback.");
             }
         }
 
-        if (phoneCommands is not null)
+        if (phoneCommands is { Connected: true })
         {
             var res = await phoneCommands.RunAsync("sendSms", new JsonObject { ["to"] = to, ["body"] = body }, ct);
+            if (res is null)
+            {
+                LogOutbound("text", to, contactName, ruleKey, "", body, "unsure", actionId);
+                return new(false, $"{MayHaveGone} The phone didn't answer.", actionId, true);
+            }
             if (res.Ok)
             {
                 LogOutbound("text", to, contactName, ruleKey, "", body, "sent", actionId);
@@ -344,18 +378,44 @@ public sealed class MailOutbox(DeltaOptions options, Actions actions, Outbox out
         return new(false, "Message bridge isn't connected and phone SMS fallback isn't available.", actionId);
     }
 
+    private const string MayHaveGone = "It may have been sent: check before sending it again.";
+
+    /// <summary>
+    /// Why a queued message may no longer go by itself (null: it may): who it's to was turned off or removed since, or its
+    /// playbook was turned off, deleted, or asks first now.
+    /// </summary>
+    internal static string? WhyNotAllowed(DeltaOptions options, ProposedAction action)
+    {
+        if (Actions.IsSafeNonMessaging(action.ActionKind) || !options.Engine)
+        {
+            return null;
+        }
+        var p = PlaybookForm.Parse(action.PayloadJson);
+        var (to, rule) = (PlaybookForm.Text(p, "to"), PlaybookForm.Text(p, "ruleKey"));
+        var channel = action.ActionKind == ActionKind.SendEmail ? "email" : "text";
+        using var db = EngineDb.Open(options);
+        if (!db.SendAllowlist.AsNoTracking().AsEnumerable().Any(a => a.Enabled && a.Channel.Equals(channel, StringComparison.OrdinalIgnoreCase)
+            && a.RuleKey.Equals(rule, StringComparison.OrdinalIgnoreCase) && (a.Recipient.Length == 0 || a.Recipient.Equals(to, StringComparison.OrdinalIgnoreCase))))
+        {
+            return "You turned that off under Sending.";
+        }
+        return Actions.PlaybookOf(rule) is { } id && db.Playbooks.Find(id) is not { Enabled: true, Removed: false, Tier: AutonomyTier.Autonomous }
+            ? "Its playbook is off, or asks first now." : null;
+    }
+
     // ---- Stage C: Guardrailed Autonomous Send with 60-Second Cancel Window ----------------------------------
 
     /// <summary>
     /// Queues an autonomous outbound message ONLY if:
     /// 1) This is an Open workspace (never Sealed),
     /// 2) An enabled <see cref="SendAllowlist"/> entry explicitly matches <c>(contactName/recipient, channel, ruleKey)</c>,
-    /// 3) Daily send count for that rule is under <see cref="SendAllowlist.MaxPerDay"/>.
+    /// 3) That person's messages for that rule today, with those about to go, are under <see cref="SendAllowlist.MaxPerDay"/>.
     /// Queues into <see cref="ProposedAction"/> with <see cref="ActionStatus.PendingSend"/> and <c>ExecuteAt = now + 60s</c>,
     /// pushing an immediate high-priority notification with <c>[Send now]</c> and <c>[Cancel]</c> buttons.
     /// </summary>
+    /// <param name="part">Which of a run's messages it is: two to one person are two.</param>
     public OutboxResult QueueAutonomousSend(string contactName, string channel, string recipient, string ruleKey,
-        string subject, string body, string account = "", DateTimeOffset? now = null)
+        string subject, string body, string account = "", DateTimeOffset? now = null, int part = 0)
     {
         if (!options.IsOpenWorkspace)
         {
@@ -385,8 +445,13 @@ public sealed class MailOutbox(DeltaOptions options, Actions actions, Outbox out
                     || (!string.IsNullOrWhiteSpace(recipient) && a.Recipient.Equals(recipient, StringComparison.OrdinalIgnoreCase))));
 
             var dayStart = new DateTimeOffset(currentTime.Date, currentTime.Offset);
+            var pattern = allowed is null ? "" : Pattern(allowed);
             sentToday = allowed is null ? 0 : db.OutboundMessages.AsNoTracking()
-                .Count(m => m.SentAt >= dayStart && m.Status == "sent" && m.Channel == normChannel && m.RuleKey == ruleKey);
+                .Where(m => m.SentAt >= dayStart && m.Status == "sent" && m.Channel == normChannel && m.RuleKey == ruleKey).AsEnumerable()
+                .Count(m => m.ContactName.Equals(allowed.ContactName, StringComparison.OrdinalIgnoreCase) || m.Recipient.Equals(allowed.Recipient, StringComparison.OrdinalIgnoreCase))
+                // and what's in its minute, being sent, or may have gone
+                + db.ProposedActions.Count(a => a.PatternKey == pattern
+                    && (a.Status == ActionStatus.PendingSend || (a.Status == ActionStatus.Unsure && a.Created >= dayStart)));
         }
 
         if (allowed is null)
@@ -418,8 +483,8 @@ public sealed class MailOutbox(DeltaOptions options, Actions actions, Outbox out
         }.ToJsonString();
 
         var action = actions.Stage(
-            key: $"send:{normChannel}:{allowed.ContactName.ToLowerInvariant()}:{ruleKey}:{currentTime:yyyyMMddHHmmss}",
-            patternKey: $"send:{normChannel}:{allowed.ContactName.ToLowerInvariant()}:{ruleKey}",
+            key: $"send:{normChannel}:{allowed.ContactName.ToLowerInvariant()}:{ruleKey}:{currentTime:yyyyMMddHHmmss}:{part}",
+            patternKey: Pattern(allowed),
             title: $"Send to {allowed.ContactName}",
             summary: Quarantine.Clip(body, 140),
             kind: kind,
@@ -440,6 +505,8 @@ public sealed class MailOutbox(DeltaOptions options, Actions actions, Outbox out
             ]);
 
         return new(true, $"Queued to send to {allowed.ContactName} in {(int)CancelWindow.TotalSeconds}s (action #{action.Id}; tap Cancel to abort).", action.Id);
+
+        string Pattern(SendAllowlist a) => $"send:{normChannel}:{a.ContactName.ToLowerInvariant()}:{ruleKey}";
     }
 
     public static (string Host, int Port) SmtpEndpoint(MailAccountOptions account)

@@ -238,13 +238,14 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
     }
 
     /// <summary>Checks cooldown, quiet hours, and day-of-week conditions for <paramref name="playbook"/>.</summary>
-    public bool CanFire(Playbook playbook, DateTimeOffset now, bool atHome = true)
+    /// <param name="eachOnce">It's for one event, which it runs for once: how long since another's doesn't matter.</param>
+    public bool CanFire(Playbook playbook, DateTimeOffset now, bool atHome = true, bool eachOnce = false)
     {
         if (!playbook.Enabled || playbook.Removed)
         {
             return false;
         }
-        if (playbook.LastTriggered is { } last && (now - last).TotalMinutes < Math.Max(1, playbook.CooldownMinutes))
+        if (!eachOnce && playbook.LastTriggered is { } last && (now - last).TotalMinutes < Math.Max(1, playbook.CooldownMinutes))
         {
             return false;
         }
@@ -285,7 +286,7 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
         {
             using var doc = JsonDocument.Parse(playbook.TriggerConfigJson);
             var root = doc.RootElement;
-            if (!root.TryGetProperty("time", out var timeEl) || !TimeSpan.TryParse(timeEl.GetString(), CultureInfo.InvariantCulture, out var at))
+            if (!root.TryGetProperty("time", out var timeEl) || !TimeOnly.TryParse(timeEl.GetString(), CultureInfo.InvariantCulture, out var at))
             {
                 return false;
             }
@@ -301,7 +302,7 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
             {
                 return false;
             }
-            var due = localNow.Date.Add(at);
+            var due = localNow.Date.Add(at.ToTimeSpan());
             return localNow >= due && localNow - due < TimeSpan.FromMinutes(10);
         }
         catch (JsonException)
@@ -363,7 +364,7 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
         var runs = new List<PlaybookRun>();
         foreach (var pb in All())
         {
-            if (MatchesEvent(pb, kind, signal) && CanFire(pb, now, atHome) && !RanFor(pb.Id, occurrence))
+            if (MatchesEvent(pb, kind, signal) && CanFire(pb, now, atHome, kind == PlaybookTriggerKind.BeforeEvent && occurrence.Length > 0) && !RanFor(pb.Id, occurrence))
             {
                 DateTimeOffset? starts = signal.TryGetValue("starts", out var s)
                     && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : null;
@@ -396,6 +397,19 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
         var results = new List<string>();
         var anyFailed = false;
 
+        // Written first: a run cut off halfway did run, and isn't done over.
+        var run = new PlaybookRun
+        {
+            PlaybookId = playbook.Id, TriggeredAt = now, TriggerDetail = Quarantine.Clip(triggerDetail, 300), Occurrence = occurrence,
+            Status = "partial", Result = "Delta stopped before it finished",
+        };
+        using (var db = LocalDb.Open(options))
+        {
+            db.PlaybookRuns.Add(run);
+            db.Playbooks.Where(p => p.Id == playbook.Id).ExecuteUpdate(s => s.SetProperty(p => p.LastTriggered, now));
+            db.SaveChanges();
+        }
+
         if (playbook.Tier == AutonomyTier.Inform)
         {
             // Only told: what it would have done is said, and nothing waits for a tap.
@@ -422,7 +436,11 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
             var patternKey = Actions.PlaybookPattern(playbook.Id);
 
             var why = "";
-            if (isOutbound && playbook.Tier == AutonomyTier.Autonomous && mailOutbox is not null)
+            if (isOutbound && !playbook.Enabled)
+            {
+                why = ". The playbook is off";  // run by hand: what it sends is still asked about
+            }
+            else if (isOutbound && playbook.Tier == AutonomyTier.Autonomous && mailOutbox is not null)
             {
                 var channel = step.Kind == ActionKind.SendEmail ? "email" : "text";
                 var queued = mailOutbox.QueueAutonomousSend(
@@ -433,7 +451,7 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
                     subject: PlaybookForm.Text(step.Payload, "subject"),
                     body: PlaybookForm.Text(step.Payload, "body"),
                     account: PlaybookForm.Text(step.Payload, "account"),
-                    now: now);
+                    now: now, part: i);
                 if (queued.Ok)
                 {
                     results.Add($"Step {i + 1} ({step.Title}): {queued.Message}");
@@ -463,19 +481,10 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
             }
         }
 
-        var run = new PlaybookRun
-        {
-            PlaybookId = playbook.Id,
-            TriggeredAt = now,
-            TriggerDetail = Quarantine.Clip(triggerDetail, 300),
-            Occurrence = occurrence,
-            Status = anyFailed ? "partial" : "done",
-            Result = string.Join(" | ", results),
-        };
+        (run.Status, run.Result) = (anyFailed ? "partial" : "done", string.Join(" | ", results));
         using (var db = LocalDb.Open(options))
         {
-            db.PlaybookRuns.Add(run);
-            db.Playbooks.Where(p => p.Id == playbook.Id).ExecuteUpdate(s => s.SetProperty(p => p.LastTriggered, now));
+            db.PlaybookRuns.Update(run);
             db.SaveChanges();
         }
         log?.LogInformation("Playbook {Name} ({Trigger}): {Result}", playbook.Name, triggerDetail, run.Result);

@@ -59,7 +59,8 @@ public class ActionFormTests
         Assert.Equal("""{"to":"+15550111","account":"home","body":"Late"}""", JsonNode.Parse(sent.ToJsonString())!.ToJsonString().Replace("\\u002B", "+"));
         Assert.Equal("+15550100", (string?)given["to"]);  // the playbook as Delta sent it isn't touched
         var field = (JsonObject)JsonNode.Parse("""{"name":"minutes","default":"15"}""")!;
-        Assert.Equal("15", ActionForm.Value(field, given));
+        Assert.Equal("15", ActionForm.Value(field, null));
+        Assert.Equal("", ActionForm.Value(field, given));  // left empty in one that's kept: not what a new one starts as
         Assert.Equal("30", ActionForm.Value(field, new JsonObject { ["minutes"] = 30 }));
     }
 

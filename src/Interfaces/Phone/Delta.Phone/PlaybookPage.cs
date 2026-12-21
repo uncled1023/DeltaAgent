@@ -48,7 +48,10 @@ public sealed class PlaybookPage : ContentPage
         _playbook = playbook;
         _place = place ?? delta.Places?.List.Where(p => p.Online).Select(p => p.Name).FirstOrDefault() ?? "";
         _trigger = (string?)playbook?["triggerKind"] ?? "schedule";
-        _filled[_trigger] = playbook?["trigger"] as JsonObject ?? [];
+        if (playbook is not null)
+        {
+            _filled[_trigger] = playbook["trigger"] as JsonObject ?? [];
+        }
         _steps = [.. (playbook is null ? [new JsonObject { ["kind"] = "homeControl" }] : GoalForm.Items(playbook["steps"])).Select(s => new Step(s))];
         _days = [.. ActionForm.Days(playbook?["conditions"]?["days"])];
         Title = playbook is null ? "New playbook" : "Playbook";

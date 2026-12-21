@@ -68,11 +68,12 @@ public static class ActionsApi
         // How many wait for an answer (the sidebar's badge).
         api.MapGet("/actions/waiting", (Actions actions) => Results.Ok(new { waiting = actions.Active().Count }));
 
-        api.MapPost("/actions/{id:long}/approve", async (long id, Actions actions, CancellationToken ct) =>
-            Answer(await actions.ApproveAsync(id, Via(), ct)));
+        // Closing the page that asked doesn't stop it halfway.
+        api.MapPost("/actions/{id:long}/approve", async (long id, Actions actions) =>
+            Answer(await actions.ApproveAsync(id, Via(), CancellationToken.None)));
 
-        api.MapPost("/actions/{id:long}/undo", async (long id, Actions actions, CancellationToken ct) =>
-            Answer(await actions.UndoAsync(id, Via(), ct)));
+        api.MapPost("/actions/{id:long}/undo", async (long id, Actions actions) =>
+            Answer(await actions.UndoAsync(id, Via(), CancellationToken.None)));
 
         // Not this one: a staged move is dropped, a message about to go isn't sent.
         api.MapPost("/actions/{id:long}/cancel", (long id, Actions actions) =>
@@ -169,8 +170,8 @@ public static class ActionsApi
         });
 
         // Now, whatever it waits for: it does as much by itself as it's allowed to.
-        api.MapPost("/playbooks/{id:long}/run", async (long id, Playbooks playbooks, CancellationToken ct) =>
-            playbooks.Get(id) is { } p ? Results.Ok(View(await playbooks.ExecutePlaybookAsync(p, "You ran it", DateTimeOffset.Now, ct))) : Results.NotFound());
+        api.MapPost("/playbooks/{id:long}/run", async (long id, Playbooks playbooks) =>
+            playbooks.Get(id) is { } p ? Results.Ok(View(await playbooks.ExecutePlaybookAsync(p, "You ran it", DateTimeOffset.Now, CancellationToken.None))) : Results.NotFound());
     }
 
     /// <summary>A workspace's own: whom it may message, what it sent, and the time it blocked on the calendar.</summary>
@@ -264,7 +265,7 @@ public static class ActionsApi
 
     private static object View(Playbook p, PlaybookRun? last) => new
     {
-        p.Id, p.Name, p.Description, p.Enabled, p.Tier, p.CooldownMinutes, p.TriggerKind, trigger = PlaybookForm.Parse(p.TriggerConfigJson),
+        p.Id, p.Name, p.Description, p.Enabled, p.Tier, p.CooldownMinutes, p.TriggerKind, trigger = PlaybookForm.Parse(PlaybookForm.Tidy(p.TriggerKind, p.TriggerConfigJson)),
         when = PlaybookForm.Describe(p), conditions = p.Conditions(), steps = p.Steps(), p.Created, last = last is null ? null : View(last),
     };
 

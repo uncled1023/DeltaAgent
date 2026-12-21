@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Delta.Agent.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace Delta.Agent;
 
@@ -15,30 +17,93 @@ public sealed record PlaybookSignal(PlaybookTriggerKind Kind, string Occurrence,
 /// <summary>
 /// How long each thing in the house has been as it is, watched from pass to pass. Home Assistant's own <c>last_changed</c> starts
 /// again whenever it restarts, and everything is "unavailable" for a moment: neither is a change here, so nobody "arrives
-/// home" because Home Assistant restarted.
+/// home" because Home Assistant restarted. Kept in the database, so Delta restarting isn't a change either.
 /// </summary>
-public sealed class StateWatch
+/// <param name="options">Where it's kept; null only remembers (tests).</param>
+public sealed class StateWatch(DeltaOptions? options = null)
 {
-    private readonly Dictionary<string, (string State, DateTimeOffset Since)> _seen = [];
+    /// <summary>
+    /// Not looked at for this long (no playbook needed it, Delta or Home Assistant was off), what happened meanwhile isn't
+    /// news: someone who got home hours ago doesn't "arrive" now.
+    /// </summary>
+    private static readonly TimeSpan Gap = TimeSpan.FromMinutes(15);
+
+    private readonly Dictionary<string, (string State, DateTimeOffset Since, DateTimeOffset At)> _seen = [];
+    private bool _loaded = options is null;
+    private bool _changed;
+    private DateTimeOffset _saved;
 
     /// <summary>Notes a state: since when it's been so, and whether it changed from another since the last pass.</summary>
     /// <param name="changedAt">When Home Assistant says it changed, if it does.</param>
     /// <returns>Null while the state isn't known, and never was.</returns>
     public (string State, DateTimeOffset Since, bool Changed)? Note(string id, string? state, DateTimeOffset? changedAt, DateTimeOffset now)
     {
+        Load();
         var had = _seen.TryGetValue(id, out var last);
+        var gap = had && now - last.At > Gap;
         if (state is null or "" or "unknown" or "unavailable")
         {
-            return had ? (last.State, last.Since, false) : null;
+            return had && !gap ? (last.State, last.Since, false) : null;
         }
-        if (had && last.State == state)
+        // As before, unless it changed and changed back while nobody looked.
+        if (had && last.State == state && !(gap && changedAt > last.At))
         {
+            _seen[id] = (state, last.Since, now);
             return (state, last.Since, false);
         }
         var since = changedAt is { } at && at <= now ? at : now;
-        _seen[id] = (state, since);
-        return (state, since, had);
+        _seen[id] = (state, since, now);
+        _changed = true;
+        return (state, since, had && !gap);
     }
+
+    private void Load()
+    {
+        if (_loaded)
+        {
+            return;
+        }
+        using var db = LocalDb.Open(options!);
+        foreach (var row in db.WatchedStates.AsNoTracking())
+        {
+            _seen[row.Id] = (row.State, row.Since, row.LookedAt);
+        }
+        _loaded = true;
+    }
+
+    /// <summary>Keeps it: when something changed, else every few minutes (when each was last looked at).</summary>
+    public void Save(DateTimeOffset now)
+    {
+        if (options is null || _seen.Count == 0 || (!_changed && now - _saved < TimeSpan.FromMinutes(5)))
+        {
+            return;
+        }
+        using var db = LocalDb.Open(options);
+        var rows = db.WatchedStates.ToDictionary(r => r.Id);
+        foreach (var (id, (state, since, at)) in _seen)
+        {
+            if (!rows.TryGetValue(id, out var row))
+            {
+                db.WatchedStates.Add(row = new WatchedState { Id = id });
+            }
+            (row.State, row.Since, row.LookedAt) = (state, since, at);
+        }
+        db.SaveChanges();
+        (_changed, _saved) = (false, now);
+    }
+}
+
+/// <summary>How something a playbook waits for was when last looked at (<see cref="StateWatch"/>).</summary>
+public sealed class WatchedState
+{
+    /// <summary>"presence:" and a name, or a Home Assistant entity.</summary>
+    public required string Id { get; set; }
+
+    public string State { get; set; } = "";
+
+    public DateTimeOffset Since { get; set; }
+
+    public DateTimeOffset LookedAt { get; set; }
 }
 
 /// <summary>What a pass over the house, the calendar, the flights and the findings says happened. Plain code over what's given.</summary>
@@ -155,7 +220,7 @@ public sealed class PlaybookRunner(Playbooks playbooks, DeltaOptions options, IL
     private static readonly TimeSpan News = TimeSpan.FromHours(2);
 
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
-    private readonly StateWatch _watch = new();
+    private readonly StateWatch _watch = new(options);
 
     /// <summary>Whether this process reads the house itself (an engine that runs one).</summary>
     private bool HasHouse => options.Engine && options.HomeControl && ha is { Connected: true };
@@ -178,7 +243,7 @@ public sealed class PlaybookRunner(Playbooks playbooks, DeltaOptions options, IL
             {
                 await PassAsync(TimeZoneInfo.ConvertTime(DateTimeOffset.Now, _zone), stoppingToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogWarning(ex, "Playbook pass failed.");
             }
@@ -202,7 +267,7 @@ public sealed class PlaybookRunner(Playbooks playbooks, DeltaOptions options, IL
         JsonArray? states = null;
         if (HasHouse && (kinds.Contains(PlaybookTriggerKind.HomeState) || kinds.Contains(PlaybookTriggerKind.Presence) || needHome))
         {
-            states = await TryAsync("the house", () => ha!.GetStatesAsync(ct));
+            states = await TryAsync("the house", () => ha!.GetStatesAsync(ct), ct);
         }
         IReadOnlyList<(string Name, string? State, DateTimeOffset? Changed)>? people = null;
         if (states is not null)
@@ -212,7 +277,7 @@ public sealed class PlaybookRunner(Playbooks playbooks, DeltaOptions options, IL
         }
         else if (!options.Engine && house is not null && (kinds.Contains(PlaybookTriggerKind.Presence) || needHome))
         {
-            people = (await TryAsync("who's home", () => house.PeopleAsync(ct)))?
+            people = (await TryAsync("who's home", () => house.PeopleAsync(ct), ct))?
                 .Select(p => (p.Name, p.Home switch { true => "home", false => "away", null => (string?)null }, (DateTimeOffset?)null)).ToList();
         }
         // Not known to be home isn't home: "only when I'm home" then waits.
@@ -239,9 +304,10 @@ public sealed class PlaybookRunner(Playbooks playbooks, DeltaOptions options, IL
                 .Where(e => e.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
             signals.AddRange(PlaybookSignals.House(states, wanted, _watch, now));
         }
+        _watch.Save(now);
         if (kinds.Contains(PlaybookTriggerKind.BeforeEvent) && calendar is not null)
         {
-            var own = await TryAsync("the calendar", () => calendar.EventsAsync(now.DateTime.Date, now.DateTime.Date.AddDays(2), ct)) ?? [];
+            var own = await TryAsync("the calendar", () => calendar.EventsAsync(now.DateTime.Date, now.DateTime.Date.AddDays(2), ct), ct) ?? [];
             var events = CalendarEvent.Join(own, otherEvents?.Events(now.DateTime.Date, now.DateTime.Date.AddDays(2)) ?? [], null);
             signals.AddRange(PlaybookSignals.Events(events.Where(e => !e.AllDay).Select(e => (e.Title, calendar.Instant(e.Start))), now));
         }
@@ -270,13 +336,13 @@ public sealed class PlaybookRunner(Playbooks playbooks, DeltaOptions options, IL
 
     private static string Time(Playbook playbook) => PlaybookForm.Text(playbook.TriggerConfigJson, "time");
 
-    private async Task<T?> TryAsync<T>(string what, Func<Task<T>> read) where T : class?
+    private async Task<T?> TryAsync<T>(string what, Func<Task<T>> read, CancellationToken ct) where T : class?
     {
         try
         {
             return await read();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             log.LogInformation("Playbooks: {What} can't be read ({Message}); trying again next time.", what, ex.Message);
             return null;

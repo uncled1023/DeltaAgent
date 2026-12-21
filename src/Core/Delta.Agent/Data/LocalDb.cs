@@ -45,6 +45,8 @@ public abstract class LocalDb(string path) : DataContext(path)
 
     public DbSet<PlaybookRun> PlaybookRuns => Set<PlaybookRun>();
 
+    public DbSet<WatchedState> WatchedStates => Set<WatchedState>();
+
     public DbSet<SpecialistRun> SpecialistRuns => Set<SpecialistRun>();
 
     public DbSet<TripTake> TripTakes => Set<TripTake>();

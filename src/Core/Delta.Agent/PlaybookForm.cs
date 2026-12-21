@@ -45,7 +45,7 @@ public static class PlaybookForm
         Trigger(PlaybookTriggerKind.FlightChange, "A flight changes", "One of your booked flights, from the airline's app and emails.",
             new("minDelayMinutes", "Leaves late by (minutes)", "number", true, "", Default: "30"),
             new("cancelled", "Or it's cancelled", "yesNo", Default: "true")),
-        Trigger(PlaybookTriggerKind.BeforeEvent, "Before something on the calendar", "Once for each event.",
+        Trigger(PlaybookTriggerKind.BeforeEvent, "Before something on the calendar", "Once for each event, however close together.",
             new("titleContains", "Its title has", "text", false, "Empty: every timed event."),
             new("leadMinutes", "Minutes before", "number", true, "", Default: "30")),
         Trigger(PlaybookTriggerKind.InsightKind, "Delta notices something", "",
@@ -138,7 +138,7 @@ public static class PlaybookForm
         return null;
     }
 
-    /// <summary>What was filled in, as it's kept: numbers as numbers, yes and no as such, and nothing for what's empty.</summary>
+    /// <summary>What was filled in, as it's kept: numbers as numbers, yes and no as such, a time as "17:30", a choice as the form has it, and nothing for what's empty.</summary>
     public static JsonObject Tidy(IReadOnlyList<PlaybookField> fields, JsonObject given)
     {
         var tidy = new JsonObject();
@@ -153,6 +153,8 @@ public static class PlaybookForm
             {
                 "number" when int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) => n,
                 "yesNo" when bool.TryParse(text, out var b) => b,
+                "time" when TimeOnly.TryParse(text, CultureInfo.InvariantCulture, out var at) => at.ToString("HH:mm", CultureInfo.InvariantCulture),
+                "choice" => fields.First(f => f.Name == name).Options!.FirstOrDefault(o => o.Value.Equals(text, StringComparison.OrdinalIgnoreCase))?.Value ?? text,
                 not null => text,  // a number typed for a text (a phone number) is text
                 null => value?.DeepClone(),
             };

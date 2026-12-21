@@ -34,6 +34,12 @@ public enum ActionStatus
     Undone,
     Dismissed,
     Expired,
+
+    /// <summary>
+    /// A message that may or may not have gone: whoever sends it didn't answer, or Delta stopped meanwhile. Never sent again
+    /// by itself.
+    /// </summary>
+    Unsure,
 }
 
 /// <summary>Typed action kind that Delta can stage or execute.</summary>
@@ -134,7 +140,8 @@ public sealed record AutonomyUpgradeProposal(string PatternKey, AutonomyTier Fro
 }
 
 /// <summary>Outcome of executing or undoing a <see cref="ProposedAction"/>.</summary>
-public sealed record ActionExecutionResult(bool Ok, string Message, string? UndoPayloadJson = null);
+/// <param name="Unsure">Not <paramref name="Ok"/>, but it may have been done all the same (a message whose sender didn't answer).</param>
+public sealed record ActionExecutionResult(bool Ok, string Message, string? UndoPayloadJson = null, bool Unsure = false);
 
 /// <summary>Executes typed <see cref="ProposedAction"/> payloads against Delta's local tools and connectors.</summary>
 public interface IActionExecutor
@@ -333,17 +340,48 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
     }
 
     /// <summary>What a step came to; one that breaks (a bad address, Home Assistant out of touch) failed, and says why.</summary>
-    private async Task<ActionExecutionResult> TryAsync(ProposedAction action, Func<Task<ActionExecutionResult>> work)
+    private async Task<ActionExecutionResult> TryAsync(ProposedAction action, Func<Task<ActionExecutionResult>> work, CancellationToken ct)
     {
         try
         {
             return await work();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
+            // (A request that ran out of time is cancelled too, though nobody stopped it.)
             log?.LogWarning(ex, "Action {Id} ({Kind}) broke.", action.Id, action.ActionKind);
-            return new ActionExecutionResult(false, $"It didn't work: {ex.Message}");
+            var late = ex is OperationCanceledException;
+            return new ActionExecutionResult(false, late ? "It didn't work: no answer in time." : $"It didn't work: {ex.Message}",
+                Unsure: late && !IsSafeNonMessaging(action.ActionKind));
         }
+    }
+
+    /// <summary>
+    /// Does it. A message is sent at most once: it's marked as unsure before it goes, so one cut off halfway (Delta stops, the
+    /// sender never answers) isn't sent again, and nobody closing a page stops it halfway.
+    /// </summary>
+    private async Task<ActionExecutionResult> DoAsync(ProposedAction action, IActionExecutor exec, CancellationToken ct)
+    {
+        if (IsSafeNonMessaging(action.ActionKind))
+        {
+            return await TryAsync(action, () => exec.ExecuteAsync(action, ct), ct);
+        }
+        UpdateAction(action.Id, a =>
+        {
+            a.Status = ActionStatus.Unsure;
+            a.DecidedAt = DateTimeOffset.Now;
+            a.ResultNote = "Delta stopped while this was being sent. Check whether it went before sending it again.";
+        });
+        var result = await TryAsync(action, () => exec.ExecuteAsync(action, CancellationToken.None), CancellationToken.None);
+        if (!result.Ok)
+        {
+            UpdateAction(action.Id, a =>
+            {
+                (a.Status, a.DecidedAt) = result.Unsure ? (ActionStatus.Unsure, a.DecidedAt) : (action.Status, null);
+                a.ResultNote = result.Message;
+            });
+        }
+        return result;
     }
 
     private async Task<ActionExecutionResult> ApproveOnceAsync(long id, string via, CancellationToken ct, IActionExecutor? overrideExecutor)
@@ -357,7 +395,7 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
         using var pass = ChangeScope.Pass(nameof(ActionDispatcher), $"Action “{action.Title}”");
         var exec = overrideExecutor ?? executor;
         var result = exec is not null
-            ? await TryAsync(action, () => exec.ExecuteAsync(action, ct))
+            ? await DoAsync(action, exec, ct)
             : new ActionExecutionResult(true, $"Approved {action.Title}.", action.UndoPayloadJson);
 
         if (!result.Ok)
@@ -391,16 +429,16 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
     public Task<ActionExecutionResult> ExecuteAutonomousAsync(ProposedAction action, AutonomyTier tier, CancellationToken ct,
         IActionExecutor? overrideExecutor = null) => OnceAsync(action.Id, () => ExecuteOnceAsync(action, tier, ct, overrideExecutor));
 
-    private async Task<ActionExecutionResult> ExecuteOnceAsync(ProposedAction action, AutonomyTier tier, CancellationToken ct, IActionExecutor? overrideExecutor)
+    private async Task<ActionExecutionResult> ExecuteOnceAsync(ProposedAction given, AutonomyTier tier, CancellationToken ct, IActionExecutor? overrideExecutor)
     {
-        if (Get(action.Id) is not { Status: ActionStatus.Staged or ActionStatus.PendingSend })
+        if (Get(given.Id) is not { Status: ActionStatus.Staged or ActionStatus.PendingSend } action)
         {
             return new ActionExecutionResult(false, "It's been decided already.");
         }
         using var pass = ChangeScope.Pass(nameof(ActionDispatcher), $"Action “{action.Title}”");
         var exec = overrideExecutor ?? executor;
         var result = exec is not null
-            ? await TryAsync(action, () => exec.ExecuteAsync(action, ct))
+            ? await DoAsync(action, exec, ct)
             : new ActionExecutionResult(true, $"Executed {action.Title}.", action.UndoPayloadJson);
 
         var now = DateTimeOffset.Now;
@@ -449,7 +487,7 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
 
         var exec = overrideExecutor ?? executor;
         var result = exec is not null
-            ? await TryAsync(action, () => exec.UndoAsync(action, ct))
+            ? await TryAsync(action, () => exec.UndoAsync(action, ct), ct)
             : new ActionExecutionResult(true, $"Undid {action.Title}.");
 
         var now = DateTimeOffset.Now;
@@ -471,8 +509,25 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
     /// <summary>Dismisses a staged action or cancels a queued 60-second send, resetting consecutive approvals and downgrading Tier 2/3.</summary>
     public bool DismissOrCancel(long id, string via)
     {
+        // Claimed like doing it is: one that's being sent can't be called stopped.
+        if (!_doing.TryAdd(id, true))
+        {
+            return false;
+        }
+        try
+        {
+            return DismissOnce(id, via);
+        }
+        finally
+        {
+            _doing.TryRemove(id, out _);
+        }
+    }
+
+    private bool DismissOnce(long id, string via)
+    {
         var action = Get(id);
-        if (action is null || action.Status is not (ActionStatus.Staged or ActionStatus.PendingSend) || _doing.ContainsKey(id))
+        if (action is null || action.Status is not (ActionStatus.Staged or ActionStatus.PendingSend))
         {
             return false;
         }
@@ -494,7 +549,13 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
         return true;
     }
 
-    /// <summary>Dispatches any <see cref="ActionStatus.PendingSend"/> actions whose 60-second Cancel window has elapsed.</summary>
+    /// <summary>A message this late (Delta wasn't running) isn't sent by itself any more: what it says may be over.</summary>
+    private static readonly TimeSpan TooLate = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Sends the messages whose minute has passed. One the user no longer allows, or whose time was long ago, waits for a tap
+    /// instead; that, and one that didn't go, is said where "Sending in 60s" was.
+    /// </summary>
     public async Task<int> DispatchDuePendingSendsAsync(DateTimeOffset now, CancellationToken ct, IActionExecutor? overrideExecutor = null)
     {
         List<ProposedAction> due;
@@ -507,6 +568,14 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
         var dispatched = 0;
         foreach (var action in due)
         {
+            if ((now - action.ExecuteAt > TooLate ? "It was due while Delta wasn't running." : MailOutbox.WhyNotAllowed(options, action)) is { } held)
+            {
+                if (HoldBack(action.Id, held, now))
+                {
+                    Tell(action, "Not sent: it waits for your tap", held);
+                }
+                continue;
+            }
             var result = await ExecuteAutonomousAsync(action, AutonomyTier.Autonomous, ct, overrideExecutor);
             if (result.Ok)
             {
@@ -517,9 +586,40 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
                 // Avoid infinite retry loops on failed sends: mark Dismissed with failure note.
                 UpdateAction(action.Id, a => { a.Status = ActionStatus.Dismissed; a.DecidedAt = now; a.ResultNote = $"Failed: {result.Message}"; });
                 log?.LogWarning("Delayed send action {Id} failed: {Message}", action.Id, result.Message);
+                Tell(action, "Not sent", result.Message);
+            }
+            else if (result.Unsure)
+            {
+                Tell(action, "It may not have been sent", result.Message);
             }
         }
         return dispatched;
+
+        // The same tag as "Sending in 60s": it takes that one's place.
+        void Tell(ProposedAction action, string title, string why) =>
+            outbox?.Add(NotificationKind.Nudge, title, $"{action.Title}: {why}", $"delta-send-{action.Id}", subject: $"action:{action.Id}");
+    }
+
+    /// <summary>A message about to go by itself waits for a tap after all. False when it's being sent, or was decided.</summary>
+    private bool HoldBack(long id, string why, DateTimeOffset now)
+    {
+        if (!_doing.TryAdd(id, true))
+        {
+            return false;
+        }
+        try
+        {
+            if (Get(id)?.Status != ActionStatus.PendingSend)
+            {
+                return false;
+            }
+            UpdateAction(id, a => (a.Status, a.ExecuteAt, a.Created, a.ResultNote) = (ActionStatus.Staged, null, now, why));
+            return true;
+        }
+        finally
+        {
+            _doing.TryRemove(id, out _);
+        }
     }
 
     /// <summary>
@@ -575,7 +675,8 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
                 insight.Title,
                 ActionKind.HomeControl,
                 new JsonObject { ["command"] = "turn off the lights" }.ToJsonString(),
-                new JsonObject { ["command"] = "turn on the lights" }.ToJsonString()),
+                // Only what was on goes back on. With several, there's no saying so in one command the house is sure to follow.
+                OnlyLight(insight.Detail) is { } light ? new JsonObject { ["command"] = $"turn on {light}" }.ToJsonString() : null),
 
             // "Front door is unlocked", "Garage is open": what to do about it, by the thing's own name. No undo: a button in a
             // notification never unlocks or opens the house.
@@ -644,6 +745,9 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
             _ => null,
         };
 
+        static string? OnlyLight(string detail) =>
+            detail.IndexOf(Watchtower.LightsAsk, StringComparison.Ordinal) is > 0 and var end && !detail[..end].Contains(", ", StringComparison.Ordinal) ? detail[..end] : null;
+
         static string? Named(string title, string state) =>
             title.EndsWith(state, StringComparison.Ordinal) && title.Length > state.Length ? title[..^state.Length] : null;
     }
@@ -698,7 +802,7 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
         }
 
         var desc = nextTier == AutonomyTier.ActAndNotify
-            ? $"You've approved \"{action.Title}\" {policy.ConsecutiveApprovals} times in a row. Want me to do this automatically and notify you with an Undo button?"
+            ? $"You've approved \"{action.Title}\" {policy.ConsecutiveApprovals} times in a row. Want me to do this automatically and notify you{(string.IsNullOrWhiteSpace(action.UndoPayloadJson) ? "" : " with an Undo button")}?"
             : $"You've approved \"{action.Title}\" {policy.ConsecutiveApprovals} times without undoing. Want me to handle this automatically?";
         var why = $"Pattern {action.PatternKey}: {policy.ConsecutiveApprovals} consecutive approvals, 0 undos.";
         if (suggestions.AddAutonomyUpgrade(action.PatternKey, policy.Tier, nextTier.Value, action.Title, desc, why) is not null)
@@ -847,7 +951,7 @@ public sealed class LocalActionExecutor(Func<DeltaTools> tools, Func<MailOutbox?
                 }
                 var emailRes = await outboxMail.SendEmailAsync(Str("account"), Str("to"), Str("subject"), Str("body"), Str("inReplyTo"),
                     Str("contactName"), Str("ruleKey"), action.Id, ct);
-                return new(emailRes.Ok, emailRes.Message);
+                return new(emailRes.Ok, emailRes.Message, Unsure: emailRes.Unsure);
 
             case ActionKind.SendText:
                 if (outboxMail is null)
@@ -855,7 +959,7 @@ public sealed class LocalActionExecutor(Func<DeltaTools> tools, Func<MailOutbox?
                     return new(false, "Message outbox isn't available in this process.");
                 }
                 var textRes = await outboxMail.SendTextAsync(Str("channel"), Str("to"), Str("body"), Str("contactName"), Str("ruleKey"), action.Id, ct);
-                return new(textRes.Ok, textRes.Message);
+                return new(textRes.Ok, textRes.Message, Unsure: textRes.Unsure);
 
             case ActionKind.Notify:
                 outbox?.Add(NotificationKind.Nudge, Str("title") is { Length: > 0 } nt ? nt : action.Title, Str("message") is { Length: > 0 } nm ? nm : action.Summary,
@@ -905,7 +1009,7 @@ public sealed class ActionDispatcher(Actions actions, ILogger<ActionDispatcher> 
             {
                 await actions.DispatchDuePendingSendsAsync(DateTimeOffset.Now, stoppingToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogWarning(ex, "Action dispatcher tick failed.");
             }

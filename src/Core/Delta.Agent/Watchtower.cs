@@ -1106,7 +1106,7 @@ public sealed partial class Watchtower(DeltaOptions options, Insights insights, 
             if (on.Count > 0)
             {
                 found.Add(new Insight($"lights:{now:yyyy-MM-dd}:{string.Join("|", on.Select(Norm))}", InsightKind.HomeAwayLights, InsightSeverity.Soon,
-                    "Lights on with nobody home", $"{string.Join(", ", on.Take(8))}{(on.Count > 8 ? $" and {on.Count - 8} more" : "")}. Ask Delta to turn them off."));
+                    "Lights on with nobody home", $"{string.Join(", ", on.Take(8))}{(on.Count > 8 ? $" and {on.Count - 8} more" : "")}{LightsAsk}"));
             }
         }
         return found;
@@ -1384,6 +1384,9 @@ public sealed partial class Watchtower(DeltaOptions options, Insights insights, 
     /// <summary>What to strip from a battery sensor's name to get its device's ("Kitchen Temp Battery +", "… Battery Plus", "… Battery 2").</summary>
     [GeneratedRegex(@"\b(battery( level| plus)?|plus)\b|\+|\s+\d+$", RegexOptions.IgnoreCase)]
     private static partial Regex BatteryNameRegex();
+
+    /// <summary>What follows the names of the lights left on.</summary>
+    internal const string LightsAsk = ". Ask Delta to turn them off.";
 
     [GeneratedRegex(@"[^a-z0-9]+")]
     private static partial Regex NonWordRegex();

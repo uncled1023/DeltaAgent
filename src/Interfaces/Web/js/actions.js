@@ -13,7 +13,7 @@ const TIERS = {
   autonomous: ['Just do it', "It's done quietly. You can see it here."],
 };
 const TIER_NAMES = Object.fromEntries(Object.entries(TIERS).map(([k, [name]]) => [k, name]));
-const STATUS = { executed: ['Done', 'ok'], undone: ['Undone', 'off'], dismissed: ['Not done', 'off'], expired: ['Expired', 'off'] };
+const STATUS = { executed: ['Done', 'ok'], undone: ['Undone', 'off'], dismissed: ['Not done', 'off'], expired: ['Expired', 'off'], unsure: ['May have been sent', 'warn'] };
 const KIND_ICON = {
   homeControl: 'home', notify: 'info', todoAdd: 'check', shoppingAdd: 'shopping', phoneAlarm: 'snooze', phoneSetting: 'phone', calendarBlock: 'event',
   gmailDraft: 'mail', sendEmail: 'mail', sendText: 'sms',
@@ -294,8 +294,7 @@ const run = r => h('div', { class: 'row' }, h('div', { class: 'text' },
   r.status === 'done' ? null : h('span', { class: 'pill warn', text: 'Not all of it' }), h('span', { class: 'hint', text: when(r.triggeredAt) }));
 
 /** One control for a field the server describes; read() is what's in it. */
-function control(f, value) {
-  const now = value ?? f.default;
+function control(f, now) {
   if (f.type === 'yesNo') {
     const c = checkbox(f.label, String(now) === 'true');
     return { node: h('div', { class: 'field' }, c.line, f.hint ? h('p', { class: 'hint', text: f.hint }) : null), read: () => c.box.checked };
@@ -307,8 +306,9 @@ function control(f, value) {
 }
 
 /** The fields a trigger or a step takes; read() is all of them, with whatever else was there kept. */
-function fieldset(fields, given = {}) {
-  const controls = fields.map(f => [f.name, control(f, given[f.name])]);
+function fieldset(fields, given) {
+  // What a field starts as is for a new one: something left empty in one that's kept stays empty.
+  const controls = fields.map(f => [f.name, control(f, given ? given[f.name] : f.default)]);
   return { nodes: controls.map(([, c]) => c.node), read: () => ({ ...given, ...Object.fromEntries(controls.map(([name, c]) => [name, c.read()])) }) };
 }
 
@@ -356,7 +356,7 @@ async function editPlaybook(p) {
   starts.addEventListener('change', () => { filled.set(shown, trigger.read()); drawTrigger(); });
 
   // What it does, in order. Drawn again when a step is added, moved or becomes another kind, from what's typed so far.
-  let steps = (p?.steps ?? [{ kind: 'homeControl', title: '', payload: {} }]).map(s => ({ ...s, payload: s.payload ?? {} }));
+  let steps = (p?.steps ?? [{ kind: 'homeControl', title: '' }]).map(s => ({ ...s, payload: p ? s.payload ?? {} : undefined }));
   const typed = () => steps.map(s => s.read());
   const redraw = next => { steps = next; drawSteps(); };
   const drawSteps = () => stepList.replaceChildren(...steps.map((s, i) => {
@@ -370,7 +370,7 @@ async function editPlaybook(p) {
     const undo = kind?.undo ? control(kind.undo, s.undoPayload?.[kind.undo.name]) : null;
     s.read = () => ({ kind: s.kind, title: title.value.trim() || kind?.title || capital(words(s.kind)), payload: fields.read(),
       undoPayload: undo ? { [kind.undo.name]: undo.read() } : s.undoPayload ?? null });
-    pick.addEventListener('change', () => { const all = typed(); all[i] = { kind: pick.value, title: title.value.trim(), payload: {} }; redraw(all); });
+    pick.addEventListener('change', () => { const all = typed(); all[i] = { kind: pick.value, title: title.value.trim() }; redraw(all); });
     const move = by => { const all = typed(); [all[i], all[i + by]] = [all[i + by], all[i]]; redraw(all); };
     return h('div', { class: 'playbook-step' },
       h('div', { class: 'playbook-step-head' }, h('span', { class: 'hint', text: `${i + 1}.` }), pick,
@@ -380,7 +380,7 @@ async function editPlaybook(p) {
       kind?.hint ? h('p', { class: 'hint', text: kind.hint }) : null,
       h('div', { class: 'goal-fields' }, ...fields.nodes, undo?.node ?? null, field('Call it (optional)', title)));
   }));
-  const addStep = button('Add a step', { icon: 'add', kind: 'soft', onclick: () => redraw([...typed(), { kind: 'notify', title: '', payload: {} }]) });
+  const addStep = button('Add a step', { icon: 'add', kind: 'soft', onclick: () => redraw([...typed(), { kind: 'notify', title: '' }]) });
 
   const drawTier = () => { tierHint.textContent = `${TIERS[tier.value][1]}${tier.value === 'autonomous' ? ' A message goes only to someone allowed under Sending, after a minute to stop it.' : ''}`; };
   tier.addEventListener('change', drawTier);
@@ -484,7 +484,7 @@ function addAllowed(rules) {
   });
 }
 
-const SENT = { sent: ['Sent', 'ok'], cancelled: ['Stopped', 'off'], failed: ['Failed', 'bad'] };
+const SENT = { sent: ['Sent', 'ok'], cancelled: ['Stopped', 'off'], failed: ['Failed', 'bad'], unsure: ['May have been sent', 'warn'] };
 
 function sent(m) {
   const [label, tone] = SENT[m.status] ?? [words(m.status), 'off'];

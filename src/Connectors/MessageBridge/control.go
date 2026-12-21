@@ -316,6 +316,11 @@ func (m *manager) serveSend(mux *http.ServeMux) {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		if err := sender(ctx, req.To, req.Text); err != nil {
+			// Out of time isn't refused: it may have gone. Delta then doesn't send it another way.
+			if ctx.Err() != nil {
+				writeJSON(w, http.StatusGatewayTimeout, map[string]string{"error": err.Error()})
+				return
+			}
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}

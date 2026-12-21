@@ -179,6 +179,10 @@ public sealed class PlaybookTests : IDisposable
         Assert.Empty(Pass("unavailable", 1));
         Assert.Empty(Pass("home", 2));
         Assert.Contains(Pass("not_home", 3), s => s.Values["event"] == "leftHome");
+        for (var minute = 4; minute < 23; minute++)
+        {
+            Pass("not_home", minute);  // it looks every minute
+        }
         Assert.Contains(Pass("Work", 23), s => s.Values["event"] == "nobodyHomeFor" && s.Values["minutes"] == "20");  // away, wherever
         // Restarted: Home Assistant says it changed just now, but it's been away since minute 3.
         Assert.Contains(Pass(null, 24), s => s.Values["event"] == "nobodyHomeFor" && s.Values["minutes"] == "21");
@@ -213,7 +217,9 @@ public sealed class PlaybookTests : IDisposable
         Assert.Equal(0, await Pass("unlocked", Noon, 10));
         Assert.Equal(1, await Pass("unlocked", Noon, 16));
         Assert.Equal(0, await Pass("unlocked", Noon, 60));                     // still that time
-        Assert.Equal(0, await Pass("unlocked", Noon.AddMinutes(61), 90));      // Home Assistant restarted
+        Assert.Equal(0, await Pass("unlocked", Noon.AddMinutes(61), 62));      // Home Assistant restarted
+        Assert.Equal(0, await Pass("unlocked", Noon.AddMinutes(61), 77));
+        Assert.Equal(0, await Pass("unlocked", Noon.AddMinutes(61), 90));
         Assert.Equal(0, await Pass("locked", Noon.AddMinutes(100), 100));
         Assert.Equal(1, await Pass("unlocked", Noon.AddMinutes(110), 130));    // again
         Assert.Equal("Front Door unlocked for 20 min", _playbooks.RecentRuns(pb.Id)[0].TriggerDetail);
@@ -270,7 +276,90 @@ public sealed class PlaybookTests : IDisposable
         Assert.DoesNotContain(await runner.PassAsync(now.AddMinutes(5), CancellationToken.None), r => r.PlaybookId == due.Id);
     }
 
+    [Fact]
+    public void WhatHappenedWhileNobodyLookedIsntNews()
+    {
+        List<PlaybookSignal> Pass(StateWatch watch, string state, int minute, DateTimeOffset? changed = null) =>
+            PlaybookSignals.Presence([("Jordan", state, changed)], watch, Noon.AddMinutes(minute));
+
+        // Delta restarting (it doesn't know since when they've been out) is still the same absence.
+        var before = new StateWatch(_options);
+        var first = Assert.Single(Pass(before, "not_home", 0));
+        before.Save(Noon);
+        var after = new StateWatch(_options);
+        Assert.Equal(first.Occurrence, Assert.Single(Pass(after, "not_home", 10)).Occurrence);
+        // Home hours ago, with nobody looking: not "just got home".
+        Assert.Empty(Pass(after, "home", 200));
+        // Out and back and out meanwhile: another absence, from when it began.
+        Pass(after, "not_home", 201);
+        var again = Assert.Single(Pass(after, "not_home", 400, Noon.AddMinutes(380)));
+        Assert.Equal("20", again.Values["minutes"]);
+    }
+
+    [Fact]
+    public async Task TwoEventsCloseTogetherBothCount()
+    {
+        _playbooks.Create("Leave", "", PlaybookTriggerKind.BeforeEvent, """{"leadMinutes":30}""",
+            [new PlaybookStep(ActionKind.Notify, "Go", new JsonObject { ["message"] = "Go" })], AutonomyTier.Autonomous, cooldownMinutes: 60);
+        async Task<int> Pass(DateTimeOffset now)
+        {
+            var ran = 0;
+            foreach (var s in PlaybookSignals.Events([("Standup", Noon), ("Review", Noon.AddMinutes(30))], now))
+            {
+                ran += (await _playbooks.FireEventAsync(s.Kind, s.Values, now, CancellationToken.None, occurrence: s.Occurrence, detail: s.Detail)).Count;
+            }
+            return ran;
+        }
+        Assert.Equal(1, await Pass(Noon.AddMinutes(-30)));
+        Assert.Equal(1, await Pass(Noon));
+        Assert.Equal(0, await Pass(Noon.AddMinutes(1)));
+    }
+
+    [Fact]
+    public async Task ARunCutOffIsNotDoneOver()
+    {
+        var pb = Lights(PlaybookTriggerKind.Schedule, """{"time":"12:00"}""", AutonomyTier.Autonomous);
+        using var stop = new CancellationTokenSource();
+        _exec.Throw = () =>
+        {
+            stop.Cancel();
+            return new OperationCanceledException(stop.Token);
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _playbooks.ExecutePlaybookAsync(pb, "test", Noon, stop.Token, occurrence: "o"));
+        Assert.True(_playbooks.RanFor(pb.Id, "o"));
+        Assert.Contains("stopped before", Assert.Single(_playbooks.RecentRuns(pb.Id)).Result);
+    }
+
+    [Fact]
+    public async Task ARequestOutOfTimeIsAFailureNotAStop()
+    {
+        var pb = Lights(PlaybookTriggerKind.Schedule, """{"time":"12:00"}""", AutonomyTier.Autonomous);
+        _exec.Throw = () => new TaskCanceledException("timed out");
+        var run = await _playbooks.ExecutePlaybookAsync(pb, "test", Noon, CancellationToken.None);
+        Assert.Equal("partial", run.Status);
+        Assert.Contains("no answer in time", run.Result);
+    }
+
+    [Fact]
+    public void OnlyTheLightThatWasOnGoesBackOn()
+    {
+        string? Undo(string detail) => Actions.BuildInsightAction(Found($"lights:{detail}", InsightKind.HomeAwayLights, "Lights on with nobody home", detail).Single())!.Value.UndoPayloadJson;
+        Assert.Equal("""{"command":"turn on Porch"}""", Undo("Porch. Ask Delta to turn them off."));
+        Assert.Null(Undo("Kitchen, Porch. Ask Delta to turn them off."));
+    }
+
     // ---- the form ----
+
+    [Fact]
+    public void ATimeOrAChoiceIsKeptAsTheFormHasIt()
+    {
+        var pb = _playbooks.Create("Early", "", PlaybookTriggerKind.Schedule, """{"time":"8:00 AM","days":"Weekdays"}""",
+            [new PlaybookStep(ActionKind.Notify, "Up", new JsonObject { ["message"] = "Up" })]);
+        Assert.Equal("""{"time":"08:00","days":"weekdays"}""", pb.TriggerConfigJson);
+        Assert.True(Playbooks.MatchesSchedule(pb, new DateTime(2026, 12, 21, 8, 1, 0)));
+        pb.TriggerConfigJson = """{"time":"8:00 AM"}""";  // as one made before may have it
+        Assert.True(Playbooks.MatchesSchedule(pb, new DateTime(2026, 12, 21, 8, 1, 0)));
+    }
 
     [Fact]
     public void EveryTriggerAndStepIsOnTheForm()
@@ -321,6 +410,66 @@ public sealed class PlaybookTests : IDisposable
         await _playbooks.ExecutePlaybookAsync(pb, "test", Noon.AddHours(1), CancellationToken.None);
         Assert.Contains(_actions.Active(), a => a.Status == ActionStatus.PendingSend);
         Assert.Empty(_exec.Executed);
+    }
+
+    private long Queue(DateTimeOffset? now = null, string to = "Robin", string number = "+15550100", int part = 0)
+    {
+        var queued = _mail.QueueAutonomousSend(to, "text", number, "late", "", $"Late {part}", now: now ?? Noon, part: part);
+        Assert.True(queued.Ok, queued.Message);
+        return queued.ActionId!.Value;
+    }
+
+    [Fact]
+    public async Task AMessageThatMayHaveGoneIsntSentAgain()
+    {
+        _mail.Allow("Robin", "text", "+15550100", "late");
+        var id = Queue();
+        _exec.Throw = () => new TaskCanceledException("timed out");
+        Assert.Equal(0, await _actions.DispatchDuePendingSendsAsync(Noon.AddSeconds(61), CancellationToken.None));
+        Assert.Equal(ActionStatus.Unsure, _actions.Get(id)!.Status);
+        _exec.Throw = null;
+        Assert.Equal(0, await _actions.DispatchDuePendingSendsAsync(Noon.AddSeconds(80), CancellationToken.None));
+        Assert.False((await _actions.ApproveAsync(id, "web", CancellationToken.None)).Ok);
+        Assert.Empty(_exec.Executed);
+    }
+
+    [Fact]
+    public async Task AMessageIsMarkedBeforeItGoesAndCantBeStoppedThen()
+    {
+        _mail.Allow("Robin", "text", "+15550100", "late");
+        var id = Queue();
+        _exec.Hold = new TaskCompletionSource();
+        var sending = _actions.DispatchDuePendingSendsAsync(Noon.AddSeconds(61), CancellationToken.None);
+        Assert.Equal(ActionStatus.Unsure, _actions.Get(id)!.Status);  // what a crash now would leave
+        Assert.False(_actions.DismissOrCancel(id, "web"));
+        _exec.Hold.SetResult();
+        Assert.Equal(1, await sending);
+        Assert.Equal(ActionStatus.Executed, _actions.Get(id)!.Status);
+    }
+
+    [Fact]
+    public async Task AMessageNoLongerAllowedOrLongOverdueWaitsForATap()
+    {
+        var allowed = _mail.Allow("Robin", "text", "+15550100", "late", 5);
+        var off = Queue();
+        _mail.ChangeAllowed(allowed.Id, false, null, null);
+        Assert.Equal(0, await _actions.DispatchDuePendingSendsAsync(Noon.AddSeconds(61), CancellationToken.None));
+        Assert.Equal((ActionStatus.Staged, "You turned that off under Sending."), (_actions.Get(off)!.Status, _actions.Get(off)!.ResultNote));
+        _mail.ChangeAllowed(allowed.Id, true, null, null);
+        var late = Queue(Noon.AddHours(1));
+        Assert.Equal(0, await _actions.DispatchDuePendingSendsAsync(Noon.AddHours(5), CancellationToken.None));
+        Assert.Equal(ActionStatus.Staged, _actions.Get(late)!.Status);
+        Assert.Empty(_exec.Executed);
+    }
+
+    [Fact]
+    public void TheDaysLimitIsForEachPersonAndCountsWhatsAboutToGo()
+    {
+        _mail.Allow("Robin", "text", "+15550100", "late", 2);
+        _mail.Allow("Sam", "text", "+15550111", "late", 1);
+        Assert.NotEqual(Queue(part: 0), Queue(part: 1));  // two messages of one run are two
+        Assert.Contains("limit", _mail.QueueAutonomousSend("Robin", "text", "+15550100", "late", "", "Late", now: Noon.AddMinutes(1)).Message);
+        Queue(to: "Sam", number: "+15550111");
     }
 
     // ---- the routes ----
@@ -404,9 +553,15 @@ public sealed class PlaybookTests : IDisposable
 
         public TaskCompletionSource? Hold { get; set; }
 
+        public Func<Exception>? Throw { get; set; }
+
         public async Task<ActionExecutionResult> ExecuteAsync(ProposedAction action, CancellationToken ct)
         {
             await (Hold?.Task ?? Task.CompletedTask);
+            if (Throw is not null)
+            {
+                throw Throw();
+            }
             if (Break)
             {
                 throw new HttpRequestException("Home Assistant is out of touch");
