@@ -58,6 +58,11 @@ public static class DeltaServices
         services.AddSingleton<ChangeLog>();
         services.AddSingleton<IChangeReverter, TuningReverter>();
         services.AddSingleton<IChangeReverter, ChatModelReverter>();
+        if (options.Engine)
+        {
+            services.AddSingleton<IChangeReverter, HealthDayReverter>();
+            services.AddSingleton<IChangeGuard, WorkoutGuard>();
+        }
         services.AddSingleton<IChangeReverter, DeskBriefReverter>();
 
         services.AddSingleton<Corrections>();

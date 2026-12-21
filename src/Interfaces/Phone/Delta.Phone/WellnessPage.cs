@@ -12,11 +12,13 @@ public sealed class WellnessPage : ContentPage
 {
     private readonly DeltaClient _delta;
     private readonly VerticalStackLayout _body = new() { Spacing = 10 };
+    private readonly VerticalStackLayout _sources = new() { Spacing = 10 };
     private List<Placed> _places = [];
     private IReadOnlyList<string> _lost = [];
     private string _place = "";
     private int _range = 30;
     private int _loading;
+    private int _looking;
     private bool _shown;
 
     public WellnessPage(DeltaClient delta)
@@ -73,29 +75,58 @@ public sealed class WellnessPage : ContentPage
         {
             return;
         }
-        var full = found.Found.Where(p => WellnessForm.HasAny(p.Item)).ToList();
-        (_places, _lost) = (full.Count > 0 ? full : [.. found.Found], found.Lost);
+        // One that didn't answer this time shows what it said last, so the page doesn't move to another.
+        List<Placed> all = [.. found.Found, .. _places.Where(p => found.Lost.Contains(p.Place))];
+        var full = all.Where(p => WellnessForm.HasAny(p.Item)).ToList();
+        (_places, _lost) = (full.Count > 0 ? full : all, found.Lost);
         if (_places.All(p => p.Place != _place))
         {
             _place = _places.FirstOrDefault()?.Place ?? "";
         }
         Draw();
-        // While something is being fetched, look again until it's in.
-        if (Data is { } d && WellnessForm.Syncing(d))
+    }
+
+    /// <summary>While something is being fetched, looks again until it's in. Only the sources are drawn meanwhile: what's being read stays put.</summary>
+    private async Task LookAgainAsync()
+    {
+        var (mine, place) = (++_looking, _place);
+        while (Data is { } d && WellnessForm.Syncing(d))
         {
             await Task.Delay(4000);
-            if (_shown && mine == _loading)
+            if (!_shown || mine != _looking)
             {
-                await LoadAsync();
+                return;
+            }
+            JsonObject fresh;
+            try
+            {
+                fresh = await _delta.ActionAsync(place, HttpMethod.Get, "/wellness?days=90");
+            }
+            catch (Exception)
+            {
+                continue;  // it may answer the next time
+            }
+            if (!_shown || mine != _looking)
+            {
+                return;
+            }
+            _places = [.. _places.Select(p => p.Place == place ? new Placed(place, fresh) : p)];
+            if (WellnessForm.Syncing(fresh))
+            {
+                DrawSources(fresh);
+            }
+            else
+            {
+                Draw();
+                return;
             }
         }
     }
 
-    private Task<JsonObject> Ask(HttpMethod method, string path, JsonObject? body = null) => _delta.ActionAsync(_place, method, path, body);
-
-    private async Task DoAsync(string failed, HttpMethod method, string path, JsonObject? body = null)
+    /// <summary>To the workspace it was asked for in, whichever is shown by the time it goes.</summary>
+    private async Task DoAsync(string place, string failed, HttpMethod method, string path, JsonObject? body = null)
     {
-        await GoalUi.TryAsync(failed, () => Ask(method, path, body));
+        await GoalUi.TryAsync(failed, () => _delta.ActionAsync(place, method, path, body));
         await LoadAsync();
     }
 
@@ -118,7 +149,7 @@ public sealed class WellnessPage : ContentPage
         _body.Children.Clear();
         if (_lost.Count > 0)
         {
-            _body.Children.Add(TripUi.Note($"{string.Join(", ", _lost.Select(ActionForm.PlaceName))} didn't answer, so what's there isn't shown."));
+            _body.Children.Add(TripUi.Note($"{string.Join(", ", _lost.Select(ActionForm.PlaceName))} didn't answer, so what's there is missing or may be old."));
         }
         if (Data is not { } d)
         {
@@ -152,7 +183,10 @@ public sealed class WellnessPage : ContentPage
             DrawTrends(d);
         }
         DrawWorkouts(d);
+        _body.Children.Add(DeltaTheme.SectionLabel("Where it comes from"));
+        _body.Children.Add(_sources);
         DrawSources(d);
+        _ = LookAgainAsync();
     }
 
     // ---- today ----------------------------------------------------------------------------------
@@ -190,7 +224,8 @@ public sealed class WellnessPage : ContentPage
         }
         Tile("Sleep", Of("sleepMinutes", WellnessForm.Duration), Join(" · ", Of("sleepScore", n => $"Score {n:0}"),
             Of("deepMinutes", n => $"{WellnessForm.Duration(n)} deep"), Of("remMinutes", n => $"{WellnessForm.Duration(n)} REM")));
-        Tile(today && N("bodyBatteryNow") is not null ? "Body Battery now" : "Body Battery", Of("bodyBatteryNow", WellnessForm.Whole) ?? Of("bodyBatteryHigh", WellnessForm.Whole),
+        Tile(today && N("bodyBatteryNow") is not null ? "Body Battery now" : "Body Battery", today ? Of("bodyBatteryNow", WellnessForm.Whole) ?? Of("bodyBatteryHigh", WellnessForm.Whole)
+            : Of("bodyBatteryHigh", WellnessForm.Whole) ?? Of("bodyBatteryNow", WellnessForm.Whole),  // of a day that's over, how full it got
             Join(", ", Of("bodyBatteryHigh", n => $"High {n:0}"), Of("bodyBatteryLow", n => $"low {n:0}")));
         Tile("Resting heart rate", Of("restingHr", n => $"{n:0} bpm"));
         Tile("HRV", Of("hrvMs", n => $"{n:0} ms") ?? hrv, N("hrvMs") is null ? null : hrv);
@@ -244,6 +279,7 @@ public sealed class WellnessPage : ContentPage
 
     private void DrawWorkouts(JsonObject d)
     {
+        var place = _place;
         _body.Children.Add(DeltaTheme.SectionLabel("Workouts"));
         var since = (GoalForm.Day(d["today"]) ?? DateOnly.FromDateTime(DateTime.Today)).AddDays(1 - _range).ToDateTime(TimeOnly.MinValue);
         var list = GoalForm.Items(d["workouts"]).Where(w => ActionForm.Time(w["start"])?.LocalDateTime >= since).ToList();
@@ -275,7 +311,7 @@ public sealed class WellnessPage : ContentPage
             {
                 if (await DeltaSheet.ConfirmAsync($"Delete this {kind.ToLowerInvariant()}?", "You can bring it back from History.", "Delete", Icons.Delete))
                 {
-                    await DoAsync("Couldn't delete it", HttpMethod.Delete, $"/health/workouts/{id}");
+                    await DoAsync(place, "Couldn't delete it", HttpMethod.Delete, $"/health/workouts/{id}");
                 }
             });
             SemanticProperties.SetDescription(delete, $"Delete {kind}");
@@ -291,7 +327,8 @@ public sealed class WellnessPage : ContentPage
 
     private void DrawSources(JsonObject d)
     {
-        _body.Children.Add(DeltaTheme.SectionLabel("Where it comes from"));
+        var place = _place;
+        _sources.Children.Clear();
         foreach (var s in GoalForm.Items(d["sources"]))
         {
             var (name, title, unavailable) = ((string?)s["name"] ?? "", (string?)s["title"] ?? "", (string?)s["unavailable"] ?? "");
@@ -301,12 +338,12 @@ public sealed class WellnessPage : ContentPage
             {
                 stack.Children.Add(DeltaTheme.Body(title));
                 stack.Children.Add(DeltaTheme.Secondary(unavailable));
-                stack.Children.Add(DeltaTheme.SheetButton(Icons.Add, "Connect", false, () => Navigation.PushAsync(new Sealing.WorkspaceConnectorsPage(_place))));
-                _body.Children.Add(DeltaTheme.Card(stack));
+                stack.Children.Add(DeltaTheme.SheetButton(Icons.Add, "Connect", false, () => Navigation.PushAsync(new Sealing.WorkspaceConnectorsPage(place))));
+                _sources.Children.Add(DeltaTheme.Card(stack));
                 continue;
             }
             var toggle = new Switch { IsToggled = on };
-            toggle.Toggled += async (_, e) => await DoAsync("Couldn't change it", HttpMethod.Put, $"/health/connectors/{name}", new JsonObject { ["enabled"] = e.Value });
+            toggle.Toggled += async (_, e) => await DoAsync(place, "Couldn't change it", HttpMethod.Put, $"/health/connectors/{name}", new JsonObject { ["enabled"] = e.Value });
             stack.Children.Add(DeltaTheme.SwitchRow(toggle, title));
             stack.Children.Add(DeltaTheme.Secondary(syncing ? $"Fetching now.{(last is null ? " The first time takes a few minutes." : "")}" : last is null ? "Not fetched yet" : $"Last fetched {When(last)}"));
             if (on && !syncing && (string?)s["lastError"] is { Length: > 0 } error)
@@ -315,9 +352,9 @@ public sealed class WellnessPage : ContentPage
             }
             if (on && !syncing && (bool?)s["canSync"] == true)
             {
-                stack.Children.Add(DeltaTheme.SheetButton(Icons.Refresh, "Sync now", false, () => DoAsync("Couldn't fetch it", HttpMethod.Post, $"/health/connectors/{name}/sync")));
+                stack.Children.Add(DeltaTheme.SheetButton(Icons.Refresh, "Sync now", false, () => DoAsync(place, "Couldn't fetch it", HttpMethod.Post, $"/health/connectors/{name}/sync")));
             }
-            _body.Children.Add(DeltaTheme.Card(stack));
+            _sources.Children.Add(DeltaTheme.Card(stack));
         }
     }
 }
@@ -358,9 +395,10 @@ public sealed class WellnessDayPage : ContentPage
         Fill();
         var save = DeltaTheme.SheetButton(Icons.Check, "Save", true, async () =>
         {
-            if (day.Day is not { } on || on > today)
+            // As far back as the page knows: a day it hasn't read would look empty.
+            if (day.Day is not { } on || on > today || on <= today.AddDays(-90))
             {
-                await DeltaSheet.NoticeAsync("Which day?", "Choose today or a day before it.");
+                await DeltaSheet.NoticeAsync("Which day?", "Choose a day in the last 90.");
                 return;
             }
             var (values, problem) = WellnessForm.Changes(_typed.Select(t => (t.Field, t.Was, t.Entry.Text ?? "")));

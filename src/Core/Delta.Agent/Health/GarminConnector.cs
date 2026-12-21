@@ -130,7 +130,7 @@ public sealed class GarminConnector(DeltaOptions options, HealthStore health) : 
         }
     }
 
-    public async Task<int> SyncAsync(int lookbackDays, CancellationToken ct)
+    public async Task<HealthFetch> SyncAsync(IReadOnlyList<DateOnly> days, CancellationToken ct)
     {
         if (Unavailable is { Length: > 0 } why)
         {
@@ -146,7 +146,7 @@ public sealed class GarminConnector(DeltaOptions options, HealthStore health) : 
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
-            foreach (var arg in new[] { "-u", Script, "--tokens", TokenDir, "--days", Math.Clamp(lookbackDays, 1, 30).ToString(CultureInfo.InvariantCulture), "--out", outFile })
+            foreach (var arg in new[] { "-u", Script, "--tokens", TokenDir, "--dates", string.Join(',', days.Select(d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))), "--out", outFile })
             {
                 start.ArgumentList.Add(arg);
             }
@@ -166,12 +166,20 @@ public sealed class GarminConnector(DeltaOptions options, HealthStore health) : 
             }
 
             var json = await File.ReadAllTextAsync(outFile, ct);
-            return IngestJson(health, json);
+            return new HealthFetch(IngestJson(health, json), Missed(json));
         }
         finally
         {
             try { if (File.Exists(outFile)) File.Delete(outFile); } catch (IOException) { }
         }
+    }
+
+    /// <summary>The days the script says Garmin didn't answer for.</summary>
+    public static IReadOnlyList<DateOnly> Missed(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.TryGetProperty("missed", out var missed) && missed.ValueKind == JsonValueKind.Array
+            ? [.. missed.EnumerateArray().Select(d => DateOnly.ParseExact(d.GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture))] : [];
     }
 
     /// <summary>Parses normalized JSON emitted by <c>Scripts/garmin_sync.py</c> into <see cref="HealthStore"/>.</summary>

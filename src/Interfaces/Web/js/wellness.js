@@ -20,7 +20,7 @@ const TRENDS = [
   { key: 'steps', label: 'Steps', kind: 'bar', say: n => `${whole(n)} steps`, axis: n => n >= 1000 ? `${n / 1000}K` : String(n) },
 ];
 
-let els, places = [], place = '', data = new Map(), missing = [], range = 30, loading = 0, looking = 0, visible = false;
+let els, places = [], place = '', data = new Map(), missing = [], range = 30, loading = 0, looking = 0, visible = false, numbers = false, sourceList = null;
 
 export function mount(section) {
   els = {
@@ -56,6 +56,7 @@ async function load() {
       } catch (e) {
         if (e instanceof SignedOut) throw e;
         lost.push(name);
+        if (data.has(name)) found.set(name, data.get(name));  // what it said last, so a missed answer doesn't change the page
       }
     }));
     if (turn !== loading) return;
@@ -70,10 +71,30 @@ async function load() {
   }
 }
 
-const ask = (method, path, body) => engineApi(method, path, body, place);
+/** While something is being fetched, looks again until it's in. Only the sources are drawn meanwhile: what's being read stays put. */
+function lookAgain() {
+  clearTimeout(looking);
+  if (!visible || !mine()?.sources.some(s => s.syncing)) return;
+  const [turn, where] = [loading, place];
+  looking = setTimeout(async () => {
+    let fresh = null;
+    try {
+      fresh = await engineApi('GET', '/wellness?days=90', undefined, where);
+    } catch (e) {
+      if (e instanceof SignedOut) return;
+    }
+    if (turn !== loading || where !== place) return;
+    if (fresh) data.set(where, fresh);
+    if (!fresh || fresh.sources.some(s => s.syncing)) {
+      if (fresh) drawSources(fresh);
+      lookAgain();
+    } else render();
+  }, 4000);
+}
 
-async function change(what, method, path, body, says) {
-  const ok = await attempt(what, () => ask(method, path, body));
+/** To the workspace it was asked for in, whichever is shown by the time it goes. */
+async function change(where, what, method, path, body, says) {
+  const ok = await attempt(what, () => engineApi(method, path, body, where));
   if (ok && says) toast(says);
   await load();
   return ok;
@@ -81,7 +102,8 @@ async function change(what, method, path, body, says) {
 
 function render() {
   els.note.hidden = !missing.length;
-  els.note.textContent = `Out of touch, so not shown: ${missing.map(workspaceTitle).join(', ')}.`;
+  const [old, none] = [missing.filter(p => data.has(p)), missing.filter(p => !data.has(p))].map(list => list.map(workspaceTitle).join(', '));
+  els.note.textContent = [none && `Out of touch, so not shown: ${none}.`, old && `Out of touch, so this may be old: ${old}.`].filter(Boolean).join(' ');
   els.where.replaceChildren();
   if (places.length > 1) {
     const pick = h('select', { attrs: { 'aria-label': 'Workspace' } }, ...places.map(p => h('option', { value: p, text: workspaceTitle(p) })));
@@ -96,9 +118,7 @@ function render() {
   els.body.replaceChildren(...[
     d.days.length ? today(d) : h('p', { class: 'empty', text: 'Nothing yet. Connect Garmin below, or type in a day yourself.' }),
     add, d.days.length ? trends(d) : null, workouts(d), sources(d)].filter(Boolean));
-  // While something is being fetched, look again until it's in.
-  clearTimeout(looking);
-  if (visible && d.sources.some(s => s.syncing)) looking = setTimeout(load, 4000);
+  lookAgain();
 }
 
 // ---- today -------------------------------------------------------------------------------------------------
@@ -109,7 +129,8 @@ function today(d) {
     h('span', { class: 'stat-value', text: value }), sub ? h('span', { class: 'hint', text: sub }) : null);
   const asleep = [latest.sleepScore != null ? `Score ${latest.sleepScore}` : '', latest.deepMinutes != null ? `${duration(latest.deepMinutes)} deep` : '',
     latest.remMinutes != null ? `${duration(latest.remMinutes)} REM` : ''].filter(Boolean).join(' · ');
-  const battery = latest.bodyBatteryNow ?? latest.bodyBatteryHigh;
+  // Now, today; of a day that's over, how full it got.
+  const battery = now ? latest.bodyBatteryNow ?? latest.bodyBatteryHigh : latest.bodyBatteryHigh ?? latest.bodyBatteryNow;
   return h('section', { class: 'wellness-section' },
     h('h2', { class: 'section-title', text: now ? 'Today' : calendarDay(latest.day) }),
     latest.low ? h('p', { class: 'wellness-low' }, icon('warning', 20), h('span', { text: now ? 'Low recovery. Your morning brief goes easier on days like this.' : 'Low recovery that day.' })) : null,
@@ -155,14 +176,14 @@ function trends(d) {
 /** The same numbers in rows: what the charts show, without a pointer. */
 function table(days) {
   const cell = (x, t) => h('td', { text: x[t.key] == null ? '–' : t.say(x[t.key]) });
-  return h('details', { class: 'wellness-table' }, h('summary', { text: 'Show the numbers' }), h('div', { class: 'table-scroll' }, h('table', {},
+  return h('details', { class: 'wellness-table', open: numbers, ontoggle: e => { numbers = e.currentTarget.open; } }, h('summary', { text: 'Show the numbers' }), h('div', { class: 'table-scroll' }, h('table', {},
     h('thead', {}, h('tr', {}, h('th', { text: 'Day' }), ...TRENDS.map(t => h('th', { text: t.label })))),
     h('tbody', {}, ...[...days].reverse().filter(x => TRENDS.some(t => x[t.key] != null)).map(x => h('tr', {}, h('th', { attrs: { scope: 'row' }, text: calendarDay(x.day) }), ...TRENDS.map(t => cell(x, t))))))));
 }
 
 // ---- workouts ----------------------------------------------------------------------------------------------
 
-const kindOf = type => { const s = type.replaceAll('_', ' ').toLowerCase(); return s[0].toUpperCase() + s.slice(1); };
+const kindOf = type => { const s = (type || 'workout').replaceAll('_', ' ').toLowerCase(); return s[0].toUpperCase() + s.slice(1); };
 
 function workouts(d) {
   const from = span(d)[0].day;
@@ -173,6 +194,7 @@ function workouts(d) {
 }
 
 function workout(w) {
+  const where = place;
   const facts = [duration(w.durationMinutes), w.distanceMeters >= 100 ? `${(w.distanceMeters / MILE).toFixed(1)} mi` : '', w.avgHr ? `${w.avgHr} bpm on average` : '',
     w.calories ? `${whole(w.calories)} calories` : '', w.trainingLoad ? `load ${whole(w.trainingLoad)}` : ''].filter(Boolean).join(' · ');
   return h('div', { class: 'item' }, h('div', { class: 'item-row' }, icon('walk'),
@@ -181,25 +203,32 @@ function workout(w) {
     w.source === 'manual' ? historyButton({ kind: 'workout', item: w.id, name: kindOf(w.activityType), place, onchange: load }) : null,
     w.source === 'manual' ? button('Delete', { icon: 'delete', iconOnly: true, kind: 'ghost', onclick: async () => {
       if (await confirmDialog(`Delete this ${kindOf(w.activityType).toLowerCase()}?`, 'You can bring it back from History.', { ok: 'Delete', danger: true }))
-        await change("Couldn't delete it", 'DELETE', `/health/workouts/${w.id}`, undefined, 'Deleted.');
+        await change(where, "Couldn't delete it", 'DELETE', `/health/workouts/${w.id}`, undefined, 'Deleted.');
     } }) : null));
 }
 
 // ---- where it comes from -----------------------------------------------------------------------------------
 
 function sources(d) {
-  return h('section', { class: 'wellness-section' }, h('h2', { class: 'section-title', text: 'Where it comes from' }), h('div', { class: 'list' }, ...d.sources.map(s => {
+  sourceList = h('div', { class: 'list' });
+  drawSources(d);
+  return h('section', { class: 'wellness-section' }, h('h2', { class: 'section-title', text: 'Where it comes from' }), sourceList);
+}
+
+function drawSources(d) {
+  const where = place;
+  sourceList.replaceChildren(...d.sources.map(s => {
     const on = h('input', { type: 'checkbox', checked: s.enabled, attrs: { 'aria-label': `${s.title}: on` } });
-    on.addEventListener('change', () => change("Couldn't change it", 'PUT', `/health/connectors/${s.name}`, { enabled: on.checked }, on.checked ? `${s.title} is on.` : `${s.title} is off. What it sent stays.`));
+    on.addEventListener('change', () => change(where, "Couldn't change it", 'PUT', `/health/connectors/${s.name}`, { enabled: on.checked }, on.checked ? `${s.title} is on.` : `${s.title} is off. What it sent stays.`));
     const state = s.unavailable || (s.syncing ? `Fetching now.${s.lastSync ? '' : ' The first time takes a few minutes.'}` : s.lastSync ? `Last fetched ${when(s.lastSync)}` : 'Not fetched yet');
     return h('div', { class: 'item' }, h('div', { class: 'item-row wraps' }, icon('heart'),
       h('div', { class: 'item-main static' }, h('span', { class: 'item-title', text: s.title }), h('span', { class: 'item-sub wrap', text: state }),
         s.enabled && s.lastError && !s.syncing && !s.unavailable ? h('span', { class: 'item-sub wrap tone-warn', text: `The last try failed: ${s.lastError}` }) : null),
       s.unavailable ? h('a', { class: 'btn soft', href: `#settings/workspace/${encodeURIComponent(place)}/connectors`, text: 'Connect' }) : null,
       s.canSync && !s.unavailable && s.enabled ? button(s.syncing ? 'Fetching…' : 'Sync now', { icon: 'refresh', kind: 'ghost', disabled: s.syncing,
-        onclick: () => change("Couldn't fetch it", 'POST', `/health/connectors/${s.name}/sync`) }) : null,
+        onclick: () => change(where, "Couldn't fetch it", 'POST', `/health/connectors/${s.name}/sync`) }) : null,
       s.unavailable ? null : h('label', { class: 'check-line' }, on, h('span', { text: 'On' }))));
-  })));
+  }));
 }
 
 // ---- typing it in ------------------------------------------------------------------------------------------
@@ -213,7 +242,11 @@ export function minutesOf(text) {
 const clockOf = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 
 function editDay(d) {
-  const date = h('input', { type: 'date', value: d.today, attrs: { max: d.today } });
+  const where = place;
+  // As far back as the page knows: a day it hasn't read would look empty.
+  const [y, m, last] = d.today.split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1, last - 89)).toISOString().slice(0, 10);
+  const date = h('input', { type: 'date', value: d.today, attrs: { min: first, max: d.today } });
   const box = h('div', { class: 'goal-fields' });
   let controls = [];
   const draw = () => {
@@ -236,6 +269,7 @@ function editDay(d) {
       { label: 'Cancel', kind: 'ghost', onclick: () => true },
       { label: 'Save', kind: 'primary', onclick: async () => {
         if (!date.value) { toast('Which day?'); return false; }
+        if (date.value < first || date.value > d.today) { toast('Choose a day in the last 90.'); return false; }
         const values = {};
         for (const c of controls) {
           const text = c.input.value.trim();
@@ -246,7 +280,7 @@ function editDay(d) {
         }
         if (!Object.keys(values).length) return true;
         let answer;
-        if (!await attempt("Couldn't save it", async () => { answer = await ask('PUT', `/health/days/${date.value}`, { values }); })) return false;
+        if (!await attempt("Couldn't save it", async () => { answer = await engineApi('PUT', `/health/days/${date.value}`, { values }, where); })) return false;
         toast(answer.kept.length ? `Saved, except ${answer.kept.join(', ').toLowerCase()}: a device already has that.` : 'Saved.');
         load();
         return true;
@@ -256,6 +290,7 @@ function editDay(d) {
 }
 
 function addWorkout() {
+  const where = place;
   const local = new Date(Date.now() - 60 * 60000);
   const type = h('input', { attrs: { maxlength: '60', list: 'workout-kinds' }, placeholder: 'Running' });
   const kinds = h('datalist', { id: 'workout-kinds' }, ...['Running', 'Walking', 'Cycling', 'Strength', 'Swimming', 'Hiking', 'Yoga', 'Rowing'].map(k => h('option', { value: k })));
@@ -271,10 +306,11 @@ function addWorkout() {
       { label: 'Add workout', kind: 'primary', onclick: async () => {
         if (!type.value.trim()) { toast('What was it?'); return false; }
         if (!start.value || !Number(minutes.value)) { toast('When did it start, and how long was it?'); return false; }
+        if ([miles, heart, calories].some(i => i.validity.badInput)) { toast('Miles, heart rate and calories are numbers.'); return false; }
         const n = input => input.value === '' ? null : Number(input.value);
         let row;
-        if (!await attempt("Couldn't add it", async () => { row = await ask('POST', '/health/workouts', { activityType: type.value.trim(), start: new Date(start.value).toISOString(),
-          durationMinutes: Number(minutes.value), distanceMeters: n(miles) == null ? null : n(miles) * MILE, avgHr: n(heart), calories: n(calories) }); })) return false;
+        if (!await attempt("Couldn't add it", async () => { row = await engineApi('POST', '/health/workouts', { activityType: type.value.trim(), start: new Date(start.value).toISOString(),
+          durationMinutes: Number(minutes.value), distanceMeters: n(miles) == null ? null : n(miles) * MILE, avgHr: n(heart), calories: n(calories) }, where); })) return false;
         toast(row.source === 'manual' ? 'Added.' : `${SOURCE[row.source] ?? row.source} already has that one, so it isn't added twice.`);
         load();
         return true;

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Delta.Agent.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,8 +36,13 @@ public interface IHealthConnector
     /// <summary>Why it can't be fetched from (it isn't connected), for the user; empty when it can.</summary>
     string Unavailable { get; }
 
-    Task<int> SyncAsync(int lookbackDays, CancellationToken ct);
+    /// <summary>Fetches those days. Throws when nothing could be read; what couldn't be is in the answer, and is asked for again.</summary>
+    Task<HealthFetch> SyncAsync(IReadOnlyList<DateOnly> days, CancellationToken ct);
 }
+
+/// <summary>How fetching went.</summary>
+/// <param name="Missed">Days it didn't answer for (not those it has nothing for).</param>
+public sealed record HealthFetch(int Count, IReadOnlyList<DateOnly> Missed);
 
 /// <summary>
 /// Unified multi-source Internal Health System (<see cref="EngineDb"/>). Merges daily metrics field-by-field by source
@@ -54,6 +60,19 @@ public sealed class HealthStore(DeltaOptions options)
         _ => 1,
     };
 
+    private static readonly IReadOnlyList<System.Reflection.PropertyInfo> Measures =
+        [.. typeof(HealthDailyPatch).GetProperties().Select(p => typeof(HealthDaily).GetProperty(p.Name)!)];
+
+    /// <summary>A measure's name in <see cref="HealthDaily.SourceSummaryJson"/>.</summary>
+    private static string Key(System.Reflection.PropertyInfo measure) => char.ToLowerInvariant(measure.Name[0]) + measure.Name[1..];
+
+    /// <summary>Whether anything is known of it. A watch says a day is there before it knows a thing about it.</summary>
+    private static bool Any(HealthDaily d) => Measures.Any(m => m.Name == nameof(HealthDaily.HrvStatus) ? Hrv(d) is not null : m.GetValue(d) is not null);
+
+    /// <summary>Whether a source has a measure that what's typed in can't replace.</summary>
+    internal static bool Held(Dictionary<string, string> sources, string field) =>
+        EnumText.Parse<HealthSource>(sources.GetValueOrDefault(field)) is { } s && Priority(s) > Priority(HealthSource.Manual);
+
     /// <summary>What a source sends isn't a change of the user's or Delta's: the log has only what's typed in.</summary>
     private static ChangeScope? Copied(HealthSource source) => source == HealthSource.Manual ? null : ChangeScope.Unlogged();
 
@@ -65,33 +84,134 @@ public sealed class HealthStore(DeltaOptions options)
     public (HealthDaily? Day, IReadOnlyList<string> Kept) SetByHand(DateOnly day, HealthDailyPatch patch, IReadOnlyCollection<string> clear)
     {
         var manual = HealthSource.Manual.Name();
-        using (var db = EngineDb.Open(options))
+        using var db = EngineDb.Open(options);
+        using var whole = db.Database.BeginTransaction();  // a fetch may be writing the same day
+        var row = db.HealthDays.Find(day);
+        var known = row is not null;
+        row ??= new HealthDaily { Day = day };
+        var from = ParseSources(row.SourceSummaryJson);
+        var typed = typeof(HealthDailyPatch).GetProperties().Where(p => p.GetValue(patch) is not null).Select(Key).ToList();
+        var kept = typed.Where(f => Held(from, f)).ToList();
+        foreach (var measure in Measures.Where(m => clear.Contains(Key(m)) && from.GetValueOrDefault(Key(m)) is var s && (s == manual || s is null)))
         {
-            if (clear.Count > 0 && db.HealthDays.Find(day) is { } row)
+            measure.SetValue(row, null);
+            from.Remove(Key(measure));
+        }
+        row.SourceSummaryJson = JsonSerializer.Serialize(from);
+        Merge(row, HealthSource.Manual, patch, null);
+        var left = Store(db, row, known);
+        whole.Commit();
+        return (left, kept);
+    }
+
+    /// <summary>Saves a day, or takes it away when nothing's known of it. Null: there's no such day.</summary>
+    private static HealthDaily? Store(EngineDb db, HealthDaily row, bool known)
+    {
+        var any = Any(row);
+        if (!known && any)
+        {
+            db.HealthDays.Add(row);
+        }
+        else if (known && !any)
+        {
+            db.HealthDays.Remove(row);
+        }
+        db.SaveChanges();
+        return any ? row : null;
+    }
+
+    // ---- putting back what was typed in (HealthDayReverter) ------------------------------------------------
+
+    /// <summary>What a change did to a day, less what a source has since: that isn't the user's to put back.</summary>
+    private static List<(System.Reflection.PropertyInfo Measure, JsonNode? Before, JsonNode? After)> Typed(StoredChange change, HealthDaily? row)
+    {
+        var (before, after) = (ChangeLog.Values(change.Before), ChangeLog.Values(change.After));
+        var held = ParseSources(row?.SourceSummaryJson ?? "{}");
+        return [.. Measures.Select(m => (m, before[m.Name], after[m.Name])).Where(x => !Same(x.Item2, x.Item3) && !Held(held, Key(x.m)))];
+    }
+
+    private static bool Same(JsonNode? a, JsonNode? b) => a is null || b is null ? a is null && b is null
+        : Number(a) is { } x && Number(b) is { } y ? Math.Abs(x - y) < 1e-9 : a.ToJsonString() == b.ToJsonString();
+
+    private static double? Number(JsonNode node) => double.TryParse(node.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    /// <summary>What has been typed over it since, in words; null when nothing has.</summary>
+    public string? DayConflict(StoredChange change)
+    {
+        using var db = EngineDb.Open(options);
+        var row = DateOnly.TryParse(change.ItemId, CultureInfo.InvariantCulture, out var day) ? db.HealthDays.AsNoTracking().FirstOrDefault(d => d.Day == day) : null;
+        foreach (var (measure, _, after) in Typed(change, row))
+        {
+            var now = row is null ? null : measure.GetValue(row);
+            if (!Same(JsonSerializer.SerializeToNode(now), after))
             {
-                var from = ParseSources(row.SourceSummaryJson);
-                foreach (var field in clear.Where(f => from.GetValueOrDefault(f) == manual))
-                {
-                    db.Entry(row).Property(char.ToUpperInvariant(field[0]) + field[1..]).CurrentValue = null;
-                    from.Remove(field);
-                }
-                row.SourceSummaryJson = JsonSerializer.Serialize(from);
-                row.ReadinessNote = ComputeReadinessNote(row);
-                if (from.Count == 0)
-                {
-                    db.HealthDays.Remove(row);
-                }
-                db.SaveChanges();
+                var label = HealthApi.Fields.FirstOrDefault(f => f.Name == Key(measure))?.Label ?? measure.Name;
+                return $"{day:MMM d}: {label.ToLowerInvariant()} is {(now is null ? "empty" : $"“{Convert.ToString(now, CultureInfo.InvariantCulture)}”")} now.";
             }
         }
-        var typed = typeof(HealthDailyPatch).GetProperties().Where(p => p.GetValue(patch) is not null).Select(p => char.ToLowerInvariant(p.Name[0]) + p.Name[1..]).ToList();
+        return null;
+    }
+
+    /// <summary>Puts back what the user typed in for a day, field by field: what a source sent stays. Null when done, else why not.</summary>
+    public string? PutDayBack(StoredChange change)
+    {
+        if (!DateOnly.TryParse(change.ItemId, CultureInfo.InvariantCulture, out var day))
+        {
+            return "There's no such day.";
+        }
+        using var db = EngineDb.Open(options);
+        using var whole = db.Database.BeginTransaction();
+        var row = db.HealthDays.Find(day);
+        var known = row is not null;
+        var typed = Typed(change, row);
         if (typed.Count == 0)
         {
-            return (Day(day), []);
+            return $"{day:MMM d}: your watch or phone has its own numbers now, so those stay.";
         }
-        var before = Day(day) is { } was ? ParseSources(was.SourceSummaryJson) : [];
-        var kept = typed.Where(f => EnumText.Parse<HealthSource>(before.GetValueOrDefault(f)) is { } s && Priority(s) > Priority(HealthSource.Manual)).ToList();
-        return kept.Count == typed.Count ? (Day(day), kept) : (UpsertDaily(day, HealthSource.Manual, patch), kept);
+        row ??= new HealthDaily { Day = day };
+        var sources = ParseSources(row.SourceSummaryJson);
+        var were = ParseSources((string?)ChangeLog.Values(change.Before)[nameof(HealthDaily.SourceSummaryJson)] ?? "{}");
+        foreach (var (measure, before, _) in typed)
+        {
+            measure.SetValue(row, before.Deserialize(measure.PropertyType));
+            if (before is null)
+            {
+                sources.Remove(Key(measure));
+            }
+            else
+            {
+                sources[Key(measure)] = were.GetValueOrDefault(Key(measure)) ?? HealthSource.Manual.Name();
+            }
+        }
+        row.SourceSummaryJson = JsonSerializer.Serialize(sources);
+        row.ReadinessNote = ComputeReadinessNote(row);
+        row.Updated = DateTimeOffset.Now;
+        Store(db, row, known);
+        whole.Commit();
+        return null;
+    }
+
+    /// <summary>Why a typed-in workout's change can't be put back: a source has that workout now. Null when it can.</summary>
+    public string? WorkoutTaken(StoredChange change)
+    {
+        using var db = EngineDb.Open(options);
+        if (long.TryParse(change.ItemId, CultureInfo.InvariantCulture, out var id) && db.HealthWorkouts.AsNoTracking().FirstOrDefault(w => w.Id == id) is { } row)
+        {
+            return row.Source == HealthSource.Manual ? null : "Your watch or phone has that one now, so it stays.";
+        }
+        var was = ChangeLog.Values(change.Before);
+        return change.Action == ChangeAction.Deleted && DateTimeOffset.TryParse((string?)was[nameof(HealthWorkout.Start)], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var start)
+            && was[nameof(HealthWorkout.DurationMinutes)] is { } minutes && Overlap(db, HealthSource.Manual, start, Number(minutes) ?? 0) is not null
+            ? "Your watch or phone has that one now, so it isn't added twice." : null;
+    }
+
+    /// <summary>The same workout from another source: it began within 10 minutes and lasted about as long (within 20%).</summary>
+    private static HealthWorkout? Overlap(EngineDb db, HealthSource source, DateTimeOffset start, double durationMinutes)
+    {
+        var (from, to) = (start.AddMinutes(-10), start.AddMinutes(10));
+        // (Two from one source are two: it knows its own.)
+        return db.HealthWorkouts.Where(w => w.Start >= from && w.Start <= to && w.Source != source).AsEnumerable()
+            .FirstOrDefault(w => Math.Abs(w.DurationMinutes - durationMinutes) <= Math.Max(3, Math.Max(w.DurationMinutes, durationMinutes) * 0.20));
     }
 
     /// <summary>
@@ -102,13 +222,18 @@ public sealed class HealthStore(DeltaOptions options)
     {
         using var copy = Copied(source);
         using var db = EngineDb.Open(options);
+        using var whole = db.Database.BeginTransaction();  // the user may be typing in the same day
         var row = db.HealthDays.Find(day);
-        if (row is null)
-        {
-            row = new HealthDaily { Day = day };
-            db.HealthDays.Add(row);
-        }
+        var known = row is not null;
+        row ??= new HealthDaily { Day = day };
+        Merge(row, source, patch, now);
+        Store(db, row, known);
+        whole.Commit();
+        return row;
+    }
 
+    private static void Merge(HealthDaily row, HealthSource source, HealthDailyPatch patch, DateTimeOffset? now)
+    {
         var winners = ParseSources(row.SourceSummaryJson);
         var incomingPrio = Priority(source);
         var srcName = source.Name();
@@ -126,7 +251,7 @@ public sealed class HealthStore(DeltaOptions options)
             return incomingPrio >= Priority(prevSrc);
         }
 
-        void Merge<T>(string field, T? incoming, T? current, Action<T?> set) where T : struct
+        void Take<T>(string field, T? incoming, T? current, Action<T?> set) where T : struct
         {
             if (incoming is null)
             {
@@ -141,7 +266,7 @@ public sealed class HealthStore(DeltaOptions options)
 
         void MergeStr(string field, string? incoming, string? current, Action<string?> set)
         {
-            if (string.IsNullOrWhiteSpace(incoming))
+            if (string.IsNullOrWhiteSpace(incoming) || incoming.Trim().Equals("none", StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
@@ -152,25 +277,23 @@ public sealed class HealthStore(DeltaOptions options)
             }
         }
 
-        Merge("sleepMinutes", patch.SleepMinutes, row.SleepMinutes, v => row.SleepMinutes = v);
-        Merge("deepMinutes", patch.DeepMinutes, row.DeepMinutes, v => row.DeepMinutes = v);
-        Merge("remMinutes", patch.RemMinutes, row.RemMinutes, v => row.RemMinutes = v);
-        Merge("sleepScore", patch.SleepScore, row.SleepScore, v => row.SleepScore = v);
-        Merge("bodyBatteryHigh", patch.BodyBatteryHigh, row.BodyBatteryHigh, v => row.BodyBatteryHigh = v);
-        Merge("bodyBatteryLow", patch.BodyBatteryLow, row.BodyBatteryLow, v => row.BodyBatteryLow = v);
-        Merge("bodyBatteryNow", patch.BodyBatteryNow, row.BodyBatteryNow, v => row.BodyBatteryNow = v);
-        Merge("restingHr", patch.RestingHr, row.RestingHr, v => row.RestingHr = v);
+        Take("sleepMinutes", patch.SleepMinutes, row.SleepMinutes, v => row.SleepMinutes = v);
+        Take("deepMinutes", patch.DeepMinutes, row.DeepMinutes, v => row.DeepMinutes = v);
+        Take("remMinutes", patch.RemMinutes, row.RemMinutes, v => row.RemMinutes = v);
+        Take("sleepScore", patch.SleepScore, row.SleepScore, v => row.SleepScore = v);
+        Take("bodyBatteryHigh", patch.BodyBatteryHigh, row.BodyBatteryHigh, v => row.BodyBatteryHigh = v);
+        Take("bodyBatteryLow", patch.BodyBatteryLow, row.BodyBatteryLow, v => row.BodyBatteryLow = v);
+        Take("bodyBatteryNow", patch.BodyBatteryNow, row.BodyBatteryNow, v => row.BodyBatteryNow = v);
+        Take("restingHr", patch.RestingHr, row.RestingHr, v => row.RestingHr = v);
         MergeStr("hrvStatus", patch.HrvStatus, row.HrvStatus, v => row.HrvStatus = v);
-        Merge("hrvMs", patch.HrvMs, row.HrvMs, v => row.HrvMs = v);
-        Merge("avgStress", patch.AvgStress, row.AvgStress, v => row.AvgStress = v);
-        Merge("steps", patch.Steps, row.Steps, v => row.Steps = v);
-        Merge("activeMinutes", patch.ActiveMinutes, row.ActiveMinutes, v => row.ActiveMinutes = v);
+        Take("hrvMs", patch.HrvMs, row.HrvMs, v => row.HrvMs = v);
+        Take("avgStress", patch.AvgStress, row.AvgStress, v => row.AvgStress = v);
+        Take("steps", patch.Steps, row.Steps, v => row.Steps = v);
+        Take("activeMinutes", patch.ActiveMinutes, row.ActiveMinutes, v => row.ActiveMinutes = v);
 
         row.ReadinessNote = ComputeReadinessNote(row);
         row.SourceSummaryJson = JsonSerializer.Serialize(winners);
         row.Updated = now ?? DateTimeOffset.Now;
-        db.SaveChanges();
-        return row;
     }
 
     /// <summary>
@@ -178,10 +301,12 @@ public sealed class HealthStore(DeltaOptions options)
     /// duration) so Garmin + Health Connect never double-count the same run or ride.
     /// </summary>
     public HealthWorkout UpsertWorkout(string externalId, HealthSource source, DateTimeOffset start, double durationMinutes,
-        string activityType, double? distanceMeters = null, int? avgHr = null, int? calories = null, double? trainingLoad = null)
+        string? activityType, double? distanceMeters = null, int? avgHr = null, int? calories = null, double? trainingLoad = null)
     {
+        activityType = string.IsNullOrWhiteSpace(activityType) ? "workout" : activityType.Trim();
         using var copy = Copied(source);
         using var db = EngineDb.Open(options);
+        using var whole = db.Database.BeginTransaction();
         var exact = db.HealthWorkouts.FirstOrDefault(w => w.Source == source && w.ExternalId == externalId);
         if (exact is not null)
         {
@@ -193,16 +318,11 @@ public sealed class HealthStore(DeltaOptions options)
             exact.Calories = calories ?? exact.Calories;
             exact.TrainingLoad = trainingLoad ?? exact.TrainingLoad;
             db.SaveChanges();
+            whole.Commit();
             return exact;
         }
 
-        // Cross-source overlap deduplication: same window (±10 min start, ±20% duration).
-        var from = start.AddMinutes(-10);
-        var to = start.AddMinutes(10);
-        // (Two from one source are two: it knows its own.)
-        var overlap = db.HealthWorkouts.Where(w => w.Start >= from && w.Start <= to && w.Source != source).AsEnumerable()
-            .FirstOrDefault(w => Math.Abs(w.DurationMinutes - durationMinutes) <= Math.Max(3, Math.Max(w.DurationMinutes, durationMinutes) * 0.20));
-
+        var overlap = Overlap(db, source, start, durationMinutes);
         if (overlap is not null)
         {
             if (Priority(source) > Priority(overlap.Source))
@@ -226,6 +346,7 @@ public sealed class HealthStore(DeltaOptions options)
                 overlap.TrainingLoad ??= trainingLoad;
             }
             db.SaveChanges();
+            whole.Commit();
             return overlap;
         }
 
@@ -243,6 +364,7 @@ public sealed class HealthStore(DeltaOptions options)
         };
         db.HealthWorkouts.Add(row);
         db.SaveChanges();
+        whole.Commit();
         return row;
     }
 
@@ -346,7 +468,7 @@ public sealed class HealthStore(DeltaOptions options)
         }
         var since = DateOnly.FromDateTime(DateTime.Today.AddDays(-Math.Max(1, days) + 1));
         using var db = EngineDb.Open(options);
-        return [.. db.HealthDays.AsNoTracking().Where(d => d.Day >= since).OrderByDescending(d => d.Day)];
+        return [.. db.HealthDays.AsNoTracking().Where(d => d.Day >= since).OrderByDescending(d => d.Day).AsEnumerable().Where(Any)];
     }
 
     public List<HealthWorkout> RecentWorkouts(int days = 14)

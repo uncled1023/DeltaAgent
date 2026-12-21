@@ -5,21 +5,50 @@ Uses `garth` + `garminconnect` in Delta's Python venv so OAuth/SSO tokens persis
 without re-prompting for MFA.
 
 Usage:
-  python garmin_sync.py --tokens <dir> --days 3 --out <file.json>
+  python garmin_sync.py --tokens <dir> --dates 2026-12-21,2026-12-20 --out <file.json>
   python garmin_sync.py --tokens <dir> --login   # interactive one-time sign-in
 """
 import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 
 
-def safe_get(fn, *args, default=None):
-    try:
-        return fn(*args)
-    except Exception:
-        return default
+class Reader:
+    """Asks Garmin, telling "it has nothing" (None) from "it didn't answer" (missed)."""
+
+    # After this many in a row it isn't answering at all, and asking on would only make a rate limit last longer.
+    GIVE_UP = 4
+
+    def __init__(self):
+        self.answered = 0
+        self.in_a_row = 0
+        self.error = None
+
+    @property
+    def stopped(self):
+        return self.in_a_row >= self.GIVE_UP
+
+    def get(self, fn, *args):
+        """(answer, whether it answered)"""
+        if self.stopped:
+            return None, False
+        try:
+            answer = fn(*args)
+        except Exception as exc:
+            # A 4xx says there's no such thing (a watch without HRV); but not signed in, too slow or too many isn't that.
+            status = re.search(r"\b(4\d\d)\b", str(exc).split("for url")[0])
+            if status and status.group(1) not in ("401", "403", "408", "429"):
+                answer = None
+            else:
+                self.error = exc
+                self.in_a_row = self.GIVE_UP if "TooManyRequests" in type(exc).__name__ or (status and status.group(1) == "429") else self.in_a_row + 1
+                return None, False
+        self.answered += 1
+        self.in_a_row = 0
+        return answer, True
 
 
 def login(token_dir: str) -> None:
@@ -34,7 +63,7 @@ def login(token_dir: str) -> None:
     print(f"Saved Garmin tokens to {token_dir}")
 
 
-def sync(token_dir: str, days: int, out_path: str) -> None:
+def sync(token_dir: str, dates: list, out_path: str) -> None:
     from garminconnect import Garmin
 
     client = Garmin()
@@ -45,16 +74,25 @@ def sync(token_dir: str, days: int, out_path: str) -> None:
     except Exception:
         pass
 
-    today = dt.date.today()
+    reader = Reader()
+    # One call for them all, so it goes first: without it every day is missing its workouts.
+    first = (min(dates) - dt.timedelta(days=1)).isoformat()
+    activities, had_activities = reader.get(client.get_activities_by_date, first, max(dates).isoformat())
+    missed = []
     out_days = []
-    for offset in range(days):
-        day = today - dt.timedelta(days=offset)
+    for day in dates:
         iso = day.isoformat()
 
-        stats = safe_get(client.get_stats, iso) or {}
-        sleep = safe_get(client.get_sleep_data, iso) or {}
-        hrv = safe_get(client.get_hrv_data, iso) or {}
-        bb = safe_get(client.get_body_battery, iso) or []
+        stats, had_stats = reader.get(client.get_stats, iso)
+        sleep, had_sleep = reader.get(client.get_sleep_data, iso)
+        hrv, had_hrv = reader.get(client.get_hrv_data, iso)
+        bb, had_bb = reader.get(client.get_body_battery, iso)
+        if not (had_activities and had_stats and had_sleep and had_hrv and had_bb):
+            missed.append(iso)
+        stats = stats or {}
+        sleep = sleep or {}
+        hrv = hrv or {}
+        bb = bb or []
 
         daily_sleep = (sleep.get("dailySleepDTO") or {}) if isinstance(sleep, dict) else {}
         sleep_sec = daily_sleep.get("sleepTimeSeconds")
@@ -92,10 +130,11 @@ def sync(token_dir: str, days: int, out_path: str) -> None:
             "activeMinutes": int(active_sec) if active_sec else None,
         })
 
+    if reader.answered == 0 and reader.error is not None:
+        raise reader.error
+
     out_workouts = []
-    start_iso = (today - dt.timedelta(days=days)).isoformat()
-    activities = safe_get(client.get_activities_by_date, start_iso, today.isoformat()) or []
-    for a in activities:
+    for a in activities or []:
         if not isinstance(a, dict) or not a.get("activityId"):
             continue
         start_time = a.get("startTimeGMT") or a.get("startTimeLocal")
@@ -114,7 +153,7 @@ def sync(token_dir: str, days: int, out_path: str) -> None:
             "trainingLoad": float(a["activityTrainingLoad"]) if a.get("activityTrainingLoad") else None,
         })
 
-    payload = {"days": out_days, "workouts": out_workouts, "samples": []}
+    payload = {"days": out_days, "workouts": out_workouts, "samples": [], "missed": missed}
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(payload, f)
 
@@ -231,7 +270,7 @@ def login_stdin(token_dir: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tokens", required=True)
-    parser.add_argument("--days", type=int, default=3)
+    parser.add_argument("--dates", default="", help="days to read, newest first: 2026-12-21,2026-12-20")
     parser.add_argument("--out", default="")
     parser.add_argument("--login", action="store_true")
     parser.add_argument("--login-stdin", action="store_true")
@@ -245,7 +284,8 @@ def main() -> int:
     if not args.out:
         print("--out is required unless --login is set", file=sys.stderr)
         return 2
-    sync(args.tokens, args.days, args.out)
+    dates = [dt.date.fromisoformat(d) for d in args.dates.split(",") if d] or [dt.date.today()]
+    sync(args.tokens, dates, args.out)
     return 0
 
 

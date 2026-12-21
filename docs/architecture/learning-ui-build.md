@@ -199,6 +199,10 @@ What was wrong underneath, and is fixed:
   night. It goes by the day's peak.
 - Typed-in days and workouts are in the change log and can be put back. What a
   watch sends isn't, so it doesn't flood it.
+- Undoing what was typed goes field by field and leaves the watch's numbers
+  alone, though the log never saw them arrive (`HealthReverters.cs`).
+- A day Garmin didn't answer for is remembered and asked for again. It used to
+  count as read, and stayed a gap.
 
 Not done: nothing on the phone reads Android's Health Connect yet, though the
 server takes it (`POST /health/ingest`) and Settings says the phone app does.

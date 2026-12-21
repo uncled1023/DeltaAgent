@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Delta.Agent;
 
 /// <summary>
@@ -59,6 +61,15 @@ public sealed class HealthSync(HealthStore health, IEnumerable<IHealthConnector>
     public static int Lookback(DateTimeOffset? last, DateTimeOffset now) =>
         last is { } at ? Math.Clamp((int)Math.Ceiling((now - at).TotalDays) + 2, 3, MostDays) : MostDays;
 
+    /// <summary>The days to ask for, newest first: the last few, and those it didn't answer for before.</summary>
+    public static IReadOnlyList<DateOnly> Days(HealthConnectorState? state, DateTimeOffset now)
+    {
+        var today = DateOnly.FromDateTime(now.LocalDateTime);
+        var missed = (state?.Cursor ?? "").Split(',').Select(d => DateOnly.TryParseExact(d, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : default)
+            .Where(d => d > today.AddDays(-MostDays) && d <= today);
+        return [.. Enumerable.Range(0, Lookback(state?.LastSync, now)).Select(i => today.AddDays(-i)).Union(missed).OrderDescending()];
+    }
+
     private async Task RunAsync(IHealthConnector connector)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
@@ -66,9 +77,12 @@ public sealed class HealthSync(HealthStore health, IEnumerable<IHealthConnector>
         try
         {
             var now = DateTimeOffset.Now;
-            var count = await connector.SyncAsync(Lookback(health.Connector(connector.Name)?.LastSync, now), limit.Token);
-            health.UpdateConnectorState(connector.Name, lastSync: now);
-            log.LogInformation("{Source} synced {Count} record(s).", connector.Title, count);
+            var days = Days(health.Connector(connector.Name), now);
+            var got = await connector.SyncAsync(days, limit.Token);
+            // What it didn't answer for is kept, and asked for again next time however long ago it was.
+            health.UpdateConnectorState(connector.Name, lastSync: now, cursor: string.Join(',', got.Missed.Select(d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))),
+                error: got.Missed.Count == 0 ? null : $"{connector.Title} didn't answer for {got.Missed.Count} of {days.Count} days. They're asked for again next time.");
+            log.LogInformation("{Source} synced {Count} record(s), {Missed} day(s) missed.", connector.Title, got.Count, got.Missed.Count);
         }
         catch (Exception ex)
         {

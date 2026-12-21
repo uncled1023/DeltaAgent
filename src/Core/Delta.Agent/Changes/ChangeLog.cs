@@ -42,6 +42,15 @@ public interface IChangeReverter
     string? Revert(StoredChange change);
 }
 
+/// <summary>Says when a logged row's change mustn't be put back, because the row isn't only the user's any more.</summary>
+public interface IChangeGuard
+{
+    string Kind { get; }
+
+    /// <summary>Why it can't be put back now; null when it can.</summary>
+    string? Blocked(StoredChange change);
+}
+
 /// <summary>
 /// The change log (docs/data.md, "The change log"): reads what the triggers wrote (<see cref="ChangeTriggers"/>), puts a change
 /// back, and erases an item with its history. Putting back is itself logged, as a new change by the user: the log is never rewritten.
@@ -240,7 +249,7 @@ public sealed class ChangeLog(DeltaOptions options, Feedback feedback, ILogger<C
             {
                 var table = Tables(db).FirstOrDefault(t => t.Logged.Kind == c.Kind);
                 var by = Special(c.Kind);
-                if (Why(c, table, by) is { } why)
+                if ((Why(c, table, by) ?? services?.GetServices<IChangeGuard>().FirstOrDefault(g => g.Kind == c.Kind)?.Blocked(c)) is { } why)
                 {
                     left.Add($"{Called(c, table)}: {why}");
                 }

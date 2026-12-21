@@ -87,6 +87,120 @@ public sealed class WellnessTests : IDisposable
             Logged().Select(c => (c.Kind, c.Action)));
     }
 
+    private ChangeLog Log()
+    {
+        var services = new ServiceCollection().AddSingleton(_health).AddSingleton<IChangeReverter, HealthDayReverter>().AddSingleton<IChangeGuard, WorkoutGuard>().BuildServiceProvider();
+        return new ChangeLog(_options, new Feedback(_options, NullLogger<Feedback>.Instance), NullLogger<ChangeLog>.Instance, services);
+    }
+
+    [Fact]
+    public void UndoingWhatYouTypedLeavesTheWatchsNumbers()
+    {
+        var log = Log();
+        // A day that began as yours, and the watch filled in after.
+        _health.SetByHand(Today, new HealthDailyPatch(Steps: 5000), []);
+        _health.UpsertDaily(Today, HealthSource.Garmin, new HealthDailyPatch(SleepMinutes: 430, RestingHr: 52));
+        Assert.True(log.Revert(Logged()[^1].Id).Ok);
+        var row = _health.Day(Today)!;
+        Assert.Equal((430, 52, null), (row.SleepMinutes, row.RestingHr, row.Steps));
+
+        // The watch's still can't be typed over: whose they are wasn't put back with it.
+        Assert.Equal(["restingHr"], _health.SetByHand(Today, new HealthDailyPatch(RestingHr: 99), []).Kept);
+
+        // Undoing the undo brings yours back; the watch having it by then stands.
+        Assert.True(log.Revert(Logged()[^1].Id).Ok);
+        Assert.Equal(5000, _health.Day(Today)!.Steps);
+        _health.UpsertDaily(Today, HealthSource.Garmin, new HealthDailyPatch(Steps: 7100));
+        Assert.False(log.Revert(Logged()[^1].Id, force: true).Ok);
+        Assert.Equal(7100, _health.Day(Today)!.Steps);
+    }
+
+    [Fact]
+    public void UndoingATypedDaySaysWhatWasTypedSince()
+    {
+        var log = Log();
+        var day = Today.AddDays(-2);
+        _health.SetByHand(day, new HealthDailyPatch(Steps: 5000, HrvMs: 60.5), []);
+        var first = Logged()[^1].Id;
+        _health.SetByHand(day, new HealthDailyPatch(Steps: 6000), []);
+        var asked = log.Revert(first);
+        Assert.False(asked.Ok);
+        Assert.Contains("6000", Assert.Single(asked.Conflicts!));
+        Assert.Equal(6000, _health.Day(day)!.Steps);
+        Assert.True(log.Revert(Logged()[^1].Id).Ok);
+        Assert.Equal((5000, 60.5), (_health.Day(day)!.Steps, _health.Day(day)!.HrvMs));
+        // Taken away altogether, and brought back.
+        _health.SetByHand(day, new HealthDailyPatch(), ["steps", "hrvMs"]);
+        Assert.Null(_health.Day(day));
+        Assert.True(log.Revert(Logged()[^1].Id).Ok);
+        Assert.Equal((5000, 60.5), (_health.Day(day)!.Steps, _health.Day(day)!.HrvMs));
+    }
+
+    [Fact]
+    public void UndoingAWorkoutTheWatchHasTooLeavesIt()
+    {
+        var log = Log();
+        var start = DateTimeOffset.Now.AddHours(-3);
+        var typed = _health.UpsertWorkout("m1", HealthSource.Manual, start, 40, "Run");
+        var added = Logged()[^1].Id;
+        _health.UpsertWorkout("g1", HealthSource.Garmin, start.AddMinutes(1), 41, "running");
+        Assert.False(log.Revert(added, force: true).Ok);
+        Assert.Equal(typed.Id, Assert.Single(_health.RecentWorkouts()).Id);
+
+        // Deleted, and the watch has it since: not brought back beside it.
+        var yoga = _health.UpsertWorkout("m2", HealthSource.Manual, start.AddDays(-1), 30, "Yoga");
+        _health.DeleteWorkout(yoga.Id);
+        var deleted = Logged()[^1].Id;
+        _health.UpsertWorkout("g2", HealthSource.Garmin, start.AddDays(-1), 30, "yoga");
+        Assert.False(log.Revert(deleted).Ok);
+        Assert.Equal(2, _health.RecentWorkouts().Count);
+        var row = _health.UpsertWorkout("m3", HealthSource.Manual, start.AddDays(-2), 30, "Rowing");
+        _health.DeleteWorkout(row.Id);
+        Assert.True(log.Revert(Logged()[^1].Id).Ok);
+        Assert.Equal(3, _health.RecentWorkouts().Count);
+    }
+
+    [Fact]
+    public void ADayNothingIsKnownOfIsNotADay()
+    {
+        _health.UpsertDaily(Today.AddDays(-1), HealthSource.Garmin, new HealthDailyPatch(Steps: 900));
+        _health.UpsertDaily(Today, HealthSource.Garmin, new HealthDailyPatch(HrvStatus: "NONE"));
+        Assert.Null(_health.Day(Today));
+        Assert.Equal(Today.AddDays(-1), Assert.Single(_health.RecentDays()).Day);
+    }
+
+    [Fact]
+    public async Task TypingWhileItFetchesLosesNeither()
+    {
+        for (var i = 0; i < 15; i++)
+        {
+            var day = Today.AddDays(-i);
+            await Task.WhenAll(
+                Task.Run(() => _health.SetByHand(day, new HealthDailyPatch(Steps: 5000), [])),
+                Task.Run(() => _health.UpsertDaily(day, HealthSource.Garmin, new HealthDailyPatch(RestingHr: 52))));
+            var sources = JsonNode.Parse(_health.Day(day)!.SourceSummaryJson)!;
+            Assert.Equal(("manual", "garmin"), ((string?)sources["steps"], (string?)sources["restingHr"]));
+        }
+    }
+
+    [Fact]
+    public async Task WhatItDidntAnswerForIsAskedForAgain()
+    {
+        var old = Today.AddDays(-17);
+        _watch.Missed = [old];
+        await _sync.Start(_watch);
+        var state = _health.Connector("watch")!;
+        Assert.NotNull(state.LastSync);
+        Assert.Contains("1 of 30 days", state.LastError);
+        _watch.Missed = [];
+        await _sync.Start(_watch);
+        Assert.Equal([Today, Today.AddDays(-1), Today.AddDays(-2), old], _watch.Days);
+        Assert.Equal(("", ""), (_health.Connector("watch")!.Cursor, _health.Connector("watch")!.LastError));
+        // One too long ago is let go.
+        Assert.Equal(3, HealthSync.Days(new HealthConnectorState { Connector = "watch", LastSync = DateTimeOffset.Now, Cursor = $"{Today.AddDays(-40):yyyy-MM-dd}" }, DateTimeOffset.Now).Count);
+        Assert.Equal([new DateOnly(2026, 12, 3)], GarminConnector.Missed("""{"days":[],"missed":["2026-12-03"]}"""));
+    }
+
     [Fact]
     public void AnEveningIsNotLowRecovery()
     {
@@ -183,6 +297,9 @@ public sealed class WellnessTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, path, new { values = new { restingHr = 900 } })).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, path, new { values = new { bodyBatteryNow = 50 } })).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, path, new { values = new { sleepMinutes = 300, deepMinutes = 200, remMinutes = 200 } })).Status);
+        // The watch says 5 hours: what's typed has to fit in that, sent with it or not.
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, path, new { values = new { deepMinutes = 360 } })).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, path, new { values = new { sleepMinutes = 480, deepMinutes = 360 } })).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Put, $"health/days/{Today.AddDays(1):yyyy-MM-dd}", new { values = new { steps = 1 } })).Status);
 
         // Workouts: one the watch has isn't added twice, and only a typed one can be deleted.
@@ -216,6 +333,10 @@ public sealed class WellnessTests : IDisposable
     {
         public List<int> Asked { get; } = [];
 
+        public IReadOnlyList<DateOnly> Days { get; private set; } = [];
+
+        public IReadOnlyList<DateOnly> Missed { get; set; } = [];
+
         public TaskCompletionSource? Hold { get; set; }
 
         public Exception? Fails { get; set; }
@@ -228,16 +349,17 @@ public sealed class WellnessTests : IDisposable
 
         public string Unavailable => "";
 
-        public async Task<int> SyncAsync(int lookbackDays, CancellationToken ct)
+        public async Task<HealthFetch> SyncAsync(IReadOnlyList<DateOnly> days, CancellationToken ct)
         {
-            Asked.Add(lookbackDays);
+            Asked.Add(days.Count);
+            Days = days;
             await (Hold?.Task ?? Task.CompletedTask);
             if (Fails is not null)
             {
                 throw Fails;
             }
             health.UpsertDaily(Today, HealthSource.Garmin, new HealthDailyPatch(RestingHr: 50));
-            return 1;
+            return new HealthFetch(1, Missed);
         }
     }
 }

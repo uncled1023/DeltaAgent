@@ -98,7 +98,12 @@ public static class HealthApi
                     return Results.BadRequest(new { error = $"{field.Label} doesn't look right." });
                 }
             }
-            if (values.TryGetValue("sleepMinutes", out var sleep) && values.GetValueOrDefault("deepMinutes") + values.GetValueOrDefault("remMinutes") > sleep)
+            // As the day will be: what's typed, over what's there, under what a device says.
+            var was = health.Day(on);
+            var from = HealthStore.ParseSources(was?.SourceSummaryJson ?? "{}");
+            double? Then(string name, int? there) => HealthStore.Held(from, name) ? there : clear.Contains(name) ? null : values.TryGetValue(name, out var n) ? n : there;
+            if (new[] { "sleepMinutes", "deepMinutes", "remMinutes" }.Any(values.ContainsKey) && Then("sleepMinutes", was?.SleepMinutes) is { } sleep
+                && (Then("deepMinutes", was?.DeepMinutes) ?? 0) + (Then("remMinutes", was?.RemMinutes) ?? 0) > sleep)
             {
                 return Results.BadRequest(new { error = "Deep and REM sleep are part of the sleep, so they can't add up to more." });
             }
@@ -158,7 +163,7 @@ public static class HealthApi
             {
                 if (!string.IsNullOrWhiteSpace(w.ExternalId) && DateTimeOffset.TryParse(w.Start, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var st))
                 {
-                    health.UpsertWorkout(w.ExternalId, src, st, w.DurationMinutes, w.ActivityType ?? "workout", w.DistanceMeters, w.AvgHr, w.Calories, w.TrainingLoad);
+                    health.UpsertWorkout(w.ExternalId, src, st, w.DurationMinutes, w.ActivityType, w.DistanceMeters, w.AvgHr, w.Calories, w.TrainingLoad);
                     count++;
                 }
             }
