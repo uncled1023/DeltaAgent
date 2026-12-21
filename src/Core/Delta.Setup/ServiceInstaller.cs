@@ -409,17 +409,18 @@ internal static class ServiceInstaller
     {
         if (!ServiceExists(name))
         {
-            RunCommand("sc.exe", ["create", name, $"binPath= {binPath}", "start= auto", $"DisplayName= {displayName}"], Environment.SystemDirectory, throwOnError: true);
+            // sc.exe wants each option name ("start=", with its equals sign) and its value as separate arguments.
+            RunCommand("sc.exe", ["create", name, "binPath=", binPath, "start=", "auto", "DisplayName=", displayName], Environment.SystemDirectory, throwOnError: true);
             RunCommand("sc.exe", ["description", name, description], Environment.SystemDirectory, throwOnError: false);
-            RunCommand("sc.exe", ["failure", name, "reset= 86400", "actions= restart/5000/restart/30000/restart/60000"], Environment.SystemDirectory, throwOnError: false);
+            RunCommand("sc.exe", ["failure", name, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000"], Environment.SystemDirectory, throwOnError: false);
         }
         else
         {
-            RunCommand("sc.exe", ["config", name, $"binPath= {binPath}", "start= auto"], Environment.SystemDirectory, throwOnError: true);
+            RunCommand("sc.exe", ["config", name, "binPath=", binPath, "start=", "auto"], Environment.SystemDirectory, throwOnError: true);
         }
         if (account is not null)
         {
-            RunCommand("sc.exe", ["config", name, $"obj= {account}"], Environment.SystemDirectory, throwOnError: true);
+            RunCommand("sc.exe", ["config", name, "obj=", account], Environment.SystemDirectory, throwOnError: true);
         }
     }
 
