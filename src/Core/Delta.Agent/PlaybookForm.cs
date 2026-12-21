@@ -39,7 +39,7 @@ public static class PlaybookForm
             new("person", "Who", "text", false, "Their name in Home Assistant. Empty: anyone."),
             new("minutes", "For at least (minutes)", "number", false, "Only for nobody home.", Default: "15")),
         Trigger(PlaybookTriggerKind.HomeState, "Something in the house", "Once each time it gets that way.",
-            new("entity", "What", "text", true, "Its name in Home Assistant, or its id: Front door, lock.front_door."),
+            new("entity", "What", "text", true, "Its name in Home Assistant, or its id. Like: Front door, lock.front_door."),
             new("state", "Is", "text", true, "As Home Assistant says it: on, off, open, unlocked."),
             new("minutes", "For at least (minutes)", "number", false, "", Default: "15")),
         Trigger(PlaybookTriggerKind.FlightChange, "A flight changes", "One of your booked flights, from the airline's app and emails.",
@@ -55,16 +55,16 @@ public static class PlaybookForm
 
     public static IReadOnlyList<PlaybookChoice> Steps { get; } =
     [
-        Step(ActionKind.HomeControl, "Do something in the house", "", new PlaybookField("command", "Say it to the house", "text", true, "Turn off the porch lights"))
-            with { Undo = new PlaybookField("command", "To undo it", "text", false, "Turn on the porch lights. Empty: no Undo.") },
+        Step(ActionKind.HomeControl, "Do something in the house", "", new PlaybookField("command", "Say it to the house", "text", true, "Like: turn off the porch lights."))
+            with { Undo = new PlaybookField("command", "To undo it", "text", false, "Like: turn on the porch lights. Empty: no Undo.") },
         Step(ActionKind.Notify, "Tell me something", "", new("message", "What to say", "long", true), new("title", "Title", "text")),
         Step(ActionKind.TodoAdd, "Add to a to-do list", "", new("item", "What", "text", true), new("list", "List", "text", Default: "Tasks")),
         Step(ActionKind.ShoppingAdd, "Add to the shopping list", "", new("name", "What", "text", true), new("quantity", "How much", "text"), new("store", "Only from", "text")),
         Step(ActionKind.PhoneAlarm, "Set an alarm on the phone", "", new("time", "Time", "time", true), new("label", "Label", "text")),
-        Step(ActionKind.PhoneSetting, "Change a phone setting", "", new("setting", "Setting", "text", true, "ringer, do not disturb"), new("value", "To", "text", true)),
+        Step(ActionKind.PhoneSetting, "Change a phone setting", "", new("setting", "Setting", "text", true, "Like: ringer, do not disturb."), new("value", "To", "text", true)),
         Step(ActionKind.CalendarBlock, "Block time on the calendar", "", new("title", "Title", "text"),
             new("durationMinutes", "Minutes", "number", Default: "30"),
-            new("start", "Starts", "text", false, "2027-01-15 09:00. Empty: right before the event it's for, or in an hour.")),
+            new("start", "Starts", "text", false, "Like: 2027-01-15 09:00. Empty: right before the event it's for, or in an hour.")),
         Step(ActionKind.GmailDraft, "Draft an email", "Saved in your drafts, never sent.", new("person", "To whom", "text", true),
             new("say", "What to say", "long", false, "Empty: Delta answers their last message."), new("to", "Address", "text", false, "Empty: the one Delta knows.")),
         Step(ActionKind.SendEmail, "Send an email", Asks, new("contactName", "To whom", "text", true), new("to", "Address", "text", true),

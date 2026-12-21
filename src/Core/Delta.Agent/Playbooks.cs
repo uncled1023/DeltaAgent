@@ -421,31 +421,29 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
             var key = $"playbook:{playbook.Id}:{i}:{now:yyyyMMddHHmm}";
             var patternKey = Actions.PlaybookPattern(playbook.Id);
 
-            if (isOutbound && playbook.Tier == AutonomyTier.Autonomous)
+            var why = "";
+            if (isOutbound && playbook.Tier == AutonomyTier.Autonomous && mailOutbox is not null)
             {
-                if (mailOutbox is null)
-                {
-                    results.Add($"Step {i + 1} ({step.Title}): failed (outbox unavailable)");
-                    anyFailed = true;
-                    continue;
-                }
                 var channel = step.Kind == ActionKind.SendEmail ? "email" : "text";
                 var queued = mailOutbox.QueueAutonomousSend(
-                    contactName: (string?)step.Payload["contactName"] ?? "",
+                    contactName: PlaybookForm.Text(step.Payload, "contactName"),
                     channel: channel,
-                    recipient: (string?)step.Payload["to"] ?? "",
-                    ruleKey: (string?)step.Payload["ruleKey"] ?? $"playbook:{playbook.Id}",
-                    subject: (string?)step.Payload["subject"] ?? "",
-                    body: (string?)step.Payload["body"] ?? "",
-                    account: (string?)step.Payload["account"] ?? "",
+                    recipient: PlaybookForm.Text(step.Payload, "to"),
+                    ruleKey: Actions.PlaybookPattern(playbook.Id),
+                    subject: PlaybookForm.Text(step.Payload, "subject"),
+                    body: PlaybookForm.Text(step.Payload, "body"),
+                    account: PlaybookForm.Text(step.Payload, "account"),
                     now: now);
-                results.Add($"Step {i + 1} ({step.Title}): {queued.Message}");
-                anyFailed |= !queued.Ok;
-                continue;
+                if (queued.Ok)
+                {
+                    results.Add($"Step {i + 1} ({step.Title}): {queued.Message}");
+                    continue;
+                }
+                why = $". {queued.Message}";  // not one it may send by itself (or enough for today): it waits for a tap
             }
 
             var payload = (JsonObject)step.Payload.DeepClone();
-            if (step.Kind == ActionKind.CalendarBlock && starts is { } until && string.IsNullOrWhiteSpace((string?)payload["start"]))
+            if (step.Kind == ActionKind.CalendarBlock && starts is { } until && PlaybookForm.Text(payload, "start").Length == 0)
             {
                 var minutes = int.TryParse(PlaybookForm.Text(payload, "durationMinutes"), CultureInfo.InvariantCulture, out var m) ? m : 30;
                 payload["start"] = TimeZoneInfo.ConvertTime(until, _zone).AddMinutes(-minutes).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
@@ -455,7 +453,7 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
 
             if (playbook.Tier == AutonomyTier.Stage || isOutbound)
             {
-                results.Add($"Step {i + 1} ({step.Title}): staged (#{staged.Id})");
+                results.Add($"Step {i + 1} ({step.Title}): waiting for your tap{why}");
             }
             else
             {

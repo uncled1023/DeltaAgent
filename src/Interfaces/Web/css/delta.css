@@ -883,3 +883,34 @@ mark { background: rgba(143, 157, 255, .28); color: var(--text); border-radius: 
   .history-filters input[type=search] { flex-basis: 100%; }
   .history-filters select { flex: 1 1 40%; min-width: 0; }
 }
+/* ---- actions: what waits, how far Delta may go, playbooks, sending ---- */
+.actions-tabs { width: max-content; margin: 14px 0; }
+.actions-body, .actions-section { display: flex; flex-direction: column; gap: 10px; }
+.actions-body { gap: 22px; }
+.actions-section > .section-title, .actions-section > .hint { margin: 0; }
+.check-line { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.view-actions .item-row > .i { flex: none; color: var(--chip-ink); }
+.view-actions .item-row select { width: auto; flex: none; }
+.action-message { margin: 0 14px 4px; padding: 10px 14px; border-radius: 12px; background: var(--field); }
+.action-message p { margin: 0; }
+.action-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.action-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 14px 12px; }
+.per-day { flex: none; }
+.per-day input { width: 64px; }
+.playbook-steps { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.playbook-steps li { display: flex; align-items: center; gap: 10px; }
+.playbook-steps .i { flex: none; color: var(--chip-ink); }
+.playbook-edit { display: flex; flex-direction: column; gap: 10px; }
+.playbook-step { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; }
+.playbook-step > .hint { margin: 0; }
+.playbook-step-head { display: flex; align-items: center; gap: 6px; }
+.playbook-step-head select { flex: 1; min-width: 0; margin-right: auto; }
+.turn-up .i { transform: rotate(-90deg); }
+.turn-down .i { transform: rotate(90deg); }
+@media (max-width: 700px) {
+  .actions-tabs { width: 100%; }
+  .offer { flex-wrap: wrap; }
+  .offer .text { flex: 1 1 100%; }
+  .item-row.wraps { flex-wrap: wrap; padding-bottom: 10px; }
+  .item-row.wraps .item-main { flex: 1 1 calc(100% - 40px); }
+}

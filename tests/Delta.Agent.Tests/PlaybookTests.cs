@@ -307,6 +307,22 @@ public sealed class PlaybookTests : IDisposable
         Assert.Equal("cancelled", Assert.Single(_mail.RecentLog(5)).Status);
     }
 
+    [Fact]
+    public async Task AMessageItMaySendGoesByItselfAndAnyOtherWaitsForATap()
+    {
+        var pb = _playbooks.Create("Late", "", PlaybookTriggerKind.Schedule, """{"time":"12:00"}""",
+            [new PlaybookStep(ActionKind.SendText, "Text Robin", new JsonObject { ["contactName"] = "Robin", ["to"] = "+15550100", ["body"] = "Late" })], AutonomyTier.Autonomous);
+        var run = await _playbooks.ExecutePlaybookAsync(pb, "test", Noon, CancellationToken.None);
+        Assert.Equal("done", run.Status);
+        Assert.Contains("waiting for your tap", run.Result);
+        Assert.Equal(ActionStatus.Staged, Assert.Single(_actions.Active()).Status);
+
+        _mail.Allow("Robin", "text", "+15550100", Actions.PlaybookPattern(pb.Id));
+        await _playbooks.ExecutePlaybookAsync(pb, "test", Noon.AddHours(1), CancellationToken.None);
+        Assert.Contains(_actions.Active(), a => a.Status == ActionStatus.PendingSend);
+        Assert.Empty(_exec.Executed);
+    }
+
     // ---- the routes ----
 
     [Fact]

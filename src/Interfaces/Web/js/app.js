@@ -1,7 +1,7 @@
 // Delta's website: the frame (sidebar on wide screens, tabs along the bottom on phones), signing in, and the
 // pages, each its own module loaded the first time it's opened: Today (the home page, as in the app), Chat, Loops, Trips,
-// Notes, Shopping, Packages, Money, Goals, Notebook, Settings, and the evening review.
-import { api, h, icon, dialog, onSignedOut, SignedOut } from './ui.js';
+// Notes, Shopping, Packages, Money, Goals, Actions, Notebook, Settings, and the evening review.
+import { api, h, icon, dialog, onSignedOut, pageWorkspaces, withIn, SignedOut } from './ui.js';
 import { createOrb } from './orb.js';
 
 const $ = id => document.getElementById(id);
@@ -110,6 +110,7 @@ const PAGES = {
   packages: page('Packages', () => import('./packages.js')),
   money: page('Money', () => import('./money.js')),
   goals: page('Goals', () => import('./goals.js')),
+  actions: page('Actions', () => import('./actions.js')),
   history: page('History', () => import('./history.js')),
   notebook: page('Notebook', () => import('./notebook.js')),
   settings: page('Settings', () => import('./settings.js')),
@@ -164,11 +165,12 @@ const MORE = [
   { view: 'packages', icon: 'package', title: 'Packages', sub: "On the way, at the post office, today's mail" },
   { view: 'money', icon: 'money', title: 'Money', sub: 'Cash plan, cards, promotions, what recurs' },
   { view: 'goals', icon: 'flag', title: 'Goals', sub: "What you're working toward, and Delta's picture of your life right now" },
+  { view: 'actions', icon: 'bolt', title: 'Actions', sub: 'What waits for your tap, what Delta may do by itself, playbooks' },
   { view: 'notebook', icon: 'notebook', title: 'Notebook', sub: 'What Delta knows and remembers' },
   { view: 'history', icon: 'history', title: 'History', sub: 'What you and Delta changed, and undoing it' },
   { view: 'settings', icon: 'settings', title: 'Settings', sub: 'Account, devices, model, briefs, bridges and more' },
 ];
-let waitingPackages = 0;
+let waitingPackages = 0, waitingActions = 0;
 
 $('nav-more').addEventListener('click', () => {
   let close;
@@ -178,11 +180,17 @@ $('nav-more').addEventListener('click', () => {
     body: [h('div', { class: 'reasons' }, ...MORE.map(m => h('a', { class: 'reason', href: `#${m.view}`, onclick: () => close() },
       icon(m.icon, 22),
       h('span', { class: 'reason-text' }, h('span', { class: 'item-title', text: m.title }),
-        h('span', { class: 'hint', text: m.view === 'packages' && waitingPackages ? `${waitingPackages} waiting at the post office` : m.sub })))))],
+        h('span', { class: 'hint', text: m.view === 'packages' && waitingPackages ? `${waitingPackages} waiting at the post office`
+          : m.view === 'actions' && waitingActions ? `${waitingActions} waiting for you` : m.sub })))))],
   });
 });
 
 /** The number of things you owe, on the Loops tab. */
+function badge(id, n) {
+  $(id).hidden = n === 0;
+  $(id).textContent = n > 99 ? '99+' : String(n);
+}
+
 async function refreshBadge() {
   try {
     const loops = await api('GET', '/loops?direction=mine');
@@ -192,10 +200,14 @@ async function refreshBadge() {
     const packages = await api('GET', '/packages?days=0');
     const waiting = packages.packages.filter(p => p.waiting).length;
     waitingPackages = waiting;
-    for (const badge of [$('packages-badge'), $('more-badge')]) {
-      badge.hidden = waiting === 0;
-      badge.textContent = String(waiting);
-    }
+    badge('packages-badge', waiting);
+    // Actions waiting for a tap: Delta's own, and each workspace's (one out of touch isn't counted).
+    const places = (await pageWorkspaces()).list.map(p => p.name);
+    const counts = await Promise.all([api('GET', '/delta/actions/waiting'), ...places.map(p => api('GET', withIn('/actions/waiting', p)))]
+      .map(asked => asked.then(r => r.waiting, () => 0)));
+    waitingActions = counts.reduce((sum, n) => sum + n, 0);
+    badge('actions-badge', waitingActions);
+    badge('more-badge', waitingPackages + waitingActions);
   } catch { /* a badge is a nicety */ }
 }
 
