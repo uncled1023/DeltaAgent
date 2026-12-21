@@ -1,0 +1,215 @@
+name: CLA Check
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+# Serialize signature file writes so concurrent PR comments cannot race.
+concurrency:
+  group: cla-signatures
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  cla:
+    if: github.event_name == 'pull_request_target' || github.event.issue.pull_request != null
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify or record CLA signature
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const SIGNATURES_PATH = '.github/cla-signatures.json';
+            // If you later enable strict branch protection on main, point this to a dedicated branch (e.g. 'cla-signatures').
+            const SIGNATURES_BRANCH = 'main';
+            const CLA_URL = `https://github.com/${context.repo.owner}/${context.repo.repo}/blob/main/CLA.md`;
+            const SIGN_PHRASE = 'I have read the CLA Document and I hereby sign the CLA';
+            const COMMENT_MARKER = '<!-- delta-cla-bot -->';
+            const ALLOWLIST = new Set([context.repo.owner.toLowerCase()]);
+
+            const isExempt = (login) => {
+              if (!login) return true;
+              const lower = login.toLowerCase();
+              return ALLOWLIST.has(lower) || lower.endsWith('[bot]');
+            };
+
+            const isSignComment = (body) => {
+              const normalized = (body || '').trim().replace(/\.+$/, '').toLowerCase();
+              return normalized === SIGN_PHRASE.toLowerCase();
+            };
+
+            const isRecheckComment = (body) => {
+              return (body || '').trim().toLowerCase() === 'recheck';
+            };
+
+            // On regular PR discussion comments, exit immediately without touching anything.
+            let signingUser = null;
+            if (context.eventName === 'issue_comment') {
+              const body = context.payload.comment?.body || '';
+              if (isSignComment(body)) {
+                signingUser = context.payload.comment.user;
+              } else if (!isRecheckComment(body)) {
+                core.info('Comment is neither a CLA signature nor recheck; skipping.');
+                return;
+              }
+            }
+
+            const prNumber = context.eventName === 'pull_request_target'
+              ? context.payload.pull_request.number
+              : context.payload.issue.number;
+
+            const { data: pr } = await github.rest.pulls.get({
+              ...context.repo,
+              pull_number: prNumber,
+            });
+
+            if (pr.state !== 'open') {
+              core.info('Pull request is not open; skipping.');
+              return;
+            }
+
+            // Load current signatures ledger from the repository.
+            let ledger = { signedContributors: [] };
+            let ledgerSha;
+            try {
+              const { data: file } = await github.rest.repos.getContent({
+                ...context.repo,
+                path: SIGNATURES_PATH,
+                ref: SIGNATURES_BRANCH,
+              });
+              ledgerSha = file.sha;
+              ledger = JSON.parse(Buffer.from(file.content, 'base64').toString('utf8'));
+              if (!Array.isArray(ledger.signedContributors)) {
+                ledger.signedContributors = [];
+              }
+            } catch (err) {
+              if (err.status !== 404) throw err;
+            }
+
+            const signedLogins = new Set(
+              ledger.signedContributors.map((c) => (c.login || '').toLowerCase())
+            );
+
+            // Record a new signature if the commenter just signed and isn't already recorded.
+            if (signingUser && !isExempt(signingUser.login) && !signedLogins.has(signingUser.login.toLowerCase())) {
+              ledger.signedContributors.push({
+                login: signingUser.login,
+                id: signingUser.id,
+                signedAt: context.payload.comment.created_at,
+                pullRequestNo: prNumber,
+                commentId: context.payload.comment.id,
+              });
+              signedLogins.add(signingUser.login.toLowerCase());
+
+              const content = Buffer.from(JSON.stringify(ledger, null, 2) + '\n', 'utf8').toString('base64');
+              await github.rest.repos.createOrUpdateFileContents({
+                ...context.repo,
+                path: SIGNATURES_PATH,
+                branch: SIGNATURES_BRANCH,
+                message: `chore(cla): record CLA signature for @${signingUser.login} (#${prNumber})`,
+                content,
+                ...(ledgerSha ? { sha: ledgerSha } : {}),
+              });
+              core.info(`Recorded CLA signature for @${signingUser.login}.`);
+            }
+
+            // Collect PR author and all linked commit authors on the PR.
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              ...context.repo,
+              pull_number: prNumber,
+              per_page: 100,
+            });
+
+            const authors = new Map();
+            if (pr.user?.login) {
+              authors.set(pr.user.login.toLowerCase(), pr.user.login);
+            }
+            for (const c of commits) {
+              if (c.author?.login) {
+                authors.set(c.author.login.toLowerCase(), c.author.login);
+              }
+            }
+
+            const unsigned = [];
+            for (const [lower, login] of authors.entries()) {
+              if (!isExempt(login) && !signedLogins.has(lower)) {
+                unsigned.push(login);
+              }
+            }
+
+            // Find any existing CLA bot comment on this PR so we update it instead of spamming.
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo,
+              issue_number: prNumber,
+              per_page: 100,
+            });
+            const existingComment = comments.find(
+              (c) => c.user?.login === 'github-actions[bot]' && (c.body || '').includes(COMMENT_MARKER)
+            );
+
+            if (unsigned.length === 0) {
+              await github.rest.repos.createCommitStatus({
+                ...context.repo,
+                sha: pr.head.sha,
+                state: 'success',
+                context: 'CLA',
+                description: 'All contributors have signed the CLA.',
+                target_url: CLA_URL,
+              });
+
+              if (existingComment) {
+                await github.rest.issues.updateComment({
+                  ...context.repo,
+                  comment_id: existingComment.id,
+                  body: `${COMMENT_MARKER}\nThank you! All contributors on this pull request have signed the [CLA](${CLA_URL}).`,
+                });
+              }
+              core.info('CLA check passed.');
+              return;
+            }
+
+            const mentions = unsigned.map((u) => `@${u}`).join(', ');
+            const body = [
+              COMMENT_MARKER,
+              `Thank you for your contribution to Delta! Before we can merge this pull request, we need the following contributor(s) to sign our [Contributor License Agreement (CLA)](${CLA_URL}):`,
+              '',
+              unsigned.map((u) => `- @${u}`).join('\n'),
+              '',
+              'You keep copyright to your code; the CLA simply grants a license so Delta can stay AGPL-3.0 while also supporting commercial licensing, managed hosting, or App Store builds.',
+              '',
+              'To sign, please reply to this pull request with the exact line below (one time per GitHub account):',
+              '',
+              '```text',
+              SIGN_PHRASE,
+              '```',
+            ].join('\n');
+
+            if (existingComment) {
+              await github.rest.issues.updateComment({
+                ...context.repo,
+                comment_id: existingComment.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                ...context.repo,
+                issue_number: prNumber,
+                body,
+              });
+            }
+
+            await github.rest.repos.createCommitStatus({
+              ...context.repo,
+              sha: pr.head.sha,
+              state: 'pending',
+              context: 'CLA',
+              description: `Waiting for CLA signature from: ${mentions}`.slice(0, 140),
+              target_url: CLA_URL,
+            });
+            core.info(`Waiting for CLA signature from: ${mentions}`);

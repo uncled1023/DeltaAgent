@@ -206,6 +206,12 @@ Browse the full documentation map in **[docs/README.md](docs/README.md)**, or ju
 
 ---
 
+## Contributing
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) to get started. First-time contributors are asked to sign our short [Contributor License Agreement (CLA)](CLA.md) via a one-line PR comment (you keep copyright to your code).
+
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Copyright (c) 2026 Uncled1023.
+
+Delta is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE) for the full text. You are free to self-host, modify, and share Delta under the terms of AGPL-3.0; if you run a modified version as a network service, you must make your modified source code available under the same license.
