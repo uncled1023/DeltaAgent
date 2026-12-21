@@ -2,40 +2,53 @@
 
 This guide walks through installing and configuring **Delta** from scratch: the core Windows service, workspaces, all client interfaces (Web, Desktop, Android Phone, Garmin Watch), external connectors (Home Assistant, Message Bridge), and signed self-updates.
 
+**Delta Setup (`DeltaSetup.exe`) installs the server, the desktop app and the standalone workspace.** Download it from the [latest release](https://github.com/uncled1023/DeltaAgent/releases/latest). [install.md](install.md) covers what it does, updating, moving and removing. The phone, watch and connectors are built from this repository.
+
 ---
 
 ## 1. Prerequisites
 
-Install only what you need for the components you plan to build and run:
+Install only what you need for the parts you plan to use. What Delta Setup installs has .NET in it, so those need no SDK or runtime:
 
 | Component | Requirements |
 |---|---|
-| **Core Server (`Delta` + `DeltaHost`)** | Windows 10/11 or Windows Server, [.NET 10 SDK](https://dotnet.microsoft.com/download), Administrator privileges for service installation, Anthropic API key (and/or local [Ollama](https://ollama.com/)) |
-| **Desktop App (`Delta.exe`) & Standalone Workspace (`DeltaWorkspace.exe`)** | .NET 10 SDK on the build machine (published executables are self-contained and require no runtime or admin rights on target machines) |
+| **Core Server (`Delta` + `DeltaHost`)** | Windows 10/11 or Windows Server, Administrator privileges for service installation, Anthropic API key (and/or local [Ollama](https://ollama.com/)) |
+| **Desktop App (`Delta.exe`) & Standalone Workspace (`DeltaWorkspace.exe`)** | Windows 10/11. No administrator needed in a folder of your own; Windows asks for permission for one like `Program Files` |
+| **Building from source** | [.NET 10 SDK](https://dotnet.microsoft.com/download) |
 | **Android Phone App (`Delta.apk`)** | .NET 10 SDK, `maui-android` workload, JDK 17 (`winget install Microsoft.OpenJDK.17`), Android SDK |
 | **Garmin Watch App (`Delta.prg`)** | JDK 17, Garmin Connect IQ SDK Manager (SDK 9.3.0+ and *Forerunner 955 / Solar* device), a 4096-bit RSA developer key |
 | **Message Bridge (`delta-bridge.exe`)** | [Go](https://go.dev/) (`winget install GoLang.Go`) |
 | **Home Assistant Connector** | Home Assistant instance with the **Model Context Protocol Server** integration enabled for **Assist (Device control)** |
 
-Verify the repository builds and unit tests pass before installing:
+Building from source? Verify the repository builds and unit tests pass first:
 
 ```powershell
 dotnet test Delta.slnx
 ```
 
+To install your own build of the server, desktop app or workspace, run `./scripts/release.ps1 -NoPush`. It builds them and Setup into `dist/release-<version>`. Run the `DeltaSetup.exe` there and pick that folder under **Change source → Local folder…**.
+
 ---
 
 ## 2. Core Service (`Delta` & `DeltaHost`)
 
-### Production install (Windows Services)
+### Install with Delta Setup
 
-Open PowerShell **as Administrator** in the repository root and run:
+1. Run `DeltaSetup.exe` on the server and tick **Delta's server**.
+2. Choose the **Program** folder (default `C:\Program Files\Delta\app`) and the **Data** folder (default `C:\ProgramData\Delta`). If you have a drive excluded from Windows Defender real-time scanning, put the data there: Defender scanning SQLite WAL writes on a busy drive can stall database commits.
+3. Click **Install** and choose Yes when Windows asks. **Open Delta** appears when it's finished.
+
+Setup installs the same two services as the script below, and offers Delta Setup itself on Delta's website for your other computers. Run it again to update. To move the server, use `scripts/move-delta.ps1`, not Setup, which only updates it where it is.
+
+### Install from the repository with a script
+
+For a server you build on, this needs the .NET 10 SDK. Open PowerShell **as Administrator** in the repository root and run:
 
 ```powershell
 ./scripts/install-service.ps1
 ```
 
-Optional custom paths (recommended if you have a drive excluded from Windows Defender real-time scanning—Defender scanning SQLite WAL writes on a busy drive can stall database commits):
+With your own folders:
 
 ```powershell
 ./scripts/install-service.ps1 -InstallDir "D:\Delta\app" -DataDir "D:\DeltaData"
@@ -63,7 +76,7 @@ Every build is generic and contains no personal data. To configure Home Assistan
 
 ### First-time web setup
 
-1. Open the URL printed by `install-service.ps1` (e.g., `http://<hostname>:5180`, or your HTTPS reverse-proxy URL).
+1. Open Delta: **Open Delta** in Setup, the URL `install-service.ps1` printed (e.g., `http://<hostname>:5180`), or your HTTPS reverse-proxy URL.
 2. Create the admin account on first visit.
 3. Follow **Settings → Setup guide** (`#settings/setup`):
    - Pair your first device (phone or desktop).
@@ -109,12 +122,8 @@ Then pair it once from the host:
 
 Run a sealed workspace directly on another device—such as a work laptop, a desktop PC, or another system—that has access to the data and credentials for that workspace, so sensitive data never leaves that machine unencrypted:
 
-1. Build the self-contained single-file executable:
-   ```powershell
-   ./src/Interfaces/Desktop/build.ps1 -Workspace
-   ```
-   Output: `src/Interfaces/Desktop/dist/DeltaWorkspace.exe`.
-2. On the target system, install it with Delta Setup (`DeltaSetup.exe`: tick **Workspace for another computer** and choose its folder; see [install.md](install.md)). In a folder of your own it needs no administrator. Its window opens when it's installed.
+1. On that computer, get `DeltaSetup.exe` from the [latest release](https://github.com/uncled1023/DeltaAgent/releases/latest) or Delta's website (**Settings → Devices**).
+2. Run it, tick **Workspace for another computer** and choose its folder. In a folder of your own it needs no administrator. The workspace's window opens when it's installed.
 3. Generate a pairing code on Delta's website (**Settings → Add a workspace**), enter it in the workspace setup window, approve the fingerprint on your device, and configure its model key and connectors.
 
 ---
@@ -132,12 +141,8 @@ Delta's web interface (`src/Interfaces/Web/`) is bundled directly into `Delta.Ag
 
 Delta's Windows desktop app hovers over your screen and opens a chat panel on click or `Ctrl+Alt+Space` (see [desktop.md](../interfaces/desktop.md)).
 
-1. Build the single-file executable:
-   ```powershell
-   ./src/Interfaces/Desktop/build.ps1          # src/Interfaces/Desktop/dist/Delta.exe (~48 MB, self-contained)
-   ./src/Interfaces/Desktop/build.ps1 -Small   # src/Interfaces/Desktop/dist/small/Delta.exe (requires .NET 10 Desktop Runtime)
-   ```
-2. Install it with Delta Setup (`DeltaSetup.exe`: tick **Desktop app** and choose its folder; see [install.md](install.md)). Delta.exe on its own doesn't install itself: started before it's installed, it offers Setup or runs from where it is.
+1. On that computer, get `DeltaSetup.exe` from the [latest release](https://github.com/uncled1023/DeltaAgent/releases/latest) or Delta's website (**Settings → Devices**).
+2. Run it, tick **Desktop app** and choose its folder. Delta starts when it's installed, and with Windows after that.
 3. On Delta's website, go to **Settings → Pair a new device**, then enter your Delta address and the 6-digit code in the desktop panel.
 
 ---
@@ -281,10 +286,10 @@ Sessions, cookies, and logs live in `<data>\bridge` (restricted to `SYSTEM` and 
 
 ## 9. Publishing Signed Updates
 
-Once Delta is installed, build, version-bump, sign, and publish updates for connected Desktop, standalone Workspace, and Android clients with one command (run PowerShell **as Administrator** on Delta's server):
+Once Delta is installed, build, version-bump, sign, and publish updates for connected Desktop, standalone Workspace, and Android clients, and the Delta Setup its website offers, with one command (run PowerShell **as Administrator** on Delta's server):
 
 ```powershell
-./scripts/publish-updates.ps1                     # Desktop + Workspace + Phone
+./scripts/publish-updates.ps1                     # Desktop + Workspace + Phone + Setup
 ./scripts/publish-updates.ps1 -Desktop -Workspace # specific components only
 ```
 

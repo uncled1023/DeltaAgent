@@ -152,6 +152,23 @@ public sealed class SetupTests : IDisposable
     }
 
     [Fact]
+    public void TheServerIsUpdatedWhereItIsAndNeverStartedOnOtherData()
+    {
+        var here = (true, @"V:\Delta\app", @"V:\DeltaData");
+        // No folders given: where it is, not the defaults.
+        var kept = ServiceInstaller.KeepFolders(here, SetupOptions.Parse(["--server"]));
+        Assert.Equal((@"V:\Delta\app", @"V:\DeltaData"), (kept.InstallDir, kept.DataDir));
+        Assert.Equal(@"V:\DeltaData", ServiceInstaller.KeepFolders(here, SetupOptions.Parse(["--server", "--install-dir", @"v:\delta\app\", "--data-dir", @"V:\DeltaData"])).DataDir);
+
+        // Others: refused, with what does move it.
+        var moved = Assert.Throws<InvalidOperationException>(() => ServiceInstaller.KeepFolders(here, SetupOptions.Parse(["--server", "--data-dir", @"D:\Elsewhere"])));
+        Assert.Contains("move-delta.ps1", moved.Message);
+
+        // Not installed yet: what you chose.
+        Assert.Equal(@"D:\Elsewhere", ServiceInstaller.KeepFolders((false, "", ""), SetupOptions.Parse(["--server", "--data-dir", @"D:\Elsewhere"])).DataDir);
+    }
+
+    [Fact]
     public void WhatSetupDoesAsAdministratorIsOneCopyOrOneRemoval()
     {
         var from = Path.Combine(_dir, "stage");

@@ -113,7 +113,7 @@ internal sealed class SetupForm : Form
 
         // ---- header and release ----
         Add(Caption("Delta Setup", 18, bold: true, bottom: 2));
-        Add(Caption("Installs Delta's parts on this computer, where you choose. Run it again to update them or move them.", color: Quiet, bottom: 12));
+        Add(Caption("Installs Delta's parts on this computer, where you choose. Run it again to update them.", color: Quiet, bottom: 12));
         var releaseRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 6) };
         _releaseLine.AutoSize = true;
         _releaseLine.ForeColor = Quiet;
@@ -132,8 +132,8 @@ internal sealed class SetupForm : Form
         _server.Box.Checked = initial.InstallServer || (!initial.InstallDesktop && !initial.InstallWorkspace && existing.Installed);
         _installDir.Text = existing.Installed ? existing.InstallDir : initial.InstallDir;
         _dataDir.Text = existing.Installed ? existing.DataDir : initial.DataDir;
-        _server.AddFolder("Program", _installDir);
-        _server.AddFolder("Data", _dataDir);
+        _server.AddFolder("Program", _installDir, fixedOnceInstalled: "");
+        _server.AddFolder("Data", _dataDir, fixedOnceInstalled: "Setup updates it where it is. To move it, use scripts/move-delta.ps1.");
         _seedClients.Text = "Offer Delta Setup and the phone app on Delta's website (Settings → Devices)";
         _seedClients.Checked = initial.IncludeClientInstallersOnServer;
         _python.Text = "Set up Python for Garmin Connect";
@@ -1072,9 +1072,10 @@ internal sealed class SetupForm : Form
 
         /// <summary>
         /// A folder to choose. With <paramref name="installedIn"/>, it says under it when that moves the program, and when Windows
-        /// will ask first (the server always needs that, and its card says so).
+        /// will ask first (the server always needs that, and its card says so). With <paramref name="fixedOnceInstalled"/>, the
+        /// folder can't be changed once it's installed, and that says why.
         /// </summary>
-        public void AddFolder(string label, TextBox box, Func<string?>? installedIn = null, string stays = "")
+        public void AddFolder(string label, TextBox box, Func<string?>? installedIn = null, string stays = "", string? fixedOnceInstalled = null)
         {
             var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 2, 0, 2) };
             var name = new Label { Text = label, AutoSize = false, Size = new Size(64, 26), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Quiet };
@@ -1100,6 +1101,14 @@ internal sealed class SetupForm : Form
             var note = new Label { AutoSize = true, MaximumSize = new Size(Wide - 130, 0), ForeColor = Warn, Margin = new Padding(70, 0, 0, 4), Visible = false };
             void Note()
             {
+                if (fixedOnceInstalled is not null)
+                {
+                    box.ReadOnly = Installed;
+                    browse.Visible = !Installed;
+                    note.Text = fixedOnceInstalled;
+                    note.ForeColor = Quiet;
+                    note.Visible = Installed && fixedOnceInstalled.Length > 0;
+                }
                 if (installedIn is not null)
                 {
                     var from = installedIn();

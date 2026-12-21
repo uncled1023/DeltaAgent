@@ -105,41 +105,23 @@ Only Delta (and your isolated workspaces) hold service credentials. Client devic
 
 > For full step-by-step instructions (including Android, Garmin watch, Home Assistant, Message Bridge, and troubleshooting), see **[docs/operations/setup.md](docs/operations/setup.md)**.
 
-### Prerequisites
+### 1. Install Delta
 
-| Component | Required Tools |
-|---|---|
-| **Core Server & Desktop** | Windows 10/11 or Windows Server, [.NET 10 SDK](https://dotnet.microsoft.com/download), an Anthropic API key (or local [Ollama](https://ollama.com/)) |
-| **Android Phone** *(optional)* | `dotnet workload install maui-android`, JDK 17, Android SDK |
-| **Garmin Watch** *(optional)* | Connect IQ SDK (with `fr955` device), JDK 17, Garmin developer key |
-| **Message Bridge** *(optional)* | [Go](https://go.dev/) (`winget install GoLang.Go`) |
-| **Home Assistant** *(optional)* | Home Assistant with the Model Context Protocol Server (Assist API) enabled |
+1. Download **`DeltaSetup.exe`** from the [latest release](https://github.com/uncled1023/DeltaAgent/releases/latest) and run it on your Windows server.
+2. Tick **Delta's server**, choose its program and data folders, and click **Install**. Windows asks for permission.
+3. Click **Open Delta** when it's finished.
 
-### 1. Clone and verify the build
-
-```powershell
-git clone https://github.com/uncled1023/DeltaAgent.git
-cd DeltaAgent
-dotnet test Delta.slnx
-```
-
-### 2. Install and start the Delta service
-
-Run PowerShell **as Administrator** on your Windows server:
-
-```powershell
-./scripts/install-service.ps1
-```
-
-This publishes `Delta.Agent` and installs two Windows Services:
+There's nothing else to install first: you need Windows 10/11 or Windows Server, and an Anthropic API key (or local [Ollama](https://ollama.com/)). Setup installs two Windows Services:
 - **`Delta`** — the core agent & web server (listens on port `5180`, runs under isolated `NT SERVICE\Delta`).
 - **`DeltaHost`** — manages server-hosted workspaces on signed requests from your approved devices.
 
-> **Tip:** You can specify custom locations with `-InstallDir` and `-DataDir` (putting data on a drive excluded from Windows Defender real-time scanning avoids SQLite WAL scan stalls). To run locally in development without installing a service: `dotnet run --project src/Core/Delta.Agent` (listens on `http://127.0.0.1:5181`).
+Run Setup again to update or remove a part, or to move the desktop app or workspace to another folder (the server moves with `scripts/move-delta.ps1`). See [Installing Delta's programs](docs/operations/install.md).
 
-### 3. Complete first-time setup in the browser
+> **Tip:** Putting the data folder on a drive excluded from Windows Defender real-time scanning avoids SQLite WAL scan stalls.
 
-1. Open the URL printed by the installer (e.g. `http://<your-server>:5180`).
+### 2. Complete first-time setup in the browser
+
+1. Open Delta (**Open Delta** in Setup, or `http://<your-server>:5180`).
 2. Create your admin account on first visit.
 3. Follow the built-in **Setup Guide** (**Settings → Setup guide**):
    - Pair your phone or desktop device with a 6-digit pairing code.
@@ -148,16 +130,28 @@ This publishes `Delta.Agent` and installs two Windows Services:
    - Create your **Personal** workspace on the server and configure its connectors.
 4. *(Optional)* Copy [`src/Core/setup.example.json`](src/Core/setup.example.json) to `<data>\setup.json` to configure Home Assistant, Ollama, calendars, or IMAP mail accounts, then `Restart-Service Delta`.
 
-### 4. Build & pair your clients and connectors
+### 3. Add your devices and connectors
 
-| What you want to add | Command / Guide |
+| What you want to add | How |
 |---|---|
-| **Windows Desktop orb** (`Delta.exe`) | `./src/Interfaces/Desktop/build.ps1` → [Desktop setup](docs/operations/setup.md#5-desktop-app) |
-| **Standalone Workspace** (`DeltaWorkspace.exe`) | `./src/Interfaces/Desktop/build.ps1 -Workspace` → [Workspaces setup](docs/operations/setup.md#3-workspaces) |
+| **Windows Desktop orb** (`Delta.exe`) | Run Delta Setup on that computer and tick **Desktop app** → [Desktop setup](docs/operations/setup.md#5-desktop-app) |
+| **Standalone Workspace** (`DeltaWorkspace.exe`) | Run Delta Setup on that computer and tick **Workspace for another computer** → [Workspaces setup](docs/operations/setup.md#3-workspaces) |
 | **Android Phone app** (`Delta.apk`) | `./src/Interfaces/Phone/build.ps1 -Sideload -Configuration Release` → [Phone setup](docs/operations/setup.md#6-android-phone-app) |
 | **Garmin FR955 Watch app** (`Delta.prg`) | `./src/Interfaces/Watch/build.ps1` → [Watch setup](docs/operations/setup.md#7-garmin-watch-app) |
 | **Home Assistant** | Copy `src/Connectors/HomeAssistant/custom_components/delta/` to HA → [HA setup](docs/connectors/home-assistant.md) |
 | **Google Messages & Messenger** | `./scripts/install-bridge.ps1` (as Administrator) → [Bridge setup](docs/operations/setup.md#message-bridge) |
+
+### Building from source
+
+```powershell
+git clone https://github.com/uncled1023/DeltaAgent.git
+cd DeltaAgent
+dotnet test Delta.slnx                      # needs the .NET 10 SDK
+dotnet run --project src/Core/Delta.Agent   # run it in development, on http://127.0.0.1:5181
+./scripts/release.ps1 -NoPush               # build Setup and every Windows part into dist/release-<version>
+```
+
+To install your own build, run the `DeltaSetup.exe` it made and pick that folder under **Change source → Local folder…**. Each `release.ps1` run raises the version in the project files. The phone, watch and Message Bridge need more tools; see the [setup guide](docs/operations/setup.md#1-prerequisites).
 
 ---
 
@@ -169,6 +163,7 @@ src/
   Core/
     Delta.Shared/           Shared net10.0 primitives (E2E sealing format/tripwire, update manifests)
     Delta.Agent/            Core ASP.NET Core service (hub, DeltaHost, workspace engine, Scripts/)
+    Delta.Setup/            The installer for the server, desktop app and standalone workspace (DeltaSetup.exe)
     Delta.Workspace/        Standalone workspace runner for other machines (DeltaWorkspace.exe)
     setup.example.json      Template for per-install server settings
   Interfaces/
@@ -179,7 +174,7 @@ src/
   Connectors/
     HomeAssistant/          HA Assist custom integration, home/phone scripts, fallback prompt
     MessageBridge/          Go Windows Service forwarding Google Messages & Messenger
-tests/                      xUnit test suites (Delta.Agent, Desktop, Workspace, Phone)
+tests/                      xUnit test suites (Delta.Agent, Setup, Desktop, Workspace, Phone)
 scripts/                    Server install, move, workspace, bridge, and signed update scripts
 tools/
   wakeword/                 openWakeWord "Hey Delta" training & server retraining scripts
@@ -195,7 +190,8 @@ Browse the full documentation map in **[docs/README.md](docs/README.md)**, or ju
 
 | Topic | Document |
 |---|---|
-| **Install & build everything** | [docs/operations/setup.md](docs/operations/setup.md) |
+| **Install, update, move & remove** | [docs/operations/install.md](docs/operations/install.md) |
+| **Set up & build everything** | [docs/operations/setup.md](docs/operations/setup.md) |
 | **Core agent, memory & HTTP API** | [docs/architecture/delta.md](docs/architecture/delta.md) |
 | **Workspaces & E2E encryption** | [docs/architecture/workspaces.md](docs/architecture/workspaces.md) · [docs/architecture/sealing.md](docs/architecture/sealing.md) |
 | **Pairing, auth & self-updates** | [docs/operations/pairing.md](docs/operations/pairing.md) · [docs/operations/updates.md](docs/operations/updates.md) |
