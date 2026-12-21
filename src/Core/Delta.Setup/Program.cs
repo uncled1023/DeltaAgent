@@ -30,7 +30,14 @@ internal static class Program
         {
             if (opts.UninstallServerOnly)
             {
-                ServiceInstaller.Uninstall(Console.WriteLine);
+                ServiceInstaller.Uninstall(line =>
+                {
+                    Console.WriteLine(line);
+                    if (opts.LogFile.Length > 0)
+                    {
+                        File.AppendAllText(opts.LogFile, line + Environment.NewLine);
+                    }
+                });
                 return 0;
             }
             if (opts.UninstallDesktopOnly)

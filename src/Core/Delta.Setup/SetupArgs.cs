@@ -23,6 +23,9 @@ internal sealed partial record SetupOptions
     public bool SetupPython { get; init; } = true;
     public bool Silent { get; init; }
     public bool ElevatedRun { get; init; }
+
+    /// <summary>Where the administrator's copy leaves its details, for the window that started it to show.</summary>
+    public string LogFile { get; init; } = "";
     public bool Uninstall { get; init; }
     public bool UninstallServerOnly { get; init; }
     public bool UninstallDesktopOnly { get; init; }
@@ -48,6 +51,7 @@ internal sealed partial record SetupOptions
                 "--local-dir" => opts with { LocalDir = Next().Trim() },
                 "--desktop-dir" => opts with { DesktopDir = Next().Trim() },
                 "--workspace-dir" => opts with { WorkspaceDir = Next().Trim() },
+                "--log" => opts with { LogFile = Next().Trim() },
                 "--server" => opts with { InstallServer = true },
                 "--desktop" => opts with { InstallDesktop = true },
                 "--workspace" => opts with { InstallWorkspace = true },

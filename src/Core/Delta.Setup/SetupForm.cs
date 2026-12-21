@@ -29,6 +29,7 @@ internal sealed class SetupForm : Form
     private readonly TextBox _repo = new(), _token = new();
     private GitHubReleaseInfo? _release;
     private Exception? _releaseError;
+    private bool _checking;
     private string _localDir;
 
     // Parts
@@ -125,10 +126,9 @@ internal sealed class SetupForm : Form
 
         // ---- parts ----
         var existing = ServiceInstaller.DetectExisting();
-        var serverRecord = InstallRecord.Read(InstallRecord.Server);
         _server = new Part(this, "Delta's server",
             "Delta itself and its host, as Windows services, with the website. Windows will ask for permission.",
-            existing.Installed ? $"Installed{Version(serverRecord?.Version)} in {existing.InstallDir}" : null);
+            existing.Installed ? existing.InstallDir : null, "Delta.Agent.exe");
         _server.Box.Checked = initial.InstallServer || (!initial.InstallDesktop && !initial.InstallWorkspace && existing.Installed);
         _installDir.Text = existing.Installed ? existing.InstallDir : initial.InstallDir;
         _dataDir.Text = existing.Installed ? existing.DataDir : initial.DataDir;
@@ -143,14 +143,14 @@ internal sealed class SetupForm : Form
 
         _desktop = new Part(this, "Desktop app",
             "Delta in the corner of your screen: the orb, the panel, and quick questions. Starts with Windows.",
-            UserAppInstaller.IsDesktopInstalled ? $"Installed{Version(InstallRecord.Read(InstallRecord.Desktop)?.Version)} in {UserAppInstaller.DesktopFolder}" : null);
+            UserAppInstaller.IsDesktopInstalled ? UserAppInstaller.DesktopFolder : null, "Delta.exe");
         _desktop.Box.Checked = initial.InstallDesktop || (!initial.InstallServer && !initial.InstallWorkspace && !existing.Installed);
         _desktopDir.Text = initial.DesktopDir ?? UserAppInstaller.SuggestedDesktopFolder;
         _desktop.AddFolder("Folder", _desktopDir, () => UserAppInstaller.IsDesktopInstalled ? UserAppInstaller.DesktopFolder : null, "Your settings stay.");
 
         _workspace = new Part(this, "Workspace for another computer",
             "A sealed workspace on this computer (a work laptop, say), connected to your Delta.",
-            UserAppInstaller.IsWorkspaceInstalled ? $"Installed{Version(InstallRecord.Read(InstallRecord.Workspace)?.Version)} in {UserAppInstaller.WorkspaceFolder}" : null);
+            UserAppInstaller.IsWorkspaceInstalled ? UserAppInstaller.WorkspaceFolder : null, "DeltaWorkspace.exe");
         _workspace.Box.Checked = initial.InstallWorkspace;
         _workspaceDir.Text = initial.WorkspaceDir ?? UserAppInstaller.SuggestedWorkspaceFolder;
         _workspace.AddFolder("Folder", _workspaceDir, () => UserAppInstaller.IsWorkspaceInstalled ? UserAppInstaller.WorkspaceFolder : null, "Your workspaces stay.");
@@ -207,6 +207,12 @@ internal sealed class SetupForm : Form
         {
             _log.Visible = !_log.Visible;
             _showLog.Text = _log.Visible ? "Hide details" : "Show details";
+            if (_log.Visible && !_busy)
+            {
+                // Finished: from the beginning, not the last lines.
+                _log.Select(0, 0);
+                _log.ScrollToCaret();
+            }
         };
         _work.Controls.Add(_showLog);
         _log.Multiline = true;
@@ -216,7 +222,7 @@ internal sealed class SetupForm : Form
         _log.ForeColor = Quiet;
         _log.BorderStyle = BorderStyle.None;
         _log.Font = new Font("Consolas", 8.75f);
-        _log.Size = new Size(Wide, 220);
+        _log.Size = new Size(Wide, 300);
         _log.Visible = false;
         _work.Controls.Add(_log);
 
@@ -227,6 +233,13 @@ internal sealed class SetupForm : Form
             {
                 e.Cancel = true;
                 MessageBox.Show(this, "Setup is still working. Closing now could leave a part half installed: wait until it finishes.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        };
+        FormClosed += (_, _) =>
+        {
+            if (initial.LogFile.Length > 0)
+            {
+                try { File.WriteAllText(initial.LogFile, _log.Text); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
         };
         RefreshChoices();
@@ -242,8 +255,6 @@ internal sealed class SetupForm : Form
             }
         };
     }
-
-    private static string Version(string? version) => version is { Length: > 0 } ? $" (v{version})" : "";
 
     // ---- the release ------------------------------------------------------------------------------------------------------
 
@@ -298,6 +309,8 @@ internal sealed class SetupForm : Form
 
     private async Task<GitHubReleaseInfo?> CheckReleaseAsync()
     {
+        _checking = true;
+        RefreshChoices();
         try
         {
             if (!string.IsNullOrWhiteSpace(_localDir) && Directory.Exists(_localDir))
@@ -323,7 +336,8 @@ internal sealed class SetupForm : Form
         }
         finally
         {
-            RefreshChoices();
+            _checking = false;
+            UpdateParts();
         }
     }
 
@@ -342,9 +356,21 @@ internal sealed class SetupForm : Form
             return;  // the footer is the progress page's
         }
         var chosen = Chosen().ToList();
-        var installed = chosen.Where(p => p.Installed).ToList();
-        _install.Enabled = chosen.Count > 0;
-        _install.Text = chosen.Count == 0 ? "Install" : installed.Count == chosen.Count ? (chosen.Any(p => p.Moves) ? "Move & update" : "Update") : installed.Count == 0 ? "Install" : "Install & update";
+        // What's up to date already only counts when it's all that's ticked: then it can be put in again.
+        var due = chosen.Where(p => p.Does != Doing.Reinstall || p.Moves).ToList();
+        _install.Enabled = chosen.Count > 0 && !_checking;
+        _install.Text = _checking && chosen.Any(p => p.Installed) ? "Checking…"
+            : chosen.Count == 0 || due.Any(p => p.Does == Doing.Install) && due.All(p => p.Does == Doing.Install) ? "Install"
+            : due.Count == 0 ? "Reinstall"
+            : due.Any(p => p.Does == Doing.Install) ? "Install & update"
+            : due.All(p => p.Does == Doing.GoBack) ? $"Go back to v{_release?.Version}"
+            : due.Any(p => p.Moves) ? (due.Any(p => p.Does == Doing.Update) ? "Move & update" : "Move")
+            : "Update";
+        // Nothing needs doing: it's there, but not the thing to press.
+        var quiet = chosen.Count > 0 && due.Count == 0;
+        _install.BackColor = quiet ? Raised : Act;
+        _install.ForeColor = quiet ? Ink : Ground;
+        _install.FlatAppearance.BorderSize = quiet ? 1 : 0;
         _uninstall.Visible = _server.Installed || _desktop.Installed || _workspace.Installed;
         _footNote.Text = "";
     }
@@ -369,6 +395,26 @@ internal sealed class SetupForm : Form
                 return;
             }
         }
+        // Ticked but up to date already, beside something that isn't: left as it is.
+        var upToDate = new List<string>();
+        if (Chosen().Any(p => p.Does != Doing.Reinstall || p.Moves))
+        {
+            bool Leave(Part part, string what)
+            {
+                if (!part.Box.Checked || part.Does != Doing.Reinstall || part.Moves)
+                {
+                    return false;
+                }
+                upToDate.Add(what);
+                return true;
+            }
+            opts = opts with
+            {
+                InstallServer = opts.InstallServer && !Leave(_server, "Delta's server"),
+                InstallDesktop = opts.InstallDesktop && !Leave(_desktop, "The desktop app"),
+                InstallWorkspace = opts.InstallWorkspace && !Leave(_workspace, "The workspace"),
+            };
+        }
         var elevateServer = opts.InstallServer && !ServiceInstaller.IsAdministrator;
         _plan.Clear();
         var check = Plan("Get the release");
@@ -376,12 +422,12 @@ internal sealed class SetupForm : Form
         if (opts.InstallDesktop)
         {
             getDesktop = Plan("Download the desktop app");
-            putDesktop = Plan(_desktop.Moves ? "Move and update the desktop app" : _desktop.Installed ? "Update the desktop app" : "Install the desktop app");
+            putDesktop = Plan(_desktop.Step("the desktop app"));
         }
         if (opts.InstallWorkspace)
         {
             getWorkspace = Plan("Download the workspace");
-            putWorkspace = Plan(_workspace.Moves ? "Move and update the workspace" : _workspace.Installed ? "Update the workspace" : "Install the workspace");
+            putWorkspace = Plan(_workspace.Step("the workspace"));
         }
         if (opts.InstallServer)
         {
@@ -389,7 +435,11 @@ internal sealed class SetupForm : Form
             {
                 getServer = Plan("Download Delta's server");
             }
-            putServer = Plan(elevateServer ? "Install Delta's server (in a window Windows asks to open)" : _server.Installed ? "Update Delta's server" : "Install Delta's server");
+            putServer = Plan(elevateServer ? $"{_server.Step("Delta's server")} (in a window Windows asks to open)" : _server.Step("Delta's server"));
+        }
+        foreach (var what in upToDate)
+        {
+            Plan(what).Set(StepState.Done, "already up to date");
         }
         ShowPlan(_initial.ElevatedRun ? "Installing Delta's server" : "Installing Delta");
         SetBusy(true);
@@ -425,13 +475,14 @@ internal sealed class SetupForm : Form
                 {
                     Begin(putServer!);
                     Log("Windows will ask to let Setup install Delta's server as an administrator.");
+                    var adminLog = Path.Combine(tempDir, "administrator.log");
                     Process? elevated;
                     try
                     {
                         elevated = Process.Start(new ProcessStartInfo(Environment.ProcessPath!)
                         {
                             UseShellExecute = true, Verb = "runas",
-                            Arguments = string.Join(' ', opts.ToElevatedServerArgs().Select(SetupOptions.QuoteArg)),
+                            Arguments = string.Join(' ', opts.ToElevatedServerArgs().Concat(["--log", adminLog]).Select(SetupOptions.QuoteArg)),
                         });
                     }
                     catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
@@ -442,6 +493,7 @@ internal sealed class SetupForm : Form
                     {
                         Detail(putServer!, "Working in the administrator window…");
                         await elevated!.WaitForExitAsync();
+                        AddLog(adminLog);
                         if (elevated.ExitCode != 0)
                         {
                             throw new SetupProblem("Delta's server wasn't installed", "The administrator window says what went wrong. Fix that, then click Install again.");
@@ -611,10 +663,11 @@ internal sealed class SetupForm : Form
                 }
                 else
                 {
+                    var adminLog = Path.Combine(Path.GetTempPath(), $"delta-setup-{Guid.NewGuid():N}.log");
                     Process? proc;
                     try
                     {
-                        proc = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas", Arguments = "--uninstall-server --silent" });
+                        proc = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas", Arguments = $"--uninstall-server --silent --log {SetupOptions.QuoteArg(adminLog)}" });
                     }
                     catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
                     {
@@ -623,6 +676,8 @@ internal sealed class SetupForm : Form
                     using (proc)
                     {
                         await proc!.WaitForExitAsync();
+                        AddLog(adminLog);
+                        try { File.Delete(adminLog); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                         if (proc.ExitCode != 0)
                         {
                             throw new SetupProblem("Delta's server wasn't removed", "Try again from an administrator's account.");
@@ -719,6 +774,7 @@ internal sealed class SetupForm : Form
 
         public FlowLayoutPanel Row { get; }
         public StepState State { get; private set; }
+        public string Title => _title.Text;
 
         public void Set(StepState state, string? detail)
         {
@@ -786,6 +842,7 @@ internal sealed class SetupForm : Form
     {
         _current = step;
         step.Set(StepState.Running, null);
+        Log($"{step.Title}…");
         _doing.Text = "";
         _spin.Start();
     }
@@ -793,13 +850,14 @@ internal sealed class SetupForm : Form
     private void Finish(Step step, string? detail)
     {
         step.Set(StepState.Done, detail);
+        Log($"Done: {step.Title}{(string.IsNullOrEmpty(detail) ? "" : $" ({detail})")}");
         _doing.Text = "";
     }
 
     private void Detail(Step step, string text)
     {
         step.Detail(text);
-        _doing.Text = text;
+        Log(text);
     }
 
     /// <summary>A line for the details; the newest also says what the step is doing now.</summary>
@@ -814,6 +872,22 @@ internal sealed class SetupForm : Form
         if (_current is not null && !line.StartsWith("ERROR", StringComparison.Ordinal))
         {
             _doing.Text = line;
+        }
+    }
+
+    /// <summary>What the administrator's copy did goes in these details too.</summary>
+    private void AddLog(string file)
+    {
+        try
+        {
+            if (File.Exists(file))
+            {
+                _log.AppendText(string.Concat(File.ReadLines(file).Select(l => "    " + l + Environment.NewLine)));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log($"The administrator window's details couldn't be read: {ex.Message}");
         }
     }
 
@@ -852,13 +926,13 @@ internal sealed class SetupForm : Form
         _footNote.Text = busy ? "Keep this window open until it finishes." : "";
     }
 
-    /// <summary>After installing or removing: each card says what's there now.</summary>
+    /// <summary>Each card says what's there now, and whether the release is newer.</summary>
     private void UpdateParts()
     {
         var existing = ServiceInstaller.DetectExisting();
-        _server.SetInstalled(existing.Installed ? $"Installed{Version(InstallRecord.Read(InstallRecord.Server)?.Version)} in {existing.InstallDir}" : null);
-        _desktop.SetInstalled(UserAppInstaller.IsDesktopInstalled ? $"Installed{Version(InstallRecord.Read(InstallRecord.Desktop)?.Version)} in {UserAppInstaller.DesktopFolder}" : null);
-        _workspace.SetInstalled(UserAppInstaller.IsWorkspaceInstalled ? $"Installed{Version(InstallRecord.Read(InstallRecord.Workspace)?.Version)} in {UserAppInstaller.WorkspaceFolder}" : null);
+        _server.SetInstalled(existing.Installed ? existing.InstallDir : null, _release?.Version);
+        _desktop.SetInstalled(UserAppInstaller.IsDesktopInstalled ? UserAppInstaller.DesktopFolder : null, _release?.Version);
+        _workspace.SetInstalled(UserAppInstaller.IsWorkspaceInstalled ? UserAppInstaller.WorkspaceFolder : null, _release?.Version);
         RefreshChoices();
     }
 
@@ -922,16 +996,20 @@ internal sealed class SetupForm : Form
         box.BorderStyle = BorderStyle.FixedSingle;
     }
 
+    private enum Doing { Install, Update, Reinstall, GoBack }
+
     /// <summary>One part's card: tick it, what it is, whether it's installed, and where it goes.</summary>
     private sealed class Part
     {
         private readonly SetupForm _form;
+        private readonly string _program;
         private readonly Label _status = new() { AutoSize = true, Margin = new Padding(26, 0, 0, 4) };
         private readonly FlowLayoutPanel _where = new() { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(26, 4, 0, 0) };
 
-        public Part(SetupForm form, string title, string description, string? installed)
+        public Part(SetupForm form, string title, string description, string? installed, string program)
         {
             _form = form;
+            _program = program;
             Box = new CheckBox { Text = title, AutoSize = true, Font = new Font("Segoe UI", 11, FontStyle.Bold), ForeColor = Ink, Margin = new Padding(0, 0, 0, 2) };
             var about = new Label { Text = description, AutoSize = true, MaximumSize = new Size(Wide - 60, 0), ForeColor = Quiet, Margin = new Padding(26, 0, 0, 4) };
             var stack = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Dock = DockStyle.Fill };
@@ -943,7 +1021,7 @@ internal sealed class SetupForm : Form
                 _where.Visible = Box.Checked;
                 Changed?.Invoke();
             };
-            SetInstalled(installed);
+            SetInstalled(installed, null);
             _where.Visible = Box.Checked;
         }
 
@@ -956,13 +1034,41 @@ internal sealed class SetupForm : Form
         public event Action? Changed;
         private Action? _renote;
 
-        public void SetInstalled(string? installed)
+        /// <summary>What installing it does: puts it in, brings it up to date, puts the same version in again, or an older one.</summary>
+        public Doing Does { get; private set; }
+
+        public void SetInstalled(string? folder, string? release)
         {
-            Installed = installed is not null;
-            _status.Text = installed ?? "Not installed";
-            _status.ForeColor = Installed ? Good : Faint;
+            Installed = folder is not null;
+            // The program's own version: it updates itself, and Windows' record can lag behind.
+            var has = folder is not null ? ProgramVersion(Path.Combine(folder, _program)) : null;
+            var offered = System.Version.TryParse(release, out var r) ? r : null;
+            Does = !Installed ? Doing.Install
+                : has is null || offered is null || has < offered ? Doing.Update
+                : has == offered ? Doing.Reinstall : Doing.GoBack;
+            var version = has is null ? "" : $" (v{has})";
+            _status.Text = !Installed ? "Not installed"
+                : Does == Doing.Reinstall ? $"Up to date{version} in {folder}"
+                : Does == Doing.Update && has is not null && offered is not null ? $"v{offered} is available. Installed{version} in {folder}"
+                : $"Installed{version} in {folder}";
+            _status.ForeColor = !Installed ? Faint : Does == Doing.Update && has is not null && offered is not null ? Act : Good;
             _renote?.Invoke();
         }
+
+        private static System.Version? ProgramVersion(string exe) =>
+            File.Exists(exe) && FileVersionInfo.GetVersionInfo(exe) is { FileVersion.Length: > 0 } v
+                ? new System.Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart) : null;
+
+        /// <summary>The step's words: "Install the desktop app", "Move and update the workspace".</summary>
+        public string Step(string what) => (Does, Moves) switch
+        {
+            (Doing.Install, _) => $"Install {what}",
+            (Doing.Update, true) => $"Move and update {what}",
+            (Doing.Update, _) => $"Update {what}",
+            (_, true) => $"Move {what}",
+            (Doing.GoBack, _) => $"Go back to the older version of {what}",
+            _ => $"Reinstall {what}",
+        };
 
         /// <summary>
         /// A folder to choose. With <paramref name="installedIn"/>, it says under it when that moves the program, and when Windows
