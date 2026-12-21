@@ -128,64 +128,35 @@ on an existing page:
 
 ## B. Actions, autonomy and playbooks (`#actions`)
 
-Tabs: **Queue · Autonomy · Playbooks · Sending · Calendar**, with a workspace
-picker. The picker includes "Delta" for the hub's own LocalDb.
+Tabs: **Queue · Autonomy · Playbooks · Sending · Calendar**. Delta's own and
+each workspace's are read together, and each row names where it is.
 
-- [ ] **B1. Hub copies.** Map a `MapActions(group)` like `MapHabits`, on the
-  engine group and on `/delta`, so the hub's own queue and playbooks can be
-  reached.
-- [ ] **B2. Queue tab:**
-  - Staged actions show title, summary, kind icon, the insight that led to
-    them, and how long until they expire (48 h). Each has Approve and
-    Dismiss.
-  - Pending sends show a live 60 s countdown and Cancel.
-  - Recent actions show their result note, with Undo while an undo payload
-    exists.
-  - A page-level `whileSaving` handles relayed rows. The sidebar badge
-    comes from `refreshBadge`.
-  - Endpoint missing: `POST /actions/{id}/dismiss`. Today the only way to
-    dismiss is `/items/{gid}/dismissAction`.
-- [ ] **B3. Autonomy tab:**
-  - One row per pattern: tier (Inform → Stage → Act & tell me →
-    Autonomous), approvals in a row (n/4 toward the next tier), undos, and
-    any upgrade on offer.
-  - **Set the tier by hand** through a new `PUT /autonomy/{patternKey}
-    {tier}`, which calls `Actions.SetTier`. Setting it resets
-    `ConsecutiveApprovals`. The change log has it (H), like any edit.
-  - Also `DELETE /autonomy/{patternKey}`, to forget a pattern.
-  - Pending `autonomyUpgrade` suggestions show inline, with Keep / Turn
-    down.
-- [ ] **B4. Playbooks tab.** A list showing enabled state, trigger, tier,
-  cooldown, last run and recent runs.
-  - The editor covers name, description, enabled, tier and cooldown; the
-    trigger kind with config (a form for each kind: schedule time and days,
-    presence state, home entity and state, minutes before an event, insight
-    kind); conditions (quiet hours, days, at home only); and steps (kind,
-    title, payload as checked JSON, undo payload).
-  - Endpoints:
-    - `POST /playbooks`
-    - `PUT /playbooks/{id}`: `Playbooks.Update` grows to take trigger kind
-      and conditions.
-    - `POST /playbooks/{id}/run`: runs `ExecutePlaybookAsync` now, still
-      subject to the tier.
-    - `GET /playbooks/{id}/runs`
-- [ ] **B5. Sending tab** (engine only):
-  - The send allowlist, with contact, channel, recipient, rule and
-    max/day. Add calls the unused `MailOutbox.Allow`; revoke and re-enable
-    are also here.
-  - The outbound log (drafts, sent, cancelled, failed).
-  - Endpoints: `POST /outbox/allowlist` and `PUT
-    /outbox/allowlist/{id}` (enabled, maxPerDay).
-- [ ] **B6. Calendar tab.** Managed blocks (title, when, source), with
-  "Remove block" and "Open in Google".
-  - Endpoint: `DELETE /calendar/blocks/{id}`, which calls
-    `RemoveManagedBlockAsync`.
-  - If Google Calendar isn't connected, this tab shows a link to the
-    connector card.
-- [ ] **B7. Tests:** hub and engine routing for both maps; set-tier, then
-  approve keeps counting from the new tier; playbook create/update/run;
-  allowlist add obeys the Open-workspace rule; a block delete removes the
-  Google event (faked).
+- [x] **B1. Routes** (`ActionsApi.cs`), for each workspace and a `/delta` copy.
+  Sending and the calendar are only a workspace's: Delta itself has neither.
+- [x] **B2. Queue tab:** what waits (with all of a message's text, where it came
+  from and when it goes away), a message's minute counting down, and what was
+  decided lately with Undo. The sidebar badge counts what waits.
+- [x] **B3. Autonomy tab:** one row for each thing Delta can do, set everywhere
+  at once ("Differs" when the places don't agree); how often it was approved or
+  undone; "Start over"; and the offers to do something by itself.
+- [x] **B4. Playbooks tab:** list, on/off, run now, runs, and an editor. The
+  server says what each trigger and step takes (`PlaybookForm.cs`), so the
+  website, the phone and the chat follow one set of rules.
+- [x] **B5. Sending tab:** whom a playbook may message by itself, how many a
+  day, and what was sent. Only a recipient of one of its playbooks can be
+  allowed. A message that isn't allowed waits for a tap.
+- [x] **B6. Calendar tab:** the time Delta blocked, and taking it off.
+- [x] **B7. Tests:** `PlaybookTests.cs`, `Phase3ActionsTests.cs`.
+
+What had to work first, or the page would have shown settings nothing followed:
+
+- Autonomy levels are followed for what Delta notices, and "only at home" for
+  playbooks. Every trigger fires (`PlaybookRunner.cs`, every minute).
+- An action is done once, however many times it's tapped. A failed undo stays
+  "done", and says why.
+- A travel block is before the event it's for. A stopped message is in the log.
+- Locking a door or closing a gate has no Undo, on purpose: that would put an
+  unlock button in a notification.
 
 ## C. Wellness (`#wellness`)
 
@@ -321,8 +292,11 @@ routes as the web pages, through `DeltaClient`.
   - What isn't drawing (`Assistant/GoalForm.cs`) is tested on plain .NET.
   - Still to do: look at it on a phone. It builds, but hasn't been seen
     running.
-- [ ] **G-B. Actions:** the queue (approve, cancel with countdown, undo),
-  autonomy tiers, playbooks (list, enable, run now, edit), and sending.
+- [x] **G-B. Actions** (`ActionsPage.cs`, `PlaybookPage.cs`, under More): all
+  five tabs, with the playbook editor drawn from the same form as the website.
+  - What isn't drawing (`Assistant/ActionForm.cs`) is tested on plain .NET.
+  - Still to do: look at it on a phone. It builds, but hasn't been seen
+    running.
 - [ ] **G-C. Wellness:** the today strip, trend charts (`GraphicsView`),
   workouts and sources.
 - [ ] **G-D. Notebook:** auto-kept with undo, Desks, and person relations
