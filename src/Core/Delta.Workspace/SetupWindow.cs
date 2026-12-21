@@ -1,10 +1,14 @@
 using System.ComponentModel;
 using System.Security.Cryptography;
+using Delta.Installing;
 using Delta.Workspaces.Spoke;
 
 namespace Delta.Workspace;
 
-/// <summary>Sets a workspace up on this computer (its name and code from Delta), and shows how the ones here are.</summary>
+/// <summary>
+/// Sets a workspace up on this computer (its name and code from Delta), and shows how the ones here are. The program itself
+/// is installed by Delta Setup: opened before it is, this says so and offers Setup.
+/// </summary>
 internal sealed class SetupWindow : Form
 {
     // The website's colors (delta.css).
@@ -18,9 +22,12 @@ internal sealed class SetupWindow : Form
 
     private static string Me => Environment.ProcessPath!;
 
-    public SetupWindow(Installation installation)
+    private readonly bool _notInstalled;
+
+    public SetupWindow(Installation installation, bool notInstalled = false)
     {
         _installation = installation;
+        _notInstalled = notInstalled;
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = "Delta workspace";
@@ -46,13 +53,53 @@ internal sealed class SetupWindow : Form
 
     private void ShowStart()
     {
-        if (_installation.Workspaces().Count > 0)
+        if (_notInstalled)
+        {
+            ShowNotInstalled();
+        }
+        else if (_installation.Workspaces().Count > 0)
         {
             ShowInstalled();
         }
         else
         {
             ShowSetup();
+        }
+    }
+
+    /// <summary>Delta Setup installs the program (where you choose); this copy is only what Setup downloads.</summary>
+    private void ShowNotInstalled()
+    {
+        Clear();
+        Say("Install the Delta workspace first", 15, bold: true);
+        Say("Delta Setup installs it on this computer: you choose where, and it keeps it up to date. Then this window opens again to set a workspace up.", color: Quiet);
+        var setup = InstallRecord.FindSetup(Me);
+        if (setup is not null)
+        {
+            var open = Button("Open Delta Setup", primary: true);
+            open.Click += (_, _) =>
+            {
+                Tell(Open(new System.Diagnostics.ProcessStartInfo(setup, ["--workspace"]) { UseShellExecute = true }));
+                Close();
+            };
+        }
+        else
+        {
+            Say($"Get DeltaSetup.exe from the same place as this program: {InstallRecord.SetupDownload}", color: Quiet);
+            Button("Open that page", primary: true).Click += (_, _) => Tell(Open(new System.Diagnostics.ProcessStartInfo(InstallRecord.SetupDownload) { UseShellExecute = true }));
+        }
+    }
+
+    private static string? Open(System.Diagnostics.ProcessStartInfo start)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(start)?.Dispose();
+            return null;
+        }
+        catch (Win32Exception ex)
+        {
+            return $"Couldn't open it: {ex.Message}";
         }
     }
 
@@ -85,7 +132,10 @@ internal sealed class SetupWindow : Form
             go.Text = "Setting up…";
             var refused = await Try(async () =>
             {
-                _installation.PutProgram(Me);
+                if (_installation.TryingOut && !_installation.Installed)
+                {
+                    Installation.Stage(Me, _installation.App);  // tried out beside an installed one: its own copy
+                }
                 var instance = _installation.Open(workspace);
                 var why = await WorkspaceHost.PairAsync(instance, new WorkspaceSecrets(instance), address, typed, CancellationToken.None);
                 StartAll();  // those here already go on, whether or not this one paired
@@ -134,21 +184,7 @@ internal sealed class SetupWindow : Form
                 ShowStart();
             };
         }
-        if (_installation.Outdated(Me))
-        {
-            var update = Button("Update to this version", primary: true);
-            update.Click += async (_, _) =>
-            {
-                update.Enabled = false;
-                update.Text = "Updating…";
-                Tell(await Try(() =>
-                {
-                    _installation.PutProgram(Me);
-                    StartAll();
-                }));
-                ShowInstalled();
-            };
-        }
+
         Button("Set up another workspace").Click += (_, _) => ShowSetup();
         _refresh = async () =>
         {

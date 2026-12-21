@@ -33,4 +33,8 @@
     <InternalsVisibleTo Include="Delta.Setup.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Delta.Shared\Delta.Shared.csproj" />
+  </ItemGroup>
+
 </Project>

@@ -34,6 +34,7 @@ public sealed partial class ReleaseUpdater
     public const string DesktopAsset = "Delta.exe";
     public const string WorkspaceAsset = "DeltaWorkspace.exe";
     public const string PhoneAsset = "Delta.apk";
+    public const string SetupAsset = "DeltaSetup.exe";
     public const string ChecksumsAsset = "checksums.json";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -216,7 +217,7 @@ public sealed partial class ReleaseUpdater
         var serverZip = Path.Combine(staging, ServerAsset);
         await DownloadAndVerifyAsync(cfg, serverUrl, serverZip, checksums, ServerAsset, ct);
 
-        foreach (var clientAsset in new[] { DesktopAsset, WorkspaceAsset, PhoneAsset })
+        foreach (var clientAsset in new[] { DesktopAsset, WorkspaceAsset, PhoneAsset, SetupAsset })
         {
             if (release.Assets.TryGetValue(clientAsset, out var url))
             {
@@ -351,6 +352,8 @@ public sealed partial class ReleaseUpdater
             PublishIfPresent(store, "desktop", Path.Combine(plan.StagingDir, DesktopAsset), plan.Version, log);
             PublishIfPresent(store, "workspace", Path.Combine(plan.StagingDir, WorkspaceAsset), plan.Version, log);
             PublishIfPresent(store, "phone", Path.Combine(plan.StagingDir, PhoneAsset), plan.Version, log);
+            // Delta Setup: what a new computer downloads from Delta's website, to install the desktop app or the workspace.
+            PublishIfPresent(store, "setup", Path.Combine(plan.StagingDir, SetupAsset), plan.Version, log);
 
             // Clean up app.old and staging artifacts on success.
             try { if (Directory.Exists(appOld)) Directory.Delete(appOld, recursive: true); } catch (IOException) { }

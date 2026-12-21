@@ -14,6 +14,12 @@ public interface IWorkspaceInstaller
     string Staging { get; }
 
     /// <summary>
+    /// Whether putting a build in place needs an administrator (the program installed in Program Files, say): then Windows asks,
+    /// at that computer, so it never goes in by itself.
+    /// </summary>
+    bool NeedsAdmin { get; }
+
+    /// <summary>
     /// Puts the build in place: started from where it was downloaded, it stops what runs, replaces the program, starts the
     /// workspaces again, and puts the one before back if they don't reach Delta within 3 minutes (<see cref="Confirm"/>).
     /// </summary>
@@ -47,6 +53,9 @@ public sealed class WorkspaceUpdates(WorkspaceInstance instance, WorkspaceSecret
     public string? Problem { get; private set; }
 
     public string Running => installer.Running;
+
+    /// <summary>Whether Windows has to ask (at that computer) before a build goes in: then it never goes in by itself.</summary>
+    public bool NeedsAdmin => installer.NeedsAdmin;
 
     /// <summary>This version reached Delta: it stays.</summary>
     public void Confirm() => installer.Confirm(installer.Running);

@@ -1,108 +1,257 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Delta.Installing;
 using Microsoft.Win32;
 
 namespace Delta.Setup;
 
 /// <summary>
-/// Per-user installer for Desktop App (<c>Delta.exe</c>) and Standalone Workspace (<c>DeltaWorkspace.exe</c>).
-/// Installs into <c>%LocalAppData%</c> with Start Menu shortcuts, optional login autostart, and Windows
-/// Add/Remove Programs entries — requiring ZERO Administrator privileges.
+/// Installs the desktop app (<c>Delta.exe</c>) and the workspace for another computer (<c>DeltaWorkspace.exe</c>) for the person
+/// running Setup: in the folder they choose (each one's own, in %LocalAppData% to start with), recorded in Windows' list of
+/// installed programs (<see cref="InstallRecord"/>), which is what makes it installed. A folder only an administrator can
+/// change (Program Files, say) has Windows ask first: Setup copies itself there as administrator (<see cref="Elevated"/>)
+/// and does nothing else that way. Run again, it updates each in the folder it's in, or moves it to a new one.
 /// </summary>
 internal static class UserAppInstaller
 {
-    public static string DesktopFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Delta");
-    public static string DesktopExe => Path.Combine(DesktopFolder, "Delta.exe");
-    public static string DesktopShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Delta.lnk");
+    private static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
-    public static string WorkspaceFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeltaWorkspace");
-    public static string WorkspaceExe => Path.Combine(WorkspaceFolder, "DeltaWorkspace.exe");
+    public static string DesktopShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Delta.lnk");
     public static string WorkspaceShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Delta Workspace.lnk");
 
-    private const string UninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+    /// <summary>Where the workspaces keep their data, wherever the program is (each in a folder of its name).</summary>
+    public static string WorkspaceData => Path.Combine(LocalAppData, "DeltaWorkspace");
 
-    public static bool IsDesktopInstalled => File.Exists(DesktopExe);
-    public static bool IsWorkspaceInstalled => File.Exists(WorkspaceExe);
+    public static string DefaultDesktopFolder => Path.Combine(LocalAppData, "Delta");
+    public static string DefaultWorkspaceFolder => Path.Combine(WorkspaceData, "app");
 
-    public static void InstallDesktop(string downloadedExe, string version, string? setupExePath, Action<string> log)
+    /// <summary>Where Delta.exe is installed, or null. One installed by an earlier Delta.exe itself (no record) counts.</summary>
+    public static string? DesktopFolder =>
+        InstallRecord.Read(InstallRecord.Desktop)?.Folder
+        ?? (File.Exists(Path.Combine(DefaultDesktopFolder, "Delta.exe")) ? DefaultDesktopFolder : null);
+
+    /// <summary>Where DeltaWorkspace.exe is installed, or null. One set up by an earlier DeltaWorkspace.exe (no record) counts.</summary>
+    public static string? WorkspaceFolder =>
+        InstallRecord.Read(InstallRecord.Workspace)?.Folder
+        ?? (File.Exists(Path.Combine(DefaultWorkspaceFolder, "DeltaWorkspace.exe")) ? DefaultWorkspaceFolder : null);
+
+    public static bool IsDesktopInstalled => DesktopFolder is { } f && File.Exists(Path.Combine(f, "Delta.exe"));
+    public static bool IsWorkspaceInstalled => WorkspaceFolder is { } f && File.Exists(Path.Combine(f, "DeltaWorkspace.exe"));
+
+    /// <summary>
+    /// The folder to suggest: where it's installed, else the default. An earlier Setup put DeltaWorkspace.exe straight in the
+    /// workspaces' data folder: that one moves to its own.
+    /// </summary>
+    public static string SuggestedDesktopFolder => DesktopFolder ?? DefaultDesktopFolder;
+
+    public static string SuggestedWorkspaceFolder =>
+        WorkspaceFolder is { } f && !InstallRecord.Same(f, WorkspaceData) ? f : DefaultWorkspaceFolder;
+
+    public static void InstallDesktop(string downloadedExe, string version, string folder, string? setupExePath, Action<string> log)
     {
-        StopRunningProcess("Delta", DesktopExe, log);
-        Directory.CreateDirectory(DesktopFolder);
-        File.Copy(downloadedExe, DesktopExe, overwrite: true);
-        CreateShortcut(DesktopShortcut, DesktopExe, DesktopFolder, "Delta personal assistant");
+        folder = Path.GetFullPath(folder);
+        var exe = Path.Combine(folder, "Delta.exe");
+        var before = DesktopFolder;
+        foreach (var old in new[] { before, folder }.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            StopRunningProcess("Delta", Path.Combine(old, "Delta.exe"), log);
+        }
+        Put(downloadedExe, exe, log);
+        var uninstaller = KeepSetup(setupExePath, folder, log);
+        CreateShortcut(DesktopShortcut, exe, folder, "Delta personal assistant");
         using (var run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
         {
-            run.SetValue("Delta", $"\"{DesktopExe}\" --start");
+            run.SetValue("Delta", $"\"{exe}\" --start");
         }
-        var uninstaller = CopySetupBeside(setupExePath, DesktopFolder);
-        RegisterUserUninstall("DeltaDesktop", "Delta Desktop", version, DesktopFolder, DesktopExe,
-            uninstaller is not null ? $"\"{uninstaller}\" --uninstall-desktop" : $"\"{DesktopExe}\" --uninstall");
-        log($"Installed Delta Desktop v{version} to {DesktopExe} (Start Menu + login autostart enabled).");
+        InstallRecord.Write(InstallRecord.Desktop, "Delta Desktop", folder, version, exe,
+            uninstaller is not null ? $"\"{uninstaller}\" --uninstall-desktop" : $"\"{exe}\" --uninstall");
+        if (before is not null && !InstallRecord.Same(before, folder))
+        {
+            Remove(Path.Combine(before, "Delta.exe"), log);
+            log($"Moved Delta Desktop from {before}.");
+        }
+        log($"Installed Delta Desktop v{version} in {folder} (Start menu, and starts with Windows).");
     }
 
-    public static void InstallWorkspace(string downloadedExe, string version, string? setupExePath, Action<string> log)
+    /// <summary>
+    /// The workspace program goes in its folder: the downloaded DeltaWorkspace.exe lays itself out (the program and its files)
+    /// in a staging folder, which is copied in. Workspaces set up already stop for it, and start again from it.
+    /// </summary>
+    public static void InstallWorkspace(string downloadedExe, string version, string folder, string? setupExePath, Action<string> log)
     {
-        StopRunningProcess("DeltaWorkspace", WorkspaceExe, log);
-        Directory.CreateDirectory(WorkspaceFolder);
-        File.Copy(downloadedExe, WorkspaceExe, overwrite: true);
-        CreateShortcut(WorkspaceShortcut, WorkspaceExe, WorkspaceFolder, "Delta standalone workspace");
-        var uninstaller = CopySetupBeside(setupExePath, WorkspaceFolder);
-        RegisterUserUninstall("DeltaWorkspace", "Delta Workspace", version, WorkspaceFolder, WorkspaceExe,
-            uninstaller is not null ? $"\"{uninstaller}\" --uninstall-workspace" : null);
-        log($"Installed Delta Workspace v{version} to {WorkspaceExe} (Start Menu shortcut created).");
+        folder = Path.GetFullPath(folder);
+        var exe = Path.Combine(folder, "DeltaWorkspace.exe");
+        var before = WorkspaceFolder;
+        var stage = Path.Combine(Path.GetTempPath(), "delta-workspace-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Run(downloadedExe, ["stage-program", "--to", stage], "lay out the workspace program");
+            foreach (var old in new[] { before, folder }.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                StopWorkspaces(Path.Combine(old, "DeltaWorkspace.exe"), log);
+            }
+            Put(stage, folder, log);
+        }
+        finally
+        {
+            try { Directory.Delete(stage, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        var uninstaller = KeepSetup(setupExePath, folder, log);
+        CreateShortcut(WorkspaceShortcut, exe, folder, "Delta workspace");
+        InstallRecord.Write(InstallRecord.Workspace, "Delta Workspace", folder, version, exe,
+            uninstaller is not null ? $"\"{uninstaller}\" --uninstall-workspace" : $"\"{exe}\" uninstall");
+        if (before is not null && !InstallRecord.Same(before, folder))
+        {
+            // An earlier Setup's copy sat in the data folder itself: only the program goes, never the data.
+            Remove(InstallRecord.Same(before, WorkspaceData) ? Path.Combine(before, "DeltaWorkspace.exe") : before, log);
+            log($"Moved Delta Workspace from {before}.");
+        }
+        // Those set up already start again, from here (and at sign-in from here).
+        Run(exe, ["start-all"], "start the workspaces");
+        log($"Installed Delta Workspace v{version} in {folder}.");
     }
 
     public static void UninstallDesktop(Action<string> log)
     {
-        StopRunningProcess("Delta", DesktopExe, log);
+        if (DesktopFolder is { } folder)
+        {
+            StopRunningProcess("Delta", Path.Combine(folder, "Delta.exe"), log);
+            Remove(Path.Combine(folder, "Delta.exe"), log);
+        }
         TryDeleteFile(DesktopShortcut);
-        TryDeleteFile(DesktopExe);
         using (var run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
         {
             run.DeleteValue("Delta", throwOnMissingValue: false);
         }
-        Registry.CurrentUser.DeleteSubKeyTree($@"{UninstallRoot}\DeltaDesktop", throwOnMissingSubKey: false);
-        log("Removed Delta Desktop (your settings in %LocalAppData%\\DeltaDesktop were preserved).");
+        InstallRecord.Remove(InstallRecord.Desktop);
+        log("Removed Delta Desktop (your settings in %LocalAppData%\\DeltaDesktop were kept).");
     }
 
     public static void UninstallWorkspace(Action<string> log)
     {
-        StopRunningProcess("DeltaWorkspace", WorkspaceExe, log);
+        if (WorkspaceFolder is { } folder)
+        {
+            StopWorkspaces(Path.Combine(folder, "DeltaWorkspace.exe"), log);
+            Remove(InstallRecord.Same(folder, WorkspaceData) ? Path.Combine(folder, "DeltaWorkspace.exe") : folder, log);
+        }
         TryDeleteFile(WorkspaceShortcut);
-        TryDeleteFile(WorkspaceExe);
-        Registry.CurrentUser.DeleteSubKeyTree($@"{UninstallRoot}\DeltaWorkspace", throwOnMissingSubKey: false);
-        log("Removed Delta Workspace (your workspace data was preserved).");
+        using (var run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+        {
+            foreach (var name in run.GetValueNames().Where(n => n.StartsWith("DeltaWorkspace-", StringComparison.Ordinal)))
+            {
+                run.DeleteValue(name, throwOnMissingValue: false);
+            }
+        }
+        InstallRecord.Remove(InstallRecord.Workspace);
+        log($"Removed Delta Workspace (each workspace's data in {WorkspaceData} was kept).");
     }
 
-    private static string? CopySetupBeside(string? setupExePath, string folder)
+    // ---- copying, as you or (when the folder needs it) as administrator --------------------------------------------------
+
+    /// <summary>Copies a file, or a folder's contents, to <paramref name="to"/>: directly, or as administrator when Windows has to ask.</summary>
+    private static void Put(string from, string to, Action<string> log)
+    {
+        var folder = Directory.Exists(from) ? to : Path.GetDirectoryName(to)!;
+        if (!InstallRecord.NeedsAdmin(folder))
+        {
+            Elevated.Copy(from, to);
+            return;
+        }
+        log($"{folder} needs an administrator: Windows will ask.");
+        Elevated.Run(["--elevated-copy", from, to], $"Windows didn't get your permission to change {folder}.");
+    }
+
+    private static void Remove(string path, Action<string> log)
+    {
+        var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path)!;
+        try
+        {
+            if (!InstallRecord.NeedsAdmin(folder))
+            {
+                Elevated.Delete(path);
+                return;
+            }
+            Elevated.Run(["--elevated-delete", path], $"Windows didn't get your permission to remove {path}.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            log($"Couldn't remove {path}: {ex.Message}");
+        }
+    }
+
+    /// <summary>A copy of Setup beside the program, which removing it from Settings → Apps runs. Null when it couldn't be kept.</summary>
+    private static string? KeepSetup(string? setupExePath, string folder, Action<string> log)
     {
         if (string.IsNullOrWhiteSpace(setupExePath) || !File.Exists(setupExePath))
         {
             return null;
         }
         var target = Path.Combine(folder, "DeltaSetup.exe");
-        if (!string.Equals(Path.GetFullPath(setupExePath), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+        if (InstallRecord.Same(setupExePath, target))
         {
-            try { File.Copy(setupExePath, target, overwrite: true); } catch (IOException) { }
+            return target;
         }
-        return target;
+        try
+        {
+            Put(setupExePath, target, log);
+            return target;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
-    private static void RegisterUserUninstall(string keyName, string displayName, string version, string installLocation, string displayIcon, string? uninstallCmd)
+    private static void Run(string exe, string[] args, string what)
     {
-        if (string.IsNullOrWhiteSpace(uninstallCmd))
+        using var process = Process.Start(new ProcessStartInfo(exe, args)
         {
-            return;
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe)!,
+        }) ?? throw new InvalidOperationException($"Couldn't {what}.");
+        if (!process.WaitForExit(120_000))
+        {
+            throw new InvalidOperationException($"Couldn't {what}: it didn't finish.");
         }
-        using var key = Registry.CurrentUser.CreateSubKey($@"{UninstallRoot}\{keyName}");
-        key.SetValue("DisplayName", displayName);
-        key.SetValue("DisplayVersion", version);
-        key.SetValue("Publisher", "Delta");
-        key.SetValue("InstallLocation", installLocation);
-        key.SetValue("DisplayIcon", displayIcon);
-        key.SetValue("UninstallString", uninstallCmd);
-        key.SetValue("NoModify", 1, RegistryValueKind.DWord);
-        key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Couldn't {what} (exit {process.ExitCode}).");
+        }
+    }
+
+    /// <summary>Stops what runs from that DeltaWorkspace.exe (keepers first: the oldest), and nothing else.</summary>
+    private static void StopWorkspaces(string exe, Action<string> log)
+    {
+        foreach (var proc in Process.GetProcessesByName("DeltaWorkspace").OrderBy(StartedOrNow).ToList())
+        {
+            using (proc)
+            {
+                try
+                {
+                    if (InstallRecord.Same(proc.MainModule?.FileName, exe))
+                    {
+                        log($"Stopping DeltaWorkspace (PID {proc.Id})...");
+                        proc.Kill(entireProcessTree: true);
+                        proc.WaitForExit(10_000);
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // another person's, or ended meanwhile
+                }
+            }
+        }
+    }
+
+    private static DateTime StartedOrNow(Process p)
+    {
+        try
+        {
+            return p.StartTime;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return DateTime.Now;
+        }
     }
 
     private static void StopRunningProcess(string processName, string expectedPath, Action<string> log)
@@ -111,8 +260,7 @@ internal static class UserAppInstaller
         {
             try
             {
-                var path = proc.MainModule?.FileName;
-                if (path is not null && string.Equals(Path.GetFullPath(path), Path.GetFullPath(expectedPath), StringComparison.OrdinalIgnoreCase))
+                if (InstallRecord.Same(proc.MainModule?.FileName, expectedPath))
                 {
                     log($"Closing running {processName} (PID {proc.Id})...");
                     proc.CloseMainWindow();
@@ -135,7 +283,7 @@ internal static class UserAppInstaller
 
     private static void TryDeleteFile(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { }
+        try { if (File.Exists(path)) File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     public static void CreateShortcut(string shortcutPath, string targetPath, string workingDirectory, string description)
@@ -163,3 +311,133 @@ internal static class UserAppInstaller
         }
     }
 }
+
+/// <summary>
+/// What Setup does as administrator for a folder you can't change yourself: one copy or one removal, started with Windows'
+/// permission (<c>--elevated-copy</c>, <c>--elevated-delete</c>) and nothing else.
+/// </summary>
+internal static class Elevated
+{
+    /// <summary>Runs this Setup as administrator with <paramref name="args"/> and waits. Throws when Windows was told no, or it failed.</summary>
+    public static void Run(string[] args, string declined)
+    {
+        Process? admin;
+        try
+        {
+            var psi = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas" };
+            foreach (var arg in args)
+            {
+                psi.ArgumentList.Add(arg);
+            }
+            admin = Process.Start(psi);
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)  // ERROR_CANCELLED: No on Windows' prompt
+        {
+            throw new DeclinedException(declined);
+        }
+        using (admin)
+        {
+            if (admin is null)
+            {
+                throw new InvalidOperationException("Windows didn't start it.");
+            }
+            admin.WaitForExit();
+            if (admin.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"It didn't work as administrator (exit {admin.ExitCode}); see delta-setup.log in your temp folder.");
+            }
+        }
+    }
+
+    /// <summary>The administrator side: <c>--elevated-copy from to</c> or <c>--elevated-delete path</c>. Null when it's neither.</summary>
+    public static int? Handle(string[] args)
+    {
+        try
+        {
+            switch (args)
+            {
+                case ["--elevated-copy", var from, var to]:
+                    Copy(from, to);
+                    return 0;
+                case ["--elevated-delete", var path]:
+                    Delete(path);
+                    return 0;
+                default:
+                    return null;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(Path.GetTempPath(), "delta-setup.log"), $"{DateTimeOffset.Now:o} {string.Join(' ', args)}: {ex.Message}{Environment.NewLine}");
+            }
+            catch (IOException)
+            {
+            }
+            return 1;
+        }
+    }
+
+    /// <summary>A file to a file, or a folder's contents into a folder (what's there and not in it stays).</summary>
+    public static void Copy(string from, string to)
+    {
+        if (Directory.Exists(from))
+        {
+            Directory.CreateDirectory(to);
+            foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(to, Path.GetRelativePath(from, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                Retry(() => File.Copy(file, target, overwrite: true));
+            }
+            return;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        Retry(() => File.Copy(from, to, overwrite: true));
+    }
+
+    public static void Delete(string path)
+    {
+        if (Directory.Exists(path))
+        {
+            // Setup removing it from Settings → Apps runs from inside it: everything else goes, and the folder once it's empty.
+            var self = Environment.ProcessPath;
+            foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Where(f => !InstallRecord.Same(f, self)).ToList())
+            {
+                Retry(() => File.Delete(file));
+            }
+            foreach (var dir in Directory.EnumerateDirectories(path, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length).Append(path).ToList())
+            {
+                if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    Directory.Delete(dir);
+                }
+            }
+        }
+        else if (File.Exists(path))
+        {
+            Retry(() => File.Delete(path));
+        }
+    }
+
+    /// <summary>A file just closed (a program just stopped) can stay held for a moment, by a virus scanner say.</summary>
+    private static void Retry(Action action)
+    {
+        for (var tries = 1; ; tries++)
+        {
+            try
+            {
+                action();
+                return;
+            }
+            catch (Exception ex) when (tries < 20 && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(500);
+            }
+        }
+    }
+}
+
+/// <summary>Windows asked for an administrator's permission and didn't get it: nothing was changed.</summary>
+internal sealed class DeclinedException(string message) : InvalidOperationException(message);

@@ -30,6 +30,7 @@ internal sealed class GitHubReleaseClient(HttpMessageHandler? handler = null)
     public const string DesktopAsset = "Delta.exe";
     public const string WorkspaceAsset = "DeltaWorkspace.exe";
     public const string PhoneAsset = "Delta.apk";
+    public const string SetupAsset = "DeltaSetup.exe";
     public const string ChecksumsAsset = "checksums.json";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

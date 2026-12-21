@@ -384,16 +384,19 @@ alongside the hub or not, and each instance is separate:
 ## On a laptop: DeltaWorkspace.exe
 
 `src/Interfaces/Desktop/build.ps1 -Workspace` makes `src/Interfaces/Desktop/dist/DeltaWorkspace.exe`: one file
-(about 68 MB, with .NET in it) that needs neither the repository nor an
-administrator.
+(about 68 MB, with .NET in it) that needs neither the repository nor, in a
+folder of your own, an administrator.
 
+- **Delta Setup installs it** ([install.md](../operations/install.md)) where
+  you choose (`%LOCALAPPDATA%\DeltaWorkspace\app` to start with), and records
+  it in Settings → Apps. Opened before that, it offers Setup. Each workspace's
+  data is in `%LOCALAPPDATA%\DeltaWorkspace\<name>`, wherever the program is.
 - **Opened,** it asks for the workspace's name, Delta's address and the code
-  from Settings → Add a workspace. It copies itself to
-  `%LOCALAPPDATA%\DeltaWorkspace\app`, pairs, and starts the workspace.
+  from Settings → Add a workspace. It pairs, and starts the workspace.
 - **Opened again,** it shows each workspace there: running or not, approved
   or not, what's next, and its fingerprint to compare when you approve it. It
-  also offers **Update to this version** (when the file opened is a different
-  one) and **Remove from this computer** (its data and keys too).
+  also offers **Remove from this computer** (its data and keys too; the
+  program stays until Setup removes it).
 - **It runs with no window:** the person's Run key starts
   `DeltaWorkspace.exe keep --name <name>` at sign-in. That keeper starts the
   workspace and starts it again when it ends: at once after a setup change,

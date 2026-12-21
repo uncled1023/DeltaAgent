@@ -53,13 +53,32 @@ if (-not $NoPush) {
     }
 }
 
+# Every part gets the same version, so it must be above what ANY part has been: each project's version and every release
+# tag (v1.0.3, and the older per-part ones like desktop-v1.0.7). Below one, devices that have that part's newer number would
+# be offered the older build as an update and never take the new one.
+$highest = [version]"0.0.0"
+foreach ($proj in @($agentProj, $setupProj, $desktopProj, $workspaceProj, $phoneProj)) {
+    if (Test-Path $proj) {
+        $v = [version](Get-ProjectVersion $proj)
+        if ($v -gt $highest) { $highest = $v }
+    }
+}
+$tags = @(git -C $repoRoot ls-remote --tags origin 2>$null | ForEach-Object { ($_ -split 'refs/tags/')[-1] })
+if ($LASTEXITCODE -ne 0 -or $tags.Count -eq 0) { $tags = @(git -C $repoRoot tag) }
+foreach ($t in $tags) {
+    if ($t -match '(\d+\.\d+\.\d+)$') {
+        $v = [version]$Matches[1]
+        if ($v -gt $highest) { $highest = $v }
+    }
+}
 if (-not $Version) {
-    $cur = Get-ProjectVersion $agentProj
-    $parts = $cur.Split('.')
-    $Version = "$($parts[0]).$($parts[1]).$([int]$parts[2] + 1)"
+    $Version = "$($highest.Major).$($highest.Minor).$($highest.Build + 1)"
 }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') {
     throw "Version must be semantic x.y.z (e.g. 1.0.1), got '$Version'."
+}
+if ([version]$Version -le $highest) {
+    throw "Version $Version isn't above $highest, the highest any part or release has had: devices would keep the older numbers."
 }
 
 Write-Host "Preparing Delta release v$Version..." -ForegroundColor Cyan

@@ -114,7 +114,7 @@ Run a sealed workspace directly on another device—such as a work laptop, a des
    ./src/Interfaces/Desktop/build.ps1 -Workspace
    ```
    Output: `src/Interfaces/Desktop/dist/DeltaWorkspace.exe`.
-2. Copy `DeltaWorkspace.exe` to the target system and run it (no administrator rights or repository required).
+2. On the target system, install it with Delta Setup (`DeltaSetup.exe`: tick **Workspace for another computer** and choose its folder; see [install.md](install.md)). In a folder of your own it needs no administrator. Its window opens when it's installed.
 3. Generate a pairing code on Delta's website (**Settings → Add a workspace**), enter it in the workspace setup window, approve the fingerprint on your device, and configure its model key and connectors.
 
 ---
@@ -137,7 +137,7 @@ Delta's Windows desktop app hovers over your screen and opens a chat panel on cl
    ./src/Interfaces/Desktop/build.ps1          # src/Interfaces/Desktop/dist/Delta.exe (~48 MB, self-contained)
    ./src/Interfaces/Desktop/build.ps1 -Small   # src/Interfaces/Desktop/dist/small/Delta.exe (requires .NET 10 Desktop Runtime)
    ```
-2. Copy `Delta.exe` to any folder on your Windows PC and launch it (no administrator needed).
+2. Install it with Delta Setup (`DeltaSetup.exe`: tick **Desktop app** and choose its folder; see [install.md](install.md)). Delta.exe on its own doesn't install itself: started before it's installed, it offers Setup or runs from where it is.
 3. On Delta's website, go to **Settings → Pair a new device**, then enter your Delta address and the 6-digit code in the desktop panel.
 
 ---

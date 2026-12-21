@@ -78,11 +78,16 @@ To put a build in:
 
 1. The downloaded build starts a copy of itself apart from the workspace's process tree, because stopping the workspaces
    would end it otherwise.
-2. It stops every workspace on the computer.
-3. It keeps the program folder as `app.old` and puts itself in.
+2. It lays the new program out (`updates\program-next`) and keeps the one installed (`updates\program-previous`), both
+   in the workspaces' own folder.
+3. It stops every workspace on the computer and copies the new program into the folder Delta Setup installed it in.
+   Where only an administrator can change that folder, Windows asks first, before anything stops: a copy of the program
+   started as administrator (`put-program`) stops the workspaces and copies, nothing else. Say no and nothing changes;
+   the update is offered again. "Update by itself" doesn't apply there: it waits for your yes, since Windows asks at that
+   computer.
 4. It starts each workspace again.
 
-If none reaches Delta within 3 minutes, `app.old` goes back and the version is marked failed.
+If none reaches Delta within 3 minutes, the one before goes back and the version is marked failed.
 
 **The phone app** checks when it comes to the foreground, at most every 6 hours, and from Settings → Updates. Android won't
 let an app install itself, so a ready build shows a quiet notification with an **Install** button. That opens Android's
@@ -90,6 +95,9 @@ installer, which asks you to confirm. The first time, it also asks you to allow 
 (`REQUEST_INSTALL_PACKAGES`). The APK is signed as the installed one is, so Android takes it as an update.
 
 ## The first time
+
+Installing, and moving a program to another folder, is Delta Setup's ([install.md](install.md)); updates only replace
+the program where it is.
 
 Devices from before this change don't have the updater yet. Each needs one last update the old way: the GitHub releases
 for the desktop and laptop apps, and `src/Interfaces/Phone/build.ps1 -Install` for the phone. After that, Delta serves them.

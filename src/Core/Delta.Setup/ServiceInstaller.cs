@@ -452,7 +452,7 @@ internal static class ServiceInstaller
         key.SetValue("Publisher", "Delta");
         key.SetValue("InstallLocation", appsRoot);
         key.SetValue("DisplayIcon", displayIcon);
-        key.SetValue("UninstallString", $"\"{uninstallerPath}\" --uninstall");
+        key.SetValue("UninstallString", $"\"{uninstallerPath}\" --uninstall-server");
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
     }
