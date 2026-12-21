@@ -14,17 +14,25 @@ namespace Delta.Agent.Picture;
 /// </summary>
 public sealed record ItemCommand(string Id, string Target, string Verb, JsonObject Args, string At)
 {
+    /// <summary>Who asked for it (<see cref="ChangeScope.ToJson"/>), for the change log where the item is.</summary>
+    public JsonObject? By { get; init; }
+
     public static ItemCommand New(ItemId target, string verb, JsonObject? args = null) =>
         new(Guid.NewGuid().ToString("N"), target.ToString(), verb, args ?? [], DateTimeOffset.UtcNow.ToString("o"));
 
-    public JsonObject ToJson() => new()
+    public JsonObject ToJson()
     {
-        ["id"] = Id, ["target"] = Target, ["verb"] = Verb, ["args"] = Args.DeepClone(), ["at"] = At,
-    };
+        var json = new JsonObject { ["id"] = Id, ["target"] = Target, ["verb"] = Verb, ["args"] = Args.DeepClone(), ["at"] = At };
+        if (By is not null)
+        {
+            json["by"] = By.DeepClone();
+        }
+        return json;
+    }
 
     public static ItemCommand? FromJson(JsonNode? node) =>
         node is JsonObject o && (string?)o["id"] is { Length: > 0 } id && (string?)o["target"] is { } target && (string?)o["verb"] is { } verb
-            ? new ItemCommand(id, target, verb, o["args"]?.DeepClone() as JsonObject ?? [], (string?)o["at"] ?? "")
+            ? new ItemCommand(id, target, verb, o["args"]?.DeepClone() as JsonObject ?? [], (string?)o["at"] ?? "") { By = o["by"]?.DeepClone() as JsonObject }
             : null;
 }
 
@@ -119,6 +127,7 @@ public sealed class CommandApplier
         try
         {
             _mail.EnsureReady();  // loops read the mail tables
+            using var changing = command.By is { } by ? ChangeScope.From(by) : null;
             result = Run(command);
         }
         catch (Exception ex) when (ex is SqliteException or DbUpdateException or InvalidOperationException or IOException or FormatException)
@@ -385,6 +394,7 @@ public sealed class WorkspaceCommands : IPendingCommands, IItemCommands
         {
             return (CommandResult.Refused($"{command.Target} isn't an item id."), false);
         }
+        command = command with { By = command.By ?? ChangeScope.ToJson() };  // it may wait: whoever asked is only here now
         if (_owners.Held.Contains(target.Owner))
         {
             return (_local.Apply(command), false);

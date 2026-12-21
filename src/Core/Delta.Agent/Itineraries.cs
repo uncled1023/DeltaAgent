@@ -128,6 +128,7 @@ public static class BookingKinds
 [Microsoft.EntityFrameworkCore.Index(nameof(Key), IsUnique = true)]
 [Microsoft.EntityFrameworkCore.Index(nameof(StartsAt))]
 [Microsoft.EntityFrameworkCore.Index(nameof(Source), nameof(StartsAt))]
+[Logged("booking", "Booking", nameof(Title), Quiet = [nameof(NormTitle), nameof(Updated), nameof(MessageId), nameof(ThreadId)])]
 public sealed class StoredBooking
 {
     public long Id { get; set; }

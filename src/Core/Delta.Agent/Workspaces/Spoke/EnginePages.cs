@@ -17,6 +17,9 @@ public sealed class EnginePages(IServer server)
 {
     public const string TokenHeader = "X-Engine-Token";
 
+    /// <summary>Who asked Delta for the page (<see cref="Delta.Agent.ChangeScope.ToJson"/>), for the change log.</summary>
+    public const string ByHeader = "X-Engine-By";
+
     /// <summary>The most bytes of a file one page call carries; a longer one is read in ranges.</summary>
     public const int MaxChunk = 256 * 1024;
 
@@ -36,8 +39,15 @@ public sealed class EnginePages(IServer server)
 
     /// <summary>Requires the token on every request to the pages.</summary>
     public static void Guard(RouteGroupBuilder pages) => pages.AddEndpointFilter(async (context, next) =>
-        context.HttpContext.RequestServices.GetRequiredService<EnginePages>().Allowed(context.HttpContext)
-            ? await next(context) : Results.Unauthorized());
+    {
+        var http = context.HttpContext;
+        if (!http.RequestServices.GetRequiredService<EnginePages>().Allowed(http))
+        {
+            return Results.Unauthorized();
+        }
+        using var changing = Delta.Agent.ChangeScope.From(http.Request.Headers[ByHeader].ToString() is { Length: > 0 } by ? JsonNode.Parse(by) : null);
+        return await next(context);
+    });
 
     public bool Allowed(HttpContext http) =>
         http.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
@@ -66,6 +76,10 @@ public sealed class EnginePages(IServer server)
         }
         using var request = new HttpRequestMessage(new HttpMethod(method), new Uri(Base(), path + query));
         request.Headers.Add(TokenHeader, Token);
+        if (input["by"] is JsonObject by)
+        {
+            request.Headers.Add(ByHeader, by.ToJsonString());  // its JSON is plain ASCII, whatever a device is called
+        }
         if ((string?)input["range"] is { Length: > 0 and < 100 } range)
         {
             request.Headers.TryAddWithoutValidation("Range", range);

@@ -19,7 +19,7 @@ namespace Delta.Agent;
 /// <c>home</c> + its intent (<c>HassLightSet</c> → <c>homeLightSet</c>, the <c>thermostat_set</c> script → <c>homeThermostatSet</c>).
 /// </para>
 /// </summary>
-public sealed class HomeTools(HomeAssistant ha, ILogger<HomeTools> log, DeltaOptions? options = null) : BackgroundService
+public sealed class HomeTools(HomeAssistant ha, ILogger<HomeTools> log, DeltaOptions? options = null) : Job
 {
     public const string Prefix = "home";
 

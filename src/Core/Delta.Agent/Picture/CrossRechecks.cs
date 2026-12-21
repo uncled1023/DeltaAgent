@@ -13,7 +13,7 @@ namespace Delta.Agent.Picture;
 /// review. Delta compares by meaning, on Open workspaces' content only: a Sealed workspace re-checks its own.
 /// Workspaces whose mail Delta reads itself re-check each other already (LoopReview).
 /// </summary>
-public sealed class CrossRechecks : BackgroundService
+public sealed class CrossRechecks : Job
 {
     /// <summary>Corrections made this recently are acted on (older ones were before this ran, or acted on already).</summary>
     public static readonly TimeSpan Recent = TimeSpan.FromDays(2);

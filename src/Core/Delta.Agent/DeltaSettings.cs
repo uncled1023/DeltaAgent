@@ -14,6 +14,9 @@ public sealed class DeltaSettings
 {
     public const string FileName = "settings.json";
 
+    /// <summary>What these are called in the change log (<see cref="ChangeLog"/>).</summary>
+    public const string LogKind = "settings";
+
     /// <summary>How much a workspace may interrupt: as it asks, at most a nudge (through the caps), or quietly.</summary>
     public static readonly string[] AttentionLevels = ["interrupt", "nudge", "quiet"];
 
@@ -58,18 +61,26 @@ public sealed class DeltaSettings
         }
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DeltaOptions, Saved> Unset = [];
+
     /// <summary>The saved values over appsettings'.</summary>
     public static void Apply(DeltaOptions options)
     {
         var s = Read(options.DataDirectory);
-        if (s.DailyTokenBudget is { } chat) options.DailyTokenBudget = chat;
-        if (s.GuestDailyTokenBudget is { } guests) options.GuestDailyTokenBudget = guests;
-        if (s.BackgroundDailyTokenBudget is { } background) options.BackgroundDailyTokenBudget = background;
-        if (s.DailyNudgeBudget is { } nudges) options.DailyNudgeBudget = nudges;
-        if (s.QuietStart is { } start) options.QuietStart = start;
-        if (s.QuietEnd is { } end) options.QuietEnd = end;
-        if (s.EmbeddingModel is { } model) options.EmbeddingModel = model;
-        if (s.OnlyMeHome is { } alone) options.OnlyMeHome = alone;
+        // As they were before any was set: one that's unset again (put back from the change log) is appsettings' at once.
+        var unset = Unset.GetValue(options, o => new Saved
+        {
+            DailyTokenBudget = o.DailyTokenBudget, GuestDailyTokenBudget = o.GuestDailyTokenBudget, BackgroundDailyTokenBudget = o.BackgroundDailyTokenBudget,
+            DailyNudgeBudget = o.DailyNudgeBudget, QuietStart = o.QuietStart, QuietEnd = o.QuietEnd, EmbeddingModel = o.EmbeddingModel, OnlyMeHome = o.OnlyMeHome,
+        });
+        options.DailyTokenBudget = (s.DailyTokenBudget ?? unset.DailyTokenBudget)!.Value;
+        options.GuestDailyTokenBudget = (s.GuestDailyTokenBudget ?? unset.GuestDailyTokenBudget)!.Value;
+        options.BackgroundDailyTokenBudget = (s.BackgroundDailyTokenBudget ?? unset.BackgroundDailyTokenBudget)!.Value;
+        options.DailyNudgeBudget = (s.DailyNudgeBudget ?? unset.DailyNudgeBudget)!.Value;
+        options.QuietStart = (s.QuietStart ?? unset.QuietStart)!;
+        options.QuietEnd = (s.QuietEnd ?? unset.QuietEnd)!;
+        options.EmbeddingModel = (s.EmbeddingModel ?? unset.EmbeddingModel)!;
+        options.OnlyMeHome = (s.OnlyMeHome ?? unset.OnlyMeHome)!.Value;
         options.GuestsOver = s.GuestsOver ?? false;
         options.MyBodies = new Dictionary<string, string>(s.MyBodies ?? [], StringComparer.Ordinal);
         options.JoiningChecksOff = [.. (s.ChecksOff ?? []).Select(EnumText.Parse<InsightKind>).OfType<InsightKind>()];
@@ -161,8 +172,27 @@ public sealed class DeltaSettings
 
     private void Save(Saved s)
     {
+        var before = Raw();
         File.WriteAllText(Path.Combine(_options.DataDirectory, FileName), JsonSerializer.Serialize(s, Json));
         Apply(_options);
+        ChangeLog.Record(_options, LogKind, "delta", "Delta's settings", before, Raw());
+    }
+
+    /// <summary>What's saved, as its JSON: only what was set.</summary>
+    public JsonObject Raw() => JsonSerializer.SerializeToNode(Read(_options.DataDirectory), Json) as JsonObject ?? [];
+
+    /// <summary>Puts saved values back as they were (from the change log): null for one that wasn't set.</summary>
+    public void Restore(JsonObject values)
+    {
+        lock (_gate)
+        {
+            var now = Raw();
+            foreach (var (name, value) in values)
+            {
+                now[name] = value?.DeepClone();
+            }
+            Save(now.Deserialize<Saved>(Json) ?? new());
+        }
     }
 
     /// <summary>A whole number, however the JSON holds it; null when it isn't one.</summary>

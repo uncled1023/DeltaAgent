@@ -1,7 +1,8 @@
 // Loops: what you owe people and what you're waiting on, from every source. Each one opens in place to be
 // rewritten (what, who, which way), given a due date, snoozed, closed or deleted.
-import { api, engineApi, ownerOf, localOf, noteHref, h, icon, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, confirmDialog, field, autogrow, calendarDay, today, age, placeholder, whileSaving, SignedOut } from './ui.js';
+import { api, engineApi, ownerOf, localOf, noteHref, h, icon, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, confirmDialog, field, autogrow, calendarDay, today, age, placeholder, whileSaving, SignedOut, pageWorkspaces } from './ui.js';
 import * as seal from './seal.js';
+import { historyButton } from './history.js';
 
 const TABS = [
   { key: 'mine', label: 'You owe' },
@@ -272,6 +273,7 @@ function editor(l) {
           h('button', { class: 'chip-button', type: 'button', text: 'Clear', onclick: () => { snooze.value = ''; } })))),
     h('div', { class: 'editor-foot' },
       button('Delete', { icon: 'delete', kind: 'ghost danger-text', onclick: () => remove(l) }),
+      historyOf(l),
       h('span', { class: 'grow' }),
       l.status === 'open' && madeByDelta(l) ? button('Not for me', { icon: 'close', kind: 'soft', onclick: () => notForMe(l) }) : null,
       l.status === 'open' ? button("Won't do", { icon: 'block', kind: 'soft', onclick: () => setStatus(l, 'wontDo') }) : null,
@@ -281,6 +283,16 @@ function editor(l) {
   form.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } });
   requestAnimationFrame(() => what.focus({ preventScroll: true }));
   return form;
+}
+
+/** Its history, from the workspace that has it; a Sealed one's stays there. */
+function historyOf(l) {
+  const where = ownerOf(l.gid);
+  if (!where) return null;
+  const node = historyButton({ kind: 'loop', item: localOf(l.gid), name: l.what, place: where, onchange: () => { load(); context.refreshBadge(); } });
+  node.hidden = true;
+  pageWorkspaces().then(p => { node.hidden = !p.list.some(w => w.name === where); }).catch(() => {});
+  return node;
 }
 
 /** reason: for notMine, what was wrong (Delta learns from it). */
@@ -378,7 +390,7 @@ function openReview() {
 }
 
 async function remove(l) {
-  if (!await confirmDialog('Delete this loop?', `"${l.what}" goes for good, and Delta won't make it again from the same ${SOURCES[l.source]?.toLowerCase() ?? 'note'}. To just close it, use Done or Won't do instead.`, { ok: 'Delete', danger: true })) return;
+  if (!await confirmDialog('Delete this loop?', `"${l.what}" is deleted, and Delta won't make it again from the same ${SOURCES[l.source]?.toLowerCase() ?? 'note'}. To just close it, use Done or Won't do instead.`, { ok: 'Delete', danger: true })) return;
   if (await attempt("Couldn't delete it", () => act(l, 'delete'))) {
     all = all.filter(x => x.gid !== l.gid);
     openId = null;

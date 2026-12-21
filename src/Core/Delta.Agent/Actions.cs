@@ -55,6 +55,8 @@ public enum ActionKind
 /// <summary>A proactive move staged or queued by Delta (<see cref="LocalDb.ProposedActions"/>, in both Delta and Workspace engines).</summary>
 [Microsoft.EntityFrameworkCore.Index(nameof(Key))]
 [Microsoft.EntityFrameworkCore.Index(nameof(Status), nameof(ExecuteAt))]
+[Logged("action", "Action", nameof(Title), Quiet = [nameof(ExecuteAt), nameof(DecidedAt), nameof(UndoPayloadJson)],
+    Fixed = "What an action did is undone on the Actions page, while it still can be.")]
 public sealed class ProposedAction
 {
     public long Id { get; set; }
@@ -91,6 +93,8 @@ public sealed class ProposedAction
 
 /// <summary>Learned trust policy for one action pattern (<see cref="LocalDb.AutonomyPolicies"/>).</summary>
 [PrimaryKey(nameof(PatternKey))]
+[Logged("autonomy", "What Delta may do by itself", nameof(PatternKey),
+    Quiet = [nameof(ConsecutiveApprovals), nameof(TotalUndos), nameof(UpgradeOfferedAt), nameof(Updated)])]
 public sealed class AutonomyPolicy
 {
     public required string PatternKey { get; set; }
@@ -280,6 +284,7 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
             return new ActionExecutionResult(false, "Action not found or already decided.");
         }
 
+        using var pass = ChangeScope.Pass(nameof(ActionDispatcher), $"Action “{action.Title}”");
         var exec = overrideExecutor ?? executor;
         var result = exec is not null
             ? await exec.ExecuteAsync(action, ct)
@@ -316,6 +321,7 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
     public async Task<ActionExecutionResult> ExecuteAutonomousAsync(ProposedAction action, AutonomyTier tier, CancellationToken ct,
         IActionExecutor? overrideExecutor = null)
     {
+        using var pass = ChangeScope.Pass(nameof(ActionDispatcher), $"Action “{action.Title}”");
         var exec = overrideExecutor ?? executor;
         var result = exec is not null
             ? await exec.ExecuteAsync(action, ct)
@@ -750,7 +756,7 @@ public sealed class LocalActionExecutor(Func<DeltaTools> tools, Func<MailOutbox?
 }
 
 /// <summary>Background dispatcher that fires due 60-second delayed sends once their Cancel window elapses.</summary>
-public sealed class ActionDispatcher(Actions actions, ILogger<ActionDispatcher> log) : BackgroundService
+public sealed class ActionDispatcher(Actions actions, ILogger<ActionDispatcher> log) : Job
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

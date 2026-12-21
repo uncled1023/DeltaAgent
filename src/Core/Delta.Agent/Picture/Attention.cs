@@ -99,7 +99,7 @@ public interface IInterrupter
 /// has no plain text: its title is its sealed card's ref (<c>[[work:card-…]]</c>), which the phone opens and shows (on the
 /// watch only where that workspace's content may be spoken); otherwise it says only that the workspace has something.
 /// </summary>
-public sealed class Attention : BackgroundService
+public sealed class Attention : Job
 {
     public static readonly TimeSpan Every = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan GiveUpAfter = TimeSpan.FromHours(12);

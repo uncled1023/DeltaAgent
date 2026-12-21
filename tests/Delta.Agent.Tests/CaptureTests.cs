@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using Delta.Agent;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -301,12 +302,9 @@ public sealed class CaptureTests : IDisposable
     {
         var (captures, _) = Store();
         var c = await captures.AddAsync(new CaptureInput(Text: ZoomVtt), CancellationToken.None);
-        using (var db = new SqliteConnection($"Data Source={Path.Combine(_dir, "delta.db")}"))
+        using (var db = Delta.Agent.Data.EngineDb.Open(new DeltaOptions { DataDirectory = _dir }))
         {
-            db.Open();
-            using var cmd = db.CreateCommand();
-            cmd.CommandText = $"UPDATE captures SET status = 'done' WHERE id = {c.Id}";
-            cmd.ExecuteNonQuery();
+            db.Captures.Where(x => x.Id == c.Id).ExecuteUpdate(s => s.SetProperty(x => x.Status, CaptureStatus.Done));
         }
         var edited = captures.Edit(c.Id, new CaptureEdit(Me: "Talia Lee"))!;
         Assert.Equal("Talia Lee", edited.Me);

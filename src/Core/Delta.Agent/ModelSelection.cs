@@ -124,10 +124,34 @@ public sealed class ModelSelection
         }
         lock (_gate)
         {
-            _current = choice;
-            File.WriteAllText(_file, new JsonObject { ["provider"] = choice.Provider, ["model"] = choice.Model }.ToJsonString());
+            Save(choice);
         }
         return choice;
+    }
+
+    /// <summary>What this is called in the change log (<see cref="ChangeLog"/>).</summary>
+    public const string LogKind = "chatModel";
+
+    /// <summary>The current choice, as saved.</summary>
+    public JsonObject Raw() => Raw(Current);
+
+    private static JsonObject Raw(ModelChoice choice) => new() { ["provider"] = choice.Provider, ["model"] = choice.Model };
+
+    /// <summary>Puts an earlier choice back (from the change log).</summary>
+    public void Restore(JsonObject values)
+    {
+        lock (_gate)
+        {
+            Save(Describe((string?)values["provider"] ?? _current.Provider, (string?)values["model"] ?? _current.Model));
+        }
+    }
+
+    private void Save(ModelChoice choice)
+    {
+        var before = Raw(_current);
+        _current = choice;
+        File.WriteAllText(_file, Raw(choice).ToJsonString());
+        ChangeLog.Record(_options, LogKind, "chat", "Delta's model", before, Raw(choice));
     }
 
     private static ModelChoice Describe(string provider, string model) => provider == "ollama"

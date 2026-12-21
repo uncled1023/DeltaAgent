@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 namespace Delta.Agent;
 
 /// <summary>Something the user asked Delta to keep an eye out for ("packages", "an email from Hazel about the budget").</summary>
+[Logged("watch", "Something to watch for", nameof(What), Quiet = [nameof(Since), nameof(Hits)])]
 public sealed class Watch
 {
     public long Id { get; set; }

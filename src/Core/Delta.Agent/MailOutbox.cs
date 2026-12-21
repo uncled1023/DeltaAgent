@@ -13,6 +13,7 @@ namespace Delta.Agent;
 
 /// <summary>Explicit opt-in allowlist entry for autonomous outbound messaging (<see cref="EngineDb.SendAllowlist"/>, Open workspaces only).</summary>
 [Microsoft.EntityFrameworkCore.Index(nameof(ContactName), nameof(Channel), nameof(RuleKey))]
+[Logged("sendRule", "Who Delta may message", nameof(ContactName))]
 public sealed class SendAllowlist
 {
     public long Id { get; set; }
@@ -37,6 +38,7 @@ public sealed class SendAllowlist
 
 /// <summary>Audit log of drafts saved and outbound messages sent/cancelled (<see cref="EngineDb.OutboundMessages"/>).</summary>
 [Microsoft.EntityFrameworkCore.Index(nameof(SentAt))]
+[Logged("sentMessage", "Message sent", nameof(ContactName), Fixed = "A message that's been sent can't be taken back.")]
 public sealed class OutboundMessageLog
 {
     public long Id { get; set; }

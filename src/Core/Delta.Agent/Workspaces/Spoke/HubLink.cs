@@ -9,7 +9,7 @@ namespace Delta.Workspaces.Spoke;
 /// until Delta takes them.
 /// </summary>
 public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets, WorkspaceIdentity identity, WorkspaceStore store,
-    Func<IWorkspaceModel?> model, IReadOnlyList<IWorkspaceSource> sources, ILogger<HubLink> log, HubConnection connection) : BackgroundService
+    Func<IWorkspaceModel?> model, IReadOnlyList<IWorkspaceSource> sources, ILogger<HubLink> log, HubConnection connection) : Delta.Agent.Job
 {
     private static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan DirectoryFreshFor = TimeSpan.FromMinutes(1);

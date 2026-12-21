@@ -9,7 +9,7 @@ namespace Delta.Agent;
 /// (a booking within 12 hours, a flight leaving within 12) asks to interrupt, as Delta's own did. Runs only in a workspace;
 /// Delta's own engine has <see cref="Proactive"/> do the same.
 /// </summary>
-public sealed class TravelNotices : BackgroundService
+public sealed class TravelNotices : Job
 {
     public static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan Soon = TimeSpan.FromHours(12);

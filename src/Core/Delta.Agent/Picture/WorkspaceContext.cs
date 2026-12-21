@@ -173,7 +173,7 @@ public sealed class WorkspaceContext(PeopleIndex people, Suggestions? suggestion
 /// after the user's own contacts (when Delta still has an engine), never published back.
 /// </summary>
 public sealed class OwnDirectory(PeopleIndex people, Contacts contacts, Compartments.Owners owners, ILogger<OwnDirectory> log,
-    DeltaOptions? options = null) : BackgroundService
+    DeltaOptions? options = null) : Job
 {
     private string? _have;
 

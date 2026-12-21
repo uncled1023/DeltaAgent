@@ -562,6 +562,11 @@ public sealed class LoopsPage : ContentPage
                 actions.Add(deadlineButton, 1, 2);
             }
             content.Children.Add(actions);
+            // From the workspace that has it; a Sealed one's history stays there.
+            if (DeltaClient.Parts(item.Ref.Gid) is { } at && _delta.Places?.List.Any(p => p.Name == at.Owner) != false)
+            {
+                content.Children.Add(HistoryPage.Button(this, _delta, "loop", at.Local, item.What, at.Owner, close));
+            }
             return content;
         });
     }

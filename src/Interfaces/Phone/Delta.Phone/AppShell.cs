@@ -120,6 +120,7 @@ public sealed class AppShell : Shell
             new(Icons.Money, DeltaTheme.Green, "Money", "Cash plan, cards, promotions, what recurs", () => Open(() => new MoneyPage(_services.GetRequiredService<DeltaClient>()))),
             new(Icons.Goals, DeltaTheme.Blue, "Goals", "What you're working toward, and Delta's picture of right now", () => Open(() => new GoalsPage(_services.GetRequiredService<DeltaClient>()))),
             new(Icons.Notebook, DeltaTheme.Purple, "Notebook", "What Delta knows and remembers", () => Open(() => _services.GetRequiredService<NotebookPage>())),
+            new(Icons.History, DeltaTheme.Teal, "History", "What you and Delta changed, and undoing it", () => Open(() => new HistoryPage(_services.GetRequiredService<DeltaClient>()))),
             new(Icons.Watch, DeltaTheme.Teal, "Watch", "Connection and log", () => Open(() => _services.GetRequiredService<MainPage>())),
             new(Icons.Settings, DeltaTheme.Gray, "Settings", "Connection, model, sources, reminders and more", () => Open(() => _services.GetRequiredService<SettingsHomePage>())),
         ]);

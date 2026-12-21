@@ -23,7 +23,7 @@ namespace Delta.Agent;
 /// </summary>
 public sealed partial class TripPlanner(DeltaOptions options, Itineraries itineraries, Geo geo, Weather weather, FlightStatus flights,
     Quarantine quarantine, SourceLinks links, SpecialistNotes notes, ILogger<TripPlanner> log,
-    Delta.Agent.Picture.WorkspaceJobs? jobs = null) : BackgroundService
+    Delta.Agent.Picture.WorkspaceJobs? jobs = null) : Job
 {
 
 

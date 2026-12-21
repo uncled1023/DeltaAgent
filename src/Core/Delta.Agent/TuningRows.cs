@@ -46,6 +46,7 @@ public enum TrialOutcome
 }
 
 /// <summary>One change to a tunable setting (<see cref="Tuning"/>, every process's own).</summary>
+[Logged("tuning", "Self-tuning", nameof(Key), Erasable = false)]
 public sealed class StoredTuningChange
 {
     public long Id { get; set; }

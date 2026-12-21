@@ -27,7 +27,7 @@ namespace Delta.Agent;
 public sealed class SelfTuning(DeltaOptions options, Tuning tuning, Suggestions suggestions, Corrections corrections, LoopReview review,
     MailTriage mail, Loops loops, Feedback feedback, Insights insights, Proactive proactive, Quarantine quarantine, MemoryIndex index,
     ILogger<SelfTuning> log, ISharedLearning? shared = null, ComputeRouter? router = null, SpecialistTuner? specialistTuner = null)
-    : BackgroundService
+    : Job
 {
     /// <summary>The rules are drafted again once the user has made this many more corrections...</summary>
     private const int NewLabelsForRetry = 5;
@@ -81,6 +81,7 @@ public sealed class SelfTuning(DeltaOptions options, Tuning tuning, Suggestions 
     /// </summary>
     public async Task<List<string>> RunAsync(bool forceRules, CancellationToken ct, bool forceSpecialists = false)
     {
+        using var pass = ChangeScope.Pass(nameof(SelfTuning), "Tuning itself on your corrections");
         await _gate.WaitAsync(ct);
         try
         {

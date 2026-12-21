@@ -82,6 +82,9 @@ public enum FeedbackKind
 
     /// <summary>A proactive action staged, executed, undone, or cancelled (<see cref="Actions"/>).</summary>
     Action,
+
+    /// <summary>Something Delta changed that the user put back from History (<see cref="ChangeLog"/>).</summary>
+    Change,
 }
 
 /// <summary>What the user did, or what happened: one word for every kind of reaction.</summary>

@@ -13,7 +13,7 @@ public sealed record GarminLoginResult(bool Ok, bool MfaRequired = false, string
 /// <c>&lt;data&gt;\garmin\</c>. Polls early morning (post-wake) and every 2 hours during the day.
 /// </summary>
 public sealed class GarminConnector(DeltaOptions options, HealthStore health, ILogger<GarminConnector> log)
-    : BackgroundService, IHealthConnector
+    : Job, IHealthConnector
 {
     public string Name => "garmin";
     public HealthSource Source => HealthSource.Garmin;

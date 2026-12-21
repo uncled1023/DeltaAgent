@@ -5,6 +5,8 @@ namespace Delta.Agent;
 
 /// <summary>A device paired with Delta, as kept (<see cref="Devices"/>, Delta's own). Removed ones stay, revoked.</summary>
 [Index(nameof(TokenHash), IsUnique = true)]
+[Logged("device", "Device", nameof(Name), Quiet = [nameof(LastSeen)], Omit = [nameof(TokenHash)], Erasable = false,
+    Fixed = "Pair or remove a device in Settings.")]
 public sealed class StoredDevice
 {
     public long Id { get; set; }

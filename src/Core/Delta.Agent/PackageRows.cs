@@ -117,6 +117,8 @@ public enum MailPieceKind
 
 /// <summary>A package as an engine keeps it (<see cref="Packages"/>).</summary>
 [EntityTypeConfiguration(typeof(StoredPackageConfiguration))]
+[Logged("package", "Package", nameof(Items),
+    Quiet = [nameof(Status), nameof(StatusAt), nameof(Expected), nameof(Location), nameof(Detail), nameof(DeliveredAt), nameof(HeldSince), nameof(PickupBy), nameof(Signature), nameof(Updated), nameof(ShipTo), nameof(PickupAt)])]
 public sealed class StoredPackage
 {
     public long Id { get; set; }
@@ -232,6 +234,7 @@ public sealed class PackageBuild
 }
 
 /// <summary>What the user did to a package, kept apart from it so it survives a rebuild (<see cref="Packages.ApplyDecisions"/>).</summary>
+[Logged("packageDecision", "What you said about a package", nameof(Items), Quiet = [nameof(Applied)])]
 public sealed class PackageDecision
 {
     public long Id { get; set; }

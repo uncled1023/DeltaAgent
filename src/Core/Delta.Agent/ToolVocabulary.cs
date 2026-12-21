@@ -6,6 +6,7 @@ namespace Delta.Agent;
 
 /// <summary>A user phrase learned from <c>tool_search_tool_bm25</c> discoveries (<see cref="LocalDb.LearnedToolPhrases"/>).</summary>
 [PrimaryKey(nameof(Phrase), nameof(ToolName))]
+[Logged("toolPhrase", "Learned phrase", nameof(Phrase), Quiet = [nameof(Hits), nameof(LastSeen)])]
 public sealed class LearnedToolPhrase
 {
     public required string Phrase { get; set; }

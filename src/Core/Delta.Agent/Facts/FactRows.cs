@@ -22,6 +22,7 @@ public abstract class Fact
 }
 
 /// <summary>Who the user is: one row. Its addresses are rows of their own (<see cref="StoredAddress"/>), by role.</summary>
+[Logged("you", "Who you are", nameof(FullName), Quiet = [nameof(Learned)], Erasable = false)]
 public sealed class StoredYou : Fact
 {
     public const int Only = 1;
@@ -46,6 +47,7 @@ public sealed class StoredYou : Fact
 }
 
 /// <summary>A postal address Delta knows: one row however many roles (home, mailing, shipping) point to it.</summary>
+[Logged("address", "Address", "Address_Street", Quiet = [nameof(Learned)], Erasable = false)]
 public sealed class StoredAddress : Fact
 {
     [Key]
@@ -61,6 +63,7 @@ public sealed class StoredAddress : Fact
 }
 
 /// <summary>A post office: its name and, when known, its address (an address row).</summary>
+[Logged("postOffice", "Post office", nameof(Name), Quiet = [nameof(Learned)], Erasable = false)]
 public sealed class StoredPostOffice : Fact
 {
     [Key]
@@ -72,6 +75,7 @@ public sealed class StoredPostOffice : Fact
 }
 
 /// <summary>An email address Delta knows to be the user's (besides the mailboxes it reads).</summary>
+[Logged("yourEmail", "Your email address", nameof(Address), Quiet = [nameof(Learned)])]
 public sealed class YourEmail : Fact
 {
     [Key]

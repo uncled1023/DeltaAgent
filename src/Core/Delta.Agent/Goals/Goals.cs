@@ -35,6 +35,7 @@ public enum MilestoneStatus
 }
 
 /// <summary>A multi-step personal or strategic goal/mission (<see cref="DeltaDb.Goals"/>).</summary>
+[Logged("goal", "Goal", nameof(Title), Quiet = [nameof(Updated)])]
 public sealed class Goal
 {
     public long Id { get; set; }
@@ -62,6 +63,7 @@ public sealed class Goal
 
 /// <summary>One concrete milestone toward a <see cref="Goal"/> (<see cref="DeltaDb.GoalMilestones"/>).</summary>
 [Microsoft.EntityFrameworkCore.Index(nameof(GoalId), nameof(Status))]
+[Logged("milestone", "Milestone", nameof(Title), Parent = "goal", ParentId = nameof(GoalId), Quiet = [nameof(CompletedAt)])]
 public sealed class GoalMilestone
 {
     public long Id { get; set; }
@@ -79,6 +81,7 @@ public sealed class GoalMilestone
 
 /// <summary>Links any cross-workspace item (<c>loop</c>, <c>note</c>, <c>trip</c>, <c>person</c>, <c>playbook</c>) to a <see cref="Goal"/>.</summary>
 [Microsoft.EntityFrameworkCore.Index(nameof(GoalId), nameof(TargetGid), IsUnique = true)]
+[Logged("goalLink", "Link", nameof(Label), Parent = "goal", ParentId = nameof(GoalId))]
 public sealed class GoalLink
 {
     public long Id { get; set; }

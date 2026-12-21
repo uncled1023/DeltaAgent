@@ -84,6 +84,7 @@ public enum PersonNeedStatus
 
 /// <summary>A note about someone, as an engine keeps it (<see cref="PersonNote"/>).</summary>
 [EntityTypeConfiguration(typeof(StoredPersonNoteConfiguration))]
+[Logged("personNote", "Note about someone", nameof(Text), Quiet = [nameof(Version), nameof(AskNotified)])]
 public sealed class StoredPersonNote
 {
     public long Id { get; set; }
@@ -144,6 +145,7 @@ internal sealed class StoredPersonNoteConfiguration : IEntityTypeConfiguration<S
 
 /// <summary>Something a person asks the user for again and again, as an engine keeps it (<see cref="PersonNeed"/>).</summary>
 [EntityTypeConfiguration(typeof(StoredPersonNeedConfiguration))]
+[Logged("personNeed", "What someone needs", nameof(Need), Quiet = [nameof(Times), nameof(Last), nameof(LoopIds), nameof(Updated)])]
 public sealed class StoredPersonNeed
 {
     public long Id { get; set; }
@@ -225,6 +227,7 @@ public enum PersonRelationStatus
 
 /// <summary>Directed relationship edge between two people (<see cref="Data.EngineDb.PersonRelations"/>: e.g. Milo -> childOf -> Paige).</summary>
 [EntityTypeConfiguration(typeof(PersonRelationConfiguration))]
+[Logged("personRelation", "How people are related", nameof(PersonA))]
 public sealed class PersonRelation
 {
     public long Id { get; set; }
@@ -256,6 +259,7 @@ internal sealed class PersonRelationConfiguration : IEntityTypeConfiguration<Per
 
 /// <summary>Per-person communication style and working dynamics (<see cref="Data.EngineDb.PersonStyles"/>), fed into <see cref="ReplyDrafts"/> and <see cref="People"/>.</summary>
 [EntityTypeConfiguration(typeof(PersonStyleConfiguration))]
+[Logged("personStyle", "How someone communicates", nameof(Person), Quiet = [nameof(Updated)])]
 public sealed class PersonStyle
 {
     [Key]

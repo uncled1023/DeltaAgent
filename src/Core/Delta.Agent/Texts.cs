@@ -37,7 +37,7 @@ public sealed record TextMessage(long Id, string App, string Conversation, bool 
 /// person the exchange settles. Voicemails go through the generic extractor at once. An engine's: Delta's process keeps none.
 /// </summary>
 public sealed class Texts(DeltaOptions options, Quarantine quarantine, Loops loops, Contacts contacts, LoopIngest ingest,
-    PersonReminders reminders, Itineraries itineraries, Corrections corrections, Shopping shopping, ILogger<Texts> log) : BackgroundService
+    PersonReminders reminders, Itineraries itineraries, Corrections corrections, Shopping shopping, ILogger<Texts> log) : Job
 {
     private static readonly TimeSpan Quiet = TimeSpan.FromMinutes(5);
     private const int RetentionDays = 60;

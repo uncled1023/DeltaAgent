@@ -269,8 +269,14 @@ public sealed partial class WorkspaceHub : Delta.Agent.Compartments.ICompartment
         AskAsync(name, question, ct, new WorkspaceJob(kind, given).For(SettingsOf(name)));
 
     /// <summary>A call on a workspace (<see cref="WorkspaceCall"/>): its result, or why there isn't one.</summary>
-    public Task<WorkspaceAnswer> CallAsync(string name, string op, System.Text.Json.Nodes.JsonObject input, CancellationToken ct, TimeSpan? wait = null) =>
-        AskAsync(name, op, ct, call: new WorkspaceCall(op, input), wait: wait);
+    public Task<WorkspaceAnswer> CallAsync(string name, string op, System.Text.Json.Nodes.JsonObject input, CancellationToken ct, TimeSpan? wait = null)
+    {
+        if (op is "page" or "tool" && ChangeScope.ToJson() is { } by)
+        {
+            input["by"] = by;  // who's asking, for the workspace's own change log
+        }
+        return AskAsync(name, op, ct, call: new WorkspaceCall(op, input), wait: wait);
+    }
 
     /// <summary>How long a gather waits for each workspace (they search at once).</summary>
     public static readonly TimeSpan GatherWait = TimeSpan.FromSeconds(30);

@@ -101,7 +101,7 @@ public sealed class BridgeLink(DeltaOptions options, HttpMessageHandler? handler
 }
 
 /// <summary>Fetches the messages waiting at the bridge for this workspace, into its texts (then tells the bridge it has them).</summary>
-public sealed class BridgePuller(BridgeLink bridge, Texts texts, MailTriage mail, ILogger<BridgePuller> log) : BackgroundService
+public sealed class BridgePuller(BridgeLink bridge, Texts texts, MailTriage mail, ILogger<BridgePuller> log) : Job
 {
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(5);
 

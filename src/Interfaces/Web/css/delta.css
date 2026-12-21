@@ -829,6 +829,7 @@ mark { background: rgba(143, 157, 255, .28); color: var(--text); border-radius: 
 .goals-review h2 { margin: 0; font: 700 15px/20px var(--font); }
 .goals-review .item-main { padding: 0; }
 .goal .item-main { gap: 4px; }
+.goals-side .card-head h2 { margin-right: auto; }
 .goal-progress { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .goal-progress progress { width: 140px; height: 6px; border: 0; border-radius: 3px; background: var(--field); appearance: none; overflow: hidden; }
 .goal-progress progress::-webkit-progress-bar { background: var(--field); }
@@ -856,4 +857,29 @@ mark { background: rgba(143, 157, 255, .28); color: var(--text); border-radius: 
 .stack.tight > .btn { align-self: flex-start; }
 @media (max-width: 1180px) {
   .goals-layout { grid-template-columns: minmax(0, 1fr); }
+}
+/* ---- history: what changed, by whom, and undoing it ---- */
+.view-history > .filters { margin: 14px 0 10px; }
+.view-history > .history { margin: 14px 0; }
+.history { display: flex; flex-direction: column; gap: 12px; }
+.history-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.history-filters input[type=search] { flex: 1 1 200px; }
+.history-filters select { flex: 0 1 200px; width: auto; }
+.history-filters input[type=date] { width: auto; }
+.history-group { gap: 8px; }
+.history-group .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.history-group .card-head > :first-child { min-width: 0; }
+.history-group .card-head .btn { flex: none; }
+.history-who, .history-why { margin: 0; }
+.history-change .item-row { min-height: 44px; }
+.history-change .item-title strong { font-weight: 700; }
+.history-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; padding: 0 14px 12px; font-size: 14px; }
+.history-fields dt { color: var(--text2); }
+.history-fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.history-fields del { color: var(--text2); }
+.history-fields ins { text-decoration: none; }
+.history-fixed { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 14px 12px; }
+@media (max-width: 700px) {
+  .history-filters input[type=search] { flex-basis: 100%; }
+  .history-filters select { flex: 1 1 40%; min-width: 0; }
 }

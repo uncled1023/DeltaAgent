@@ -18,6 +18,7 @@ public enum ComputeModelTier
 
 /// <summary>Learned compute &amp; effort policy for one chat domain (<see cref="LocalDb.ComputeRouteRules"/>).</summary>
 [PrimaryKey(nameof(Domain))]
+[Logged("modelRoute", "Which model answers", nameof(Domain), Quiet = [nameof(SuccessCount), nameof(FrictionCount), nameof(Updated)])]
 public sealed class ComputeRouteRule
 {
     public required string Domain { get; set; }

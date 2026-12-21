@@ -197,6 +197,10 @@ public sealed class EnginePagesTests : IDisposable
         // JSON in: a note changed through Delta.
         Assert.True((await http.PutAsJsonAsync($"/api/captures/{note.Id}?in=board", new { title = "Hall call" }, cts.Token)).IsSuccessStatusCode);
         Assert.Equal("Hall call", captures.Get(note.Id)!.Title);
+        // The board's own change log says who asked: the user, on this phone.
+        var renamed = (await http.GetFromJsonAsync<JsonObject>($"/api/changes?kind=capture&item={note.Id}&in=board", cts.Token))!["groups"]!.AsArray()[0]!;
+        Assert.Equal(("you", "phone", "Pixel"), ((string?)renamed["by"], (string?)renamed["via"], (string?)renamed["device"]));
+        Assert.Equal("Hall call", (string?)renamed["changes"]![0]!["fields"]!.AsArray().Single(f => (string?)f!["field"] == "Title")!["after"]);
         // Each was written to the board's audit log, without the recording's bytes.
         var audit = store.RecentAudit(100);
         Assert.Contains(audit, e => e.Question == "page: GET /api/captures");

@@ -13,6 +13,7 @@ namespace Delta.Agent;
 /// Singleton living "State of Life" synthesis (<see cref="DeltaDb.LifeProfiles"/>): a compact, user-editable ~500-token
 /// picture of active priorities, current load, decision heuristics, and communication preferences.
 /// </summary>
+[Logged("lifeProfile", "Life profile", nameof(Id), Quiet = [nameof(Updated), nameof(Refreshed)], Erasable = false)]
 public sealed class StoredLifeProfile
 {
     public const int Only = 1;
@@ -196,6 +197,7 @@ public sealed class LifeProfile(DeltaOptions options, ThreadStore thread, Sugges
     /// <summary>Runs one weekly Sonnet synthesis pass over facts, goals, patterns, lessons, and health readiness.</summary>
     public async Task<LifeProfileSnapshot> RefreshAsync(CancellationToken ct)
     {
+        using var pass = ChangeScope.Pass(nameof(LifeProfile), "Bringing your life profile up to date");
         if (options.Engine)
         {
             return Empty();

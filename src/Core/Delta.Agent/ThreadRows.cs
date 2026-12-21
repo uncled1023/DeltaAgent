@@ -78,6 +78,8 @@ public enum RetrievalPhase
 /// <summary>A topic of a conversation, as kept. Closed and packaged, it's a memory (<see cref="Topic"/>).</summary>
 [EntityTypeConfiguration(typeof(StoredTopicConfiguration))]
 [Syncs(SyncEntity.Memory, nameof(Title), nameof(Summary), nameof(Facts), nameof(OpenItems))]
+[Logged("memory", "Memory", nameof(Title), Label = nameof(Label), Quiet = [nameof(Started), nameof(Ended), nameof(Packaged), nameof(Label)],
+    NotRestored = "The memory comes back, but not the messages it was made from.")]
 public sealed class StoredTopic
 {
     public long Id { get; set; }
@@ -200,6 +202,7 @@ internal sealed class StoredSideMessageConfiguration : IEntityTypeConfiguration<
 [Index(nameof(Label))]
 [Syncs(SyncEntity.Fact, nameof(Text), nameof(Pinned))]
 [EntityTypeConfiguration(typeof(StoredProfileFactConfiguration))]
+[Logged("fact", "Fact about you", nameof(Text), Label = nameof(Label), Quiet = [nameof(Label)])]
 public sealed class StoredProfileFact
 {
     public long Id { get; set; }

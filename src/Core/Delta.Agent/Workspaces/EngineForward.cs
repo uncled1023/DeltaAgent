@@ -73,11 +73,12 @@ public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, Device
     public async Task PresenceAsync(HttpContext http)
     {
         var ct = http.RequestAborted;
-        if (auth.Authorize(http) is null)
+        if (auth.Authorize(http) is not { } caller)
         {
             http.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
         }
+        using var changing = ChangeScope.For(caller);
         PresenceRequest? request;
         try
         {
@@ -145,11 +146,12 @@ public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, Device
     public async Task ForwardAsync(HttpContext http, string workspace)
     {
         var ct = http.RequestAborted;
-        if (auth.Authorize(http) is null)
+        if (auth.Authorize(http) is not { } caller)
         {
             http.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
         }
+        using var changing = ChangeScope.For(caller);
         var method = http.Request.Method.ToUpperInvariant();
         var path = http.Request.Path.Value ?? "";
         var query = QueryString.Create(http.Request.Query.Where(q => q.Key != InParameter)).ToUriComponent();

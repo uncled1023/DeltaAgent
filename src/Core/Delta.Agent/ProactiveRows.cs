@@ -146,6 +146,7 @@ public sealed class LeaveCheck
 }
 
 /// <summary>Something the user put off with Later…, hidden until their time, then brought back once (every process's own).</summary>
+[Logged("later", "Put off", nameof(Title))]
 public sealed class LaterItem
 {
     /// <summary>What it is ("loop:12", "insight:4").</summary>

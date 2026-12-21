@@ -41,7 +41,7 @@ internal sealed class LoopLinkConfiguration : IEntityTypeConfiguration<LoopLink>
 /// (<see cref="Delta.Workspaces.WorkspaceSettings.LinksCross"/>), and Delta then groups them. An Open workspace does nothing
 /// here: Delta groups its loops itself.
 /// </summary>
-public sealed class LoopLinks : BackgroundService
+public sealed class LoopLinks : Job
 {
     private readonly Loops _loops;
     private readonly DeltaOptions _options;

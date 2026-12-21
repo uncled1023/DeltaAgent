@@ -11,7 +11,11 @@ public sealed class DeltaSettingsTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("delta-settings-").FullName;
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();  // what's set is in the change log too, in a database
+        Directory.Delete(_dir, recursive: true);
+    }
 
     [Fact]
     public void WhatsSetReplacesAppsettingsAtOnceAndAfterARestart()

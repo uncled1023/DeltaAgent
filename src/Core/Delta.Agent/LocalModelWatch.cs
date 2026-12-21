@@ -14,7 +14,7 @@ public sealed record LocalModelDown([property: Key] string Url, DateTimeOffset S
 /// a workspace's goes in its health record (<see cref="Picture.HealthProjector"/>) for Delta to say. No local model, nothing
 /// to check.
 /// </summary>
-public sealed class LocalModelWatch(DeltaOptions options, IHttpClientFactory http, ILogger<LocalModelWatch> log) : BackgroundService
+public sealed class LocalModelWatch(DeltaOptions options, IHttpClientFactory http, ILogger<LocalModelWatch> log) : Job
 {
     /// <summary>
     /// How often each address is checked, how long one may take to answer, and how long it must go unanswered before it's

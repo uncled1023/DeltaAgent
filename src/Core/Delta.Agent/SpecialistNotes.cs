@@ -21,6 +21,7 @@ public sealed record SpecialistNote(long Id, string Specialist, string Note, str
 
 /// <summary>A note as kept (<see cref="SpecialistNotes"/>, every process's own).</summary>
 [EntityTypeConfiguration(typeof(StoredSpecialistNoteConfiguration))]
+[Logged("deskNote", "Desk's note", nameof(Note))]
 public sealed class StoredSpecialistNote
 {
     public long Id { get; set; }

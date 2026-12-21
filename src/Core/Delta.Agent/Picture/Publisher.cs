@@ -134,7 +134,7 @@ public sealed class MatchTokens
 /// it was: a later change never goes out under a number Delta already took (its answer was lost), so nothing is marked sent
 /// that Delta doesn't have. A Sealed workspace's records leave with opaque ids and structure only (<see cref="SealedShape"/>).
 /// </summary>
-public sealed class Publisher : BackgroundService
+public sealed class Publisher : Job
 {
     public static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
     private const int BatchSize = 400;

@@ -28,7 +28,7 @@ public sealed class ThreadLock
 /// packaged into a memory (title, summary, lasting facts, open items).
 /// </summary>
 public sealed class TopicManager(ModelSelection models, IHttpClientFactory httpFactory, ThreadStore thread, ThreadLock threadLock,
-    Store store, MemoryIndex index, Feedback feedback, DeltaOptions options, ModelGate gate, ILogger<TopicManager> log) : BackgroundService
+    Store store, MemoryIndex index, Feedback feedback, DeltaOptions options, ModelGate gate, ILogger<TopicManager> log) : Job
 {
     private readonly Channel<Func<CancellationToken, Task>> _jobs = Channel.CreateUnbounded<Func<CancellationToken, Task>>();
 

@@ -729,6 +729,7 @@ public sealed class NotebookPage : ContentPage
                     new Label { Text = LessonSource(lesson) + " · followed in every conversation", FontSize = 12, Margin = new Thickness(4, 0) }
                         .Themed(Label.TextColorProperty, DeltaTheme.TextMuted),
                     actions,
+                    HistoryPage.Button(this, _delta, "lesson", $"{lesson.Id}", lesson.Text, close: close),
                 },
             };
         });
@@ -857,6 +858,7 @@ public sealed class NotebookPage : ContentPage
                     new Label { Text = SourceLine(fact) + (fact.Pinned ? " · always in Delta's mind" : " · recalled when relevant"), FontSize = 12, Margin = new Thickness(4, 0) }
                         .Themed(Label.TextColorProperty, DeltaTheme.TextMuted),
                     actions,
+                    HistoryPage.Button(this, _delta, "fact", $"{fact.Id}", fact.Text, close: close),
                 },
             };
         });
@@ -1007,12 +1009,13 @@ public sealed class NotebookPage : ContentPage
             actions.Add(DeltaTheme.SheetButton(Icons.Delete, "Forget", false, async () =>
             {
                 close();
-                if (await DeltaSheet.ConfirmAsync("Forget this memory?", "Delta deletes the memory and the conversation it came from. This can't be undone.", "Forget", Icons.Delete))
+                if (await DeltaSheet.ConfirmAsync("Forget this memory?", "Delta forgets it, and the conversation it came from is gone for good. The memory itself stays in History until you erase it there.", "Forget", Icons.Delete))
                 {
                     await RunAsync(() => _delta.DeleteMemoryAsync(memory.Id));
                 }
             }), 1, 0);
             content.Children.Add(actions);
+            content.Children.Add(HistoryPage.Button(this, _delta, "memory", $"{memory.Id}", memory.Title, close: close));
             return content;
         });
     }

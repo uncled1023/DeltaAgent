@@ -54,6 +54,11 @@ public static class DeltaServices
         services.AddSingleton<Loops>();
 
         services.AddSingleton<Feedback>();
+        // Every change, who made it, and putting one back (Changes/).
+        services.AddSingleton<ChangeLog>();
+        services.AddSingleton<IChangeReverter, TuningReverter>();
+        services.AddSingleton<IChangeReverter, ChatModelReverter>();
+        services.AddSingleton<IChangeReverter, DeskBriefReverter>();
 
         services.AddSingleton<Corrections>();
 
@@ -399,6 +404,7 @@ public static class DeltaServices
         services.AddSingleton<EngineForward>();
         services.AddSingleton<ListPlaces>();
         services.AddSingleton<DeltaSettings>();
+        services.AddSingleton<IChangeReverter, SettingsReverter>();
         services.AddSingleton<SpokeApi>();
         services.AddSingleton<Delta.Agent.Compartments.ICompartmentDirectory>(sp => sp.GetRequiredService<WorkspaceHub>());
         services.AddSingleton<Delta.Agent.Picture.PictureStore>();

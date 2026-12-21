@@ -55,7 +55,7 @@ public sealed record CaptureHit(long CaptureId, CaptureKind Kind, string Title, 
 /// </list>
 /// A meeting is matched to its calendar event, and the user is picked out among its speakers by name, so "mine" is theirs.
 /// </summary>
-public sealed class Captures : BackgroundService
+public sealed class Captures : Job
 {
     /// <summary>The kinds as the model names them.</summary>
     public static readonly string[] Kinds = [.. Enum.GetValues<CaptureKind>().Select(k => k.Name())];

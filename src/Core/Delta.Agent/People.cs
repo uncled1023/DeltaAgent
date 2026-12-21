@@ -59,7 +59,7 @@ public interface IPeopleElsewhere
 /// </summary>
 public sealed partial class People(DeltaOptions options, Contacts contacts, Quarantine quarantine, Patterns patterns, Loops loops, ILogger<People> log,
     IPeopleElsewhere? elsewhere = null)
-    : BackgroundService
+    : Job
 {
     /// <summary>At most this many people a night, most new messages first.</summary>
     private const int MaxPeoplePerRun = 12;

@@ -105,6 +105,7 @@ public enum SuggestionStatus
 }
 
 /// <summary>A suggestion as kept (<see cref="Suggestions"/>, every process's own): everything ever proposed, with its embedding.</summary>
+[Logged("suggestion", "Suggestion", nameof(Text), Quiet = [nameof(Decided), nameof(ResultId)])]
 public sealed class StoredSuggestion
 {
     public long Id { get; set; }
@@ -144,6 +145,7 @@ public sealed class StoredSuggestion
 }
 
 /// <summary>A standing instruction as kept (How I work).</summary>
+[Logged("lesson", "Lesson", nameof(Text))]
 public sealed class StoredLesson
 {
     public long Id { get; set; }

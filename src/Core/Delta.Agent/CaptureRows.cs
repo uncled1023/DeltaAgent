@@ -57,6 +57,8 @@ public enum CaptureSource
 [Index(nameof(At))]
 [Index(nameof(Status))]
 [Index(nameof(Hash))]
+[Logged("capture", "Capture", nameof(Title), Quiet = [nameof(Status), nameof(Progress), nameof(Error), nameof(File), nameof(ReadAt), nameof(Duration)], Omit = [nameof(Text)],
+    DeletedForGood = "Its recording or file was deleted with it.")]
 public sealed class StoredCapture
 {
     public long Id { get; set; }

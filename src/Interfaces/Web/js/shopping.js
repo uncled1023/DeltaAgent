@@ -1,7 +1,8 @@
 // Shopping: Delta's shopping list, grouped by where you'd get each thing (a store you pinned it to, else the kind of store
 // that sells it), with what you usually buy by now and what you bought lately (one click puts it back). The groups are worked
 // out by Delta, so this page, the app and chat say the same thing. Type "2 lbs ground beef": the amount is read from it.
-import { engineApi, workspacePicker, h, icon, button, toast, attempt, placeholder, age, SignedOut } from './ui.js';
+import { engineApi, chosenWorkspace, workspacePicker, h, icon, button, toast, attempt, placeholder, age, SignedOut } from './ui.js';
+import { historyButton } from './history.js';
 
 let els, data = null, editing = null;
 
@@ -108,6 +109,7 @@ function editor(i) {
   h('div', { class: 'shopping-fields' }, labelled('Name', name), labelled('How much', quantity), labelled('Note', note), labelled('Only from', store)),
   h('div', { class: 'editor-foot' },
     button('Save', { icon: 'check', kind: 'primary', type: 'submit' }),
+    chosenWorkspace() ? historyButton({ kind: 'shopping', item: i.id, name: i.name, place: chosenWorkspace(), onchange: load }) : null,
     button('Take it off', { icon: 'delete', kind: 'ghost', onclick: () => setStatus(i, 'removed') })));
 }
 

@@ -31,6 +31,7 @@ public sealed record LoopLabel(long LoopId, LabelVerdict Verdict, LoopReason Rea
 
 /// <summary>A label as kept: the user's verdict on one of this engine's loops (<see cref="Corrections"/>).</summary>
 [EntityTypeConfiguration(typeof(StoredLoopLabelConfiguration))]
+[Logged("loopLabel", "What you said about an item", nameof(Reason), Parent = "loop", ParentId = nameof(LoopId), Quiet = [nameof(Applied)])]
 public sealed class StoredLoopLabel
 {
     [System.ComponentModel.DataAnnotations.Key]

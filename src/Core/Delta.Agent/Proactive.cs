@@ -30,7 +30,7 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
     Delta.Agent.Picture.Others? others = null, Delta.Agent.Picture.PeopleIndex? peopleIndex = null,
     Delta.Agent.Picture.InsightsView? insightsView = null, LifeProfile? lifeProfile = null, Goals? goals = null,
     HealthStore? health = null, DesktopPresence? desktopPresence = null)
-    : BackgroundService,
+    : Job,
     Delta.Agent.Picture.IInterrupter
 {
     private DeltaDb Db() => DeltaDb.Open(options);

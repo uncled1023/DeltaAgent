@@ -99,6 +99,9 @@ public abstract class LocalDb(string path) : DataContext(path)
 
     public DbSet<Delta.Agent.Picture.AppliedCommand> AppliedCommands => Set<Delta.Agent.Picture.AppliedCommand>();
 
+    /// <summary>Every change to what the user and Delta decide and edit (the <see cref="LoggedAttribute"/> tables), by triggers.</summary>
+    public DbSet<StoredChange> Changes => Set<StoredChange>();
+
     /// <summary>This process's own <c>delta.db</c>: an engine's in a workspace, Delta's in Delta.</summary>
     public static LocalDb Open(DeltaOptions options) => options.Engine ? EngineDb.Open(options) : DeltaDb.Open(options);
 }

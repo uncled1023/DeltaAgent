@@ -313,12 +313,30 @@ public sealed class PersonPage : ContentPage
         {
             stack.Children.Add(new Label { Text = sub, FontSize = 12, LineBreakMode = LineBreakMode.WordWrap }.Themed(Label.TextColorProperty, DeltaTheme.Accent));
         }
-        var card = DeltaTheme.Card(stack, async () =>
+        var card = DeltaTheme.Card(stack, () =>
         {
-            if (await DeltaSheet.ConfirmAsync("Forget this?", text, "Forget", Icons.Delete))
+            DeltaSheet.ShowContent(close =>
             {
-                await RunAsync(() => _delta.ForgetPersonNoteAsync(id, _where));
-            }
+                var sheet = new VerticalStackLayout
+                {
+                    Spacing = 12,
+                    Children =
+                    {
+                        DeltaSheet.Title("Note"), DeltaTheme.Body(text),
+                        DeltaTheme.SheetButton(Icons.Delete, "Forget this", false, async () =>
+                        {
+                            close();
+                            await RunAsync(() => _delta.ForgetPersonNoteAsync(id, _where));
+                        }),
+                    },
+                };
+                if (_where is { } where)
+                {
+                    sheet.Children.Add(HistoryPage.Button(this, _delta, "personNote", $"{id}", text, where, close));
+                }
+                return sheet;
+            });
+            return Task.CompletedTask;
         });
         card.Padding = new Thickness(14, 12);
         return card;

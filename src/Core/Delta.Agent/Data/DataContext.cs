@@ -108,7 +108,15 @@ public abstract class DataContext(string path) : DbContext
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
             BackUpBeforeMigrating(db, path);
+            if (db is LocalDb && File.Exists(path) && db.Database.GetPendingMigrations().Any())
+            {
+                ChangeTriggers.Remove(db);
+            }
             db.Database.Migrate();
+            if (db is LocalDb)
+            {
+                ChangeTriggers.Install(db);
+            }
             return true;
         })).Value;
         return db;

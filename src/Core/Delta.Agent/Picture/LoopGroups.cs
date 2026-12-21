@@ -19,7 +19,7 @@ namespace Delta.Agent.Picture;
 /// <item>Every pair judged is remembered, the user's separations for good; the model's again when the rule changes.</item>
 /// </list>
 /// </summary>
-public sealed class LoopGroups : BackgroundService
+public sealed class LoopGroups : Job
 {
     private readonly PictureStore _picture;
     private readonly Owners _owners;

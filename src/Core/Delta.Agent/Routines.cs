@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Delta.Agent;
 
 /// <summary>Something Delta does on a schedule because the user kept it (from a habit it noticed, or asked for).</summary>
+[Logged("routine", "Routine", nameof(What))]
 public sealed class Routine
 {
     public long Id { get; set; }
@@ -164,7 +165,7 @@ public sealed class Routines(DeltaOptions options)
 /// Home Assistant, like asking for one in chat), so a repeating habit needs no Clock-app setup; a home command runs at its
 /// time (within 10 minutes; skipped if Delta was down then, rather than run late).
 /// </summary>
-public sealed class RoutineRunner(Routines routines, DeltaTools tools, DeltaOptions options, ILogger<RoutineRunner> log) : BackgroundService
+public sealed class RoutineRunner(Routines routines, DeltaTools tools, DeltaOptions options, ILogger<RoutineRunner> log) : Job
 {
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
 

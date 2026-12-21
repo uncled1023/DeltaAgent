@@ -25,7 +25,7 @@ namespace Delta.Agent;
 /// (<see cref="CreditCards.LearnDueDays"/>), shown where it came from, and the user can change it.
 /// </remarks>
 public sealed class DetailLearner(DeltaOptions options, Suggestions suggestions, Contacts contacts, MailNotices notices, MonarchData monarch,
-    CreditCards cards, ILogger<DetailLearner> log) : BackgroundService
+    CreditCards cards, ILogger<DetailLearner> log) : Job
 {
     public static readonly TimeSpan Every = TimeSpan.FromHours(1);
 

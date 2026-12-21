@@ -19,7 +19,7 @@ namespace Delta.Agent;
 /// Runs inside the <see cref="BackgroundPriority.Learning"/> budget tier so live triage never starves.
 /// </summary>
 public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestions suggestions, SpecialistNotes specialistNotes,
-    People people, Quarantine quarantine, Feedback feedback, ILogger<Curation> log, LifeProfile? lifeProfile = null) : BackgroundService
+    People people, Quarantine quarantine, Feedback feedback, ILogger<Curation> log, LifeProfile? lifeProfile = null) : Job
 {
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -86,6 +86,7 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
 
     public async Task<Result> RunAsync(bool force, CancellationToken ct)
     {
+        using var pass = ChangeScope.Pass(nameof(Curation), "Tidying what it remembers");
         await _gate.WaitAsync(ct);
         try
         {

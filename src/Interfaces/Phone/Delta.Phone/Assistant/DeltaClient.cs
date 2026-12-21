@@ -1255,15 +1255,15 @@ public sealed partial class DeltaClient
         {
             // Delta returns {"error": "..."} for bad requests; show that instead of a bare status code.
             var detail = await response.Content.ReadAsStringAsync(ct);
-            string? message = null;
+            JsonObject? answer = null;
             try
             {
-                message = (string?)JsonNode.Parse(detail)?["error"];
+                answer = JsonNode.Parse(detail) as JsonObject;
             }
             catch (System.Text.Json.JsonException)
             {
             }
-            throw new HttpRequestException(message ?? $"Delta: HTTP {(int)response.StatusCode}", null, response.StatusCode);
+            throw new DeltaRefusedException((string?)answer?["error"] ?? $"Delta: HTTP {(int)response.StatusCode}", response.StatusCode, answer ?? []);
         }
         // JsonNode parsing avoids reflection-based serialization (safe under trimming).
         return JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));

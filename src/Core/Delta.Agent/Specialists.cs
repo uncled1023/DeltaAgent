@@ -112,7 +112,7 @@ public sealed record SpecialistDefinition(string Name, string Title, InsightKind
 public sealed class Specialists(DeltaOptions options, SpecialistSources sources, Quarantine quarantine, Insights insights, SpecialistNotes notes,
     ILogger<Specialists> log, Suggestions? suggestions = null, ThreadStore? thread = null, Delta.Workspaces.Spoke.ReceivedContext? received = null,
     ModelGate? gate = null)
-    : BackgroundService
+    : Job
 {
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
 
@@ -405,6 +405,7 @@ public sealed class Specialists(DeltaOptions options, SpecialistSources sources,
     /// <summary>Runs one specialist now: its findings replace its earlier ones (those it no longer reports are resolved).</summary>
     public async Task<List<Insight>> RunAsync(SpecialistDefinition d, CancellationToken ct)
     {
+        using var pass = ChangeScope.Pass(nameof(Specialists), $"The {d.Name} desk's look");
         var now = Now;
         var basis = sources.Basis(d.Sources);
         var (dossier, guidanceLabel) = await DossierWithLabelAsync(d, ct);

@@ -209,6 +209,43 @@ extension point EF Core provides for it, in one place:
 That's the whole list. Outside these, no SQL text exists. The guard test (see
 the build order) allows exactly these places and fails on any other.
 
+## The change log
+
+What the user or Delta decides or edits is kept in `Changes`, one table in each
+`delta.db` (Delta's, and each workspace's): when, which item, the old and new
+values, who and why. The History page shows them and puts them back.
+
+- **`[Logged]` on a row's class** says it's logged: its kind, what it's called,
+  its parent, which columns don't count as a change on their own (`Quiet`) or
+  are never kept (`Omit`: a device's token), and why it can't be put back
+  (`Fixed`: a message that's been sent). Copies of what's elsewhere (email,
+  bank transactions, health samples) aren't logged. A new list the user can
+  edit needs the attribute.
+- **Triggers write it** (`ChangeTriggers`), because a bulk `ExecuteUpdate` or a
+  cascade never reaches `SaveChanges`. They're made from the model each time a
+  process readies its database, not by a migration, so a new column is logged
+  from its first day; they're taken away while a migration runs.
+- **Who and why is the `ChangeScope`** around the code: a request (the user,
+  on which device), a chat turn (asked for), or a background job, which has its
+  class's name because it derives from `Job`. The triggers ask for it through
+  `change_scope()`, a function each connection gets as it opens
+  (`SqlitePragmas`). **A connection opened any other way can't write a logged
+  table**: open the context, in tests too.
+- **One request is one group**, with the same id in every database it changed:
+  the scope goes along on a page call, a tool call and a command (`by`), never
+  with why. What was asked in chat isn't copied: `ChangeReasons` has the
+  message's id, and only Delta looks it up.
+- **Putting back** writes the old values and is a change itself, so it can be
+  put back too. When the item changed since, nothing is done until the user
+  says so. What the user puts back of Delta's own changes is feedback that
+  Reflection learns from.
+- **Kept for good.** Erase for good takes an item's history (and the item)
+  away and leaves only that something was erased. What a sealed workspace's
+  label withholds is taken out of the log too (`ThreadStore.Withhold`). An
+  item that's deleted stays in the log until it's erased.
+- Settings, the chat model and a desk's brief aren't rows: they're logged by
+  hand and put back by their `IChangeReverter`.
+
 ## Migrations
 
 One migration chain per context, in `Data/Migrations/<Context>`. The first

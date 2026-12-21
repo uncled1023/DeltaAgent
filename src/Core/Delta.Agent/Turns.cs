@@ -146,6 +146,8 @@ public sealed class Turns(ThreadStore thread, IAnswers agent, ILogger<Turns> log
     private async Task RunAsync(LiveTurn turn, TurnRequest request)
     {
         turn.Cancel.CancelAfter(Longest);
+        // What it changes on the way, here and in the workspaces, is one group in the change log.
+        using var changing = ChangeScope.Begin(request.Who == Who.Owner ? ChangeBy.Asked : ChangeBy.Guest, "chat", request.Body ?? request.Source);
         TurnStatus status;
         string data;
         string? error = null;
@@ -179,6 +181,10 @@ public sealed class Turns(ThreadStore thread, IAnswers agent, ILogger<Turns> log
         {
             thread.EndTurn(turn.Id, status, result is { MessageId: > 0 } ? result.MessageId : null,
                 result is { TopicId: > 0 } ? result.TopicId : null, error);
+            if (result is { MessageId: > 0 } && request.Side is null)
+            {
+                thread.Because(changing.Group, result.MessageId);
+            }
         }
         catch (Exception ex)
         {

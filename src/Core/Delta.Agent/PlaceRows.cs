@@ -66,6 +66,7 @@ public sealed class MapSquare
 }
 
 /// <summary>A reminder for a place as kept (<see cref="PlaceReminders"/>).</summary>
+[Logged("placeReminder", "Place reminder", nameof(What))]
 public sealed class StoredPlaceReminder
 {
     public long Id { get; set; }

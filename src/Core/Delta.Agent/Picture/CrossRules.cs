@@ -11,7 +11,7 @@ namespace Delta.Agent.Picture;
 /// already do the same; these act only between processes.
 /// </summary>
 public sealed class CrossRules(PictureStore picture, Owners owners, IItemCommands commands, ILogger<CrossRules> log, LoopGroups? loopGroups = null)
-    : BackgroundService
+    : Job
 {
     public static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
 

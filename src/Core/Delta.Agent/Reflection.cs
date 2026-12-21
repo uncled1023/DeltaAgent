@@ -22,7 +22,7 @@ namespace Delta.Agent;
 public sealed class Reflection(DeltaOptions options, Suggestions suggestions, ThreadStore thread, Feedback feedback, Corrections corrections,
     Loops loops, Insights insights, Activity activity, Contacts contacts, MailNotices notices, Patterns patterns, CalendarReader calendar, Quarantine quarantine,
     MemoryIndex index, ILogger<Reflection> log, IOtherLoops? otherLoops = null, IOtherEvents? otherEvents = null,
-    Delta.Agent.Picture.PeopleIndex? people = null) : BackgroundService
+    Delta.Agent.Picture.PeopleIndex? people = null) : Job
 {
     /// <summary>The first reflection looks this far back.</summary>
     private const int FirstLookbackDays = 60;
@@ -81,6 +81,7 @@ public sealed class Reflection(DeltaOptions options, Suggestions suggestions, Th
     /// </summary>
     public async Task<Result> RunAsync(bool force, CancellationToken ct)
     {
+        using var pass = ChangeScope.Pass(nameof(Reflection), "Learning from how things went");
         await _gate.WaitAsync(ct);
         try
         {
@@ -385,6 +386,10 @@ public sealed class Reflection(DeltaOptions options, Suggestions suggestions, Th
             sb.Append(CultureInfo.InvariantCulture, $"- Chat rating ({r.Signal.Words()}, {r.Time:MMM d})")
               .Append(snippet is not null ? $": \"{snippet}\"" : "")
               .Append(r.Detail is { Length: > 0 } d ? $" ({Quarantine.Clip(d, 120)})" : "").Append('\n');
+        }
+        foreach (var r in reactions.Where(f => f.Kind == FeedbackKind.Change && f.Signal == FeedbackSignal.Undo && f.Detail is { Length: > 0 }).Take(15))
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"- {user} put back something Delta changed ({r.Time:MMM d}): {Quarantine.Clip(r.Detail, 180)}\n");
         }
         var cutoffs = reactions.Where(f => f.Kind == FeedbackKind.Chat && f.Signal == FeedbackSignal.Cutoff).ToList();
         if (cutoffs.Count > 0)

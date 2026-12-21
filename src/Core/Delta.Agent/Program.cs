@@ -533,6 +533,7 @@ var api = app.MapGroup("/api").AddEndpointFilter(async (context, next) =>
         return Results.Unauthorized();
     }
     http.Items[DeviceAuth.CallerKey] = caller;
+    using var changing = ChangeScope.For(caller);  // what it changes is this device's user's (the change log)
     return await next(context);
 });
 
@@ -540,6 +541,9 @@ var api = app.MapGroup("/api").AddEndpointFilter(async (context, next) =>
 EngineApi.Map(api, options);
 // Delta's own habits and routines (its chat's actions: the alarms it sets), apart from any workspace's.
 EngineApi.MapHabits(api.MapGroup("/delta"));
+// What changed in Delta's own database, and what was asked in the chats behind any of it (Changes/ChangesApi.cs).
+ChangesApi.Map(api.MapGroup("/delta"));
+ChangesApi.MapAsked(api);
 // Who you are: your names, time zone, email and postal addresses, post office (Facts/YouApi.cs).
 YouApi.Map(api);
 

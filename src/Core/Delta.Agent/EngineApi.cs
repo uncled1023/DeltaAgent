@@ -59,6 +59,9 @@ public static class EngineApi
         // Its lists for the phone's offline snapshot (OfflineData, on Delta, gathers every workspace's).
         api.MapGet("/offline/lists", async (OfflineData offline, CancellationToken ct) => Results.Ok(await offline.ListsAsync(ct)));
 
+        // What changed in its database, by whom, and putting it back.
+        ChangesApi.Map(api);
+
         api.MapPost("/contacts", (ContactsUpload upload, Contacts contacts) =>
             Results.Ok(new { contacts = contacts.Upload(upload.Contacts ?? []) }));
 

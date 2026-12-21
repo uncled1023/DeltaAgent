@@ -40,7 +40,7 @@ public sealed partial class Watchtower(DeltaOptions options, Insights insights, 
     Shopping shopping, Places places, ILogger<Watchtower> log, Delta.Agent.Picture.Others? others = null, IOtherEvents? otherEvents = null,
     Delta.Agent.Picture.MatchTokens? tokens = null, Delta.Agent.Picture.WorkspaceJobs? jobs = null, IOtherLoops? otherLoops = null,
     Outbox? outbox = null, Delta.Agent.Picture.PeopleIndex? peopleIndex = null, Actions? actions = null)
-    : BackgroundService
+    : Job
 {
     // ---- what every workspace holds -----------------------------------------------------------------------
     // The checks that join workspaces (a clash between Work and Personal, a trip booked from HGC's mail) read this

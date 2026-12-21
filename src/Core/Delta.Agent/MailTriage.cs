@@ -217,7 +217,7 @@ public sealed class MailState
 /// read), never sends, moves or deletes mail; on Gmail it only adds/removes "Delta/To Reply".
 /// </summary>
 public sealed partial class MailTriage(DeltaOptions options, Contacts contacts, Quarantine quarantine, Loops loops,
-    PersonReminders reminders, Itineraries itineraries, FlightStatus flights, Corrections corrections, ILogger<MailTriage> log) : BackgroundService
+    PersonReminders reminders, Itineraries itineraries, FlightStatus flights, Corrections corrections, ILogger<MailTriage> log) : Job
 {
     public const string ToReplyLabel = "Delta/To Reply";
 

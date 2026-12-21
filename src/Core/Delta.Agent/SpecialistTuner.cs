@@ -208,7 +208,7 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
             File.WriteAllText(backupPath, BuiltinMarker);
         }
 
-        File.WriteAllText(targetPath, RenderMarkdown(current, newBrief));
+        Write(options, safeName, RenderMarkdown(current, newBrief));
 
         if (specialistNotes is not null && absorbedNoteIds is { Count: > 0 })
         {
@@ -218,6 +218,31 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
             }
         }
         return true;
+    }
+
+    /// <summary>What a desk's brief is called in the change log (<see cref="ChangeLog"/>).</summary>
+    public const string LogKind = "deskBrief";
+
+    /// <summary>The brief written for a desk; null when it has its built-in one.</summary>
+    public static string? Written(DeltaOptions options, string desk) =>
+        options.DataPath("specialists") is var dir && Path.Combine(dir, $"{SanitizeName(desk)}.md") is var path && File.Exists(path) ? File.ReadAllText(path) : null;
+
+    /// <summary>Writes a desk's brief (null: back to the built-in one), and says so in the change log.</summary>
+    public static void Write(DeltaOptions options, string desk, string? text)
+    {
+        var name = SanitizeName(desk);
+        var before = Written(options, name);
+        var path = Path.Combine(options.DataPath("specialists"), $"{name}.md");
+        if (text is null)
+        {
+            File.Delete(path);
+        }
+        else
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+        ChangeLog.Record(options, LogKind, name, name, new() { ["Brief"] = before }, new() { ["Brief"] = text });
     }
 
     /// <summary>Reverts the most recent approved brief override for <paramref name="deskName"/>.</summary>
@@ -244,14 +269,11 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
         var archived = File.ReadAllText(latest);
         if (archived.Trim() == BuiltinMarker)
         {
-            if (File.Exists(targetPath))
-            {
-                File.Delete(targetPath);
-            }
+            Write(options, safeName, null);
         }
         else
         {
-            File.WriteAllText(targetPath, archived);
+            Write(options, safeName, archived);
         }
         File.Delete(latest);
         return true;

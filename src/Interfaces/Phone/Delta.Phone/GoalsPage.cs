@@ -284,6 +284,8 @@ public sealed class GoalsPage : ContentPage
             again.IsEnabled = true;
         };
         _profile.Children.Add(again);
+        _profile.Children.Add(DeltaTheme.SheetButton(Icons.History, "History", false,
+            () => Navigation.PushAsync(new HistoryPage(_delta, new ChangeFilter(Kind: "lifeProfile", Item: "1", Place: ""), "Right now"))));
     }
 
     private void EditProfile(string key, string title, string hint, string text, bool yours)
@@ -333,6 +335,9 @@ public sealed class GoalPage : ContentPage
 
     /// <summary>The goal as the details were filled in from: what counts as changed is judged against this, not a later answer.</summary>
     private JsonObject _shown;
+
+    /// <summary>Its history, while that's open: what's put back or erased there changes what's shown here.</summary>
+    private HistoryPage? _history;
 
     public GoalPage(DeltaClient delta, JsonObject goal)
     {
@@ -400,11 +405,36 @@ public sealed class GoalPage : ContentPage
                         PickLink();
                         return Task.CompletedTask;
                     }),
+                    DeltaTheme.SheetButton(Icons.History, "History", false,
+                        () => Navigation.PushAsync(_history = new HistoryPage(_delta, new ChangeFilter(Kind: "goal", Item: $"{_id}", Place: ""), (string?)_goal["title"] ?? ""))),
                     DeltaTheme.SheetButton(Icons.Delete, "Delete goal", false, DeleteAsync),
                 },
             },
         };
         RenderItems();
+    }
+
+    /// <summary>Back from its history: when that changed it, this screen starts again from the goal as it is now.</summary>
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        var changed = _history?.Changed == true;
+        _history = null;
+        if (!changed)
+        {
+            return;
+        }
+        JsonObject? now = null;
+        if (!await GoalUi.TryAsync("Couldn't read it again", async () =>
+                now = GoalForm.Items((await _delta.GetGoalsAsync(""))["goals"]).FirstOrDefault(g => (long?)g["id"] == _id)))
+        {
+            return;
+        }
+        if (now is not null)
+        {
+            Navigation.InsertPageBefore(new GoalPage(_delta, now), this);
+        }
+        await Navigation.PopAsync(now is null);  // erased, or its adding undone: back to the list
     }
 
     /// <summary>A change that answers with the goal as it is now; only the milestones and links are drawn again.</summary>
@@ -527,7 +557,7 @@ public sealed class GoalPage : ContentPage
                 DeltaTheme.SheetButton(Icons.Delete, "Delete", false, async () =>
                 {
                     close();
-                    if (await DeltaSheet.ConfirmAsync($"Delete \"{was}\"?", "To keep it on record, skip it instead.", "Delete", Icons.Delete))
+                    if (await DeltaSheet.ConfirmAsync($"Delete \"{was}\"?", "You can bring it back from the goal's history. To keep it in view, skip it instead.", "Delete", Icons.Delete))
                     {
                         await DoAsync("Couldn't delete it", () => _delta.DeleteMilestoneAsync(_id, id));
                     }
@@ -599,7 +629,7 @@ public sealed class GoalPage : ContentPage
     private async Task DeleteAsync()
     {
         if (await DeltaSheet.ConfirmAsync($"Delete \"{(string?)_goal["title"]}\"?",
-                "Its milestones and links go with it. To keep it on record instead, set it to Dropped or Done.", "Delete", Icons.Delete)
+                "Its milestones and links go with it. You can bring it back from History. To keep it in view instead, set it to Dropped or Done.", "Delete", Icons.Delete)
             && await GoalUi.TryAsync("Couldn't delete it", () => _delta.DeleteGoalAsync(_id)))
         {
             await Navigation.PopAsync();
@@ -638,6 +668,9 @@ public sealed class DateField : ContentView
         Show();
     }
 
+    /// <summary>The user picked a day or took it away.</summary>
+    public event EventHandler? Changed;
+
     public DateOnly? Day
     {
         get => _day;
@@ -645,6 +678,7 @@ public sealed class DateField : ContentView
         {
             _day = value;
             Show();
+            Changed?.Invoke(this, EventArgs.Empty);
         }
     }
 

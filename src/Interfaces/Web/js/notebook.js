@@ -6,6 +6,7 @@ import { api, engineApi, pageWorkspaces, workspacePicker, workspaceTitle, h, ico
 import { workspaceName } from './loops.js';
 import { cardsNode } from './chat.js';
 import * as seal from './seal.js';
+import { historyButton, openHistory } from './history.js';
 
 let els, tab = 'memories', topics = [], facts = [], selected = null, query = '', searchTimer = 0;
 
@@ -418,6 +419,7 @@ async function loadPerson(name) {
         n.happens && new Date(`${n.happens}T23:59:59`) >= new Date() ? `Coming up ${day(`${n.happens}T12:00:00`)}` : '',
         n.ask ? (n.happens && new Date(`${n.happens}T23:59:59`) >= new Date() ? `Worth asking after: ${n.ask}` : `Worth asking: ${n.ask}`) : '',
         n.until ? `until ${day(`${n.until}T12:00:00`)}` : '', n.why].filter(Boolean).join(' · ') }) : null),
+    where ? button('History', { icon: 'history', iconOnly: true, kind: 'ghost', onclick: () => openHistory({ kind: 'personNote', item: n.id, place: where, onchange: loadPeople }) }) : null,
     button('Forget', { icon: 'delete', iconOnly: true, kind: 'ghost', onclick: () => forget(n) })));
   const section = (title, items) => items.length ? [h('h2', { class: 'section-title', text: title }), ...items] : [];
   els.person.replaceChildren(
@@ -459,7 +461,7 @@ function renderLessons(editing = null) {
     if (l.id === editing) {
       const text = autogrow(h('textarea', { rows: 2, value: l.text, maxLength: 300, attrs: { 'aria-label': 'Rule' } }));
       const form = h('form', { class: 'item fact editing' }, text,
-        h('div', { class: 'editor-foot' }, h('span', { class: 'grow' }),
+        h('div', { class: 'editor-foot' }, historyButton({ kind: 'lesson', item: l.id, onchange: loadLearning }), h('span', { class: 'grow' }),
           button('Cancel', { kind: 'ghost', onclick: () => renderLessons() }),
           button('Save', { kind: 'primary', type: 'submit' })));
       form.addEventListener('submit', async e => {
@@ -591,7 +593,7 @@ function renderDetail(t) {
     }
   };
   const remove = async () => {
-    if (!await confirmDialog('Forget this memory?', `Delta forgets "${t.title}" and the conversation it came from, for good.`, { ok: 'Forget', danger: true })) return;
+    if (!await confirmDialog('Forget this memory?', `Delta forgets "${t.title}", and the conversation it came from is gone for good. The memory itself stays in History until you erase it there.`, { ok: 'Forget', danger: true })) return;
     if (await attempt("Couldn't delete it", () => api('DELETE', `/memories/${t.id}`))) {
       topics = topics.filter(x => x.id !== t.id);
       selected = null;
@@ -608,6 +610,7 @@ function renderDetail(t) {
     field('Still open', open, { hint: 'One per line: things left to do or find out.' }),
     h('div', { class: 'editor-foot' },
       button('Forget', { icon: 'delete', kind: 'ghost danger-text', onclick: remove }),
+      historyButton({ kind: 'memory', item: t.id, name: t.title, onchange: loadMemories }),
       h('span', { class: 'grow' }),
       button('Save', { kind: 'primary', type: 'submit' })));
   form.addEventListener('submit', e => { e.preventDefault(); save(); });
@@ -635,7 +638,7 @@ function renderFacts(editing = null) {
     if (f.id === editing) {
       const text = autogrow(h('textarea', { rows: 2, value: f.text, maxLength: 400, attrs: { 'aria-label': 'Fact' } }));
       const form = h('form', { class: 'item fact editing' }, text,
-        h('div', { class: 'editor-foot' }, h('span', { class: 'grow' }),
+        h('div', { class: 'editor-foot' }, historyButton({ kind: 'fact', item: f.id, onchange: loadFacts }), h('span', { class: 'grow' }),
           button('Cancel', { kind: 'ghost', onclick: () => renderFacts() }),
           button('Save', { kind: 'primary', type: 'submit' })));
       form.addEventListener('submit', async e => {

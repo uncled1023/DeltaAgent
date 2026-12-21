@@ -51,6 +51,8 @@ The pattern every stage follows (settled by the review of stage A):
 - **Every route is tested over HTTP** on a loopback server
   (`GoalsRoutesTests.cs`), including the JSON names and refusals.
 - **A delete either asks first or can be undone.**
+- **What a page edits is in the change log** (H): its row class has
+  `[Logged]`, and its editor has a History button (`historyButton`).
 - Hub route files hold hub data only. Engine data goes in `EngineApi`, with a
   `/delta` copy where the hub has its own.
 
@@ -63,7 +65,7 @@ Where data lives decides how a page reaches it:
 | Wellness, outbox, calendar blocks, relations, styles | EngineDb | engine | `engineApi` |
 | Curation, routing, vocabulary, specialists, suggestions, tuning | LocalDb (hub) | hub | `api` |
 
-Order of work: A → (review) → G-A → B + G-B → C + G-C → D (with D3b) + G-D →
+Order of work: A → (review) → G-A → H (the change log) → B + G-B → C + G-C → D (with D3b) + G-D →
 E + G-E → F + G-F.
 
 ## Navigation
@@ -149,7 +151,7 @@ picker. The picker includes "Delta" for the hub's own LocalDb.
     any upgrade on offer.
   - **Set the tier by hand** through a new `PUT /autonomy/{patternKey}
     {tier}`, which calls `Actions.SetTier`. Setting it resets
-    `ConsecutiveApprovals`, and that is logged to the audit log.
+    `ConsecutiveApprovals`. The change log has it (H), like any edit.
   - Also `DELETE /autonomy/{patternKey}`, to forget a pattern.
   - Pending `autonomyUpgrade` suggestions show inline, with Keep / Turn
     down.
@@ -328,7 +330,29 @@ routes as the web pages, through `DeltaClient`.
 - [ ] **G-E. Learning:** the Settings › Delta › Learning screens.
 - [ ] **G-F. Today:** the same cards as the web.
 
+## H. The change log (`#history`)
+
+Every change to what the user and Delta decide or edit, with who, when and why,
+and putting it back. How it works: [data.md](data.md), "The change log".
+
+- [x] **H1. Recording:** `[Logged]` tables, triggers, `ChangeScope`, and every
+  background service a `Job`, so its changes carry its name.
+- [x] **H2. Routes** (`ChangesApi`), for each workspace and a `/delta` copy:
+  list and filter, put back one change or a whole group (409 with what changed
+  since, then `force`), erase for good, and what was asked in chat.
+- [x] **H3. History page:** Delta's log and each workspace's as one. Filters
+  for who, what, where, name and date. A History button on goals, "Right now",
+  loops, shopping, bookings, memories, facts, How I work and notes about
+  people.
+- [x] **H4. Phone:** `HistoryPage.cs`, the same, under More and from the
+  screens for the items above. Still to do: look at it on a phone.
+- [x] **H5. Learning:** what the user puts back of Delta's own changes is
+  feedback Reflection reads.
+
 ## Decided (2026-12-21)
+
+- History is kept indefinitely, with "Erase for good" for one item. The change
+  log is built before stage B.
 
 - Delta proposes relations and styles (D3b), in this branch.
 - Phone pages are built in this branch, with each stage (G).

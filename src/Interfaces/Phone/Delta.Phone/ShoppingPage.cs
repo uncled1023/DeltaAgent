@@ -290,6 +290,10 @@ public sealed class ShoppingPage : ContentPage
                 await SetStatusAsync(id, (string?)item["name"] ?? "", "removed");
             }), 1, 1);
             stack.Children.Add(buttons);
+            if (id > 0 && _delta.ChosenWorkspace is { } where)
+            {
+                stack.Children.Add(HistoryPage.Button(this, _delta, "shopping", $"{id}", (string?)item["name"] ?? "", where, close));
+            }
             return stack;
         });
     }

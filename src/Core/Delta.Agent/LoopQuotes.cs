@@ -13,7 +13,7 @@ namespace Delta.Agent;
 /// ahead of time in the background, a few at a time, so most are ready.
 /// </summary>
 public sealed partial class LoopQuotes(Loops loops, MailTriage mail, Texts texts, Quarantine quarantine, DeltaOptions options,
-    ILogger<LoopQuotes> log) : BackgroundService
+    ILogger<LoopQuotes> log) : Job
 {
     private const int MaxQuote = 300;
 

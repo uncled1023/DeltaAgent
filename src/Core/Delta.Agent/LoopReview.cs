@@ -31,7 +31,7 @@ public sealed record EvalMiss(string Method, long LoopId, string Expected, strin
 /// Also runs the eval that measures what the corrections change.
 /// </summary>
 public sealed class LoopReview(Corrections corrections, Loops loops, LoopQuotes quotes, MailTriage mail, Quarantine quarantine,
-    DeltaOptions options, ILogger<LoopReview> log) : BackgroundService
+    DeltaOptions options, ILogger<LoopReview> log) : Job
 {
     private const int MaxSourceChars = 12000;
     private readonly SemaphoreSlim _wake = new(0);
@@ -80,6 +80,7 @@ public sealed class LoopReview(Corrections corrections, Loops loops, LoopQuotes 
 
     private async Task PassAsync(CancellationToken ct)
     {
+        using var pass = ChangeScope.Pass(nameof(LoopReview), "Checking open items against your corrections");
         // 1. Descriptions with their quotes, then vectors.
         await DescribeAsync(10, ct);
 

@@ -12,7 +12,7 @@ namespace Delta.Agent;
 /// or the service is down. Cookie values pass straight through; Delta never stores or logs them.
 /// </summary>
 public sealed class Bridges(DeltaOptions options, IHttpClientFactory httpFactory, Outbox outbox, ILogger<Bridges> log)
-    : BackgroundService
+    : Job
 {
     private readonly Dictionary<string, string> _lastState = [];  // per bridge, so each change alerts once
 

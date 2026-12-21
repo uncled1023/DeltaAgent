@@ -110,6 +110,7 @@ const PAGES = {
   packages: page('Packages', () => import('./packages.js')),
   money: page('Money', () => import('./money.js')),
   goals: page('Goals', () => import('./goals.js')),
+  history: page('History', () => import('./history.js')),
   notebook: page('Notebook', () => import('./notebook.js')),
   settings: page('Settings', () => import('./settings.js')),
   review: page('Evening review', () => import('./review.js')),  // from Today's evening wrap-up
@@ -164,6 +165,7 @@ const MORE = [
   { view: 'money', icon: 'money', title: 'Money', sub: 'Cash plan, cards, promotions, what recurs' },
   { view: 'goals', icon: 'flag', title: 'Goals', sub: "What you're working toward, and Delta's picture of your life right now" },
   { view: 'notebook', icon: 'notebook', title: 'Notebook', sub: 'What Delta knows and remembers' },
+  { view: 'history', icon: 'history', title: 'History', sub: 'What you and Delta changed, and undoing it' },
   { view: 'settings', icon: 'settings', title: 'Settings', sub: 'Account, devices, model, briefs, bridges and more' },
 ];
 let waitingPackages = 0;

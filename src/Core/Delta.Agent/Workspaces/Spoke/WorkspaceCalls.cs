@@ -60,8 +60,11 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
                     tools.Hear((string?)call.Input["said"]);
                     tools.Attached(DeltaTools.AttachmentsFrom(call.Input["attachments"]));
                     var cards = tools.CollectCards();
-                    var output = await tools.RunAsync(name, input, ct);
-                    result = new JsonObject { ["output"] = output, ["cards"] = new JsonArray([.. cards.Select(c => (JsonNode)c.DeepClone())]) };
+                    using (Delta.Agent.ChangeScope.From(call.Input["by"]))
+                    {
+                        var output = await tools.RunAsync(name, input, ct);
+                        result = new JsonObject { ["output"] = output, ["cards"] = new JsonArray([.. cards.Select(c => (JsonNode)c.DeepClone())]) };
+                    }
                     break;
                 case "gather":
                     (result, envelope) = await GatherAsync((string?)call.Input["query"] ?? "", (int?)call.Input["max"] ?? 8, settings, trust, ct);

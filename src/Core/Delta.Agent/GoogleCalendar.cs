@@ -15,6 +15,8 @@ namespace Delta.Agent;
 /// never mutating user-created events without an explicit request.
 /// </summary>
 [Microsoft.EntityFrameworkCore.Index(nameof(SourceKey), IsUnique = true)]
+[Logged("calendarBlock", "Calendar block", nameof(Title), Quiet = [nameof(Updated)],
+    Fixed = "It's on your calendar: change it there.")]
 public sealed class ManagedCalendarBlock
 {
     public long Id { get; set; }

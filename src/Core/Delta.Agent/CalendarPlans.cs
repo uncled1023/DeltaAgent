@@ -17,7 +17,7 @@ namespace Delta.Agent;
 /// and remembered. Synced every 10 minutes for the next 120 days: moved or deleted events follow.
 /// </summary>
 public sealed partial class CalendarPlans(CalendarReader calendar, Itineraries itineraries, Quarantine quarantine, DeltaOptions options,
-    ILogger<CalendarPlans> log) : BackgroundService
+    ILogger<CalendarPlans> log) : Job
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

@@ -152,6 +152,8 @@ public interface IOtherLoops
 /// <summary>A loop as an engine keeps it (<see cref="Loops"/>).</summary>
 [EntityTypeConfiguration(typeof(StoredLoopConfiguration))]
 [Syncs(SyncEntity.Loop, nameof(Status), nameof(Due), nameof(Deadline), nameof(SnoozedUntil), nameof(What), nameof(Person))]
+[Logged("loop", "Open item", nameof(What), Quiet = [nameof(SourceRef), nameof(ThreadId), nameof(SubjectNorm), nameof(Context), nameof(SentUid), nameof(SentValidity), nameof(Labeled), nameof(Quote), nameof(QuoteChecked), nameof(QuoteVersion), nameof(Reviewed), nameof(ResolvedAt), nameof(Edited), nameof(DatesSet)],
+    NotRestored = "The item comes back, but not what Delta worked out to check it.")]
 public sealed class StoredLoop
 {
     public long Id { get; set; }

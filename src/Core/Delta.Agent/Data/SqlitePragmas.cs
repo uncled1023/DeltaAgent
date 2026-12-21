@@ -12,6 +12,8 @@ namespace Delta.Agent.Data;
 /// It stays set in the file; asking again is a no-op.</item>
 /// <item>Secure delete: what's deleted (a purge, something withheld) is overwritten where it was, not left in free pages.</item>
 /// </list>
+/// And the function the change log's triggers ask who is changing something with (<see cref="ChangeTriggers.Register"/>): a
+/// connection without it can't write a logged table.
 /// A read-only connection (EF opens one to see whether the file is there) gets none: setting WAL is a write.
 /// </summary>
 public sealed class SqlitePragmas : DbConnectionInterceptor
@@ -28,6 +30,7 @@ public sealed class SqlitePragmas : DbConnectionInterceptor
         {
             return;
         }
+        ChangeTriggers.Register((SqliteConnection)connection);
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = Pragmas;
         await cmd.ExecuteNonQueryAsync(ct);
@@ -39,6 +42,7 @@ public sealed class SqlitePragmas : DbConnectionInterceptor
         {
             return;
         }
+        ChangeTriggers.Register((SqliteConnection)connection);
         using var cmd = connection.CreateCommand();
         cmd.CommandText = Pragmas;
         cmd.ExecuteNonQuery();

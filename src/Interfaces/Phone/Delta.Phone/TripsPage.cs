@@ -394,6 +394,11 @@ public sealed class BookingPage : ContentPage
             _content.Children.Add(details);
         }
 
+        if (DeltaClient.Parts((string?)b["key"] ?? _id) is { } at && _delta.Places?.List.Any(p => p.Name == at.Owner) != false)
+        {
+            _content.Children.Add(HistoryPage.Button(this, _delta, "booking", at.Local, (string?)b["title"] ?? "", at.Owner));
+        }
+
         var buttons = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star)], ColumnSpacing = 8 };
         var hasPlace = address.Length > 0 || b["location"] is JsonObject;
         if (hasPlace)

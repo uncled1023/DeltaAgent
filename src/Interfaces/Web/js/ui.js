@@ -23,7 +23,10 @@ export async function api(method, path, body) {
   if (response.status === 429) throw new Error('Too many tries from here. Wait 15 minutes, then try again.');
   let data = null;
   try { data = await response.json(); } catch { /* no body */ }
-  if (!response.ok) throw new Error(data?.error ?? data?.detail ?? (response.status === 404 ? "That's gone (deleted or changed elsewhere)." : `Delta: HTTP ${response.status}`));
+  if (!response.ok) {
+    throw Object.assign(new Error(data?.error ?? data?.detail ?? (response.status === 404 ? "That's gone (deleted or changed elsewhere)." : `Delta: HTTP ${response.status}`)),
+      { status: response.status, data });
+  }
   return data;
 }
 

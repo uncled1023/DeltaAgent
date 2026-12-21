@@ -2,6 +2,7 @@
 // "Right now": Delta's picture of your life this week (priorities, load, how you decide, how you like to be told things).
 // Delta keeps both up to date from what it learns; everything here is yours to change, and what you change it leaves alone.
 import { api, h, icon, button, toast, attempt, placeholder, dialog, confirmDialog, field, autogrow, calendarDay, when, today, itemHref, pickItem, SignedOut } from './ui.js';
+import { historyButton, openHistory } from './history.js';
 
 let els, data = null, profile = null, openId = null, filter = 'active', loading = 0;
 
@@ -155,6 +156,7 @@ function editor(g) {
         field('Notes', notes, { wide: true })),
       h('div', { class: 'editor-foot' },
         button('Save', { icon: 'check', kind: 'primary', type: 'submit' }),
+        historyButton({ kind: 'goal', item: g.id, name: g.title, onchange: load }),
         button('Delete goal', { icon: 'delete', kind: 'ghost', onclick: () => remove(g) }))),
     milestones(g),
     links(g));
@@ -186,7 +188,7 @@ async function newGoal() {
 }
 
 async function remove(g) {
-  if (!await confirmDialog(`Delete "${g.title}"?`, 'Its milestones and links go with it. To keep it on record instead, set it to Dropped or Done.', { ok: 'Delete', danger: true })) return;
+  if (!await confirmDialog(`Delete "${g.title}"?`, 'Its milestones and links go with it. You can bring it back from History. To keep it in view instead, set it to Dropped or Done.', { ok: 'Delete', danger: true })) return;
   if (await attempt("Couldn't delete it", () => api('DELETE', `/goals/${g.id}`))) {
     openId = null;
     drafts.delete(g.id);
@@ -335,6 +337,7 @@ function renderProfile() {
   showMarks();
   els.side.replaceChildren(h('div', { class: 'card life-profile' },
     h('div', { class: 'card-head' }, h('h2', { text: 'Right now' }),
+      button('History', { icon: 'history', iconOnly: true, kind: 'ghost small', onclick: () => openHistory({ kind: 'lifeProfile', item: 1, name: 'Right now', onchange: loadProfile }) }),
       button('Refresh now', { icon: 'refresh', kind: 'ghost small', onclick: refreshProfile })),
     told, ...fields));
 }

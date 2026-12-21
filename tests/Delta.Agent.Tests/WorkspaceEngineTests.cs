@@ -224,8 +224,17 @@ public sealed class WorkspaceEngineTests : IDisposable
 
         // Its own item: applied, once, however often it's sent.
         var done = Delta.Agent.Picture.ItemCommand.New(Delta.Agent.Picture.ItemId.Of("board", "loop", id), "status", new() { ["status"] = "done" });
+        // It waited as text for the workspace to take it, with who asked: the workspace's change log says so.
+        using (ChangeScope.Begin(ChangeBy.You, "phone", "Pixel"))
+        {
+            done = done with { By = ChangeScope.ToJson() };
+        }
+        done = Delta.Agent.Picture.ItemCommand.FromJson(System.Text.Json.Nodes.JsonNode.Parse(done.ToJson().ToJsonString()))!;
         var first = applier.Apply(done);
         Assert.True(first.Ok, first.Error);
+        var logged = provider.GetRequiredService<ChangeLog>().List(new ChangeQuery("loop", $"{id}"))[0];
+        Assert.Equal((ChangeBy.You, "phone", "Pixel"), (logged.By, logged.Via, logged.Device));
+        Assert.Contains(logged.Changes.Single(c => c.Kind == "loop").Fields, f => f.Field == "Status");
         Assert.Equal(LoopStatus.Done, loops.Source(id)!.Loop.Status);
         loops.SetStatus(id, LoopStatus.Open);
         Assert.True(applier.Apply(done).Ok);

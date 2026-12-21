@@ -4,6 +4,7 @@ import { api, h, icon, button, toast, attempt, dialog, confirmDialog, field, aut
 import { workspaceName } from './loops.js';
 import * as seal from './seal.js';
 import { cardsNode } from './chat.js';
+import { openHistory } from './history.js';
 
 const KINDS = {
   flight: 'Flight', hotel: 'Hotel', car: 'Car rental', train: 'Train', bus: 'Bus', restaurant: 'Restaurant', event: 'Event',
@@ -256,7 +257,10 @@ async function editBooking(id) {
     title: adding ? 'Add a plan' : 'Change booking',
     wide: true,
     body,
-    left: adding ? [] : [{ label: 'Remove', icon: 'delete', kind: 'ghost danger-text', onclick: remove }],
+    left: adding ? [] : [{ label: 'Remove', icon: 'delete', kind: 'ghost danger-text', onclick: remove },
+      ...(b.key?.split(':').length === 3 ? [{ label: 'History', icon: 'history', kind: 'ghost', onclick: () => {
+        openHistory({ kind: 'booking', item: b.key.split(':')[2], name: b.title, place: b.key.split(':')[0], onchange: refresh });
+      } }] : [])],
     actions: [{ label: 'Cancel', kind: 'ghost', onclick: close => close() }, { label: adding ? 'Add' : 'Save', kind: 'primary', onclick: save }],
   });
 }

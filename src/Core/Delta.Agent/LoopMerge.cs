@@ -82,7 +82,7 @@ internal sealed class LoopMergeCheckConfiguration : IEntityTypeConfiguration<Loo
 /// Every pair judged is remembered. One the user separates was two tasks after all: that pair is never merged again.
 /// Runs shortly after loops are added (from any source) and every few minutes; the first run looks at every open loop.
 /// </summary>
-public sealed class LoopMerge : BackgroundService
+public sealed class LoopMerge : Job
 {
     private readonly Loops _loops;
     private readonly MemoryIndex _index;
@@ -164,6 +164,7 @@ public sealed class LoopMerge : BackgroundService
     /// <summary>Looks at the open loops not compared yet; returns how many were merged.</summary>
     public async Task<int> PassAsync(CancellationToken ct)
     {
+        using var pass = ChangeScope.Pass(nameof(LoopMerge), "Joining items that are the same");
         if (!_options.Engine)
         {
             return 0;  // Delta's process keeps no loops

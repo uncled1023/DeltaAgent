@@ -13,6 +13,7 @@ namespace Delta.Agent;
 /// </summary>
 [Index(nameof(Name), IsUnique = true)]
 [Index(nameof(MonarchAccountId), IsUnique = true)]
+[Logged("creditCard", "Credit card", nameof(Name), Quiet = [nameof(Learned), nameof(PromoBalance)])]
 public sealed partial class CreditCard : Fact
 {
     public long Id { get; set; }

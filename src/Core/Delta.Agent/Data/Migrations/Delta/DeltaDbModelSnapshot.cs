@@ -157,6 +157,19 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.ToTable("CachedRoutes");
                 });
 
+            modelBuilder.Entity("Delta.Agent.ChangeReason", b =>
+                {
+                    b.Property<string>("Group")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("MessageId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Group");
+
+                    b.ToTable("ChangeReasons");
+                });
+
             modelBuilder.Entity("Delta.Agent.ComputeRouteRule", b =>
                 {
                     b.Property<string>("Domain")
@@ -1354,6 +1367,85 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.HasKey("Day", "Kind");
 
                     b.ToTable("Briefs");
+                });
+
+            modelBuilder.Entity("Delta.Agent.StoredChange", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("After")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("At")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Before")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Device")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Group")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ItemId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Label")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ParentId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ParentKind")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("Undoes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Via")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Why")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.HasIndex("Group");
+
+                    b.HasIndex("Undoes");
+
+                    b.HasIndex("Kind", "ItemId");
+
+                    b.HasIndex("ParentKind", "ParentId");
+
+                    b.ToTable("Changes");
                 });
 
             modelBuilder.Entity("Delta.Agent.StoredContact", b =>

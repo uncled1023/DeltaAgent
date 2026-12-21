@@ -21,7 +21,7 @@ namespace Delta.Agent;
 /// </list>
 /// </remarks>
 public sealed class DetailIntake(PictureStore picture, Owners owners, WorkspaceHub hub, Suggestions suggestions, YouStore you,
-    IItemCommands commands, ILogger<DetailIntake> log) : BackgroundService
+    IItemCommands commands, ILogger<DetailIntake> log) : Job
 {
     public static readonly TimeSpan Every = TimeSpan.FromMinutes(2);
 

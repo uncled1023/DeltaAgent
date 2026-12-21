@@ -42,6 +42,7 @@ public enum ShoppingSource
 /// <summary>A shopping list item as kept (<see cref="Shopping"/>, an engine's); <see cref="ShoppingItem"/> is what's shown of it.</summary>
 [Index(nameof(Status), nameof(Key))]
 [EntityTypeConfiguration(typeof(StoredShoppingItemConfiguration))]
+[Logged("shopping", "Shopping item", nameof(Name))]
 public sealed class StoredShoppingItem
 {
     public long Id { get; set; }
@@ -79,6 +80,7 @@ internal sealed class StoredShoppingItemConfiguration : IEntityTypeConfiguration
 }
 
 /// <summary>A buy-again idea the user said not now to: it stays away until then.</summary>
+[Logged("shoppingDismissal", "Not to buy again yet", nameof(Key))]
 public sealed class ShoppingDismissal
 {
     [Key]

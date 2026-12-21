@@ -73,6 +73,7 @@ public sealed partial class ThreadStore(DeltaOptions options)
         lock (_gate)
         {
             using var db = Db();
+            using (ChangeScope.Unlogged())  // a copy in the change log would keep what's withheld
             using (var tx = db.Database.BeginTransaction())
             {
                 db.Messages.Where(m => m.Label == null).ExecuteUpdate(s => s.SetProperty(m => m.Label, everything));
@@ -110,6 +111,11 @@ public sealed partial class ThreadStore(DeltaOptions options)
                 // A fact taken from a withheld topic is nothing but it.
                 var facts = Refusing(db.ProfileFacts.Select(f => f.Label).Distinct().ToList());
                 withheld += db.ProfileFacts.Where(f => facts.Contains(f.Label)).ExecuteDelete();
+                // Nor is what the change log kept of them, whether or not they're still there. One that never said is everyone's.
+                var logged = Refusing(db.Changes.Where(c => c.Label != null).Select(c => c.Label).Distinct().ToList());
+                var unsaid = Refused(everything);
+                withheld += db.Changes.Where(c => c.Action != ChangeAction.Erased && (logged.Contains(c.Label)
+                    || (unsaid && c.Label == null && (c.Kind == "memory" || c.Kind == "fact")))).ExecuteDelete();
                 db.SaveChanges();
                 tx.Commit();
             }
@@ -122,6 +128,46 @@ public sealed partial class ThreadStore(DeltaOptions options)
         return withheld;
 
         List<string> Refusing(List<string?> labels) => [.. labels.Where(Refused).Select(l => l!)];
+    }
+
+    /// <summary>
+    /// The reply a chat turn's changes came with, so the change log can show what was asked (<see cref="ChangeReason"/>). Kept
+    /// whether or not the turn changed anything: what it changed may be in a workspace's database.
+    /// </summary>
+    public void Because(string group, long messageId)
+    {
+        if (options.Engine)
+        {
+            return;  // an engine answers no chat of its own
+        }
+        using var db = DeltaDb.Open(options);
+        db.ChangeReasons.Add(new ChangeReason { Group = group, MessageId = messageId });
+        db.SaveChanges();
+    }
+
+    /// <summary>What was asked in the turns these groups of changes came from, for those whose conversation is still kept.</summary>
+    public Dictionary<string, string> Asked(IReadOnlyCollection<string> groups)
+    {
+        var asked = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (options.Engine)
+        {
+            return asked;
+        }
+        Withhold();
+        using var db = DeltaDb.Open(options);
+        foreach (var reason in db.ChangeReasons.AsNoTracking().Where(r => groups.Contains(r.Group)).ToList())
+        {
+            var reply = db.Messages.AsNoTracking().FirstOrDefault(m => m.Id == reason.MessageId);
+            var question = reply is null ? null : db.Messages.AsNoTracking()
+                .Where(m => m.Id < reply.Id && m.Role == MessageRole.User && db.Topics.Any(t => t.Id == m.TopicId
+                    && t.Conversation == db.Topics.First(r => r.Id == reply.TopicId).Conversation))
+                .OrderByDescending(m => m.Id).FirstOrDefault();
+            if (question is not null)
+            {
+                asked[reason.Group] = Quarantine.Clip(question.Text, 300);
+            }
+        }
+        return asked;
     }
 
     /// <summary>

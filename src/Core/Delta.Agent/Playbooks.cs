@@ -37,6 +37,7 @@ public sealed record PlaybookStep(ActionKind Kind, string Title, JsonObject Payl
 public sealed record PlaybookConditions(bool RespectQuietHours = true, string[]? Days = null, bool AtHomeOnly = false);
 
 /// <summary>An event-driven or scheduled playbook (<see cref="LocalDb.Playbooks"/>). Works in both Open and Sealed workspaces.</summary>
+[Logged("playbook", "Playbook", nameof(Name), Quiet = [nameof(LastTriggered)])]
 public sealed class Playbook
 {
     public long Id { get; set; }
@@ -341,6 +342,7 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
     public async Task<PlaybookRun> ExecutePlaybookAsync(Playbook playbook, string triggerDetail, DateTimeOffset now, CancellationToken ct,
         IActionExecutor? overrideExecutor = null)
     {
+        using var pass = ChangeScope.Pass(nameof(PlaybookRunner), $"Playbook “{playbook.Name}”");
         var steps = playbook.Steps();
         var results = new List<string>();
         var anyFailed = false;
@@ -429,7 +431,7 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
 }
 
 /// <summary>Background runner that evaluates scheduled playbooks every 2 minutes.</summary>
-public sealed class PlaybookRunner(Playbooks playbooks, DeltaOptions options, ILogger<PlaybookRunner> log) : BackgroundService
+public sealed class PlaybookRunner(Playbooks playbooks, DeltaOptions options, ILogger<PlaybookRunner> log) : Job
 {
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
 
