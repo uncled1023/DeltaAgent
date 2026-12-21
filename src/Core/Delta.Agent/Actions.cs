@@ -11,7 +11,7 @@ namespace Delta.Agent;
 [JsonConverter(typeof(CamelCaseEnum<AutonomyTier>))]
 public enum AutonomyTier
 {
-    /// <summary>Tier 0: inform only (no pre-staged action).</summary>
+    /// <summary>Tier 0: inform only (nothing is staged; a playbook says what it would have done).</summary>
     Inform = 0,
 
     /// <summary>Tier 1: pre-stage the move and offer a 1-tap button.</summary>
@@ -159,6 +159,25 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
     public const int UpgradeCooldownDays = 30;
     public const int StaleActionHours = 48;
 
+    /// <summary>
+    /// The actions being done right now: one is done once, though "Send now" is tapped as its window runs out, or a button is
+    /// tapped twice.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, bool> _doing = [];
+
+    /// <summary>What a playbook's steps count toward: the playbook, whose own tier decides (<see cref="Playbook.Tier"/>).</summary>
+    public static string PlaybookPattern(long playbookId) => $"playbook:{playbookId}";
+
+    /// <summary>The playbook a pattern is for, if it's one's.</summary>
+    public static long? PlaybookOf(string patternKey) =>
+        patternKey.Split(':') is ["playbook", var id, ..] && long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    /// <summary>
+    /// Whether the user sets how far Delta may go for a pattern on its own: not a playbook's (its own tier), nor a message's
+    /// (who Delta may message, <see cref="SendAllowlist"/>).
+    /// </summary>
+    public static bool HasOwnTier(string patternKey) => PlaybookOf(patternKey) is null && !patternKey.StartsWith("send:", StringComparison.Ordinal);
+
     /// <summary>Action kinds that can safely graduate to Tier 2 (Act &amp; Notify w/ Undo) or Tier 3 (Autonomous) without send allowlists.</summary>
     public static bool IsSafeNonMessaging(ActionKind kind) => kind is not (ActionKind.SendEmail or ActionKind.SendText);
 
@@ -176,8 +195,21 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
         return [.. db.AutonomyPolicies.AsNoTracking().OrderBy(p => p.PatternKey)];
     }
 
-    /// <summary>Explicitly sets a pattern's autonomy tier (called only on user approval or Settings edit).</summary>
-    public AutonomyPolicy SetTier(string patternKey, AutonomyTier tier) => ApplyUpgradeInDb(options, patternKey, tier);
+    /// <summary>Sets a pattern's autonomy tier by hand. An upgrade still on offer for it is answered by that.</summary>
+    public AutonomyPolicy SetTier(string patternKey, AutonomyTier tier)
+    {
+        var row = ApplyUpgradeInDb(options, patternKey, tier);
+        suggestions?.WithdrawAutonomyUpgrade(patternKey);
+        return row;
+    }
+
+    /// <summary>Forgets what's been learned about a pattern: it's back to asking first, counting from nothing.</summary>
+    public bool Forget(string patternKey)
+    {
+        suggestions?.WithdrawAutonomyUpgrade(patternKey);
+        using var db = LocalDb.Open(options);
+        return db.AutonomyPolicies.Where(p => p.PatternKey == patternKey).ExecuteDelete() == 1;
+    }
 
     /// <summary>Applies an approved autonomy tier upgrade directly in <see cref="LocalDb"/> (used by <see cref="Suggestions.Decide"/>).</summary>
     public static AutonomyPolicy ApplyUpgradeInDb(DeltaOptions options, string patternKey, AutonomyTier tier)
@@ -193,6 +225,10 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
         row.Tier = tier;
         row.ConsecutiveApprovals = 0;
         row.Updated = now;
+        if (PlaybookOf(patternKey) is { } playbook && db.Playbooks.Find(playbook) is { } pb)
+        {
+            pb.Tier = tier;
+        }
         db.SaveChanges();
         return row;
     }
@@ -276,7 +312,41 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
     /// Approves and executes a staged or pending-send action, increments consecutive approvals for its pattern, and proposes
     /// an autonomy upgrade via <see cref="Suggestions"/> once 4 consecutive approvals (0 undos) are reached.
     /// </summary>
-    public async Task<ActionExecutionResult> ApproveAsync(long id, string via, CancellationToken ct, IActionExecutor? overrideExecutor = null)
+    public Task<ActionExecutionResult> ApproveAsync(long id, string via, CancellationToken ct, IActionExecutor? overrideExecutor = null) =>
+        OnceAsync(id, () => ApproveOnceAsync(id, via, ct, overrideExecutor));
+
+    /// <summary>Runs <paramref name="work"/> on an action, unless something else is already at it.</summary>
+    private async Task<ActionExecutionResult> OnceAsync(long id, Func<Task<ActionExecutionResult>> work)
+    {
+        if (!_doing.TryAdd(id, true))
+        {
+            return new ActionExecutionResult(false, "It's being done right now.");
+        }
+        try
+        {
+            return await work();
+        }
+        finally
+        {
+            _doing.TryRemove(id, out _);
+        }
+    }
+
+    /// <summary>What a step came to; one that breaks (a bad address, Home Assistant out of touch) failed, and says why.</summary>
+    private async Task<ActionExecutionResult> TryAsync(ProposedAction action, Func<Task<ActionExecutionResult>> work)
+    {
+        try
+        {
+            return await work();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log?.LogWarning(ex, "Action {Id} ({Kind}) broke.", action.Id, action.ActionKind);
+            return new ActionExecutionResult(false, $"It didn't work: {ex.Message}");
+        }
+    }
+
+    private async Task<ActionExecutionResult> ApproveOnceAsync(long id, string via, CancellationToken ct, IActionExecutor? overrideExecutor)
     {
         var action = Get(id);
         if (action is null || action.Status is not (ActionStatus.Staged or ActionStatus.PendingSend))
@@ -287,7 +357,7 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
         using var pass = ChangeScope.Pass(nameof(ActionDispatcher), $"Action “{action.Title}”");
         var exec = overrideExecutor ?? executor;
         var result = exec is not null
-            ? await exec.ExecuteAsync(action, ct)
+            ? await TryAsync(action, () => exec.ExecuteAsync(action, ct))
             : new ActionExecutionResult(true, $"Approved {action.Title}.", action.UndoPayloadJson);
 
         if (!result.Ok)
@@ -318,13 +388,19 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
     /// Executes an action directly under Tier 2 (Act &amp; Notify w/ Undo) or Tier 3 (Autonomous), without incrementing manual
     /// approval counts. Pushes a notification with an Undo button when Tier 2.
     /// </summary>
-    public async Task<ActionExecutionResult> ExecuteAutonomousAsync(ProposedAction action, AutonomyTier tier, CancellationToken ct,
-        IActionExecutor? overrideExecutor = null)
+    public Task<ActionExecutionResult> ExecuteAutonomousAsync(ProposedAction action, AutonomyTier tier, CancellationToken ct,
+        IActionExecutor? overrideExecutor = null) => OnceAsync(action.Id, () => ExecuteOnceAsync(action, tier, ct, overrideExecutor));
+
+    private async Task<ActionExecutionResult> ExecuteOnceAsync(ProposedAction action, AutonomyTier tier, CancellationToken ct, IActionExecutor? overrideExecutor)
     {
+        if (Get(action.Id) is not { Status: ActionStatus.Staged or ActionStatus.PendingSend })
+        {
+            return new ActionExecutionResult(false, "It's been decided already.");
+        }
         using var pass = ChangeScope.Pass(nameof(ActionDispatcher), $"Action “{action.Title}”");
         var exec = overrideExecutor ?? executor;
         var result = exec is not null
-            ? await exec.ExecuteAsync(action, ct)
+            ? await TryAsync(action, () => exec.ExecuteAsync(action, ct))
             : new ActionExecutionResult(true, $"Executed {action.Title}.", action.UndoPayloadJson);
 
         var now = DateTimeOffset.Now;
@@ -356,8 +432,14 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
         return result;
     }
 
-    /// <summary>Undoes a previously executed action, resets consecutive approvals, and immediately downgrades Tier 2/3 to Stage.</summary>
-    public async Task<ActionExecutionResult> UndoAsync(long id, string via, CancellationToken ct, IActionExecutor? overrideExecutor = null)
+    /// <summary>
+    /// Undoes a previously executed action, resets consecutive approvals, and immediately downgrades Tier 2/3 to Stage. One
+    /// that couldn't be undone stays done, saying why (and still counts against doing it by itself: the user didn't want it).
+    /// </summary>
+    public Task<ActionExecutionResult> UndoAsync(long id, string via, CancellationToken ct, IActionExecutor? overrideExecutor = null) =>
+        OnceAsync(id, () => UndoOnceAsync(id, via, ct, overrideExecutor));
+
+    private async Task<ActionExecutionResult> UndoOnceAsync(long id, string via, CancellationToken ct, IActionExecutor? overrideExecutor)
     {
         var action = Get(id);
         if (action is null || action.Status != ActionStatus.Executed)
@@ -367,14 +449,17 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
 
         var exec = overrideExecutor ?? executor;
         var result = exec is not null
-            ? await exec.UndoAsync(action, ct)
+            ? await TryAsync(action, () => exec.UndoAsync(action, ct))
             : new ActionExecutionResult(true, $"Undid {action.Title}.");
 
         var now = DateTimeOffset.Now;
         UpdateAction(id, a =>
         {
-            a.Status = ActionStatus.Undone;
-            a.DecidedAt = now;
+            if (result.Ok)
+            {
+                a.Status = ActionStatus.Undone;
+                a.DecidedAt = now;
+            }
             a.ResultNote = result.Message;
         });
 
@@ -387,7 +472,7 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
     public bool DismissOrCancel(long id, string via)
     {
         var action = Get(id);
-        if (action is null || action.Status is not (ActionStatus.Staged or ActionStatus.PendingSend))
+        if (action is null || action.Status is not (ActionStatus.Staged or ActionStatus.PendingSend) || _doing.ContainsKey(id))
         {
             return false;
         }
@@ -399,6 +484,10 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
             a.DecidedAt = now;
             a.ResultNote = wasPendingSend ? "Cancelled during 60s window." : "Dismissed.";
         });
+        if (wasPendingSend)
+        {
+            MailOutbox.LogCancelled(options, action);
+        }
         DowngradeOnNegativeSignal(action.PatternKey, isUndo: wasPendingSend, now);
         feedback.Record(FeedbackKind.Action, id.ToString(CultureInfo.InvariantCulture),
             wasPendingSend ? FeedbackSignal.Undo : FeedbackSignal.Dismiss, $"{action.PatternKey}: {action.Title}", via);
@@ -423,7 +512,7 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
             {
                 dispatched++;
             }
-            else
+            else if (Get(action.Id)?.Status == ActionStatus.PendingSend && !_doing.ContainsKey(action.Id))
             {
                 // Avoid infinite retry loops on failed sends: mark Dismissed with failure note.
                 UpdateAction(action.Id, a => { a.Status = ActionStatus.Dismissed; a.DecidedAt = now; a.ResultNote = $"Failed: {result.Message}"; });
@@ -434,15 +523,33 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
     }
 
     /// <summary>
+    /// What Delta does about fresh findings, as far as the user lets it (<see cref="AutonomyPolicy"/>): stages the move and
+    /// waits for a tap, or does it, saying so (<see cref="AutonomyTier.ActAndNotify"/>) or not
+    /// (<see cref="AutonomyTier.Autonomous"/>). One that fails stays staged, with why. Messages always wait.
+    /// </summary>
+    public async Task<List<ProposedAction>> ForInsightsAsync(IReadOnlyList<StoredInsight> fresh, CancellationToken ct, IActionExecutor? overrideExecutor = null)
+    {
+        var staged = StageForInsights(fresh);
+        foreach (var action in staged.Where(a => IsSafeNonMessaging(a.ActionKind)))
+        {
+            if (Policy(action.PatternKey).Tier is var tier and (AutonomyTier.ActAndNotify or AutonomyTier.Autonomous))
+            {
+                await ExecuteAutonomousAsync(action, tier, ct, overrideExecutor);
+            }
+        }
+        return staged;
+    }
+
+    /// <summary>
     /// Stages concrete 1-tap actions for fresh actionable Watchtower / Specialist insights (lights left on, unlocked door,
-    /// unanswered message drafts, travel buffers, and bill/pickup reminders).
+    /// unanswered message drafts, travel time, and bill/pickup reminders), except those the user only wants to hear about.
     /// </summary>
     public List<ProposedAction> StageForInsights(IReadOnlyList<StoredInsight> fresh)
     {
         var staged = new List<ProposedAction>();
         foreach (var insight in fresh)
         {
-            if (BuildInsightAction(insight) is not { } spec)
+            if (BuildInsightAction(insight, TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone)) is not { } spec || Policy(spec.PatternKey).Tier == AutonomyTier.Inform)
             {
                 continue;
             }
@@ -454,7 +561,9 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
     }
 
     /// <summary>Maps an actionable insight to its default 1-tap <see cref="ProposedAction"/> spec, or null if inform-only.</summary>
-    public static (string Key, string PatternKey, string Title, string Summary, ActionKind Kind, string PayloadJson, string? UndoPayloadJson)? BuildInsightAction(StoredInsight insight)
+    /// <param name="zone">The user's time zone (a calendar block's times are in it).</param>
+    public static (string Key, string PatternKey, string Title, string Summary, ActionKind Kind, string PayloadJson, string? UndoPayloadJson)? BuildInsightAction(
+        StoredInsight insight, TimeZoneInfo? zone = null)
     {
         var kind = insight.Kind;
         return kind switch
@@ -468,13 +577,24 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
                 new JsonObject { ["command"] = "turn off the lights" }.ToJsonString(),
                 new JsonObject { ["command"] = "turn on the lights" }.ToJsonString()),
 
-            InsightKind.HomeOpen => (
+            // "Front door is unlocked", "Garage is open": what to do about it, by the thing's own name. No undo: a button in a
+            // notification never unlocks or opens the house.
+            InsightKind.HomeOpen when Named(insight.Title, " is unlocked") is { } door => (
                 $"insight:{insight.Id}:lockDoor",
                 "ha:lockDoor",
-                "Lock door",
+                $"Lock {door}",
                 insight.Title,
                 ActionKind.HomeControl,
-                new JsonObject { ["command"] = $"lock {insight.Title}" }.ToJsonString(),
+                new JsonObject { ["command"] = $"lock {door}" }.ToJsonString(),
+                null),
+
+            InsightKind.HomeOpen when Named(insight.Title, " is open") is { } gate => (
+                $"insight:{insight.Id}:close",
+                "ha:closeWhenOpen",
+                $"Close {gate}",
+                insight.Title,
+                ActionKind.HomeControl,
+                new JsonObject { ["command"] = $"close {gate}" }.ToJsonString(),
                 null),
 
             InsightKind.UnansweredText or InsightKind.ColdThread or InsightKind.TheirNeed when !string.IsNullOrWhiteSpace(insight.Person) => (
@@ -492,7 +612,8 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
                 }.ToJsonString(),
                 null),
 
-            InsightKind.TravelTime or InsightKind.ScheduleConflict => (
+            // The drive between two plans, right after the first. (A clash has no time to block.)
+            InsightKind.TravelTime when Watchtower.DriveOf(insight) is { } drive => (
                 $"insight:{insight.Id}:calBlock",
                 "cal:travelBuffer",
                 "Add calendar block",
@@ -501,8 +622,9 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
                 new JsonObject
                 {
                     ["sourceKey"] = $"insight:{insight.Id}",
-                    ["title"] = $"Buffer: {Quarantine.Clip(insight.Title, 80)}",
-                    ["durationMinutes"] = 30,
+                    ["title"] = Quarantine.Clip(drive.Title, 80),
+                    ["start"] = TimeZoneInfo.ConvertTime(drive.Start, zone ?? TimeZoneInfo.Local).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                    ["durationMinutes"] = drive.Minutes,
                 }.ToJsonString(),
                 new JsonObject { ["sourceKey"] = $"insight:{insight.Id}" }.ToJsonString()),
 
@@ -521,6 +643,9 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
 
             _ => null,
         };
+
+        static string? Named(string title, string state) =>
+            title.EndsWith(state, StringComparison.Ordinal) && title.Length > state.Length ? title[..^state.Length] : null;
     }
 
     private void RecordApprovalAndMaybeProposeUpgrade(ProposedAction action, DateTimeOffset now)
@@ -534,7 +659,16 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
                 row = new AutonomyPolicy { PatternKey = action.PatternKey, Tier = AutonomyTier.Stage };
                 db.AutonomyPolicies.Add(row);
             }
-            row.ConsecutiveApprovals++;
+            if (PlaybookOf(action.PatternKey) is { } playbook)
+            {
+                // The playbook's own tier is the one there is, and a run counts once: its first step.
+                row.Tier = db.Playbooks.Find(playbook)?.Tier ?? row.Tier;
+                row.ConsecutiveApprovals += action.Key.StartsWith($"playbook:{playbook}:0:", StringComparison.Ordinal) ? 1 : 0;
+            }
+            else
+            {
+                row.ConsecutiveApprovals++;
+            }
             row.Updated = now;
             db.SaveChanges();
             policy = row;
@@ -596,6 +730,10 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
         {
             row.Tier = AutonomyTier.Stage;
         }
+        if (PlaybookOf(patternKey) is { } playbook && db.Playbooks.Find(playbook) is { Tier: > AutonomyTier.Stage } pb)
+        {
+            pb.Tier = AutonomyTier.Stage;
+        }
         row.Updated = now;
         db.SaveChanges();
     }
@@ -631,7 +769,7 @@ public sealed class LocalActionExecutor(Func<DeltaTools> tools, Func<MailOutbox?
         using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(action.PayloadJson) ? "{}" : action.PayloadJson);
         var p = doc.RootElement;
         string Str(string name) => p.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() ?? "" : "";
-        int Int(string name, int fallback) => p.TryGetProperty(name, out var el) && el.TryGetInt32(out var v) ? v : fallback;
+        int Int(string name, int fallback) => p.TryGetProperty(name, out var el) && int.TryParse(el.ToString(), CultureInfo.InvariantCulture, out var v) ? v : fallback;
 
         switch (action.ActionKind)
         {

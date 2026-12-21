@@ -541,6 +541,7 @@ var api = app.MapGroup("/api").AddEndpointFilter(async (context, next) =>
 EngineApi.Map(api, options);
 // Delta's own habits and routines (its chat's actions: the alarms it sets), apart from any workspace's.
 EngineApi.MapHabits(api.MapGroup("/delta"));
+ActionsApi.Map(api.MapGroup("/delta"));
 // What changed in Delta's own database, and what was asked in the chats behind any of it (Changes/ChangesApi.cs).
 ChangesApi.Map(api.MapGroup("/delta"));
 ChangesApi.MapAsked(api);

@@ -95,12 +95,16 @@ public sealed class Phase3ActionsTests : IDisposable
         var fresh = insights.Report([InsightKind.HomeAwayLights, InsightKind.TravelTime],
         [
             new Insight("lights:1", InsightKind.HomeAwayLights, InsightSeverity.Soon, "Porch light on while away", "Nobody home"),
-            new Insight("travel:1", InsightKind.TravelTime, InsightSeverity.Soon, "15 min between downtown and airport", "Tight gap"),
+            new Insight("tight:standup@1797870600|airport", InsightKind.TravelTime, InsightSeverity.Soon, "Not enough time to get to Airport",
+                "Standup ends 8:30 AM and Airport starts 8:45 AM (15 min between), but it's about 40 min from Downtown to Airport."),
         ]);
         var stagedFromInsights = actions.StageForInsights(fresh);
         Assert.Equal(2, stagedFromInsights.Count);
         Assert.Contains(stagedFromInsights, a => a.PatternKey == "ha:lightsOffWhenEmpty");
-        Assert.Contains(stagedFromInsights, a => a.PatternKey == "cal:travelBuffer");
+        // The drive, right after the first plan ends, for as long as it takes.
+        var drive = Assert.Single(stagedFromInsights, a => a.PatternKey == "cal:travelBuffer");
+        var block = JsonNode.Parse(drive.PayloadJson)!;
+        Assert.Equal(("Drive to Airport", "2026-12-21 08:30", 40), ((string?)block["title"], (string?)block["start"], (int?)block["durationMinutes"]));
     }
 
     // ---- 3.2 Event-Driven Playbooks & Sealed Workspace Support ----------------------------------------------

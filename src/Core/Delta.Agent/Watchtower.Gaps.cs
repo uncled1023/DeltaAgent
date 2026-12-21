@@ -123,6 +123,19 @@ public sealed partial class Watchtower
         return found;
     }
 
+    /// <summary>The drive a <see cref="TooTight"/> finding is about, to put on the calendar: when the first plan ends, and how long it takes.</summary>
+    public static (string Title, DateTimeOffset Start, int Minutes)? DriveOf(StoredInsight insight) =>
+        TightKeyRegex().Match(insight.Key) is { Success: true } key && DriveRegex().Match(insight.Detail) is { Success: true } drive
+        && long.TryParse(key.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var ends)
+        && int.TryParse(drive.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes)
+            ? ($"Drive to {insight.Title.Replace("Not enough time to get to ", "", StringComparison.Ordinal)}", DateTimeOffset.FromUnixTimeSeconds(ends), minutes) : null;
+
+    [GeneratedRegex(@"^tight:[^|]*@(\d+)\|")]
+    private static partial Regex TightKeyRegex();
+
+    [GeneratedRegex(@"it's about (\d+) min from ")]
+    private static partial Regex DriveRegex();
+
     /// <summary>
     /// Someone's usual need coming up (<see cref="People.FindNeedsAsync"/>): from <c>lead + 2</c> days before the next date of the
     /// event it comes before, or 3 days either side of when it's due on its rhythm (the last ask plus the usual gap). Not when

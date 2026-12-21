@@ -1432,6 +1432,10 @@ namespace Delta.Agent.Data.Migrations.Engine
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Occurrence")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("PlaybookId")
                         .HasColumnType("INTEGER");
 
@@ -1452,6 +1456,8 @@ namespace Delta.Agent.Data.Migrations.Engine
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PlaybookId", "Occurrence");
 
                     b.HasIndex("PlaybookId", "TriggeredAt");
 

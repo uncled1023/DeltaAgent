@@ -93,6 +93,7 @@ public sealed class Playbook
 
 /// <summary>Audit log of a <see cref="Playbook"/> execution (<see cref="LocalDb.PlaybookRuns"/>).</summary>
 [Microsoft.EntityFrameworkCore.Index(nameof(PlaybookId), nameof(TriggeredAt))]
+[Microsoft.EntityFrameworkCore.Index(nameof(PlaybookId), nameof(Occurrence))]
 public sealed class PlaybookRun
 {
     public long Id { get; set; }
@@ -102,6 +103,12 @@ public sealed class PlaybookRun
     public DateTimeOffset TriggeredAt { get; set; }
 
     public string TriggerDetail { get; set; } = "";
+
+    /// <summary>
+    /// What it ran for, once: the event, the flight, the time the door was unlocked (<see cref="PlaybookSignal.Occurrence"/>).
+    /// Empty for one run by hand.
+    /// </summary>
+    public string Occurrence { get; set; } = "";
 
     public string Status { get; set; } = "done";
 
@@ -114,20 +121,22 @@ public sealed class PlaybookRun
 /// Works identically in both Open and Sealed workspaces; outbound messaging steps (<see cref="ActionKind.SendEmail"/> /
 /// <see cref="ActionKind.SendText"/>) are strictly refused in Sealed workspaces.
 /// </summary>
-public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox? mailOutbox = null, ILogger<Playbooks>? log = null)
+public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox? mailOutbox = null, ILogger<Playbooks>? log = null, Outbox? outbox = null)
 {
+    private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
+
     public Playbook Create(string name, string description, PlaybookTriggerKind triggerKind, string triggerConfigJson,
-        IReadOnlyList<PlaybookStep> steps, AutonomyTier tier = AutonomyTier.Stage, PlaybookConditions? conditions = null, int cooldownMinutes = 60)
+        IReadOnlyList<PlaybookStep> steps, AutonomyTier tier = AutonomyTier.Stage, PlaybookConditions? conditions = null, int cooldownMinutes = 60, bool enabled = true)
     {
         var row = new Playbook
         {
             Name = name.Trim(),
             Description = description.Trim(),
-            Enabled = true,
+            Enabled = enabled,
             TriggerKind = triggerKind,
-            TriggerConfigJson = string.IsNullOrWhiteSpace(triggerConfigJson) ? "{}" : triggerConfigJson,
+            TriggerConfigJson = PlaybookForm.Tidy(triggerKind, triggerConfigJson),
             ConditionsJson = JsonSerializer.Serialize(conditions ?? new PlaybookConditions(), JsonSerializerOptions.Web),
-            StepsJson = JsonSerializer.Serialize(steps, JsonSerializerOptions.Web),
+            StepsJson = JsonSerializer.Serialize(PlaybookForm.Tidy(steps), JsonSerializerOptions.Web),
             Tier = tier,
             CooldownMinutes = Math.Clamp(cooldownMinutes, 1, 10080),
             Created = DateTimeOffset.Now,
@@ -153,7 +162,8 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
     }
 
     public bool Update(long id, string? name = null, string? description = null, bool? enabled = null, AutonomyTier? tier = null,
-        string? triggerConfigJson = null, IReadOnlyList<PlaybookStep>? steps = null, int? cooldownMinutes = null)
+        string? triggerConfigJson = null, IReadOnlyList<PlaybookStep>? steps = null, int? cooldownMinutes = null,
+        PlaybookTriggerKind? triggerKind = null, PlaybookConditions? conditions = null)
     {
         using var db = LocalDb.Open(options);
         if (db.Playbooks.FirstOrDefault(p => p.Id == id && !p.Removed) is not { } row)
@@ -172,17 +182,29 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
         {
             row.Enabled = e;
         }
-        if (tier is { } t)
+        if (tier is { } t && t != row.Tier)
         {
             row.Tier = t;
+            if (db.AutonomyPolicies.Find(Actions.PlaybookPattern(id)) is { } count)
+            {
+                (count.Tier, count.ConsecutiveApprovals) = (t, 0);  // counting toward the next from here
+            }
+        }
+        if (triggerKind is { } kind)
+        {
+            row.TriggerKind = kind;
+        }
+        if (conditions is not null)
+        {
+            row.ConditionsJson = JsonSerializer.Serialize(conditions, JsonSerializerOptions.Web);
         }
         if (triggerConfigJson is { Length: > 0 })
         {
-            row.TriggerConfigJson = triggerConfigJson;
+            row.TriggerConfigJson = PlaybookForm.Tidy(triggerKind ?? row.TriggerKind, triggerConfigJson);
         }
         if (steps is not null)
         {
-            row.StepsJson = JsonSerializer.Serialize(steps, JsonSerializerOptions.Web);
+            row.StepsJson = JsonSerializer.Serialize(PlaybookForm.Tidy(steps), JsonSerializerOptions.Web);
         }
         if (cooldownMinutes is { } cd)
         {
@@ -205,6 +227,14 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
             .Where(r => playbookId == null || r.PlaybookId == playbookId)
             .OrderByDescending(r => r.Id)
             .Take(max)];
+    }
+
+    /// <summary>Each playbook's latest run.</summary>
+    public Dictionary<long, PlaybookRun> LastRuns()
+    {
+        using var db = LocalDb.Open(options);
+        var latest = db.PlaybookRuns.GroupBy(r => r.PlaybookId).Select(g => g.Max(r => r.Id));
+        return db.PlaybookRuns.AsNoTracking().Where(r => latest.Contains(r.Id)).ToDictionary(r => r.PlaybookId);
     }
 
     /// <summary>Checks cooldown, quiet hours, and day-of-week conditions for <paramref name="playbook"/>.</summary>
@@ -292,21 +322,24 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
             using var doc = JsonDocument.Parse(playbook.TriggerConfigJson);
             var cfg = doc.RootElement;
             string Cfg(string name) => cfg.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() ?? "" : "";
-            int CfgInt(string name, int fallback) => cfg.TryGetProperty(name, out var el) && el.TryGetInt32(out var v) ? v : fallback;
+            int CfgInt(string name, int fallback) => cfg.TryGetProperty(name, out var el) && int.TryParse(el.ToString(), CultureInfo.InvariantCulture, out var v) ? v : fallback;
+            bool CfgOn(string name) => cfg.TryGetProperty(name, out var el) && (el.ValueKind == JsonValueKind.True || Cfg(name).Equals("true", StringComparison.OrdinalIgnoreCase));
             string Sig(string name) => signal.TryGetValue(name, out var v) ? v : "";
 
             return kind switch
             {
                 PlaybookTriggerKind.Presence => Cfg("event").Equals(Sig("event"), StringComparison.OrdinalIgnoreCase)
+                    && (Cfg("person").Length == 0 || Sig("person").Length == 0 || Cfg("person").Equals(Sig("person"), StringComparison.OrdinalIgnoreCase))
                     && (!int.TryParse(Sig("minutes"), out var mins) || mins >= CfgInt("minutes", 0)),
 
-                PlaybookTriggerKind.HomeState => (Cfg("entity").Length == 0 || Sig("entity").Contains(Cfg("entity"), StringComparison.OrdinalIgnoreCase))
+                PlaybookTriggerKind.HomeState => (Cfg("entity").Length == 0 || Sig("entity").Contains(Cfg("entity"), StringComparison.OrdinalIgnoreCase)
+                        || Sig("name").Contains(Cfg("entity"), StringComparison.OrdinalIgnoreCase))
                     && (Cfg("state").Length == 0 || Cfg("state").Equals(Sig("state"), StringComparison.OrdinalIgnoreCase))
                     && (!int.TryParse(Sig("minutes"), out var mins) || mins >= CfgInt("minutes", 0)),
 
                 PlaybookTriggerKind.FlightChange => int.TryParse(Sig("delayMinutes"), out var delay)
                     && delay >= CfgInt("minDelayMinutes", 30)
-                    || (Cfg("cancelled").Equals("true", StringComparison.OrdinalIgnoreCase) && Sig("cancelled").Equals("true", StringComparison.OrdinalIgnoreCase)),
+                    || (CfgOn("cancelled") && Sig("cancelled").Equals("true", StringComparison.OrdinalIgnoreCase)),
 
                 PlaybookTriggerKind.BeforeEvent => (Cfg("titleContains").Length == 0 || Sig("title").Contains(Cfg("titleContains"), StringComparison.OrdinalIgnoreCase))
                     && int.TryParse(Sig("minutesUntil"), out var until)
@@ -325,27 +358,52 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
 
     /// <summary>Evaluates all matching playbooks for an incoming event signal and executes or stages their steps.</summary>
     public async Task<List<PlaybookRun>> FireEventAsync(PlaybookTriggerKind kind, IReadOnlyDictionary<string, string> signal,
-        DateTimeOffset now, CancellationToken ct, bool atHome = true, IActionExecutor? overrideExecutor = null)
+        DateTimeOffset now, CancellationToken ct, bool atHome = true, IActionExecutor? overrideExecutor = null, string occurrence = "", string? detail = null)
     {
         var runs = new List<PlaybookRun>();
         foreach (var pb in All())
         {
-            if (MatchesEvent(pb, kind, signal) && CanFire(pb, now, atHome))
+            if (MatchesEvent(pb, kind, signal) && CanFire(pb, now, atHome) && !RanFor(pb.Id, occurrence))
             {
-                runs.Add(await ExecutePlaybookAsync(pb, $"{kind.Name()}: {string.Join(", ", signal.Select(kv => $"{kv.Key}={kv.Value}"))}", now, ct, overrideExecutor));
+                DateTimeOffset? starts = signal.TryGetValue("starts", out var s)
+                    && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : null;
+                runs.Add(await ExecutePlaybookAsync(pb, detail ?? $"{kind.Name()}: {string.Join(", ", signal.Select(kv => $"{kv.Key}={kv.Value}"))}",
+                    now, ct, overrideExecutor, occurrence, starts));
             }
         }
         return runs;
     }
 
+    /// <summary>Whether it already ran for this (one event, one flight, one time the door was left unlocked).</summary>
+    public bool RanFor(long playbookId, string occurrence)
+    {
+        if (occurrence.Length == 0)
+        {
+            return false;
+        }
+        using var db = LocalDb.Open(options);
+        return db.PlaybookRuns.Any(r => r.PlaybookId == playbookId && r.Occurrence == occurrence);
+    }
+
     /// <summary>Executes or stages all steps of one <see cref="Playbook"/> according to its autonomy tier and workspace boundaries.</summary>
+    /// <param name="occurrence">What it runs for, so it does once (<see cref="PlaybookRun.Occurrence"/>).</param>
+    /// <param name="starts">When the event it's for starts: a calendar block without a time of its own ends there.</param>
     public async Task<PlaybookRun> ExecutePlaybookAsync(Playbook playbook, string triggerDetail, DateTimeOffset now, CancellationToken ct,
-        IActionExecutor? overrideExecutor = null)
+        IActionExecutor? overrideExecutor = null, string occurrence = "", DateTimeOffset? starts = null)
     {
         using var pass = ChangeScope.Pass(nameof(PlaybookRunner), $"Playbook “{playbook.Name}”");
         var steps = playbook.Steps();
         var results = new List<string>();
         var anyFailed = false;
+
+        if (playbook.Tier == AutonomyTier.Inform)
+        {
+            // Only told: what it would have done is said, and nothing waits for a tap.
+            outbox?.Add(NotificationKind.Nudge, playbook.Name, $"{Quarantine.Clip(triggerDetail, 200)}. {string.Join("; ", steps.Select(s => s.Title))}?",
+                $"delta-playbook-{playbook.Id}-{now.ToUnixTimeSeconds()}");
+            results.Add("Told you, nothing done");
+            steps = [];
+        }
 
         for (var i = 0; i < steps.Count; i++)
         {
@@ -361,7 +419,7 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
             }
 
             var key = $"playbook:{playbook.Id}:{i}:{now:yyyyMMddHHmm}";
-            var patternKey = $"playbook:{playbook.Id}:{step.Kind.Name()}";
+            var patternKey = Actions.PlaybookPattern(playbook.Id);
 
             if (isOutbound && playbook.Tier == AutonomyTier.Autonomous)
             {
@@ -386,8 +444,14 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
                 continue;
             }
 
+            var payload = (JsonObject)step.Payload.DeepClone();
+            if (step.Kind == ActionKind.CalendarBlock && starts is { } until && string.IsNullOrWhiteSpace((string?)payload["start"]))
+            {
+                var minutes = int.TryParse(PlaybookForm.Text(payload, "durationMinutes"), CultureInfo.InvariantCulture, out var m) ? m : 30;
+                payload["start"] = TimeZoneInfo.ConvertTime(until, _zone).AddMinutes(-minutes).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            }
             var staged = actions.Stage(key, patternKey, step.Title, $"{playbook.Name}: {triggerDetail}", step.Kind,
-                step.Payload.ToJsonString(), undoPayloadJson: step.UndoPayload?.ToJsonString(), at: now);
+                payload.ToJsonString(), undoPayloadJson: step.UndoPayload?.ToJsonString(), at: now);
 
             if (playbook.Tier == AutonomyTier.Stage || isOutbound)
             {
@@ -406,6 +470,7 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
             PlaybookId = playbook.Id,
             TriggeredAt = now,
             TriggerDetail = Quarantine.Clip(triggerDetail, 300),
+            Occurrence = occurrence,
             Status = anyFailed ? "partial" : "done",
             Result = string.Join(" | ", results),
         };
@@ -427,35 +492,5 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
             return false;
         }
         return start <= end ? time >= start && time < end : time >= start || time < end;
-    }
-}
-
-/// <summary>Background runner that evaluates scheduled playbooks every 2 minutes.</summary>
-public sealed class PlaybookRunner(Playbooks playbooks, DeltaOptions options, ILogger<PlaybookRunner> log) : Job
-{
-    private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                var now = TimeZoneInfo.ConvertTime(DateTimeOffset.Now, _zone);
-                foreach (var pb in playbooks.All().Where(p => p.TriggerKind == PlaybookTriggerKind.Schedule))
-                {
-                    if (Playbooks.MatchesSchedule(pb, now.DateTime) && playbooks.CanFire(pb, now))
-                    {
-                        await playbooks.ExecutePlaybookAsync(pb, $"schedule {now:HH:mm}", now, stoppingToken);
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogWarning(ex, "Playbook schedule pass failed.");
-            }
-            await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken);
-        }
     }
 }

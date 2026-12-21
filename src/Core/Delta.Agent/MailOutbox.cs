@@ -128,14 +128,33 @@ public sealed class MailOutbox(DeltaOptions options, Actions actions, Outbox out
         return [.. db.SendAllowlist.AsNoTracking().OrderBy(a => a.ContactName).ThenBy(a => a.RuleKey)];
     }
 
-    public bool RevokeAllow(long id)
+    /// <summary>Changes one that's allowed: off for now, how many a day, or where it goes.</summary>
+    public bool ChangeAllowed(long id, bool? enabled, int? maxPerDay, string? recipient)
     {
         if (!options.Engine)
         {
             return false;
         }
         using var db = EngineDb.Open(options);
-        return db.SendAllowlist.Where(a => a.Id == id).ExecuteUpdate(s => s.SetProperty(x => x.Enabled, false)) == 1;
+        if (db.SendAllowlist.Find(id) is not { } row)
+        {
+            return false;
+        }
+        row.Enabled = enabled ?? row.Enabled;
+        row.MaxPerDay = maxPerDay is { } max ? Math.Clamp(max, 1, 20) : row.MaxPerDay;
+        row.Recipient = recipient?.Trim() is { Length: > 0 } to ? to : row.Recipient;
+        db.SaveChanges();
+        return true;
+    }
+
+    public bool RemoveAllowed(long id)
+    {
+        if (!options.Engine)
+        {
+            return false;
+        }
+        using var db = EngineDb.Open(options);
+        return db.SendAllowlist.Where(a => a.Id == id).ExecuteDelete() == 1;
     }
 
     public List<OutboundMessageLog> RecentLog(int max = 50)
@@ -379,6 +398,11 @@ public sealed class MailOutbox(DeltaOptions options, Actions actions, Outbox out
             return new(false, $"Daily send limit ({allowed.MaxPerDay}) reached for {allowed.ContactName} ({ruleKey}).");
         }
 
+        // Only where the user allowed: a name that matches never sends to another address.
+        if (!string.IsNullOrWhiteSpace(recipient) && allowed.Recipient.Length > 0 && !allowed.Recipient.Equals(recipient.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return new(false, $"{allowed.ContactName} is allowed at {allowed.Recipient}, not {recipient.Trim()}.");
+        }
         var dest = string.IsNullOrWhiteSpace(recipient) ? allowed.Recipient : recipient.Trim();
         var executeAt = currentTime.Add(CancelWindow);
         var kind = normChannel == "email" ? ActionKind.SendEmail : ActionKind.SendText;
@@ -452,8 +476,19 @@ public sealed class MailOutbox(DeltaOptions options, Actions actions, Outbox out
         return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
     }
 
+    /// <summary>A message stopped in its minute: the log says it was about to go, and didn't.</summary>
+    internal static void LogCancelled(DeltaOptions options, ProposedAction action)
+    {
+        var p = PlaybookForm.Parse(action.PayloadJson);
+        LogOutbound(options, action.ActionKind == ActionKind.SendEmail ? "email" : "text", PlaybookForm.Text(p, "to"), PlaybookForm.Text(p, "contactName"),
+            PlaybookForm.Text(p, "ruleKey"), PlaybookForm.Text(p, "subject"), PlaybookForm.Text(p, "body"), "cancelled", action.Id);
+    }
+
     private void LogOutbound(string channel, string recipient, string contactName, string ruleKey, string subject, string body,
-        string status, long? actionId)
+        string status, long? actionId) => LogOutbound(options, channel, recipient, contactName, ruleKey, subject, body, status, actionId);
+
+    private static void LogOutbound(DeltaOptions options, string channel, string recipient, string contactName, string ruleKey, string subject,
+        string body, string status, long? actionId)
     {
         if (!options.Engine)
         {

@@ -654,51 +654,7 @@ public static class EngineApi
 
         // ---- Phase 3 & 4 Engine-scoped endpoints (forwarded by Delta Hub to Open workspaces via EngineForward) ----
 
-        api.MapGet("/actions", (Actions actions) => Results.Ok(new
-        {
-            active = actions.Active(),
-            recent = actions.Recent(30),
-            policies = actions.AllPolicies(),
-        }));
-
-        api.MapPost("/actions/{id:long}/approve", async (long id, Actions actions, CancellationToken ct) =>
-        {
-            var res = await actions.ApproveAsync(id, "web", ct);
-            return res.Ok ? Results.Ok(new { ok = true, message = res.Message }) : Results.BadRequest(new { error = res.Message });
-        });
-
-        api.MapPost("/actions/{id:long}/undo", async (long id, Actions actions, CancellationToken ct) =>
-        {
-            var res = await actions.UndoAsync(id, "web", ct);
-            return res.Ok ? Results.Ok(new { ok = true, message = res.Message }) : Results.BadRequest(new { error = res.Message });
-        });
-
-        api.MapPost("/actions/{id:long}/cancel", (long id, Actions actions) =>
-            actions.DismissOrCancel(id, "web") ? Results.Ok(new { ok = true }) : Results.NotFound());
-
-        api.MapGet("/playbooks", (Playbooks playbooks) => Results.Ok(new
-        {
-            playbooks = playbooks.All(includeDisabled: true),
-            runs = playbooks.RecentRuns(max: 25),
-        }));
-
-        api.MapDelete("/playbooks/{id:long}", (long id, Playbooks playbooks) =>
-            playbooks.Delete(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
-
-        api.MapGet("/outbox/allowlist", (MailOutbox outbox) => Results.Ok(new
-        {
-            allowlist = outbox.Allowlist(),
-            recent = outbox.RecentLog(30),
-        }));
-
-        api.MapDelete("/outbox/allowlist/{id:long}", (long id, MailOutbox outbox) =>
-            outbox.RevokeAllow(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
-
-        api.MapGet("/calendar/blocks", (GoogleCalendar cal) => Results.Ok(new
-        {
-            connected = cal.Connected,
-            blocks = cal.ManagedBlocks(),
-        }));
+        ActionsApi.MapEngine(api);
 
         api.MapGet("/wellness", (int? days, HealthStore health) =>
         {

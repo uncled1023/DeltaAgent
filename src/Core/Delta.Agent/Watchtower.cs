@@ -116,7 +116,10 @@ public sealed partial class Watchtower(DeltaOptions options, Insights insights, 
             }
             if (fresh.Count > 0)
             {
-                actions?.StageForInsights(fresh);
+                if (actions is not null)
+                {
+                    await actions.ForInsightsAsync(fresh, ct);
+                }
                 log.LogInformation("Watchtower noticed: {Titles}", string.Join("; ", fresh.Select(f => f.Insight.Title)));
             }
             return fresh;

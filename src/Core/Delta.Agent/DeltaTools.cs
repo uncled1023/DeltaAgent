@@ -627,17 +627,17 @@ public sealed partial class DeltaTools
                 [("name", "string", "Short playbook name", true),
                  ("description", "string", "What the playbook does", true),
                  ("triggerKind", "string", "schedule, presence, homeState, flightChange, beforeEvent, or insightKind", true),
-                 ("triggerConfig", "string", "JSON trigger configuration", true),
-                 ("steps", "string", "JSON array of steps [{kind, title, payload}]", true),
-                 ("tier", "string", "stage (default), actAndNotify, or autonomous", false)],
+                 ("triggerConfig", "string", $"JSON trigger configuration. {PlaybookForm.Says(PlaybookForm.Triggers)}", true),
+                 ("steps", "string", $"JSON array of steps [{{kind, title, payload}}]; the payload by kind: {PlaybookForm.Says(PlaybookForm.Steps)}", true),
+                 ("tier", "string", "inform (only say it), stage (default: ask first), actAndNotify, or autonomous. Above stage only when the user asked for it to happen by itself", false)],
                 (i, _) =>
                 {
                     var trigger = EnumText.Parse<PlaybookTriggerKind>(Str(i, "triggerKind")) ?? throw new ArgumentException("Invalid triggerKind.");
                     var tier = EnumText.Parse<AutonomyTier>(Str(i, "tier")) ?? AutonomyTier.Stage;
                     var steps = JsonSerializer.Deserialize<List<PlaybookStep>>(Str(i, "steps") ?? "[]", JsonSerializerOptions.Web) ?? [];
-                    if (steps.Count == 0)
+                    if (PlaybookForm.Problem(trigger, Str(i, "triggerConfig") ?? "{}", steps, _options.Engine && _options.IsOpenWorkspace) is { } problem)
                     {
-                        return Task.FromResult("A playbook needs at least one step.");
+                        return Task.FromResult($"Failed: {problem}");
                     }
                     var pb = _playbooks.Create(Str(i, "name") ?? "Playbook", Str(i, "description") ?? "", trigger, Str(i, "triggerConfig") ?? "{}", steps, tier);
                     return Task.FromResult($"Created playbook #{pb.Id} \"{pb.Name}\" ({pb.TriggerKind.Name()}, tier: {pb.Tier.Name()}).");

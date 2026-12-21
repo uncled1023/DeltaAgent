@@ -110,6 +110,18 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         AddMeasured(SuggestionKind.AutonomyUpgrade, $"autonomy:{patternKey}",
             AutonomyUpgradeProposal.Encode(patternKey, fromTier, toTier, title), text, why, quietDays);
 
+    /// <summary>The user set the pattern's tier themselves: an upgrade waiting for an answer isn't asked any more.</summary>
+    public void WithdrawAutonomyUpgrade(string patternKey)
+    {
+        var setting = $"autonomy:{patternKey}";
+        using var db = LocalDb.Open(options);
+        foreach (var waiting in db.Suggestions.Where(s => s.Kind == SuggestionKind.AutonomyUpgrade && s.Setting == setting && s.Status == SuggestionStatus.Pending).ToList())
+        {
+            (waiting.Status, waiting.Decided) = (SuggestionStatus.Replaced, DateTimeOffset.Now);
+        }
+        db.SaveChanges();
+    }
+
     private long? AddMeasured(SuggestionKind kind, string setting, string value, string text, string why, int quietDays)
     {
         var now = DateTimeOffset.Now;
