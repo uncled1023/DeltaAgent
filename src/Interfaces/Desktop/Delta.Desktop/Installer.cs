@@ -26,7 +26,7 @@ internal static class Installer
         {
             return false;
         }
-        if (args.Any(a => a is "--portable" or "--apply-update" or "--updated" or "--start" or "--uninstall"))
+        if (args.Any(a => a is "--portable" or "--apply-update" or "--put-file" or "--updated" or "--start" or "--uninstall"))
         {
             return false;
         }

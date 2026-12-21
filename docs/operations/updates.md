@@ -49,15 +49,18 @@ higher than the one it runs. It downloads the file, then checks the size and SHA
 Settings → Updates:
 
 - **By itself** (the default): a new build goes in once Delta isn't in use (no panel open, nothing going on, nothing full
-  screen).
+  screen). Where Windows would have to ask first (see below), it waits for you as **When I say** does instead of asking
+  out of nowhere.
 - **When I say**: a tray notice appears, plus an "Update to x" item in the menu and in Settings.
 - **Never**.
 
 To put a build in, the app starts the downloaded build with `--apply-update` and quits. The new build:
 
 1. Waits for the old app to end.
-2. Keeps the old app as `Delta.exe.old`.
-3. Copies itself into place.
+2. Keeps the old app as `update\Delta-previous.exe` (in your own folder, removed once the new one has started).
+3. Copies itself into place. Where you can't write `Delta.exe`'s folder (`Program Files`, say), it asks Windows first:
+   a copy of itself started as administrator (`--put-file`) does the copy and nothing else. Say no and nothing changes;
+   the update is offered again.
 4. Starts itself with `--updated <version>`.
 
 The new app writes `update\ok-<version>` once it reaches Delta. If that doesn't happen within 3 minutes, or the new app

@@ -124,10 +124,7 @@ internal sealed class Updater(SettingsStore settings, Func<HttpClient> http)
         }
         try
         {
-            // Where Delta.exe is must be writable by you (not Program Files without an administrator).
-            var probe = Path.Combine(Path.GetDirectoryName(target)!, $".delta-{Guid.NewGuid():N}");
-            File.WriteAllText(probe, "");
-            File.Delete(probe);
+            // Started as you, not as an administrator: it asks Windows only for the copy itself, when the folder needs it.
             Process.Start(new ProcessStartInfo(ready.File, ["--apply-update", target, "--after", Environment.ProcessId.ToString(), "--version", ready.Manifest.Version])
             {
                 UseShellExecute = false, WorkingDirectory = Folder,
@@ -136,9 +133,90 @@ internal sealed class Updater(SettingsStore settings, Func<HttpClient> http)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            Problem = $"Can't update Delta.exe where it is ({Path.GetDirectoryName(target)}): move it to a folder of your own.";
+            Problem = $"Couldn't start Delta {ready.Manifest.Version} to update: {ex.Message}";
             Changed?.Invoke();
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether putting an update in place needs an administrator (Delta.exe in a folder you can't write, like Program Files):
+    /// then Windows asks first, so it isn't done by itself while you're away.
+    /// </summary>
+    public static bool NeedsAdmin => NeedsAdminOnce.Value;
+
+    private static readonly Lazy<bool> NeedsAdminOnce = new(() => Environment.ProcessPath is { } self && !CanWrite(Path.GetDirectoryName(self)!));
+
+    private static bool CanWrite(string folder)
+    {
+        try
+        {
+            var probe = Path.Combine(folder, $".delta-{Guid.NewGuid():N}");
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The one before an update, kept in your own folder (so putting it back needs nothing Delta.exe's folder doesn't).</summary>
+    private static string Previous => Path.Combine(Folder, "Delta-previous.exe");
+
+    /// <summary>The user said no when Windows asked to let Delta change its folder.</summary>
+    private sealed class DeclinedException() : Exception("You said no when Windows asked.");
+
+    /// <summary>
+    /// Copies <paramref name="from"/> over <paramref name="to"/>: directly when it can, else by this program again as an
+    /// administrator (<c>--put-file</c>, Windows asks you first).
+    /// </summary>
+    private static void Put(string from, string to)
+    {
+        if (CanWrite(Path.GetDirectoryName(to)!))
+        {
+            Retry(() => File.Copy(from, to, overwrite: true));
+            return;
+        }
+        Process? admin;
+        try
+        {
+            admin = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["--put-file", from, to])
+            {
+                UseShellExecute = true, Verb = "runas", WorkingDirectory = Folder,
+            });
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)  // ERROR_CANCELLED: No on the prompt
+        {
+            throw new DeclinedException();
+        }
+        using (admin)
+        {
+            if (admin is null)
+            {
+                throw new InvalidOperationException("Windows didn't start the copy.");
+            }
+            admin.WaitForExit();
+            if (admin.ExitCode != 0)
+            {
+                throw new IOException($"Couldn't copy over {to} (as administrator, exit {admin.ExitCode}).");
+            }
+        }
+    }
+
+    /// <summary>The administrator half of <see cref="Put"/>: one copy, nothing else.</summary>
+    public static int PutFile(string from, string to)
+    {
+        try
+        {
+            Retry(() => File.Copy(from, to, overwrite: true));
+            return 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"Copying {from} over {to} failed: {ex.Message}");
+            return 1;
         }
     }
 
@@ -156,14 +234,15 @@ internal sealed class Updater(SettingsStore settings, Func<HttpClient> http)
     }
 
     /// <summary>
-    /// The new build, started by the old one: waits for it to end, puts itself in its place (keeping the old as .old), starts
+    /// The new build, started by the old one: waits for it to end, puts itself in its place (keeping the old one in the update folder, and asking
+    /// Windows first when Delta.exe's folder needs an administrator), starts
     /// it, and waits up to 3 minutes for it to reach Delta. If it doesn't, or it ends, the old one goes back.
     /// </summary>
     public static int ApplyUpdate(string target, int after, string version)
     {
         var settings = new SettingsStore(AppFolder.Path);
-        var old = target + ".old";
         var ok = Path.Combine(Folder, $"ok-{version}");
+        var replaced = false;
         try
         {
             try
@@ -176,8 +255,9 @@ internal sealed class Updater(SettingsStore settings, Func<HttpClient> http)
                 // ended already
             }
             TryDelete(ok);
-            Retry(() => File.Move(target, old, overwrite: true));
-            Retry(() => File.Copy(Environment.ProcessPath!, target, overwrite: true));
+            Retry(() => File.Copy(target, Previous, overwrite: true));
+            replaced = true;  // from here a failed copy may have left half a file: the one before goes back
+            Put(Environment.ProcessPath!, target);
             using var started = Process.Start(new ProcessStartInfo(target, ["--updated", version]) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(target)! })!;
             var until = DateTime.UtcNow + TimeSpan.FromMinutes(3);
             while (DateTime.UtcNow < until && !started.HasExited && !File.Exists(ok))
@@ -196,29 +276,49 @@ internal sealed class Updater(SettingsStore settings, Func<HttpClient> http)
                 started.WaitForExit(10_000);
             }
         }
+        catch (DeclinedException)
+        {
+            // Nothing changed, and the update isn't held against this version: it's offered again.
+            Log.Write($"Updating to {version}: you said no when Windows asked, so Delta stays as it was.");
+            Restart(target);
+            return 1;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Log.Write($"Updating to {version} failed: {ex.Message}");
         }
         // Back to the one before, and not this version again (a newer one is tried).
         settings.Change(s => s with { FailedUpdate = version });
-        if (File.Exists(old))
+        if (replaced && File.Exists(Previous))
         {
-            Retry(() => File.Move(old, target, overwrite: true));
+            try
+            {
+                Put(Previous, target);
+            }
+            catch (Exception ex) when (ex is DeclinedException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                Log.Write($"Couldn't put the one before back over {target}: {ex.Message}");
+            }
         }
+        Restart(target);
+        return 1;
+    }
+
+    private static void Restart(string target)
+    {
         if (File.Exists(target))
         {
             using var _ = Process.Start(new ProcessStartInfo(target) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(target)! });
         }
-        return 1;
     }
 
     /// <summary>The one before an update, once this one has started normally.</summary>
     public static void Tidy()
     {
+        TryDelete(Previous);
         if (Environment.ProcessPath is { } self && File.Exists(self + ".old"))
         {
-            TryDelete(self + ".old");
+            TryDelete(self + ".old");  // where builds before 1.0.4 kept it
         }
     }
 

@@ -25,7 +25,8 @@ off if you use the computer that way.
 
 1. `src/Interfaces/Desktop/build.ps1` makes `src/Interfaces/Desktop/dist/Delta.exe`: one file, about 48 MB, with .NET in it (`-Small`: a few MB, for a
    computer that has the .NET 10 Desktop Runtime).
-2. Copy it somewhere it can stay (a folder of your own: no administrator needed) and start it. It isn't signed, so
+2. Copy it somewhere it can stay and start it. In a folder of your own it updates by itself; in one only an administrator
+   can change (`Program Files`), Windows asks you each time it updates. It isn't signed, so
    Windows may warn the first time: More info, then Run anyway.
 3. On Delta's website: Settings, Pair a new device. Type the code in the panel.
 

@@ -12,6 +12,12 @@ internal static class Program
             Environment.Exit(Updater.ApplyUpdate(target, pid, version));
             return;
         }
+        // Its administrator half, when Delta.exe's folder needs one (Windows asked you first): one copy, then it ends.
+        if (args is ["--put-file", var from, var to])
+        {
+            Environment.Exit(Updater.PutFile(from, to));
+            return;
+        }
         ApplicationConfiguration.Initialize();
         if (Installer.MaybeHandle(args))
         {

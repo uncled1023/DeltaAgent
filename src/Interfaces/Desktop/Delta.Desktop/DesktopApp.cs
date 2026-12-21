@@ -276,17 +276,24 @@ internal sealed class DesktopApp : ApplicationContext
     {
         FillMenu();
         SendSettings();
-        if (_updater.Ready is { } ready && _settings.Current.Updates == "ask" && !_toldReady)
+        // Where Windows has to ask first (Delta.exe in Program Files, say), it isn't done by itself: you're told, and say when.
+        var admin = Updater.NeedsAdmin;
+        if (_updater.Ready is { } ready && (_settings.Current.Updates == "ask" || _settings.Current.Updates == "auto" && admin) && !_toldReady)
         {
             _toldReady = true;
-            _tray.Tell($"Delta {ready.Manifest.Version} is ready. Update from Delta's menu, or its settings.");
+            _tray.Tell(admin
+                ? $"Delta {ready.Manifest.Version} is ready. Update from Delta's menu, or its settings: Windows will ask to let it change {Path.GetDirectoryName(Environment.ProcessPath)}."
+                : $"Delta {ready.Manifest.Version} is ready. Update from Delta's menu, or its settings.");
         }
     }
 
-    /// <summary>Set to update by itself: once a build is ready and Delta isn't in use (no panel, nothing going on).</summary>
+    /// <summary>
+    /// Set to update by itself: once a build is ready and Delta isn't in use (no panel, nothing going on), and Windows needn't
+    /// ask (an administrator prompt out of nowhere is one to say no to).
+    /// </summary>
     private void UpdateWhenIdle()
     {
-        if (_updater.Ready is not null && _settings.Current.Updates == "auto" && !_panel.Visible && !_window.Visible && _doing == "ready" && !_fullScreen)
+        if (_updater.Ready is not null && _settings.Current.Updates == "auto" && !_panel.Visible && !_window.Visible && _doing == "ready" && !_fullScreen && !Updater.NeedsAdmin)
         {
             UpdateNow();
         }
