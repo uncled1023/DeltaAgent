@@ -56,8 +56,19 @@ internal static class UserAppInstaller
         {
             StopRunningProcess("Delta", Path.Combine(old, "Delta.exe"), log);
         }
-        Put(downloadedExe, exe, log);
-        var uninstaller = KeepSetup(setupExePath, folder, log);
+        string? uninstaller;
+        var stage = Path.Combine(Path.GetTempPath(), "delta-desktop-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(stage);
+            File.Copy(downloadedExe, Path.Combine(stage, "Delta.exe"));
+            uninstaller = AddSetup(setupExePath, stage, folder);
+            Put(stage, folder, log);
+        }
+        finally
+        {
+            try { Directory.Delete(stage, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
         CreateShortcut(DesktopShortcut, exe, folder, "Delta personal assistant");
         using (var run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
         {
@@ -67,7 +78,7 @@ internal static class UserAppInstaller
             uninstaller is not null ? $"\"{uninstaller}\" --uninstall-desktop" : $"\"{exe}\" --uninstall");
         if (before is not null && !InstallRecord.Same(before, folder))
         {
-            Remove(Path.Combine(before, "Delta.exe"), log);
+            RemoveProgram(InstallRecord.Desktop, before, DesktopFiles, log);
             log($"Moved Delta Desktop from {before}.");
         }
         log($"Installed Delta Desktop v{version} in {folder} (Start menu, and starts with Windows).");
@@ -82,6 +93,7 @@ internal static class UserAppInstaller
         folder = Path.GetFullPath(folder);
         var exe = Path.Combine(folder, "DeltaWorkspace.exe");
         var before = WorkspaceFolder;
+        string? uninstaller;
         var stage = Path.Combine(Path.GetTempPath(), "delta-workspace-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -90,20 +102,20 @@ internal static class UserAppInstaller
             {
                 StopWorkspaces(Path.Combine(old, "DeltaWorkspace.exe"), log);
             }
+            uninstaller = AddSetup(setupExePath, stage, folder);
             Put(stage, folder, log);
         }
         finally
         {
             try { Directory.Delete(stage, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
-        var uninstaller = KeepSetup(setupExePath, folder, log);
         CreateShortcut(WorkspaceShortcut, exe, folder, "Delta workspace");
         InstallRecord.Write(InstallRecord.Workspace, "Delta Workspace", folder, version, exe,
             uninstaller is not null ? $"\"{uninstaller}\" --uninstall-workspace" : $"\"{exe}\" uninstall");
         if (before is not null && !InstallRecord.Same(before, folder))
         {
             // An earlier Setup's copy sat in the data folder itself: only the program goes, never the data.
-            Remove(InstallRecord.Same(before, WorkspaceData) ? Path.Combine(before, "DeltaWorkspace.exe") : before, log);
+            RemoveProgram(InstallRecord.Workspace, before, WorkspaceFiles(before), log);
             log($"Moved Delta Workspace from {before}.");
         }
         // Those set up already start again, from here (and at sign-in from here).
@@ -116,7 +128,7 @@ internal static class UserAppInstaller
         if (DesktopFolder is { } folder)
         {
             StopRunningProcess("Delta", Path.Combine(folder, "Delta.exe"), log);
-            Remove(Path.Combine(folder, "Delta.exe"), log);
+            RemoveProgram(InstallRecord.Desktop, folder, DesktopFiles, log);
         }
         TryDeleteFile(DesktopShortcut);
         using (var run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
@@ -132,7 +144,7 @@ internal static class UserAppInstaller
         if (WorkspaceFolder is { } folder)
         {
             StopWorkspaces(Path.Combine(folder, "DeltaWorkspace.exe"), log);
-            Remove(InstallRecord.Same(folder, WorkspaceData) ? Path.Combine(folder, "DeltaWorkspace.exe") : folder, log);
+            RemoveProgram(InstallRecord.Workspace, folder, WorkspaceFiles(folder), log);
         }
         TryDeleteFile(WorkspaceShortcut);
         using (var run = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
@@ -161,47 +173,51 @@ internal static class UserAppInstaller
         Elevated.Run(["--elevated-copy", from, to], $"Windows didn't get your permission to change {folder}.");
     }
 
-    private static void Remove(string path, Action<string> log)
+    // What Setup puts in each program's folder. Removing takes these and nothing else: the folder is one you chose, and may
+    // hold other things.
+    private static readonly string[] DesktopFiles = ["Delta.exe"];
+
+    private static string[] WorkspaceFiles(string folder) =>
+        InstallRecord.Same(folder, WorkspaceData) ? ["DeltaWorkspace.exe"] : ["DeltaWorkspace.exe", "appsettings.json", "specialists"];
+
+    /// <summary>Removes a program's files, and the copy of Setup kept with them unless another part in that folder uses it.</summary>
+    private static void RemoveProgram(string key, string folder, string[] names, Action<string> log)
     {
-        var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path)!;
+        var shared = new[] { InstallRecord.Desktop, InstallRecord.Workspace, InstallRecord.Server }
+            .Any(other => other != key && InstallRecord.Same(InstallRecord.Read(other)?.Folder, folder));
+        string[] paths = [.. (shared ? names : [.. names, "DeltaSetup.exe"]).Select(n => Path.Combine(folder, n))];
         try
         {
             if (!InstallRecord.NeedsAdmin(folder))
             {
-                Elevated.Delete(path);
+                Elevated.Delete(folder, paths);
                 return;
             }
-            Elevated.Run(["--elevated-delete", path], $"Windows didn't get your permission to remove {path}.");
+            Elevated.Run(["--elevated-delete", folder, .. paths], $"Windows didn't get your permission to remove it from {folder}.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            log($"Couldn't remove {path}: {ex.Message}");
+            log($"Couldn't remove everything from {folder}: {ex.Message}");
         }
     }
 
-    /// <summary>A copy of Setup beside the program, which removing it from Settings → Apps runs. Null when it couldn't be kept.</summary>
-    private static string? KeepSetup(string? setupExePath, string folder, Action<string> log)
+    /// <summary>
+    /// Adds this Setup to what's about to be copied into <paramref name="folder"/> (one copy, so Windows asks once): removing the
+    /// program from Settings → Apps runs it. Its path there, or null when there's none to keep.
+    /// </summary>
+    private static string? AddSetup(string? setupExePath, string stage, string folder)
     {
         if (string.IsNullOrWhiteSpace(setupExePath) || !File.Exists(setupExePath))
         {
             return null;
         }
         var target = Path.Combine(folder, "DeltaSetup.exe");
-        if (InstallRecord.Same(setupExePath, target))
+        if (!InstallRecord.Same(setupExePath, target))
         {
-            return target;
+            File.Copy(setupExePath, Path.Combine(stage, "DeltaSetup.exe"), overwrite: true);
         }
-        try
-        {
-            Put(setupExePath, target, log);
-            return target;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-        {
-            return null;
-        }
+        return target;
     }
-
     private static void Run(string exe, string[] args, string what)
     {
         using var process = Process.Start(new ProcessStartInfo(exe, args)
@@ -349,7 +365,7 @@ internal static class Elevated
         }
     }
 
-    /// <summary>The administrator side: <c>--elevated-copy from to</c> or <c>--elevated-delete path</c>. Null when it's neither.</summary>
+    /// <summary>The administrator side: <c>--elevated-copy from to</c> or <c>--elevated-delete folder paths</c>. Null when it's neither.</summary>
     public static int? Handle(string[] args)
     {
         try
@@ -359,8 +375,8 @@ internal static class Elevated
                 case ["--elevated-copy", var from, var to]:
                     Copy(from, to);
                     return 0;
-                case ["--elevated-delete", var path]:
-                    Delete(path);
+                case ["--elevated-delete", var folder, .. var paths]:
+                    Delete(folder, paths);
                     return 0;
                 default:
                     return null;
@@ -397,30 +413,28 @@ internal static class Elevated
         Retry(() => File.Copy(from, to, overwrite: true));
     }
 
-    public static void Delete(string path)
+    /// <summary>
+    /// Deletes these files and folders of <paramref name="folder"/>, then the folder once it's empty. Setup removing a program
+    /// from Settings → Apps runs from inside it, so its own file stays.
+    /// </summary>
+    public static void Delete(string folder, string[] paths)
     {
-        if (Directory.Exists(path))
+        foreach (var path in paths)
         {
-            // Setup removing it from Settings → Apps runs from inside it: everything else goes, and the folder once it's empty.
-            var self = Environment.ProcessPath;
-            foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Where(f => !InstallRecord.Same(f, self)).ToList())
+            if (Directory.Exists(path))
             {
-                Retry(() => File.Delete(file));
+                Retry(() => Directory.Delete(path, recursive: true));
             }
-            foreach (var dir in Directory.EnumerateDirectories(path, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length).Append(path).ToList())
+            else if (File.Exists(path) && !InstallRecord.Same(path, Environment.ProcessPath))
             {
-                if (!Directory.EnumerateFileSystemEntries(dir).Any())
-                {
-                    Directory.Delete(dir);
-                }
+                Retry(() => File.Delete(path));
             }
         }
-        else if (File.Exists(path))
+        if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
         {
-            Retry(() => File.Delete(path));
+            Directory.Delete(folder);
         }
     }
-
     /// <summary>A file just closed (a program just stopped) can stay held for a moment, by a virus scanner say.</summary>
     private static void Retry(Action action)
     {

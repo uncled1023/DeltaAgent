@@ -22,7 +22,6 @@ internal sealed class SetupForm : Form
     private readonly SetupOptions _initial;
     private readonly GitHubReleaseClient _github = new();
     private readonly FlowLayoutPanel _page, _work;  // what to install; then how it is going
-    private readonly ToolTip _tips = new();
 
     // Release
     private readonly Label _releaseLine = new();
@@ -47,7 +46,7 @@ internal sealed class SetupForm : Form
     private readonly Panel _banner = new();
     private readonly Label _bannerTitle = new(), _bannerText = new();
     private readonly FlowLayoutPanel _bannerButtons = new();
-    private readonly Label _adminNote = new();
+    private readonly Label _footNote = new();
     private readonly Button _install = new(), _close = new(), _uninstall = new(), _back = new();
     private readonly System.Windows.Forms.Timer _spin = new() { Interval = 120 };
     private readonly List<Step> _plan = [];
@@ -87,15 +86,15 @@ internal sealed class SetupForm : Form
         _close.Dock = DockStyle.Right;
         _close.Click += (_, _) => Close();
         var gap = new Panel { Dock = DockStyle.Right, Width = 10 };
-        _adminNote.Dock = DockStyle.Fill;
-        _adminNote.ForeColor = Warn;
-        _adminNote.TextAlign = ContentAlignment.MiddleRight;
-        _adminNote.Padding = new Padding(8, 0, 12, 0);
-        footer.Controls.AddRange([_adminNote, _close, gap, _install, _uninstall, _back]);
+        _footNote.Dock = DockStyle.Fill;
+        _footNote.ForeColor = Warn;
+        _footNote.TextAlign = ContentAlignment.MiddleRight;
+        _footNote.Padding = new Padding(8, 0, 12, 0);
+        footer.Controls.AddRange([_footNote, _close, gap, _install, _uninstall, _back]);
         _close.BringToFront();
         gap.BringToFront();
         _install.BringToFront();
-        _adminNote.BringToFront();
+        _footNote.BringToFront();
 
         _page = new FlowLayoutPanel
         {
@@ -128,7 +127,7 @@ internal sealed class SetupForm : Form
         var existing = ServiceInstaller.DetectExisting();
         var serverRecord = InstallRecord.Read(InstallRecord.Server);
         _server = new Part(this, "Delta's server",
-            "Delta itself and its host, as Windows services, with the website. Needs an administrator.",
+            "Delta itself and its host, as Windows services, with the website. Windows will ask for permission.",
             existing.Installed ? $"Installed{Version(serverRecord?.Version)} in {existing.InstallDir}" : null);
         _server.Box.Checked = initial.InstallServer || (!initial.InstallDesktop && !initial.InstallWorkspace && existing.Installed);
         _installDir.Text = existing.Installed ? existing.InstallDir : initial.InstallDir;
@@ -147,14 +146,14 @@ internal sealed class SetupForm : Form
             UserAppInstaller.IsDesktopInstalled ? $"Installed{Version(InstallRecord.Read(InstallRecord.Desktop)?.Version)} in {UserAppInstaller.DesktopFolder}" : null);
         _desktop.Box.Checked = initial.InstallDesktop || (!initial.InstallServer && !initial.InstallWorkspace && !existing.Installed);
         _desktopDir.Text = initial.DesktopDir ?? UserAppInstaller.SuggestedDesktopFolder;
-        _desktop.AddFolder("Folder", _desktopDir);
+        _desktop.AddFolder("Folder", _desktopDir, () => UserAppInstaller.IsDesktopInstalled ? UserAppInstaller.DesktopFolder : null, "Your settings stay.");
 
         _workspace = new Part(this, "Workspace for another computer",
             "A sealed workspace on this computer (a work laptop, say), connected to your Delta.",
             UserAppInstaller.IsWorkspaceInstalled ? $"Installed{Version(InstallRecord.Read(InstallRecord.Workspace)?.Version)} in {UserAppInstaller.WorkspaceFolder}" : null);
         _workspace.Box.Checked = initial.InstallWorkspace;
         _workspaceDir.Text = initial.WorkspaceDir ?? UserAppInstaller.SuggestedWorkspaceFolder;
-        _workspace.AddFolder("Folder", _workspaceDir);
+        _workspace.AddFolder("Folder", _workspaceDir, () => UserAppInstaller.IsWorkspaceInstalled ? UserAppInstaller.WorkspaceFolder : null, "Your workspaces stay.");
 
         foreach (var part in new[] { _server, _desktop, _workspace })
         {
@@ -345,23 +344,9 @@ internal sealed class SetupForm : Form
         var chosen = Chosen().ToList();
         var installed = chosen.Where(p => p.Installed).ToList();
         _install.Enabled = chosen.Count > 0;
-        _install.Text = chosen.Count == 0 ? "Install" : installed.Count == chosen.Count ? "Update" : installed.Count == 0 ? "Install" : "Install & update";
+        _install.Text = chosen.Count == 0 ? "Install" : installed.Count == chosen.Count ? (chosen.Any(p => p.Moves) ? "Move & update" : "Update") : installed.Count == 0 ? "Install" : "Install & update";
         _uninstall.Visible = _server.Installed || _desktop.Installed || _workspace.Installed;
-        var asks = new List<string>();
-        if (_server.Box.Checked && !ServiceInstaller.IsAdministrator)
-        {
-            asks.Add("Delta's server");
-        }
-        if (_desktop.Box.Checked && NeedsAdmin(_desktopDir))
-        {
-            asks.Add("the desktop app's folder");
-        }
-        if (_workspace.Box.Checked && NeedsAdmin(_workspaceDir))
-        {
-            asks.Add("the workspace's folder");
-        }
-        _adminNote.ForeColor = Warn;
-        _adminNote.Text = asks.Count == 0 ? "" : $"Windows will ask for permission for {string.Join(" and ", asks)}.";
+        _footNote.Text = "";
     }
 
     private static bool NeedsAdmin(TextBox box) =>
@@ -378,8 +363,8 @@ internal sealed class SetupForm : Form
         {
             if (on && !(box.Text.Trim() is { Length: > 0 } f && Path.IsPathFullyQualified(f)))
             {
-                _adminNote.ForeColor = Danger;
-                _adminNote.Text = $"Choose a folder for {what}: a full path, or Browse.";
+                _footNote.ForeColor = Danger;
+                _footNote.Text = $"Choose a folder for {what}: a full path, or Browse.";
                 box.Focus();
                 return;
             }
@@ -391,12 +376,12 @@ internal sealed class SetupForm : Form
         if (opts.InstallDesktop)
         {
             getDesktop = Plan("Download the desktop app");
-            putDesktop = Plan(_desktop.Installed ? "Update the desktop app" : "Install the desktop app");
+            putDesktop = Plan(_desktop.Moves ? "Move and update the desktop app" : _desktop.Installed ? "Update the desktop app" : "Install the desktop app");
         }
         if (opts.InstallWorkspace)
         {
             getWorkspace = Plan("Download the workspace");
-            putWorkspace = Plan(_workspace.Installed ? "Update the workspace" : "Install the workspace");
+            putWorkspace = Plan(_workspace.Moves ? "Move and update the workspace" : _workspace.Installed ? "Update the workspace" : "Install the workspace");
         }
         if (opts.InstallServer)
         {
@@ -863,8 +848,8 @@ internal sealed class SetupForm : Form
         _install.Visible = _uninstall.Visible = false;
         _back.Visible = !busy && !_initial.ElevatedRun;
         _close.Visible = !busy;
-        _adminNote.ForeColor = Quiet;
-        _adminNote.Text = busy ? "Keep this window open until it finishes." : "";
+        _footNote.ForeColor = Quiet;
+        _footNote.Text = busy ? "Keep this window open until it finishes." : "";
     }
 
     /// <summary>After installing or removing: each card says what's there now.</summary>
@@ -965,17 +950,25 @@ internal sealed class SetupForm : Form
         public CheckBox Box { get; }
         public Panel Card { get; }
         public bool Installed { get; private set; }
+        /// <summary>It's installed, and the folder chosen is another one.</summary>
+        public bool Moves { get; private set; }
+
         public event Action? Changed;
+        private Action? _renote;
 
         public void SetInstalled(string? installed)
         {
             Installed = installed is not null;
             _status.Text = installed ?? "Not installed";
             _status.ForeColor = Installed ? Good : Faint;
+            _renote?.Invoke();
         }
 
-        /// <summary>A folder to choose, with a note when Windows will ask first.</summary>
-        public void AddFolder(string label, TextBox box)
+        /// <summary>
+        /// A folder to choose. With <paramref name="installedIn"/>, it says under it when that moves the program, and when Windows
+        /// will ask first (the server always needs that, and its card says so).
+        /// </summary>
+        public void AddFolder(string label, TextBox box, Func<string?>? installedIn = null, string stays = "")
         {
             var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 2, 0, 2) };
             var name = new Label { Text = label, AutoSize = false, Size = new Size(64, 26), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Quiet };
@@ -997,16 +990,30 @@ internal sealed class SetupForm : Form
                     box.Text = pick.SelectedPath;
                 }
             };
-            var note = new Label { AutoSize = true, ForeColor = Warn, Margin = new Padding(0, 6, 0, 0) };
+            // On its own line, lined up with the folder, so all of it shows.
+            var note = new Label { AutoSize = true, MaximumSize = new Size(Wide - 130, 0), ForeColor = Warn, Margin = new Padding(70, 0, 0, 4), Visible = false };
             void Note()
             {
-                note.Text = NeedsAdmin(box) ? "needs admin" : "";
-                _form._tips.SetToolTip(note, "Only an administrator can change this folder: Windows will ask for permission.");
+                if (installedIn is not null)
+                {
+                    var from = installedIn();
+                    Moves = from is not null && Path.IsPathFullyQualified(box.Text.Trim()) && !InstallRecord.Same(from, box.Text.Trim());
+                    var admin = NeedsAdmin(box);
+                    note.Text = string.Join(Environment.NewLine, new[]
+                    {
+                        Moves ? $"Moves it here and removes it from {from}. {stays}" : "",
+                        admin ? "Windows will ask for permission to use this folder, now and for each update." : "",
+                    }.Where(l => l.Length > 0));
+                    note.ForeColor = admin ? Warn : Quiet;
+                    note.Visible = note.Text.Length > 0;
+                }
                 Changed?.Invoke();
             }
+            _renote += Note;
             box.TextChanged += (_, _) => Note();
-            row.Controls.AddRange([name, box, browse, note]);
+            row.Controls.AddRange([name, box, browse]);
             _where.Controls.Add(row);
+            _where.Controls.Add(note);
             Note();
         }
 

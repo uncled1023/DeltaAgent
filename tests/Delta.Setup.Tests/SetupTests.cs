@@ -171,7 +171,16 @@ public sealed class SetupTests : IDisposable
         Assert.Equal(0, Elevated.Handle(["--elevated-copy", Path.Combine(from, "DeltaWorkspace.exe"), exe]));
         Assert.Equal("new", File.ReadAllText(exe));
 
-        Assert.Equal(0, Elevated.Handle(["--elevated-delete", to]));
+        // Removing takes only what Setup put there: the folder is one you chose, and may hold other things.
+        var yours = Path.Combine(to, "yours.txt");
+        File.WriteAllText(yours, "keep");
+        string[] remove = ["--elevated-delete", to, Path.Combine(to, "DeltaWorkspace.exe"), Path.Combine(to, "specialists"), Path.Combine(to, "never-there")];
+        Assert.Equal(0, Elevated.Handle(remove));
+        Assert.Equal([yours], Directory.GetFileSystemEntries(to));
+
+        // Empty after that, the folder goes too.
+        File.Delete(yours);
+        Assert.Equal(0, Elevated.Handle(remove));
         Assert.False(Directory.Exists(to));
 
         // Anything else isn't the administrator side: Setup goes on as usual.

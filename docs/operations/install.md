@@ -15,8 +15,9 @@ For each part you tick, Setup asks where it goes, with a folder filled in:
 | Desktop app | `%LocalAppData%\Delta` | you |
 | Workspace for another computer | `%LocalAppData%\DeltaWorkspace\app` | you |
 
-Run again, Setup suggests where each part already is. It updates the part there, or moves it if you pick another folder.
-A folder only an administrator can change (`Program Files`, say) shows **needs admin**. Windows then asks before Setup
+Run again, Setup suggests where each part already is. It updates the part there, or moves it if you pick another folder: the program goes from the old one, and your settings and
+workspaces stay. Only files Setup put in a folder are ever removed from it.
+A folder only an administrator can change (`Program Files`, say) says so under it. Windows then asks before Setup
 copies anything there. Setup runs a copy of itself as administrator (`--elevated-copy`, `--elevated-delete`), and that
 copy does the one copy or removal and nothing else. Everything else, such as shortcuts, starting with Windows and the
 record below, stays yours. The server always needs an administrator.
