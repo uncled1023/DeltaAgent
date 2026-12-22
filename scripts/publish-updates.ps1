@@ -54,12 +54,13 @@ if ($Workspace) {
     Publish "workspace" (Join-Path $repoRoot "src\Interfaces\Desktop\dist\DeltaWorkspace.exe") $version
 }
 if ($Phone) {
-    # Android compares the version code; the version shown (0.1.<code>) is what Delta compares.
+    # Android compares the version code; the version shown is what Delta compares, and goes on from the last release's (release.ps1).
     $project = Join-Path $repoRoot "src\Interfaces\Phone\Delta.Phone\Delta.Phone.csproj"
     $text = Get-Content $project -Raw
     if ($text -notmatch '<ApplicationVersion>(\d+)</ApplicationVersion>') { throw "$project has no <ApplicationVersion>." }
     $code = [int]$Matches[1] + 1
-    $version = "0.1.$code"
+    if ($text -notmatch '<ApplicationDisplayVersion>(\d+)\.(\d+)\.(\d+)</ApplicationDisplayVersion>') { throw "$project has no <ApplicationDisplayVersion>x.y.z</ApplicationDisplayVersion>." }
+    $version = "$($Matches[1]).$($Matches[2]).$([int]$Matches[3] + 1)"
     $text = $text -replace '<ApplicationVersion>\d+</ApplicationVersion>', "<ApplicationVersion>$code</ApplicationVersion>"
     $text = $text -replace '<ApplicationDisplayVersion>[^<]*</ApplicationDisplayVersion>', "<ApplicationDisplayVersion>$version</ApplicationDisplayVersion>"
     Set-Content -LiteralPath $project -Value $text -NoNewline -Encoding utf8NoBOM

@@ -20,7 +20,7 @@ After that, it only takes builds signed with that key.
 `publish-updates.ps1`, run as an administrator on Delta's server (no switches means all three):
 
 1. It raises the version in the project: `<Version>` for the desktop and workspace apps, and the version code plus
-   `0.1.<code>` for the phone.
+   `<ApplicationDisplayVersion>` for the phone (each goes on from its last one, a release included).
 2. It builds the app.
 3. It runs `Delta.Agent.exe updates publish <desktop|workspace|phone> <file> <version>`. That copies the file to
    `updates\<component>\<version>\` and writes a `manifest.json` (component, version, file, size, SHA-256, when) and its

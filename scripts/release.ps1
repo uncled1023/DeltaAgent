@@ -29,7 +29,8 @@ $phoneProj = Join-Path $repoRoot "src\Interfaces\Phone\Delta.Phone\Delta.Phone.c
 
 function Get-ProjectVersion([string]$Project) {
     $text = Get-Content $Project -Raw
-    if ($text -match '<Version>(\d+\.\d+\.\d+)</Version>') { return $Matches[1] }
+    # The phone app's is its <ApplicationDisplayVersion>.
+    if ($text -match '<(Version|ApplicationDisplayVersion)>(\d+\.\d+\.\d+)</\1>') { return $Matches[2] }
     return "1.0.0"
 }
 
