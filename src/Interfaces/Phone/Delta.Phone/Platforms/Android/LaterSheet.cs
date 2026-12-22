@@ -60,7 +60,7 @@ public static class LaterSheet
         }
         items.Add(new(Icons.EditCalendar, DeltaTheme.Blue, "Pick a day and time…", null, async () =>
         {
-            if (await DeltaSheet.PickDateAsync(tomorrow) is not { } day)
+            if (await DeltaSheet.PickDateAsync(tomorrow, DateTime.Today) is not { } day)
             {
                 done.TrySetResult(false);
                 return;

@@ -145,7 +145,7 @@ function offers(found) {
   const all = found.flatMap(f => f.data.offers.map(o => ({ ...o, place: f.place })));
   const answer = (o, keep) => change("Couldn't save that", o.place, 'POST', `/autonomy/offers/${o.id}`, { keep }, keep ? `Set to "${TIER_NAMES[o.to]}".` : 'It keeps asking.');
   return all.length ? [h('div', { class: 'card' }, h('h2', { class: 'section-title', text: 'Do these by itself?' }), ...all.map(o => h('div', { class: 'row offer' },
-    h('div', { class: 'text' }, h('div', { class: 'title', text: o.text }), h('div', { class: 'sub', text: `${TIER_NAMES[o.to]}. ${TIERS[o.to][1]}` })),
+    h('div', { class: 'text' }, h('div', { class: 'title', text: o.text }), h('div', { class: 'sub', text: `${placeName(o.place)} · ${TIER_NAMES[o.to]}. ${TIERS[o.to][1]}` })),
     h('div', { class: 'row-actions' },
       button('Keep asking', { kind: 'ghost', onclick: () => answer(o, false) }),
       button('Yes', { icon: 'check', kind: 'soft', onclick: () => answer(o, true) })))))] : [];
@@ -467,7 +467,7 @@ function allow(a) {
 
 function addAllowed(rules) {
   const choices = rules.flatMap(r => r.to.map(to => ({ ...to, rule: r })));
-  const pick = select(Object.fromEntries(choices.map((c, i) => [i, `${c.contactName || c.recipient} (${c.channel}) from "${c.rule.title}"`])), '0', 'Who');
+  const pick = select(Object.fromEntries(choices.map((c, i) => [i, `${c.contactName || c.recipient} (${c.channel}) from "${c.rule.title}" · ${placeName(c.rule.place)}`])), '0', 'Who');
   const most = h('input', { type: 'number', value: '3', attrs: { min: '1', max: '20' } });
   const shown = h('p', { class: 'hint' });
   const draw = () => { const c = choices[pick.value]; shown.textContent = `To ${c.recipient}, ${c.channel === 'email' ? 'by email' : 'as a text'}.`; };

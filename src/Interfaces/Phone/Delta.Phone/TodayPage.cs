@@ -399,7 +399,7 @@ public sealed class TodayPage : ContentPage
         }
         if (queue.Count > TodayForm.Waiting)
         {
-            list.Children.Add(DeltaTheme.SuggestionChip($"See all {queue.Count}", () => SourceLinks.OpenAsync("delta://actions")).Apply(c => c.HorizontalOptions = LayoutOptions.Start));
+            list.Children.Add(DeltaTheme.SuggestionChip($"See all {queue.Count}", () => SourceLinks.OpenAsync("delta://actions")));
         }
         card.Content = list;
     }
@@ -443,7 +443,7 @@ public sealed class TodayPage : ContentPage
         }
         if (goals.Count > TodayForm.Goals)
         {
-            list.Children.Add(DeltaTheme.SuggestionChip($"See all {goals.Count}", () => SourceLinks.OpenAsync("delta://goals")).Apply(c => c.HorizontalOptions = LayoutOptions.Start));
+            list.Children.Add(DeltaTheme.SuggestionChip($"See all {goals.Count}", () => SourceLinks.OpenAsync("delta://goals")));
         }
         return DeltaTheme.Card(list);
     }

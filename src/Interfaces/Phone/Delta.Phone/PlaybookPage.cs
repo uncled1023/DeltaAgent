@@ -8,7 +8,7 @@ namespace Delta.Phone;
 /// One playbook: what starts it, its steps, how far it may go, when it ran. The fields are the ones the server says a trigger or a
 /// step takes (PlaybookForm.cs), as the website's form is. Nothing is saved until Save.
 /// </summary>
-public sealed class PlaybookPage : ContentPage
+public sealed class PlaybookPage : ContentPage, IKeepsTyping
 {
     /// <summary>One step as it's being edited: what it was, and what's typed (<see cref="Read"/>).</summary>
     private sealed class Step(JsonObject was)
@@ -40,6 +40,12 @@ public sealed class PlaybookPage : ContentPage
     private bool _drawing;
     private HistoryPage? _history;
 
+    /// <summary>What Save would send, once it's drawn; and that as it was opened.</summary>
+    private Func<JsonObject>? _filledIn;
+    private string _opened = "";
+
+    public bool Unsaved => _filledIn is { } now && now().ToJsonString() != _opened;
+
     /// <param name="place">Where it is ("": Delta itself).</param>
     /// <param name="playbook">The playbook as Delta sent it; null makes a new one.</param>
     public PlaybookPage(DeltaClient delta, string? place = null, JsonObject? playbook = null)
@@ -68,6 +74,7 @@ public sealed class PlaybookPage : ContentPage
         if (_history?.Changed == true)
         {
             _history = null;
+            _filledIn = null;
             await Navigation.PopAsync();
         }
     }
@@ -99,7 +106,7 @@ public sealed class PlaybookPage : ContentPage
         var p = _playbook;
         var conditions = p?["conditions"] as JsonObject;
         var name = new Entry { Text = (string?)p?["name"], Placeholder = "Leaving for work", FontSize = 16, MaxLength = 120 };
-        var about = GoalUi.TextBox((string?)p?["description"] ?? "", "What it's for (optional)", 500);
+        var about = GoalUi.TextBox((string?)p?["description"] ?? "", "", 500);
         var tier = GoalUi.Choice("How far it may go", ActionForm.Tiers, (string?)p?["tier"] ?? "stage");
         var tierSays = DeltaTheme.Secondary("");
         void SayTier()
@@ -114,7 +121,9 @@ public sealed class PlaybookPage : ContentPage
         var cooldown = new Entry { Text = $"{(int?)p?["cooldownMinutes"] ?? 60}", Keyboard = Keyboard.Numeric, FontSize = 16, MaxLength = 5 };
 
         _stack.Children.Clear();
+        _stack.Children.Add(DeltaTheme.Secondary("Name"));
         _stack.Children.Add(DeltaTheme.Field(name));
+        _stack.Children.Add(DeltaTheme.Secondary("What it's for (optional)"));
         _stack.Children.Add(DeltaTheme.Field(about));
         List<string> places = ["", .. _delta.Places?.List.Select(w => w.Name) ?? []];
         if (p is null && places.Count > 1)
@@ -152,27 +161,29 @@ public sealed class PlaybookPage : ContentPage
         _stack.Children.Add(DeltaTheme.Secondary("At most every (minutes)"));
         _stack.Children.Add(DeltaTheme.Field(cooldown));
 
+        _filledIn = () => new JsonObject
+        {
+            ["name"] = name.Text?.Trim() ?? "", ["description"] = about.Text?.Trim() ?? "", ["triggerKind"] = _trigger, ["trigger"] = _readTrigger(),
+            ["steps"] = new JsonArray([.. _steps.Select(s => (JsonNode)s.Read())]), ["tier"] = ActionForm.Tiers[tier.SelectedIndex].Key,
+            ["conditions"] = new JsonObject
+            {
+                ["respectQuietHours"] = quiet.IsToggled, ["atHomeOnly"] = home.IsToggled,
+                ["days"] = _days.Count == 0 ? null : new JsonArray([.. ActionForm.Week.Where(_days.Contains).Select(d => (JsonNode)d)]),
+            },
+            ["cooldownMinutes"] = int.TryParse(cooldown.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var every) ? every : 60,
+        };
+        _opened = _filledIn().ToJsonString();
         _stack.Children.Add(DeltaTheme.SheetButton(Icons.Check, p is null ? "Add playbook" : "Save", true, async () =>
         {
-            if (string.IsNullOrWhiteSpace(name.Text))
+            if (string.IsNullOrWhiteSpace(name.Text) || _filledIn?.Invoke() is not { } body)
             {
                 name.Focus();
                 return;
             }
-            var body = new JsonObject
-            {
-                ["name"] = name.Text.Trim(), ["description"] = about.Text?.Trim() ?? "", ["triggerKind"] = _trigger, ["trigger"] = _readTrigger(),
-                ["steps"] = new JsonArray([.. _steps.Select(s => (JsonNode)s.Read())]), ["tier"] = ActionForm.Tiers[tier.SelectedIndex].Key,
-                ["conditions"] = new JsonObject
-                {
-                    ["respectQuietHours"] = quiet.IsToggled, ["atHomeOnly"] = home.IsToggled,
-                    ["days"] = _days.Count == 0 ? null : new JsonArray([.. ActionForm.Week.Where(_days.Contains).Select(d => (JsonNode)d)]),
-                },
-                ["cooldownMinutes"] = int.TryParse(cooldown.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var every) ? every : 60,
-            };
             if (await GoalUi.TryAsync("Couldn't save it", () => p is null ? _delta.ActionAsync(_place, HttpMethod.Post, "/playbooks", body)
                     : _delta.ActionAsync(_place, HttpMethod.Put, $"/playbooks/{PlaybookId}", body)))
             {
+                _filledIn = null;
                 await Navigation.PopAsync();
             }
         }));
@@ -338,7 +349,8 @@ public sealed class PlaybookPage : ContentPage
         var undoField = kind?["undo"] as JsonObject;
         var undo = undoField is null ? null : Controls(stack, [undoField], was["undoPayload"] as JsonObject);
         // The kind's own name, when it wasn't called anything else, isn't something typed.
-        var title = new Entry { Text = (string?)was["title"] == kindTitle ? "" : (string?)was["title"], Placeholder = "Call it (optional)", FontSize = 16, MaxLength = 120 };
+        var title = new Entry { Text = (string?)was["title"] == kindTitle ? "" : (string?)was["title"], FontSize = 16, MaxLength = 120 };
+        stack.Children.Add(DeltaTheme.Secondary("Call it (optional)"));
         stack.Children.Add(DeltaTheme.Field(title));
         step.Read = () => new JsonObject
         {
@@ -477,6 +489,7 @@ public sealed class PlaybookPage : ContentPage
         if (await DeltaSheet.ConfirmAsync($"Delete \"{(string?)_playbook?["name"]}\"?", "You can bring it back from History. To stop it for a while, turn it off.", "Delete", Icons.Delete)
             && await GoalUi.TryAsync("Couldn't delete it", () => _delta.ActionAsync(_place, HttpMethod.Delete, $"/playbooks/{PlaybookId}")))
         {
+            _filledIn = null;
             await Navigation.PopAsync();
         }
     }

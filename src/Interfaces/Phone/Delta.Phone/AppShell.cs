@@ -52,11 +52,21 @@ public sealed class AppShell : Shell
     /// </summary>
     private void OnNavigating(object? sender, ShellNavigatingEventArgs e)
     {
+        var more = e.Target?.Location.OriginalString.Contains("more", StringComparison.OrdinalIgnoreCase) == true;
+        if (!_leaveIt && e.CanCancel && CurrentPage is IKeepsTyping { Unsaved: true }
+            && (e.Source is ShellNavigationSource.Pop or ShellNavigationSource.PopToRoot
+                || e.Source is ShellNavigationSource.ShellSectionChanged or ShellNavigationSource.ShellItemChanged && !more))
+        {
+            e.Cancel();
+            var (source, target) = (e.Source, e.Target?.Location);
+            Dispatcher.Dispatch(() => _ = AskToLeaveAsync(source, target));
+            return;
+        }
         if (e.Source is not (ShellNavigationSource.ShellSectionChanged or ShellNavigationSource.ShellItemChanged))
         {
             return;
         }
-        if (e.Target?.Location.OriginalString.Contains("more", StringComparison.OrdinalIgnoreCase) == true && e.CanCancel)
+        if (more && e.CanCancel)
         {
             e.Cancel();
             Dispatcher.Dispatch(ShowMoreMenu);
@@ -65,6 +75,37 @@ public sealed class AppShell : Shell
         if (CurrentItem?.CurrentItem is { } leaving && leaving.Stack.Count > 1)
         {
             _leaving = leaving;
+        }
+    }
+
+    private bool _leaveIt;
+
+    /// <summary>Leaving a form with something typed and not saved, by the arrow, the back gesture or another tab: asks, then goes on.</summary>
+    private async Task AskToLeaveAsync(ShellNavigationSource source, Uri? target)
+    {
+        if (!await DeltaSheet.ConfirmAsync("Leave without saving?", "What you changed here isn't saved yet.", "Leave", Icons.Arrow))
+        {
+            return;
+        }
+        _leaveIt = true;
+        try
+        {
+            if (source == ShellNavigationSource.Pop)
+            {
+                await CurrentPage.Navigation.PopAsync();
+            }
+            else if (source == ShellNavigationSource.PopToRoot)
+            {
+                await CurrentPage.Navigation.PopToRootAsync();
+            }
+            else if (target is not null)
+            {
+                await GoToAsync(target);
+            }
+        }
+        finally
+        {
+            _leaveIt = false;
         }
     }
 
@@ -148,4 +189,10 @@ public sealed class AppShell : Shell
 
     /// <summary>Switch to a tab by route ("chat", "loops"…).</summary>
     public static Task GoToTabAsync(string route) => Current?.GoToAsync($"//{route}") ?? Task.CompletedTask;
+}
+
+/// <summary>A page with a form that isn't saved by itself: leaving it with changes asks first (<see cref="AppShell"/>).</summary>
+public interface IKeepsTyping
+{
+    bool Unsaved { get; }
 }

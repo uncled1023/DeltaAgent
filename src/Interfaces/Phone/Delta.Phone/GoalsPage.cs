@@ -276,7 +276,7 @@ public sealed class GoalsPage : ContentPage
             stack.Children.Add(row);
         }
         _profile.Children.Add(DeltaTheme.Card(stack));
-        var again = new DeltaButton("Refresh now", false, Icons.History);
+        var again = new DeltaButton("Refresh now", false, Icons.Refresh);
         again.Clicked += async (_, _) =>
         {
             again.IsEnabled = false;
@@ -324,7 +324,7 @@ public sealed class GoalsPage : ContentPage
 /// One goal: its details, milestones (tap the circle when one's done) and the things linked to it. The details are drawn once
 /// and saved with Save, so ticking a milestone never loses what you're typing; milestones and links save as you tap.
 /// </summary>
-public sealed class GoalPage : ContentPage
+public sealed class GoalPage : ContentPage, IKeepsTyping
 {
     private readonly DeltaClient _delta;
     private readonly long _id;
@@ -339,6 +339,11 @@ public sealed class GoalPage : ContentPage
     /// <summary>Its history, while that's open: what's put back or erased there changes what's shown here.</summary>
     private HistoryPage? _history;
 
+    /// <summary>Whether the details were changed and not saved.</summary>
+    private Func<bool> _unsaved = () => false;
+
+    public bool Unsaved => _unsaved();
+
     public GoalPage(DeltaClient delta, JsonObject goal)
     {
         _delta = delta;
@@ -348,7 +353,7 @@ public sealed class GoalPage : ContentPage
         this.Styled();
 
         var title = new Entry { Text = (string?)goal["title"], Placeholder = "What is it?", FontSize = 16, MaxLength = 200 };
-        var why = GoalUi.TextBox((string?)goal["why"] ?? "", "Why it matters", 1000);
+        var why = GoalUi.TextBox((string?)goal["why"] ?? "", "", 1000);
         var target = new DateField("Target date") { Day = GoalForm.Day(goal["targetDate"]) };
         var priority = GoalUi.Choice("Priority", GoalForm.Priorities, (string?)goal["priority"]);
         var status = GoalUi.Choice("Status", GoalForm.Statuses, (string?)goal["status"]);
@@ -356,6 +361,9 @@ public sealed class GoalPage : ContentPage
         var choices = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star)], ColumnSpacing = 8 };
         choices.Add(priority, 0, 0);
         choices.Add(status, 1, 0);
+        JsonObject Changes() => GoalForm.Changes(_shown, title.Text ?? "", why.Text ?? "", target.Day, GoalForm.Priorities[priority.SelectedIndex].Key,
+            GoalForm.Statuses[status.SelectedIndex].Key, notes.Text ?? "");
+        _unsaved = () => Changes().Count > 0;
         var saved = DeltaTheme.Status();
         var save = DeltaTheme.SheetButton(Icons.Check, "Save", true, async () =>
         {
@@ -364,8 +372,7 @@ public sealed class GoalPage : ContentPage
                 title.Focus();
                 return;
             }
-            var changes = GoalForm.Changes(_shown, title.Text, why.Text ?? "", target.Day, GoalForm.Priorities[priority.SelectedIndex].Key,
-                GoalForm.Statuses[status.SelectedIndex].Key, notes.Text ?? "");
+            var changes = Changes();
             if (changes.Count == 0)
             {
                 saved.Text = "Nothing to save.";
@@ -397,7 +404,8 @@ public sealed class GoalPage : ContentPage
                 Spacing = 10,
                 Children =
                 {
-                    DeltaTheme.Field(title), DeltaTheme.Field(why), target, choices, DeltaTheme.Field(notes), save, saved,
+                    DeltaTheme.Secondary("Goal"), DeltaTheme.Field(title), DeltaTheme.Secondary("Why it matters"), DeltaTheme.Field(why), target, choices,
+                    DeltaTheme.Secondary("Notes"), DeltaTheme.Field(notes), save, saved,
                     DeltaTheme.SectionLabel("Milestones"), _milestones, addRow,
                     DeltaTheme.SectionLabel("Linked"), _links,
                     DeltaTheme.SheetButton(Icons.Add, "Link something", false, () =>
@@ -430,6 +438,7 @@ public sealed class GoalPage : ContentPage
         {
             return;
         }
+        _unsaved = () => false;
         if (now is not null)
         {
             Navigation.InsertPageBefore(new GoalPage(_delta, now), this);
@@ -632,6 +641,7 @@ public sealed class GoalPage : ContentPage
                 "Its milestones and links go with it. You can bring it back from History. To keep it in view instead, set it to Dropped or Done.", "Delete", Icons.Delete)
             && await GoalUi.TryAsync("Couldn't delete it", () => _delta.DeleteGoalAsync(_id)))
         {
+            _unsaved = () => false;
             await Navigation.PopAsync();
         }
     }
@@ -659,7 +669,8 @@ public sealed class DateField : ContentView
         row.Add(_clear, 1, 0);
         GoalUi.OnTap(_value, async () =>
         {
-            if (await DeltaSheet.PickDateAsync((_day ?? DateOnly.FromDateTime(DateTime.Today)).ToDateTime(TimeOnly.MinValue)) is { } picked)
+            if (await DeltaSheet.PickDateAsync((_day ?? DateOnly.FromDateTime(DateTime.Today)).ToDateTime(TimeOnly.MinValue),
+                    Earliest?.ToDateTime(TimeOnly.MinValue), Latest?.ToDateTime(TimeOnly.MinValue)) is { } picked)
             {
                 Day = DateOnly.FromDateTime(picked);
             }
@@ -667,6 +678,11 @@ public sealed class DateField : ContentView
         Content = DeltaTheme.Field(row);
         Show();
     }
+
+    /// <summary>The first and last day that can be picked (null: any).</summary>
+    public DateOnly? Earliest { get; init; }
+
+    public DateOnly? Latest { get; init; }
 
     /// <summary>The user picked a day or took it away.</summary>
     public event EventHandler? Changed;

@@ -204,6 +204,7 @@ public sealed class ActionsPage : ContentPage
                 Children =
                 {
                     DeltaTheme.Body((string?)offer["text"] ?? ""), DeltaTheme.Secondary($"{GoalForm.TitleOf(ActionForm.Tiers, to)}. {ActionForm.TierSays(to)}"),
+                    Muted(ActionForm.PlaceName(place)),
                     Pair(DeltaTheme.SheetButton(Icons.Check, "Yes", true, () => Answer(true)), DeltaTheme.SheetButton(Icons.Close, "Keep asking", false, () => Answer(false))),
                 },
             }));
@@ -527,7 +528,7 @@ public sealed class ActionsPage : ContentPage
                 {
                     var name = (string?)to["contactName"] is { Length: > 0 } n ? n : (string?)to["recipient"] ?? "";
                     var email = (string?)to["channel"] == "email";
-                    stack.Children.Add(DeltaTheme.Row(email ? Icons.Mail : Icons.Sms, name, $"{(string?)to["recipient"]} · from \"{(string?)rule["title"]}\"", null, async () =>
+                    stack.Children.Add(DeltaTheme.Row(email ? Icons.Mail : Icons.Sms, name, $"{(string?)to["recipient"]} · from \"{(string?)rule["title"]}\" · {ActionForm.PlaceName(place)}", null, async () =>
                     {
                         if (await DoAsync("Couldn't save it", place, HttpMethod.Post, "/outbox/allowlist", new JsonObject
                         {

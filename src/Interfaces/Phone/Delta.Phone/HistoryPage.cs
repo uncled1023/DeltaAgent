@@ -22,7 +22,7 @@ public sealed class HistoryPage : ContentPage
     private readonly ChoiceField _what = new("Everything") { ItemsSource = ["Everything"], SelectedIndex = 0 };
     private readonly ChoiceField _where = new("Everywhere") { ItemsSource = ["Everywhere"], SelectedIndex = 0 };
     private readonly Entry _search = new() { Placeholder = "Search by name", FontSize = 16, ReturnType = ReturnType.Search };
-    private readonly DateField _until = new("Up to");
+    private readonly DateField _until = new("Up to") { Latest = DateOnly.FromDateTime(DateTime.Today) };
     private IReadOnlyList<(string Key, string Title)> _kinds = [];
     private IReadOnlyList<string> _places = [];
     private int _loading;

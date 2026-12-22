@@ -123,8 +123,11 @@ public static class DeltaSheet
         return answer.Task;
     }
 
-    /// <summary>Android's date picker (dark), starting at <paramref name="initial"/>; null if cancelled.</summary>
-    public static Task<DateTime?> PickDateAsync(DateTime initial)
+    /// <summary>
+    /// Android's date picker (dark), starting at <paramref name="initial"/>; null if cancelled. Only the days from
+    /// <paramref name="earliest"/> to <paramref name="latest"/> can be picked, where given.
+    /// </summary>
+    public static Task<DateTime?> PickDateAsync(DateTime initial, DateTime? earliest = null, DateTime? latest = null)
     {
         var done = new TaskCompletionSource<DateTime?>();
         if (Platform.CurrentActivity is not { } activity)
@@ -134,9 +137,19 @@ public static class DeltaSheet
         }
         var picker = new Android.App.DatePickerDialog(activity, Android.Resource.Style.ThemeDeviceDefaultDialog,
             (_, e) => done.TrySetResult(new DateTime(e.Year, e.Month + 1, e.DayOfMonth)), initial.Year, initial.Month - 1, initial.Day);
-        picker.DatePicker.MinDate = (long)(DateTime.Today - DateTime.UnixEpoch).TotalMilliseconds;
+        // The picker reads these in the phone's own time zone.
+        static long Millis(DateTime day) => new DateTimeOffset(DateTime.SpecifyKind(day.Date, DateTimeKind.Local)).ToUnixTimeMilliseconds();
+        if (earliest is { } from)
+        {
+            picker.DatePicker.MinDate = Millis(from);
+        }
+        if (latest is { } to)
+        {
+            picker.DatePicker.MaxDate = Millis(to);
+        }
         picker.DismissEvent += (_, _) => done.TrySetResult(null);
         picker.Show();
+        LightButtons(picker);
         return done.Task;
     }
 
@@ -154,7 +167,17 @@ public static class DeltaSheet
             Android.Text.Format.DateFormat.Is24HourFormat(activity));
         picker.DismissEvent += (_, _) => done.TrySetResult(null);
         picker.Show();
+        LightButtons(picker);
         return done.Task;
+    }
+
+    /// <summary>Android writes OK and Cancel in black on this dark dialog on some phones; once it's shown, they get Delta's ink.</summary>
+    private static void LightButtons(Android.App.AlertDialog dialog)
+    {
+        foreach (var which in new[] { Android.Content.DialogButtonType.Positive, Android.Content.DialogButtonType.Negative })
+        {
+            dialog.GetButton((int)which)?.SetTextColor(DeltaTheme.Accent.Dark.ToPlatform());
+        }
     }
 
     public static Label Title(string text) =>

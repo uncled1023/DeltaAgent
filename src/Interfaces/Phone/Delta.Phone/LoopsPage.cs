@@ -806,7 +806,7 @@ public sealed class LoopsPage : ContentPage
             new(Icons.DateRange, DeltaTheme.Purple, "Next week", monday.ToString("dddd, MMM d"), () => SnoozeAsync(item, monday)),
             new(Icons.EditCalendar, DeltaTheme.Amber, "Pick a day…", null, async () =>
             {
-                if (await DeltaSheet.PickDateAsync(tomorrow) is { } day)
+                if (await DeltaSheet.PickDateAsync(tomorrow, DateTime.Today) is { } day)
                 {
                     await SnoozeAsync(item, day);
                 }
@@ -835,7 +835,7 @@ public sealed class LoopsPage : ContentPage
             new(Icons.DateRange, DeltaTheme.Purple, "Next week", monday.ToString("dddd, MMM d"), () => set(monday)),
             new(Icons.EditCalendar, DeltaTheme.Blue, "Pick a day…", null, async () =>
             {
-                if (await DeltaSheet.PickDateAsync(today.AddDays(1)) is { } day)
+                if (await DeltaSheet.PickDateAsync(today.AddDays(1), today) is { } day)
                 {
                     await set(day);
                 }

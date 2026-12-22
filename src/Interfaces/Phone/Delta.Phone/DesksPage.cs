@@ -87,7 +87,7 @@ public sealed class DesksPage : ContentPage
 /// One desk: the change to its brief that waits (what goes and what's new), its brief to edit, and what you told it. The brief's
 /// box stays while the rest is read again, so what's being typed is never lost; nothing of it is saved until Save.
 /// </summary>
-public sealed class DeskPage : ContentPage
+public sealed class DeskPage : ContentPage, IKeepsTyping
 {
     private readonly DeltaClient _delta;
     private readonly string _place;
@@ -132,6 +132,8 @@ public sealed class DeskPage : ContentPage
     private string Typed => (_brief.Text ?? "").ReplaceLineEndings("\n").Trim();
 
     private bool Typing => Typed != _shown;
+
+    public bool Unsaved => Typing;
 
     private string DeskPath => $"/specialists/{Uri.EscapeDataString(_name)}";
 

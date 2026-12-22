@@ -217,7 +217,7 @@ public sealed class PersonPage : ContentPage
                     StrokeThickness = 1,
                     Stroke = DeltaTheme.TopLight(0.08f),
                     StrokeShape = new RoundRectangle { CornerRadius = 18 },
-                    BackgroundColor = DeltaTheme.CardAlt.Dark,
+                    BackgroundColor = DeltaTheme.Surface.Dark,
                     Content = new VerticalStackLayout
                     {
                         Spacing = 6,

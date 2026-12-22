@@ -291,6 +291,7 @@ public static class DeltaTheme
         var chip = new Border
         {
             HeightRequest = 36,
+            HorizontalOptions = LayoutOptions.Start,
             Padding = new Thickness(16, 0),
             StrokeThickness = 1,
             Stroke = TopLight(0.07f),

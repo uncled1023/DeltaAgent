@@ -370,7 +370,8 @@ public sealed class WellnessDayPage : ContentPage
         this.Styled();
         var fields = new VerticalStackLayout { Spacing = 8 };
         var today = GoalForm.Day(data["today"]) ?? DateOnly.FromDateTime(DateTime.Today);
-        var day = new DateField("Day") { Day = today };
+        var day = new DateField("Day") { Day = today, Earliest = today.AddDays(-89), Latest = today };
+        View? save = null;
         void Fill()
         {
             _typed.Clear();
@@ -386,14 +387,14 @@ public sealed class WellnessDayPage : ContentPage
                     fields.Children.Add(DeltaTheme.Body($"{text}, from {device}"));
                     continue;
                 }
-                var entry = new Entry { Text = text, Placeholder = timed ? "7:30" : "", Keyboard = timed ? Keyboard.Default : Keyboard.Numeric, FontSize = 16, MaxLength = 10 };
+                var entry = new Entry { Text = text, Placeholder = !timed ? "" : (string?)f["name"] == "sleepMinutes" ? "7:30" : "1:30", Keyboard = timed ? Keyboard.Default : Keyboard.Numeric, FontSize = 16, MaxLength = 10 };
                 fields.Children.Add(DeltaTheme.Field(entry));
                 _typed.Add((f, text, entry));
             }
+            save?.IsVisible = _typed.Count > 0;  // a day the watch knows all of has nothing to type
         }
         day.Changed += (_, _) => Fill();
-        Fill();
-        var save = DeltaTheme.SheetButton(Icons.Check, "Save", true, async () =>
+        save = DeltaTheme.SheetButton(Icons.Check, "Save", true, async () =>
         {
             // As far back as the page knows: a day it hasn't read would look empty.
             if (day.Day is not { } on || on > today || on <= today.AddDays(-90))
@@ -419,6 +420,7 @@ public sealed class WellnessDayPage : ContentPage
             }
             await Navigation.PopAsync();
         });
+        Fill();
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
@@ -439,7 +441,7 @@ public sealed class WorkoutPage : ContentPage
         this.Styled();
         static Entry Number() => new() { Keyboard = Keyboard.Numeric, FontSize = 16, MaxLength = 8 };
         var type = new Entry { Placeholder = "What was it? Running, yoga…", FontSize = 16, MaxLength = 60 };
-        var day = new DateField("Day") { Day = DateOnly.FromDateTime(DateTime.Today) };
+        var day = new DateField("Day") { Day = DateOnly.FromDateTime(DateTime.Today), Latest = DateOnly.FromDateTime(DateTime.Today) };
         var time = new TimeField("Started", DateTime.Now.AddHours(-1).ToString("HH:mm", CultureInfo.InvariantCulture));
         var (minutes, miles, heart, calories) = (Number(), Number(), Number(), Number());
         static double? Read(Entry e) => double.TryParse(e.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : null;

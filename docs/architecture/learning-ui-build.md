@@ -356,28 +356,31 @@ routes as the web pages, through `DeltaClient`.
     fields, a milestone checklist (tap to tick) and links;
   - "Right now" as four fields with "changed by you" marks.
   - What isn't drawing (`Assistant/GoalForm.cs`) is tested on plain .NET.
-  - Still to do: look at it on a phone. It builds, but hasn't been seen
-    running.
 - [x] **G-B. Actions** (`ActionsPage.cs`, `PlaybookPage.cs`, under More): all
   five tabs, with the playbook editor drawn from the same form as the website.
   - What isn't drawing (`Assistant/ActionForm.cs`) is tested on plain .NET.
-  - Still to do: look at it on a phone. It builds, but hasn't been seen
-    running.
 - [x] **G-C. Wellness** (`WellnessPage.cs`, `DayChart.cs`, under More): the
   same as the website, and the line on Today. Slide along a chart to read a day.
   - What isn't drawing (`Assistant/WellnessForm.cs`) is tested on plain .NET.
-  - Still to do: look at it on a phone. It builds, but hasn't been seen
-    running.
 - [x] **G-D. Notebook:** auto-kept with undo, Desks, and person relations
   and style on `PeoplePage`.
 - [x] **G-E. Learning** (`LearningPage.cs`, under Settings › Delta): the same as
   the website, with a page for a run and one for the log.
   - What isn't drawing (`Assistant/LearningForm.cs`) is tested on plain .NET.
-  - Still to do: look at it on a phone. It builds, but hasn't been seen
-    running.
 - [x] **G-F. Today:** the same cards as the web, and the chip under the
   greeting (`TodayForm.cs`). What waits isn't shown from a saved copy: it could
   be approved already.
+
+**Seen on a phone** (Pixel 9 Pro, 2026-12-21, made-up data): every page above and
+History. What that changed:
+
+- A date can be picked in the past where that makes sense (`DateField.Earliest`
+  and `Latest`): every date picker started at today.
+- A form that isn't saved by itself is an `IKeepsTyping` (goal, playbook, a
+  desk's brief). Leaving it with changes, by the arrow, the back gesture or
+  another tab, asks first; `AppShell` does it for all of them.
+- An offer to do something by itself, and "Allow someone", say whose they are,
+  on the website too.
 
 ## H. The change log (`#history`)
 
@@ -394,7 +397,7 @@ and putting it back. How it works: [data.md](data.md), "The change log".
   loops, shopping, bookings, memories, facts, How I work and notes about
   people.
 - [x] **H4. Phone:** `HistoryPage.cs`, the same, under More and from the
-  screens for the items above. Still to do: look at it on a phone.
+  screens for the items above.
 - [x] **H5. Learning:** what the user puts back of Delta's own changes is
   feedback Reflection reads.
 
