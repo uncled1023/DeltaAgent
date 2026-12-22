@@ -35,6 +35,10 @@ public sealed partial class DeltaClient
     public async Task<JsonObject> ActionAsync(string place, HttpMethod method, string path, JsonObject? body = null, CancellationToken ct = default) =>
         await SendLiveAsync(method, ChangePath(place, path), body, ct) as JsonObject ?? [];
 
+    /// <summary>{ state, holdingNonUrgent, devices }: whether you're free at your PC. Never a saved answer: it's about now.</summary>
+    public async Task<JsonObject> GetPresenceAsync(CancellationToken ct = default) =>
+        await SendLiveAsync(HttpMethod.Get, "/api/presence/desktop", null, ct) as JsonObject ?? [];
+
     /// <summary>How hard Delta thinks about what, and the words it knows tools by (its chat's, so only Delta has it): "", "/rules/{kind}" or "/phrases".</summary>
     public async Task<JsonObject> RoutingAsync(HttpMethod method, string path = "", JsonObject? body = null, CancellationToken ct = default) =>
         await SendLiveAsync(method, $"/api/routing{path}", body, ct) as JsonObject ?? [];

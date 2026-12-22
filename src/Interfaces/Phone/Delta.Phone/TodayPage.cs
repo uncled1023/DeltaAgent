@@ -21,6 +21,13 @@ public sealed class TodayPage : ContentPage
     private DateTime _loaded = DateTime.MinValue;
     private Window? _watched;
 
+    // What's asked for by itself, once Today is up: what waits for your tap in every place, and whether you're free at your PC.
+    private Everywhere? _waiting;
+    private JsonObject? _presence;
+    private int _asking;
+    private Border? _waitingCard;
+    private ContentView? _presenceSlot;
+
     public TodayPage(DeltaClient delta, IServiceProvider services)
     {
         _delta = delta;
@@ -55,6 +62,49 @@ public sealed class TodayPage : ContentPage
         if (DateTime.UtcNow - _loaded > TimeSpan.FromMinutes(2))
         {
             await LoadAsync();
+        }
+        else
+        {
+            _ = LoadLiveAsync();  // always: it's decided on Actions, and on the website
+        }
+    }
+
+    /// <summary>What waits and your PC, by themselves: a workspace that takes a while doesn't hold Today up. Nothing of them is kept
+    /// from before when Delta can't be reached: an old one could be approved already.</summary>
+    private async Task LoadLiveAsync()
+    {
+        var mine = ++_asking;
+        var presence = Quietly(() => _delta.GetPresenceAsync());
+        var waiting = Quietly(() => _delta.GetEverywhereAsync("/actions"));
+        await Task.WhenAll(presence, waiting);
+        if (mine != _asking || !Attached)
+        {
+            return;
+        }
+        (_presence, _waiting) = (await presence, await waiting);
+        ShowLive();
+        // A message counting down is gone within ten seconds of its end.
+        if (_waiting is { } found && ActionForm.Queue(found.Found).FirstOrDefault() is { } first && ActionForm.Going(first.Item) && ActionForm.Time(first.Item["executeAt"]) is { } goes)
+        {
+            var left = goes - DateTimeOffset.Now + TimeSpan.FromSeconds(10);
+            await Task.Delay(left > TimeSpan.FromSeconds(5) ? left : TimeSpan.FromSeconds(5));
+            if (mine == _asking && Attached)
+            {
+                await LoadLiveAsync();
+            }
+        }
+    }
+
+    private static async Task<T?> Quietly<T>(Func<Task<T>> ask) where T : class
+    {
+        try
+        {
+            return await ask();
+        }
+        catch (Exception ex)
+        {
+            Android.Util.Log.Warn("Delta", $"Today: {ex.Message}");  // Today itself says so when Delta can't be reached
+            return null;
         }
     }
 
@@ -144,6 +194,7 @@ public sealed class TodayPage : ContentPage
                 _content.Children.Add(Banner(Icons.Warning, notPaired ? "Not paired with Delta" : "Can't reach Delta", error, DeltaTheme.Amber, null));
             }
             _refresh.IsRefreshing = false;
+            _ = LoadLiveAsync();
         }
         catch (Exception ex)
         {
@@ -190,6 +241,9 @@ public sealed class TodayPage : ContentPage
             _content.Children.Add(DeltaTheme.Card(Tappable(Item(DeltaTheme.Badge(Icons.Health, low ? DeltaTheme.Amber : DeltaTheme.Green),
                 low ? "Low recovery today" : "How you recovered", (string?)wellness["note"]), "delta://wellness")));
         }
+        _waitingCard = DeltaTheme.Card(new VerticalStackLayout()).Apply(c => c.IsVisible = false);
+        _content.Children.Add(_waitingCard);
+        ShowLive();
         _content.Children.Add(UpNextCard(t["events"] as JsonArray ?? [], () => Navigation.PushAsync(new SchedulePage(_delta))));
         if (t["counts"] is JsonObject counts)
         {
@@ -198,6 +252,10 @@ public sealed class TodayPage : ContentPage
         if (t["needsYou"] is JsonArray { Count: > 0 } needs)
         {
             _content.Children.Add(NeedsYouCard(needs));
+        }
+        if (t["goals"] is JsonArray { Count: > 0 } goals)
+        {
+            _content.Children.Add(GoalsCard([.. goals.OfType<JsonObject>()]));
         }
         if (t["noticed"] is JsonArray { Count: > 0 } noticed)
         {
@@ -233,6 +291,84 @@ public sealed class TodayPage : ContentPage
         }
     }
 
+    // ---- waiting for you, and goals this week ---------------------------------------------------
+
+    /// <summary>Draws what was last asked for into the page as it is now.</summary>
+    private void ShowLive()
+    {
+        if (_presenceSlot is { } slot)
+        {
+            var says = TodayForm.AtThePc(_presence);
+            var tone = (bool?)_presence?["holdingNonUrgent"] == true ? DeltaTheme.Amber : (string?)_presence?["state"] == "available" ? DeltaTheme.Green : DeltaTheme.Purple;
+            slot.Content = says is null ? null : DeltaTheme.Chip(says, tone.Soft, tone.Strong);
+            slot.IsVisible = says is not null;
+        }
+        if (_waitingCard is not { } card)
+        {
+            return;
+        }
+        var queue = _waiting is { } found ? ActionForm.Queue(found.Found) : [];
+        card.IsVisible = queue.Count > 0;
+        if (queue.Count == 0)
+        {
+            return;
+        }
+        var list = Section("Waiting for you");
+        foreach (var at in queue.Take(TodayForm.Waiting))
+        {
+            list.Children.Add(WaitingRow(at));
+        }
+        if (_waiting!.Lost.Count > 0)
+        {
+            list.Children.Add(DeltaTheme.Secondary($"{string.Join(", ", _waiting.Lost.Select(ActionForm.PlaceName))} didn't answer, so what's there isn't shown.", 12));
+        }
+        if (queue.Count > TodayForm.Waiting)
+        {
+            list.Children.Add(DeltaTheme.SuggestionChip($"See all {queue.Count}", () => SourceLinks.OpenAsync("delta://actions")).Apply(c => c.HorizontalOptions = LayoutOptions.Start));
+        }
+        card.Content = list;
+    }
+
+    /// <summary>One thing to approve. A message is read before it's sent, so that opens Actions, where all of it is.</summary>
+    private View WaitingRow(Placed at)
+    {
+        var (place, a) = at;
+        var going = ActionForm.Going(a);
+        var why = TodayForm.Why(a);
+        var where = ActionForm.PlaceName(place) + (going ? " · goes by itself in a moment" : "");
+        var row = Tappable(Item(DeltaTheme.Badge(ActionsPage.KindIcon((string?)a["kind"]), going ? DeltaTheme.Amber : DeltaTheme.Blue),
+            (string?)a["title"] ?? "", why.Length > 0 ? $"{why}\n{where}" : where), "delta://actions");
+        var act = TodayForm.CanDoHere(a)
+            ? DeltaTheme.SheetButton(Icons.Check, "Do it", false, async () =>
+            {
+                await GoalUi.TryAsync("Couldn't do it", () => _delta.ActionAsync(place, HttpMethod.Post, $"/actions/{(long?)a["id"] ?? 0}/approve"));
+                await LoadLiveAsync();
+            })
+            : DeltaTheme.SheetButton(Icons.ExpandMore, going ? "Look" : "Read it", false, () => SourceLinks.OpenAsync("delta://actions"));
+        var grid = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)], ColumnSpacing = 8 };
+        act.VerticalOptions = LayoutOptions.Center;
+        grid.Add(row, 0, 0);
+        grid.Add(act, 1, 0);
+        return grid;
+    }
+
+    /// <summary>The milestones due within a week, and those already late.</summary>
+    private static Border GoalsCard(IReadOnlyList<JsonObject> goals)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var list = Section("Goals this week");
+        foreach (var m in goals.Take(TodayForm.Goals))
+        {
+            list.Children.Add(Tappable(Item(DeltaTheme.Badge(Icons.Goals, TodayForm.Late(m, today) ? DeltaTheme.Amber : DeltaTheme.Green),
+                (string?)m["title"] ?? "", TodayForm.Due(m, today)), $"delta://goals/{(long?)m["goalId"] ?? 0}"));
+        }
+        if (goals.Count > TodayForm.Goals)
+        {
+            list.Children.Add(DeltaTheme.SuggestionChip($"See all {goals.Count}", () => SourceLinks.OpenAsync("delta://goals")).Apply(c => c.HorizontalOptions = LayoutOptions.Start));
+        }
+        return DeltaTheme.Card(list);
+    }
+
     // ---- header and ask bar ------------------------------------------------------------------
 
     /// <summary>The date and greeting (Settings lives in More).</summary>
@@ -248,6 +384,8 @@ public sealed class TodayPage : ContentPage
                     .Themed(Label.TextColorProperty, DeltaTheme.Text),
             },
         };
+        _presenceSlot = new ContentView { IsVisible = false, HorizontalOptions = LayoutOptions.Start, Margin = new Thickness(0, 4, 0, 0) };
+        text.Children.Add(_presenceSlot);
         // Delta's read of the day (from the morning brief, or the evening wrap-up once it's out), and anything in it no
         // card below shows (a birthday, a travel heads-up, a note).
         if (t?["brief"] is JsonObject brief && (string?)brief["blurb"] is { Length: > 0 } blurb)

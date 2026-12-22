@@ -22,6 +22,7 @@
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\LoopRef.cs" Link="Linked\LoopRef.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\GoalForm.cs" Link="Linked\GoalForm.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\ActionForm.cs" Link="Linked\ActionForm.cs" />
+    <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\TodayForm.cs" Link="Linked\TodayForm.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\NotebookForm.cs" Link="Linked\NotebookForm.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\WellnessForm.cs" Link="Linked\WellnessForm.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\LearningForm.cs" Link="Linked\LearningForm.cs" />

@@ -309,20 +309,37 @@ server takes it (`POST /health/ingest`) and Settings says the phone app does.
   erased is gone from the run too.
 - What the user brought back isn't set aside again, and rules proposed as one
   aren't proposed again while they wait or once they're turned down
-  (`Curation.Unsettled`).
+  (`Curation.Unsettled`). Left to expire, or undone in History, counts too.
 - Rules kept as one now take the place of the ones they say. Before, keeping
-  the new rule left the old ones beside it. One reworded since stays.
+  the new rule left the old ones beside it. One reworded since stays. Delete
+  the new one later, and its run offers the old ones back.
+- Erasing something also takes what the runs and proposals said of it
+  (`Curation.Forget`).
 
 ## F. Today and presence
 
-- [ ] **F1. Desktop presence chip** in the sidebar foot / Today header:
+- [x] **F1. Desktop presence chip** in the sidebar foot / Today header:
   available, in a meeting, presenting, deep focus or away (from `GET
   /presence/desktop`), and "holding non-urgent" while it applies.
   Read-only.
-- [ ] **F2. Today cards:**
+- [x] **F2. Today cards:**
   - "Waiting for you": staged actions with Approve, linking to `#actions`.
   - "Goals this week": milestones due within 7 days.
   - The readiness line (C3).
+
+**As built** (`DesktopPresence.Map`, `Goals.DueWithin`, `presence.js`, `today.js`):
+
+- With no PC reporting, `GET /presence/desktop` gives no state, and there's no
+  chip. Before, it said "available", which nothing knew.
+- On a wide window the chip is at the foot of the sidebar, on every page; on a
+  narrow one, under Today's greeting.
+- What waits is asked of each place by the page, as on Actions, after Today is
+  up: a workspace that's slow doesn't hold Today up. It's asked for each time
+  Today is opened.
+- A message is never approved from Today. Its row opens Actions, where all of
+  it can be read first.
+- "Goals this week" also has what's overdue. `/today` sends only the day, so a
+  copy the phone saved still says "tomorrow" on the right day.
 
 ## G. Phone (native pages, one per stage)
 
@@ -353,7 +370,9 @@ routes as the web pages, through `DeltaClient`.
   - What isn't drawing (`Assistant/LearningForm.cs`) is tested on plain .NET.
   - Still to do: look at it on a phone. It builds, but hasn't been seen
     running.
-- [ ] **G-F. Today:** the same cards as the web.
+- [x] **G-F. Today:** the same cards as the web, and the chip under the
+  greeting (`TodayForm.cs`). What waits isn't shown from a saved copy: it could
+  be approved already.
 
 ## H. The change log (`#history`)
 

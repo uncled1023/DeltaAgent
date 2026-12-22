@@ -217,10 +217,16 @@ public static class SourceLinks
         {
             return shop.Navigation.PushAsync(new ShoppingPage(shopClient));
         }
-        if (target is "goals" or "packages" or "wellness" && Shell.Current is { } page
+        if (target is "goals" or "packages" or "wellness" or "actions" && Shell.Current is { } page
             && IPlatformApplication.Current?.Services.GetService<DeltaClient>() is { } pageClient)
         {
-            return page.Navigation.PushAsync(target switch { "goals" => new GoalsPage(pageClient), "wellness" => new WellnessPage(pageClient), _ => new PackagesPage(pageClient) });
+            return page.Navigation.PushAsync(target switch { "goals" => new GoalsPage(pageClient), "wellness" => new WellnessPage(pageClient), "actions" => new ActionsPage(pageClient), _ => new PackagesPage(pageClient) });
+        }
+        // One goal ("goals/12"), from Today.
+        if (target.StartsWith("goals/", StringComparison.Ordinal) && long.TryParse(target["goals/".Length..], out var goalId) && Shell.Current is { } g
+            && IPlatformApplication.Current?.Services.GetService<DeltaClient>() is { } goalClient)
+        {
+            return OpenGoalAsync(g, goalClient, goalId);
         }
         // Notes, or one note ("notes/12", or another workspace's: "notes/12/hgc").
         if ((target == "notes" || target.StartsWith("notes/", StringComparison.Ordinal)) && Shell.Current is { } n
@@ -240,6 +246,21 @@ public static class SourceLinks
                 : Task.CompletedTask;
         }
         return AppShell.GoToTabAsync(target);
+    }
+
+    /// <summary>The goal's own page, or the list when it can't be had (done or deleted since, or Delta can't be reached).</summary>
+    private static async Task OpenGoalAsync(Shell shell, DeltaClient delta, long id)
+    {
+        System.Text.Json.Nodes.JsonObject? goal = null;
+        try
+        {
+            goal = GoalForm.Items((await delta.GetGoalsAsync("active"))["goals"]).FirstOrDefault(g => (long?)g["id"] == id);
+        }
+        catch (Exception ex)
+        {
+            Android.Util.Log.Warn("Delta", $"Goal {id}: {ex.Message}");
+        }
+        await shell.Navigation.PushAsync(goal is null ? new GoalsPage(delta) : new GoalPage(delta, goal));
     }
 
     private static async Task PutOffAsync(DeltaClient delta, string query)

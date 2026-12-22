@@ -140,7 +140,7 @@ public sealed class ActionsPage : ContentPage
 
     private static string When(DateTimeOffset? at) => at is { } t ? t.LocalDateTime.ToString("MMM d, h:mm tt", CultureInfo.CurrentCulture) : "";
 
-    private static string KindIcon(string? kind) => kind switch
+    internal static string KindIcon(string? kind) => kind switch
     {
         "homeControl" => Icons.Home, "todoAdd" => Icons.Check, "shoppingAdd" => Icons.Shopping, "phoneAlarm" => Icons.Alarm, "phoneSetting" => Icons.Settings,
         "calendarBlock" => Icons.Event, "gmailDraft" or "sendEmail" => Icons.Mail, "sendText" => Icons.Sms, "notify" => Icons.Bell, _ => Icons.Bolt,
