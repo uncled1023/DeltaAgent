@@ -994,3 +994,23 @@ mark { background: rgba(143, 157, 255, .28); color: var(--text); border-radius: 
   .desk .item-row .item-main { flex: 1 1 calc(100% - 40px); }
   .desk .item-row > .chip { order: 3; margin-bottom: 8px; }
 }
+.learning { display: flex; flex-direction: column; gap: 16px; }
+.learning > .card { min-width: 0; }
+.learning .list { margin: 12px 0; }
+.learning .card > div > .hint + .row { margin-top: 10px; }
+.learning .desk-body { gap: 0; }
+.learning .row-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.learning .row-actions select { width: auto; height: 36px; padding: 0 10px; }
+.learning-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.learning-table th, .learning-table td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.learning-table th { color: var(--text2); }
+.learning-budget { margin-top: 12px; }
+.learning-budget-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; font-size: 14px; }
+.learning-bar { position: relative; height: 8px; margin: 6px 0; border-radius: 4px; background: var(--card-alt); }
+.learning-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--act); }
+.learning-bar > span.over { background: var(--warning); }
+.learning-bar > i { position: absolute; top: -3px; width: 2px; height: 14px; border-radius: 1px; background: var(--text2); }
+@media (max-width: 700px) {
+  .learning-kind .row-actions { flex: 1 1 100%; }
+  .learning-kind .row-actions select { flex: 1 1 120px; min-width: 0; padding: 0 6px; }
+}

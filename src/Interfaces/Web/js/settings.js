@@ -34,9 +34,11 @@ const guard = (task, target) => task().catch(e => { if (!(e instanceof SignedOut
 const PAGES = {
   you: { title: 'About you' },
   delta: { title: 'Delta' },
+  learning: { title: 'Learning', under: 'delta' },
   devices: { title: 'Devices' },
   setup: { title: 'Set up Delta' },
 };
+let learningPage = null;  // what Delta learned (learning.js), likewise
 let guide = null;  // the set-up guide (setup.js), loaded when first opened
 let youPage = null;  // About you (you.js), loaded when first opened
 
@@ -136,6 +138,7 @@ export function mount(section, ctx) {
     workspace: els.wsPage,
     setup: h('div', {}),
     you: h('div', {}),
+    learning: h('div', {}),
     delta: grid(...[
       card("Delta's model", h('p', { class: 'hint', text: "What Delta thinks with in chat. Claude uses the plan's API credit; Local runs on the home server's GPU." }), els.model, els.modelStatus, els.deltaKey,
         h('h3', { class: 'label', text: 'Budgets' }), els.budgets),
@@ -157,6 +160,7 @@ export function show(rest = []) {
   // Back from a workspace's Monarch sign-in (#settings/monarch-workspace, -declined or -failed): Delta's page, and how it went.
   const back = location.hash.match(/monarch-(\w+)/)?.[1];
   if (back) where = 'delta';
+  if (where === 'learning' || where === 'delta' && name === 'learning') where = 'learning';
   if (where !== 'workspace' || !name) name = null;
   if (!PAGES[where] && !name) where = 'index';  // the overview (also #settings/workspaces, from before)
   wsTab = TABS.some(t => t[0] === tab) ? tab : 'overview';
@@ -173,6 +177,7 @@ export function show(rest = []) {
   }
   if (where !== 'workspace') shownWorkspace = null;
   if (where !== 'setup') guide?.hide();
+  if (where !== 'learning') learningPage?.hide();
   if (where === 'setup') {
     import('./setup.js').then(m => {
       if (!guide) { guide = m; m.mount(els.pages.setup); }
@@ -183,6 +188,11 @@ export function show(rest = []) {
       if (!youPage) { youPage = m; m.mount(els.pages.you); }
       return m.show();
     }).catch(e => placeholder(els.pages.you, `Couldn't load it: ${e.message}`, 'bad'));
+  } else if (where === 'learning') {
+    import('./learning.js').then(m => {
+      if (!learningPage) { learningPage = m; m.mount(els.pages.learning); }
+      if (here.where === 'learning') return m.show();
+    }).catch(e => placeholder(els.pages.learning, `Couldn't load it: ${e.message}`, 'bad'));
   } else if (where === 'devices') {
     devicesPage();
   } else if (where === 'index') {
@@ -204,12 +214,15 @@ export function show(rest = []) {
   }
 }
 
-export function hide() { clearInterval(codeTimer); guide?.hide(); }
+export function hide() { clearInterval(codeTimer); guide?.hide(); learningPage?.hide(); }
 
 function heading(where, name) {
   const steps = [['Settings', '#settings']];
   if (where === 'workspace') steps.push([workspaceTitle(name), workspaceHref(name)], ...(wsTab !== 'overview' ? [[TABS.find(t => t[0] === wsTab)[1]]] : []));
-  else if (where !== 'index') steps.push([PAGES[where].title]);
+  else if (where !== 'index') {
+    if (PAGES[where].under) steps.push([PAGES[PAGES[where].under].title, `#settings/${PAGES[where].under}`]);
+    steps.push([PAGES[where].title]);
+  }
   const title = where === 'workspace' ? workspaceTitle(name) : where === 'index' ? 'Settings' : PAGES[where].title;
   els.head.replaceChildren(h('div', { class: 'title-block' }, steps.length > 1 ? breadcrumb(steps) : null, h('h1', { text: title })));
 }
@@ -231,6 +244,7 @@ function drawNav() {
     h('div', { class: 'settings-nav-label', text: 'Delta' }),
     item('#settings/you', 'About you', where === 'you'),
     item('#settings/delta', 'Its model, briefs and usage', where === 'delta'),
+    item('#settings/delta/learning', 'What it learned', where === 'learning'),
     item('#settings/devices', 'Devices and encryption', where === 'devices'),
     inApp() ? h('button', { class: 'settings-nav-item', type: 'button', onclick: () => tellApp({ type: 'settings' }) },
       h('span', { class: 'label', text: 'This computer' })) : null,
