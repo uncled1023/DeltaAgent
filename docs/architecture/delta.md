@@ -2277,6 +2277,13 @@ clashed with getters, and the Kotlin `Companion` fields (exposed as
     birthdays, open loops due or overdue, new loops, quiet waits, and the
     count of emails needing a reply.
   - Haiku writes them up with no tools, in at most 6 short lines.
+  - **Days** (`BriefDays`): Haiku gives each line's day as a date, and
+    writes any other day it mentions as a date in braces ("order the gift by
+    {2027-03-10}"). The code says "today", "tomorrow" or "Tue Mar 16" for
+    each, so one line can speak of several days. A line that says "tomorrow"
+    itself where its date doesn't bear it out is asked about again, up to
+    twice. Nothing it wrote is left out: if it still does, the line stays as
+    written. The opening blurb isn't checked.
   - Both are shown on Today and added to the conversation, so you can ask
     follow-ups in chat. **Neither is pushed.**
   - Each brief is written once a day, and only within 3 hours of its time.

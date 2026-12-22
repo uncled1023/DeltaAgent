@@ -2029,8 +2029,12 @@ public sealed partial class DeltaTools
 
         return entries.Count == 0
             ? $"No birthdays in the next {days} days."
-            : string.Join("\n", entries.OrderBy(x => x.Next).Select(x => $"- {x.Name}: {Day(x.Next)}{x.Extra}"));
+            : string.Join("\n", entries.OrderBy(x => x.Next).Select(x => $"- {x.Name}: {Day(x.Next)}{DaysOff(x.Next, today)}{x.Extra}"));
     }
+
+    /// <summary>How far off a day is, said for the model so it doesn't work it out (", in 7 days"); nothing for today or tomorrow, said already.</summary>
+    public static string DaysOff(DateTime day, DateTime today) =>
+        (day.Date - today.Date).Days is > 1 and var days ? string.Create(CultureInfo.InvariantCulture, $", in {days} days") : "";
 
     private async Task<string> TheirEventsAsync(IReadOnlyDictionary<string, JsonElement> i, CancellationToken ct)
     {
