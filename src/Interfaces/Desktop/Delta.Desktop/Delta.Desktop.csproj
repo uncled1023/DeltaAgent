@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Delta</AssemblyName>
     <RootNamespace>Delta.Desktop</RootNamespace>
-    <Version>1.0.14</Version>
+    <Version>1.0.15</Version>
     <Product>Delta</Product>
     <ApplicationIcon>delta.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
