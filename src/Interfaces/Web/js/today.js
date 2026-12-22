@@ -11,7 +11,7 @@ import { presenceChip } from './presence.js';
 import * as seal from './seal.js';
 import { cardsNode } from './chat.js';
 
-let els, app, loaded = 0, visible = false, asking = 0, goes = 0;
+let els, app, loaded = 0, visible = false, asking = 0, goes = 0, drawn = '', moved = 0;
 
 export function mount(section, shared) {
   app = shared;
@@ -36,6 +36,8 @@ export function hide() {
 export function signedOut() {
   loaded = 0;
   asking++;
+  hide();  // nothing asks again behind the sign-in form
+  drawn = '';
   els?.waiting.replaceChildren();
 }
 
@@ -74,10 +76,15 @@ async function loadWaiting() {
   }
   if (mine !== asking) return;
   const { list, lost } = found;
-  els.waiting.hidden = !list.length;
-  els.waiting.replaceChildren(...(list.length ? [card('Waiting for you', [...list.slice(0, WAITING).map(waitingRow),
-    ...(lost.length ? [h('p', { class: 'hint tone-warn', text: `Out of touch, so not shown: ${lost.join(', ')}.` })] : [])],
-  h('a', { class: 'btn ghost small', href: '#actions', text: list.length > WAITING ? `See all ${list.length}` : 'Actions' }))] : []));
+  // The same as before stays as it is, and one that changed can't take a tap meant for what was there.
+  const now = JSON.stringify([dayHere(), list, lost]);
+  if (now !== drawn) {
+    [moved, drawn] = [Date.now(), now];
+    els.waiting.hidden = !list.length && !lost.length;
+    els.waiting.replaceChildren(...(els.waiting.hidden ? [] : [card('Waiting for you', [...list.slice(0, WAITING).map(waitingRow),
+      ...(lost.length ? [h('p', { class: 'hint tone-warn', text: `${lost.join(', ')} didn’t answer, so anything waiting there isn’t shown.` })] : [])],
+    h('a', { class: 'btn ghost small', href: '#actions', text: list.length > WAITING ? `See all ${list.length}` : 'Actions' }))]));
+  }
   // A message counting down is gone within ten seconds of its end.
   const next = list.find(a => a.status === 'pendingSend');
   if (next && visible) goes = setTimeout(loadWaiting, Math.max(5000, new Date(next.executeAt) - Date.now() + 10000));
@@ -88,10 +95,12 @@ const WAITING = 4, GOALS = 5;  // the rest are on their pages
 /** Something to approve here. A message is read before it's sent, so that opens Actions, where all of it is. */
 function waitingRow(a) {
   const going = a.status === 'pendingSend';
-  const why = a.resultNote || a.because || (a.summary !== a.title ? a.summary : '');
+  // What it would do is always said: the title can be as short as "Add calendar block".
+  const what = a.summary !== a.title ? a.summary : '', why = a.resultNote || (a.because !== what && a.because !== a.title ? a.because : '');
   const act = going || a.message
     ? h('a', { class: `btn small ${going ? 'ghost' : 'soft'}`, href: '#actions', text: going ? 'Look' : 'Read it', attrs: { 'aria-label': `${going ? 'Look at' : 'Read'} ${a.title}` } })
     : button('Do it', { icon: 'check', kind: 'soft small', onclick: async () => {
+      if (Date.now() - moved < 600) return;
       let result;
       const ok = await attempt("Couldn't do it", async () => { result = await approve(a); });
       if (ok) toast(result?.message || 'Done.');
@@ -100,6 +109,7 @@ function waitingRow(a) {
     } });
   return h('div', { class: 'today-row' }, badge(actionIcon(a.kind), going ? 'amber' : 'blue'),
     h('span', { class: 'today-row-text' }, h('span', { class: 'item-title normal', text: a.title }),
+      what ? h('span', { class: 'item-sub wrap', text: what }) : null,
       why ? h('span', { class: `item-sub wrap${a.resultNote ? ' tone-warn' : ''}`, text: why }) : null,
       h('span', { class: 'hint', text: `${placeName(a.place)}${going ? ` · goes by itself ${when(a.executeAt)}` : a.expires ? ` · goes away ${when(a.expires)}` : ''}` })),
     act);

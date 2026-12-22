@@ -24,17 +24,13 @@ public static class TodayForm
     /// <summary>Approved right on Today: not a message, which is read before it's sent, nor one already on its way.</summary>
     public static bool CanDoHere(JsonObject action) => !ActionForm.Going(action) && action["message"] is not JsonObject;
 
-    /// <summary>Why it's there: what went wrong the last time, else what Delta saw, else what it would do.</summary>
-    public static string Why(JsonObject action)
+    /// <summary>What it would do, always (the title can be as short as "Add calendar block"), then what went wrong the last
+    /// time, else what Delta saw. A line each; none says the same twice.</summary>
+    public static string Says(JsonObject action)
     {
-        foreach (var field in (string[])["resultNote", "because", "summary"])
-        {
-            if ((string?)action[field] is { Length: > 0 } text && text != (string?)action["title"])
-            {
-                return text;
-            }
-        }
-        return "";
+        string? Text(string field) => (string?)action[field] is { Length: > 0 } text && text != (string?)action["title"] ? text : null;
+        string?[] lines = [Text("summary"), Text("resultNote") ?? Text("because")];
+        return string.Join("\n", lines.OfType<string>().Distinct());
     }
 
     public static bool Late(JsonObject milestone, DateOnly today) => GoalForm.Day(milestone["due"]) < today;

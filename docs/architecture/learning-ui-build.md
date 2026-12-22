@@ -313,8 +313,9 @@ server takes it (`POST /health/ingest`) and Settings says the phone app does.
 - Rules kept as one now take the place of the ones they say. Before, keeping
   the new rule left the old ones beside it. One reworded since stays. Delete
   the new one later, and its run offers the old ones back.
-- Erasing something also takes what the runs and proposals said of it
-  (`Curation.Forget`).
+- Erasing something also takes what the runs and proposals said of it, and the
+  proposals' own history (`Curation.Forget`). The proposal it was kept from
+  goes whole.
 
 ## F. Today and presence
 
@@ -336,6 +337,10 @@ server takes it (`POST /health/ingest`) and Settings says the phone app does.
 - What waits is asked of each place by the page, as on Actions, after Today is
   up: a workspace that's slow doesn't hold Today up. It's asked for each time
   Today is opened.
+- Each row says what it would do, not only its title. What didn't change isn't
+  drawn again, and a tap right after a change does nothing, so a new row can't
+  take a tap meant for another. A place that didn't answer is named, also when
+  nothing else waits.
 - A message is never approved from Today. Its row opens Actions, where all of
   it can be read first.
 - "Goals this week" also has what's overdue. `/today` sends only the day, so a

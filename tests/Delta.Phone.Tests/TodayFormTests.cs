@@ -28,11 +28,12 @@ public class TodayFormTests
     }
 
     [Fact]
-    public void WhatWentWrongComesBeforeWhyAndTheTitleIsntSaidTwice()
+    public void WhatItWouldDoIsAlwaysSaidAndNothingTwice()
     {
-        Assert.Equal("It didn't work", TodayForm.Why(Json("""{"title":"Lock","resultNote":"It didn't work","because":"Unlocked"}""")));
-        Assert.Equal("Unlocked", TodayForm.Why(Json("""{"title":"Lock","resultNote":"","because":"Unlocked","summary":"Front door"}""")));
-        Assert.Equal("", TodayForm.Why(Json("""{"title":"Lock","summary":"Lock"}""")));
+        Assert.Equal("Front door\nIt didn't work", TodayForm.Says(Json("""{"title":"Lock","summary":"Front door","resultNote":"It didn't work","because":"Unlocked"}""")));
+        Assert.Equal("Front door\nUnlocked", TodayForm.Says(Json("""{"title":"Lock","resultNote":"","because":"Unlocked","summary":"Front door"}""")));
+        Assert.Equal("Front door", TodayForm.Says(Json("""{"title":"Lock","because":"Front door","summary":"Front door"}""")));
+        Assert.Equal("", TodayForm.Says(Json("""{"title":"Lock","summary":"Lock"}""")));
     }
 
     [Theory]

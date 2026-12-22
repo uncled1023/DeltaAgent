@@ -25,6 +25,10 @@ public sealed class TodayPage : ContentPage
     private Everywhere? _waiting;
     private JsonObject? _presence;
     private int _asking;
+    private DateTime _liveAt = DateTime.MinValue, _moved = DateTime.MinValue;
+    private string _drawn = "";
+    private IDispatcherTimer? _pc;
+    private bool _showing;
     private Border? _waitingCard;
     private ContentView? _presenceSlot;
 
@@ -46,15 +50,59 @@ public sealed class TodayPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _showing = true;
         // Coming back to the app (unlocking, switching back) doesn't make the page "appear" again,
         // so also refresh then: otherwise a load that finished while the page had no window (the
         // app started behind the lock screen) left the spinner up until you changed tabs.
+        Watch();
+        WatchThePc();
+        await LoadIfStaleAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        _showing = false;
+        _pc?.Stop();
+        base.OnDisappearing();
+    }
+
+    private void Watch()
+    {
         if (Window is { } window && window != _watched)
         {
             _watched = window;
-            window.Activated += async (_, _) => await LoadIfStaleAsync();
+            window.Activated += async (_, _) =>
+            {
+                WatchThePc();
+                await LoadIfStaleAsync();
+            };
+            window.Stopped += (_, _) => _pc?.Stop();
         }
-        await LoadIfStaleAsync();
+    }
+
+    /// <summary>Asks each minute whether you're free at your PC, while this is on screen, as the website does.</summary>
+    private void WatchThePc()
+    {
+        if (!_showing)
+        {
+            return;
+        }
+        if (_pc is null)
+        {
+            _pc = Dispatcher.CreateTimer();
+            _pc.Interval = TimeSpan.FromMinutes(1);
+            _pc.Tick += async (_, _) =>
+            {
+                var mine = _asking;
+                var presence = await Quietly(() => _delta.GetPresenceAsync());
+                if (mine == _asking && Attached)
+                {
+                    _presence = presence;
+                    ShowPresence();
+                }
+            };
+        }
+        _pc.Start();
     }
 
     private async Task LoadIfStaleAsync()
@@ -81,9 +129,14 @@ public sealed class TodayPage : ContentPage
         {
             return;
         }
-        (_presence, _waiting) = (await presence, await waiting);
+        (_presence, _waiting, _liveAt) = (await presence, await waiting, DateTime.UtcNow);
         ShowLive();
-        // A message counting down is gone within ten seconds of its end.
+        _ = AgainOnceSentAsync(mine);  // not waited for: "Do it" ends when the queue is here
+    }
+
+    /// <summary>A message counting down is gone within ten seconds of its end.</summary>
+    private async Task AgainOnceSentAsync(int mine)
+    {
         if (_waiting is { } found && ActionForm.Queue(found.Found).FirstOrDefault() is { } first && ActionForm.Going(first.Item) && ActionForm.Time(first.Item["executeAt"]) is { } goes)
         {
             var left = goes - DateTimeOffset.Now + TimeSpan.FromSeconds(10);
@@ -133,10 +186,9 @@ public sealed class TodayPage : ContentPage
         {
             Check(this, EventArgs.Empty);
             await Task.WhenAny(attached.Task, Task.Delay(TimeSpan.FromSeconds(15)));
-            if (Attached && Window is { } window && window != _watched)
+            if (Attached)
             {
-                _watched = window;
-                window.Activated += async (_, _) => await LoadIfStaleAsync();
+                Watch();
             }
             return Attached;
         }
@@ -152,6 +204,10 @@ public sealed class TodayPage : ContentPage
     {
         JsonObject? today = null;
         string? error = null;
+        if (DateTime.UtcNow - _liveAt > TimeSpan.FromMinutes(1))
+        {
+            (_presence, _waiting) = (null, null);  // too old to draw: what waited could be done already
+        }
         var notPaired = false;
         try
         {
@@ -243,6 +299,7 @@ public sealed class TodayPage : ContentPage
         }
         _waitingCard = DeltaTheme.Card(new VerticalStackLayout()).Apply(c => c.IsVisible = false);
         _content.Children.Add(_waitingCard);
+        _drawn = "";
         ShowLive();
         _content.Children.Add(UpNextCard(t["events"] as JsonArray ?? [], () => Navigation.PushAsync(new SchedulePage(_delta))));
         if (t["counts"] is JsonObject counts)
@@ -296,6 +353,12 @@ public sealed class TodayPage : ContentPage
     /// <summary>Draws what was last asked for into the page as it is now.</summary>
     private void ShowLive()
     {
+        ShowPresence();
+        ShowWaiting();
+    }
+
+    private void ShowPresence()
+    {
         if (_presenceSlot is { } slot)
         {
             var says = TodayForm.AtThePc(_presence);
@@ -303,13 +366,25 @@ public sealed class TodayPage : ContentPage
             slot.Content = says is null ? null : DeltaTheme.Chip(says, tone.Soft, tone.Strong);
             slot.IsVisible = says is not null;
         }
+    }
+
+    private void ShowWaiting()
+    {
         if (_waitingCard is not { } card)
         {
             return;
         }
         var queue = _waiting is { } found ? ActionForm.Queue(found.Found) : [];
-        card.IsVisible = queue.Count > 0;
-        if (queue.Count == 0)
+        var lost = _waiting?.Lost.Select(ActionForm.PlaceName).ToList() ?? [];
+        // The same as before stays as it is, and one that changed can't take a tap meant for what was there.
+        var now = string.Join("\n", queue.Select(q => $"{q.Place} {q.Item.ToJsonString()}").Concat(lost).Prepend("drawn"));
+        if (now == _drawn)
+        {
+            return;
+        }
+        (_moved, _drawn) = (DateTime.UtcNow, now);
+        card.IsVisible = queue.Count > 0 || lost.Count > 0;
+        if (!card.IsVisible)
         {
             return;
         }
@@ -318,9 +393,9 @@ public sealed class TodayPage : ContentPage
         {
             list.Children.Add(WaitingRow(at));
         }
-        if (_waiting!.Lost.Count > 0)
+        if (lost.Count > 0)
         {
-            list.Children.Add(DeltaTheme.Secondary($"{string.Join(", ", _waiting.Lost.Select(ActionForm.PlaceName))} didn't answer, so what's there isn't shown.", 12));
+            list.Children.Add(DeltaTheme.Secondary($"{string.Join(", ", lost)} didn't answer, so anything waiting there isn't shown.", 12));
         }
         if (queue.Count > TodayForm.Waiting)
         {
@@ -334,13 +409,17 @@ public sealed class TodayPage : ContentPage
     {
         var (place, a) = at;
         var going = ActionForm.Going(a);
-        var why = TodayForm.Why(a);
+        var says = TodayForm.Says(a);
         var where = ActionForm.PlaceName(place) + (going ? " · goes by itself in a moment" : "");
         var row = Tappable(Item(DeltaTheme.Badge(ActionsPage.KindIcon((string?)a["kind"]), going ? DeltaTheme.Amber : DeltaTheme.Blue),
-            (string?)a["title"] ?? "", why.Length > 0 ? $"{why}\n{where}" : where), "delta://actions");
+            (string?)a["title"] ?? "", says.Length > 0 ? $"{says}\n{where}" : where), "delta://actions");
         var act = TodayForm.CanDoHere(a)
             ? DeltaTheme.SheetButton(Icons.Check, "Do it", false, async () =>
             {
+                if (DateTime.UtcNow - _moved < TimeSpan.FromMilliseconds(600))
+                {
+                    return;
+                }
                 await GoalUi.TryAsync("Couldn't do it", () => _delta.ActionAsync(place, HttpMethod.Post, $"/actions/{(long?)a["id"] ?? 0}/approve"));
                 await LoadLiveAsync();
             })
