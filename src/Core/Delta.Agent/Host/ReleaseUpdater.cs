@@ -9,6 +9,7 @@ using System.ServiceProcess;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Delta.Installing;
 using Delta.Updates;
 using Microsoft.Extensions.Logging;
 
@@ -306,23 +307,7 @@ public sealed partial class ReleaseUpdater
             StopServiceIfRunning("DeltaHost");
             StopServiceIfRunning("Delta");
 
-            if (Directory.Exists(appOld))
-            {
-                Directory.Delete(appOld, recursive: true);
-            }
-            Directory.Move(plan.AppDir, appOld);
-            try
-            {
-                Directory.Move(stagedApp, plan.AppDir);
-            }
-            catch
-            {
-                if (!Directory.Exists(plan.AppDir) && Directory.Exists(appOld))
-                {
-                    Directory.Move(appOld, plan.AppDir);
-                }
-                throw;
-            }
+            await FolderSwap.SwapAsync(plan.AppDir, stagedApp, appOld);
 
             ApplyAppPermissions(plan.AppDir);
             StartService("Delta");
@@ -331,11 +316,8 @@ public sealed partial class ReleaseUpdater
             if (!await WaitForHealthyAsync(plan.HealthUrl, TimeSpan.FromSeconds(60)))
             {
                 StopServiceIfRunning("Delta");
-                if (Directory.Exists(plan.AppDir))
-                {
-                    Directory.Delete(plan.AppDir, recursive: true);
-                }
-                Directory.Move(appOld, plan.AppDir);
+                await FolderSwap.DeleteAsync(plan.AppDir);
+                await FolderSwap.MoveAsync(appOld, plan.AppDir);
                 ApplyAppPermissions(plan.AppDir);
                 StartService("Delta");
                 throw new InvalidOperationException($"Delta v{plan.Version} didn't answer healthy within 60 seconds; rolled back automatically.");
@@ -377,6 +359,8 @@ public sealed partial class ReleaseUpdater
             {
                 log.LogWarning(ex, "Couldn't write host result.");
             }
+            // Whatever went wrong, Delta isn't left stopped: it's what the user has to see what happened, and to try again from.
+            try { StartService("Delta"); } catch (Exception ex) { log.LogWarning(ex, "Couldn't restart Delta."); }
             try { StartService("DeltaHost"); } catch (Exception ex) { log.LogWarning(ex, "Couldn't restart DeltaHost."); }
         }
         return error is null ? 0 : 1;

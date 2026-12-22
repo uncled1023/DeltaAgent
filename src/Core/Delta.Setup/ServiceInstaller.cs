@@ -132,19 +132,16 @@ internal static class ServiceInstaller
         rootNode["Delta"] = deltaNode;
         await File.WriteAllTextAsync(stagedSettingsPath, rootNode.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), ct);
 
-        if (Directory.Exists(installDir))
-        {
-            Directory.Move(installDir, appOld);
-        }
         try
         {
-            Directory.Move(stagedNew, installDir);
+            await FolderSwap.SwapAsync(installDir, stagedNew, appOld);
         }
         catch
         {
-            if (!Directory.Exists(installDir) && Directory.Exists(appOld))
+            // The version that was there is back: it runs again, rather than leaving Delta stopped.
+            foreach (var name in new[] { DeltaService, HostService })
             {
-                Directory.Move(appOld, installDir);
+                try { StartService(name); } catch (Exception ex) when (ex is InvalidOperationException or System.ServiceProcess.TimeoutException) { }
             }
             throw;
         }

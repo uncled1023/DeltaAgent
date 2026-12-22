@@ -1,3 +1,4 @@
+using Delta.Installing;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
@@ -83,7 +84,7 @@ public sealed class WindowsHostActions(string sourceApp, string workspaceApp, st
         }
         if (!File.Exists(Exe))
         {
-            Copy(sourceApp, workspaceApp);
+            await FolderSwap.CopyOverAsync(sourceApp, workspaceApp);
         }
         var data = Path.Combine(dataRoot, name);
         HostFolders.NotALink(data);
@@ -146,7 +147,7 @@ public sealed class WindowsHostActions(string sourceApp, string workspaceApp, st
         }
         try
         {
-            Copy(sourceApp, workspaceApp);
+            await FolderSwap.CopyOverAsync(sourceApp, workspaceApp);
             // Each runs this app, wherever it ran from before (an install moved off C:, say).
             foreach (var w in List())
             {
@@ -192,16 +193,6 @@ public sealed class WindowsHostActions(string sourceApp, string workspaceApp, st
         Exists(Prefix + name) ? new ServiceController(Prefix + name) : throw new InvalidOperationException($"{name} isn't on this server.");
 
     /// <summary>Every file of Delta's app, over the workspaces' (their own data is elsewhere).</summary>
-    private static void Copy(string from, string to)
-    {
-        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-        {
-            var target = Path.Combine(to, Path.GetRelativePath(from, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target, overwrite: true);
-        }
-    }
-
     private static string Run(string exe, string arguments, string? input = null)
     {
         using var p = Process.Start(new ProcessStartInfo(exe, arguments)
