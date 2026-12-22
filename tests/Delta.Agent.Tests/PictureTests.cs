@@ -950,6 +950,36 @@ public sealed class PictureTests : IDisposable
     }
 
     [Fact]
+    public void PeopleKnownOnlyByStyleAreListedAndTheWorkspaceWithSomethingWaitingComesFirst()
+    {
+        void Person(string workspace, string id, string name, string source, JsonObject structure, JsonObject? content = null)
+        {
+            var (s, c) = ((JsonObject)structure.DeepClone(), content ?? []);
+            (s["tokens"], s["source"], s["me"], c["name"]) = (new JsonArray("t-" + name), source, false, name);
+            _records.Add((workspace, new PictureRecord(ItemId.Of(workspace, RecordKinds.Person, id), s, c, Label.Of(workspace), null)));
+        }
+        Person("hgc", "1", "Paige Ellis", "contacts", new JsonObject { ["facts"] = 2 });
+        Person("personal", "1", "Paige Ellis", "contacts", new JsonObject { ["facts"] = 1 }, new JsonObject { ["relationsWaiting"] = 1 });
+        Person("personal", "2", "Milo Ellis", "contacts", new JsonObject { ["style"] = 1 });
+        Person("personal", "3", "Ray Mercer", "contacts", new JsonObject { ["facts"] = 0, ["style"] = 0 });
+        Person("personal", "4", "Robin", "notes", new JsonObject { ["relations"] = 1 });
+        foreach (var w in _records.GroupBy(r => r.Workspace))
+        {
+            _picture.Apply(w.Key, new HashSet<string> { w.Key }, 1, [.. w.Select(r => r.Record)], DateTimeOffset.Now);
+        }
+        var index = new PeopleIndex(_picture, _delta);
+        var learned = index.Learned();
+        Assert.Equal(["Milo Ellis", "Paige Ellis", "Robin"], learned.Select(p => p.Person).Order());
+        var paige = learned.Single(p => p.Person == "Paige Ellis");
+        Assert.Equal((3, 1), (paige.Facts, paige.Pending));
+        Assert.Equal(["personal", "hgc"], paige.Workspaces);
+        // "Robin", only named in a relation, is nobody's card in the other workspaces' directory.
+        Assert.DoesNotContain(PeopleCards.For(index.Everyone(), "delta", "Jordan"), c => c.Name == "Robin");
+    }
+
+    private readonly List<(string Workspace, PictureRecord Record)> _records = [];
+
+    [Fact]
     public void AWorkspaceGetsTheDirectoryAsFarAsItMayReceiveItAndNeverPublishesItBack()
     {
         var now = DateTimeOffset.Now;

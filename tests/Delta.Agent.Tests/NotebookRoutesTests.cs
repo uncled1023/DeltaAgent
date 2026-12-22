@@ -244,6 +244,73 @@ public sealed class NotebookRoutesTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, await Status(HttpMethod.Post, $"/api/specialists/proposals/{id}", new { keep = true }));
     }
 
+    /// <summary>What the user told a desk is in its brief or counts by itself, whichever way the brief goes back.</summary>
+    [Fact]
+    public async Task ANoteTakenIntoABriefIsNeverLostWithIt()
+    {
+        var note = _notes.Add("finance", "The annual pass is paid.");
+        var aside = _notes.Add("finance", "Skip the March trip.");
+        _notes.Retire(aside.Id);  // by the user: it stays that way
+        bool Counts() => _notes.For("finance").Any(n => n.Id == note.Id);
+        async Task Keep()
+        {
+            var id = _suggestions.AddSpecialistBrief("finance", Brief, "Shorter.", "Based on notes.", [note.Id, aside.Id], quietDays: 0)!.Value;
+            Assert.Equal(HttpStatusCode.OK, await Status(HttpMethod.Post, $"/api/specialists/proposals/{id}", new { keep = true }));
+            Assert.False(Counts());
+        }
+        await Keep();
+
+        // The one it came with, then back again (also with a change by hand between).
+        await Send(HttpMethod.Put, "/api/specialists/finance/brief", new { brief = Brief + " Then stop." });
+        await Send(HttpMethod.Delete, "/api/specialists/finance/brief");
+        Assert.True(Counts());
+        await Send(HttpMethod.Post, "/api/specialists/finance/undo");
+        Assert.False(Counts());
+        await Send(HttpMethod.Post, "/api/specialists/finance/undo");
+        await Send(HttpMethod.Post, "/api/specialists/finance/undo");
+        Assert.Equal((false, true), ((bool?)(await Desk())["changed"], Counts()));
+
+        // From History: undone, and the undo undone.
+        await Keep();
+        using var services = new ServiceCollection().AddSingleton<IChangeReverter>(new DeskBriefReverter(_options)).BuildServiceProvider();
+        var log = new ChangeLog(_options, new Feedback(_options, NullLogger<Feedback>.Instance), NullLogger<ChangeLog>.Instance, services);
+        long Newest() => log.List(new ChangeQuery("deskBrief", "finance")).SelectMany(g => g.Changes).Max(c => c.Id);
+        var kept = Newest();
+        Assert.True(log.Revert(kept).Ok);
+        Assert.Equal((false, true), ((bool?)(await Desk())["changed"], Counts()));
+        Assert.True(log.List(new ChangeQuery("deskBrief", "finance")).SelectMany(g => g.Changes).Single(c => c.Id == kept).Undone);
+        Assert.True(log.Revert(Newest()).Ok);
+        Assert.Equal((Brief, false), ((string?)(await Desk())["brief"], Counts()));
+        Assert.All(log.List(new ChangeQuery("deskBrief", "finance")).SelectMany(g => g.Changes), c => Assert.Equal("Brief", Assert.Single(c.Fields).Field, ignoreCase: true));
+        Assert.DoesNotContain(_notes.For("finance"), n => n.Id == aside.Id);
+    }
+
+    [Fact]
+    public async Task ADraftedBriefTurnedDownChangesNothing()
+    {
+        var note = _notes.Add("finance", "The annual pass is paid.");
+        var id = _suggestions.AddSpecialistBrief("finance", Brief, "Shorter.", "Based on a note.", [note.Id])!.Value;
+        Assert.Equal(HttpStatusCode.OK, await Status(HttpMethod.Post, $"/api/specialists/proposals/{id}", new { keep = false }));
+        var desk = await Desk();
+        Assert.Equal((false, false, true), ((bool?)desk["changed"], (bool?)desk["canUndo"], desk["proposal"] is null));
+        Assert.Single(_notes.For("finance"));
+    }
+
+    /// <summary>A desk of the user's own, in a file called something else, by a name with a space: changed where it is.</summary>
+    [Fact]
+    public async Task ADeskAddedByHandIsChangedInItsOwnFile()
+    {
+        var file = Path.Combine(_options.DataPath("specialists"), "zz.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var written = $"---\nname: home budget\nkind: finance\n---\n{Brief}\n";
+        File.WriteAllText(file, written);
+        Assert.Equal(HttpStatusCode.OK, await Status(HttpMethod.Put, "/api/specialists/home%20budget/brief", new { brief = Brief + " Then stop." }));
+        Assert.Equal(Brief + " Then stop.", SpecialistDefinition.Load(_options).Single(d => d.Name == "home budget").Brief);
+        Assert.Equal([file], Directory.GetFiles(Path.GetDirectoryName(file)!, "*.md"));
+        await Send(HttpMethod.Post, "/api/specialists/home%20budget/undo");
+        Assert.Equal(written, File.ReadAllText(file));
+    }
+
     [Fact]
     public async Task ABriefWrittenByHandKeepsTheOneBefore()
     {

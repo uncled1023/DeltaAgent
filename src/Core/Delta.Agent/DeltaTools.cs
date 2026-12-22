@@ -847,9 +847,10 @@ public sealed partial class DeltaTools
             [],
             (i, ct) =>
             {
-                var pending = _suggestions.Pending();
+                // A desk's brief waits on its desk (Notebook), where the change to it can be read.
+                var pending = _suggestions.Pending().Where(p => !p.IsSpecialistBrief).ToList();
                 return Task.FromResult(pending.Count == 0 ? "Nothing waiting: no new suggestions."
-                    : string.Join("\n", pending.Select(p => $"- [{p.Id}] {(p.IsTuning ? "Delta's own setting" : p.IsRoutine ? "A routine Delta would run" : p.IsLesson ? "How I work" : p.IsDetail ? "Your details" : "About you")}: {p.Text} (why: {p.Why})")));
+                    : string.Join("\n", pending.Select(p => $"- [{p.Id}] {(p.IsTuning ? "Delta's own setting" : p.IsRoutine ? "A routine Delta would run" : p.IsAutonomyUpgrade ? "How far Delta may go by itself" : p.IsLesson ? "How I work" : p.IsDetail ? "Your details" : "About you")}: {p.Text} (why: {p.Why})")));
             });
 
         if (_you is not null)
@@ -885,11 +886,11 @@ public sealed partial class DeltaTools
              ("text", "string", "Optional, for a single id: the user's corrected wording to keep instead", false)],
             (i, ct) =>
             {
-                var pending = _suggestions.Pending();
+                var pending = _suggestions.Pending().Where(p => !p.IsSpecialistBrief).ToList();
                 var raw = Str(i, "ids") ?? "";
                 List<long> ids = raw.Trim().Equals("all", StringComparison.OrdinalIgnoreCase) ? [.. pending.Select(p => p.Id)]
                     : raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                        .Select(x => long.TryParse(x.TrimStart('['), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : 0).Where(id => id > 0).ToList();
+                        .Select(x => long.TryParse(x.TrimStart('['), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : 0).Where(id => pending.Any(p => p.Id == id)).ToList();
                 var keep = i.TryGetValue("keep", out var k) && k.ValueKind == JsonValueKind.True;
                 var text = ids.Count == 1 ? Str(i, "text") : null;
                 var done = ids.Select(id => (Id: id, Answer: _suggestions.Decide(id, keep, text, "chat"))).Where(x => x.Answer.Found).ToList();

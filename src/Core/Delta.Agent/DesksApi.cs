@@ -14,6 +14,9 @@ public static class DesksApi
 
     public sealed record ProposalAnswer(bool Keep);
 
+    /// <summary>How long a look asked for on the page is waited for.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(70);
+
     public static void Map(RouteGroupBuilder api)
     {
         api.MapGet("/specialists", (Specialists specialists, SpecialistNotes notes, Suggestions suggestions, Tuning tuning, DeltaOptions options) =>
@@ -37,7 +40,7 @@ public static class DesksApi
                     canUndo = SpecialistTuner.CanUndo(options, d.Name),
                     tuned = tuning.Trials(SpecialistTuner.SettingOf(d.Name), 1).FirstOrDefault() is { } t ? new { t.At, t.Outcome, t.Detail } : null,
                     proposal = waiting[d.Name].Select(s => new { s.Id, summary = s.Text, s.Why, s.Created, s.Brief!.Brief, absorbs = s.Brief.AbsorbedNoteIds }).FirstOrDefault(),
-                    notes = told[d.Name].Select(n => new { n.Id, n.Note, n.Said, n.AboutTitle, n.Created, active = n.InUse, n.ValidUntil }),
+                    notes = told[d.Name].Select(n => new { n.Id, n.Note, n.Said, n.AboutTitle, n.Created, active = n.InUse, old = n.Old, n.ValidUntil }),
                 }),
                 minBrief = SpecialistTuner.MinBrief,
                 maxBrief = SpecialistTuner.MaxBrief,
@@ -56,10 +59,10 @@ public static class DesksApi
         });
 
         // Back to the one before (also after a change of Delta's that was kept: the notes folded into it count again).
-        api.MapPost("/specialists/{name}/undo", (string name, DeltaOptions options, SpecialistNotes notes) =>
-            SpecialistTuner.UndoBrief(options, name, notes) ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "There's nothing to undo." }));
+        api.MapPost("/specialists/{name}/undo", (string name, DeltaOptions options) =>
+            SpecialistTuner.UndoBrief(options, name) ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "There's nothing to undo." }));
 
-        // Back to the one Delta came with.
+        // Back to the one Delta came with (the notes folded into the one it had count again).
         api.MapDelete("/specialists/{name}/brief", (string name, DeltaOptions options) =>
             SpecialistTuner.UseBuiltIn(options, name) ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "It has its own already." }));
 
@@ -81,8 +84,8 @@ public static class DesksApi
         api.MapDelete("/specialists/notes/{id:long}", (long id, SpecialistNotes notes) => notes.Remove(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
 
         // Look now at whether a desk's brief should change (all of this process's, without ?desk=). Leaving the page doesn't
-        // stop it halfway: what it drafts waits on the page.
-        api.MapPost("/specialists/tune", async (bool? force, string? desk, SpecialistTuner tuner, Specialists specialists) =>
+        // stop it halfway: what it drafts waits on the page. It answers before whoever asks gives up on it (90 seconds).
+        api.MapPost("/specialists/tune", async (bool? force, string? desk, SpecialistTuner tuner, Specialists specialists, ILogger<SpecialistTuner> log) =>
         {
             if (desk is not null && specialists.Find(desk) is null)
             {
@@ -90,7 +93,13 @@ public static class DesksApi
             }
             try
             {
-                return Results.Ok(new { report = await tuner.RunAsync(force ?? true, CancellationToken.None, desk) });
+                var looking = tuner.RunAsync(force ?? true, CancellationToken.None, desk);
+                if (await Task.WhenAny(looking, Task.Delay(Patience)) != looking)
+                {
+                    _ = looking.ContinueWith(t => log.LogWarning(t.Exception, "Going over the desks' briefs failed"), TaskContinuationOptions.OnlyOnFaulted);
+                    return Results.Ok(new { report = new[] { "Delta is still looking; what it drafts shows up here" } });
+                }
+                return Results.Ok(new { report = await looking });
             }
             catch (BackgroundPausedException ex)
             {

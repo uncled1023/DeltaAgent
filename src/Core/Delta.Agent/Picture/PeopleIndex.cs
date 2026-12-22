@@ -6,6 +6,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Delta.Agent.Picture;
 
+/// <summary>Someone the workspaces have learned something about (<see cref="PeopleIndex.Learned"/>), added up across them.</summary>
+public sealed record LearnedPerson(IndexedPerson Of, string Person, int Facts, int Pending, int Now, DateTimeOffset? Last, IReadOnlyList<string> Workspaces);
+
 /// <summary>One person across every workspace: the person records the index joined, under one person id.</summary>
 public sealed record IndexedPerson(string Id, IReadOnlyList<PictureRecord> Records)
 {
@@ -105,6 +108,25 @@ public sealed class PeopleIndex : IPeopleElsewhere
         }
         return [.. list.OrderByDescending(x => x.At).Select(x => x.Note)];
     }
+
+    /// <summary>
+    /// The people the workspaces have learned something about, in facts, what's going on, relations or how they communicate.
+    /// Their workspaces: the ones waiting for an answer first, so that's where their page opens.
+    /// </summary>
+    public List<LearnedPerson> Learned()
+    {
+        static int Count(PictureRecord r, string field) => (int?)r.Structure[field] ?? 0;
+        static int Waiting(PictureRecord r) => Count(r, "pending") + RelationsWaiting(r);
+        return [.. Everyone()
+            .Where(p => !p.Me && p.Name is not null
+                && p.Records.Any(r => Count(r, "facts") + Count(r, "now") + Count(r, "relations") + Count(r, "style") + Waiting(r) > 0))
+            .Select(p => new LearnedPerson(p, p.Name!, p.Records.Sum(r => Count(r, "facts")), p.Records.Sum(Waiting), p.Records.Sum(r => Count(r, "now")),
+                p.Records.Select(r => DateTimeOffset.TryParse((string?)r.Structure["last"], out var at) ? at : (DateTimeOffset?)null).Max(),
+                [.. p.Records.GroupBy(r => r.Owner).OrderBy(g => g.Sum(Waiting) > 0 ? 0 : 1).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => g.Key)]))];
+    }
+
+    /// <summary>Relations a workspace waits for an answer on: counted where its pages can give one (an Open one's).</summary>
+    public static int RelationsWaiting(PictureRecord r) => (int?)r.Content?["relationsWaiting"] ?? 0;
 
     public IndexedPerson? Of(string gid) => Everyone().FirstOrDefault(p => p.Records.Any(r => r.Id.ToString() == gid));
 

@@ -1646,22 +1646,8 @@ api.MapGet("/packages/{gid}", (string gid, Delta.Agent.Picture.PackagesView view
 api.MapGet("/people", (People people, Delta.Agent.Picture.PeopleIndex index) =>
 {
     var own = people.Everyone();
-    // Relations a workspace waits for an answer on: counted where its pages can give one (an Open one's).
-    static int Waiting(Delta.Agent.Picture.PictureRecord r) => (int?)r.Content?["relationsWaiting"] ?? 0;
     // And the people only the other workspaces have learned something about (their profiles are put together here too).
-    var elsewhere = index.Everyone()
-        .Where(p => !p.Me && p.Name is { } n && !own.Any(o => p.Called(o.Person))
-            && p.Records.Any(r => (int?)r.Structure["facts"] > 0 || (int?)r.Structure["now"] > 0 || (int?)r.Structure["pending"] > 0
-                || (int?)r.Structure["relations"] > 0 || Waiting(r) > 0))
-        .Select(p => new
-        {
-            Person = p.Name!,
-            Facts = p.Records.Sum(r => (int?)r.Structure["facts"] ?? 0),
-            Pending = p.Records.Sum(r => ((int?)r.Structure["pending"] ?? 0) + Waiting(r)),
-            Now = p.Records.Sum(r => (int?)r.Structure["now"] ?? 0),
-            Last = p.Records.Select(r => DateTimeOffset.TryParse((string?)r.Structure["last"], out var at) ? at : (DateTimeOffset?)null).Max(),
-            Workspaces = p.Workspaces,
-        });
+    var elsewhere = index.Learned().Where(p => !own.Any(o => p.Of.Called(o.Person)));
     return Results.Ok(new
     {
         people = own.Select(p => new { p.Person, p.Facts, p.Pending, p.Now, Last = (DateTimeOffset?)p.Last, Workspaces = (IReadOnlyList<string>?)null })
@@ -1671,7 +1657,7 @@ api.MapGet("/people", (People people, Delta.Agent.Picture.PeopleIndex index) =>
         // The relations waiting for an answer (on the page of the one whose messages said so).
         relations = own.Sum(o => people.RelationsOf(o.Person, includePending: true)
                 .Count(r => r.Status == PersonRelationStatus.Pending && r.PersonA.Equals(o.Person, StringComparison.OrdinalIgnoreCase)))
-            + index.Everyone().Where(p => !p.Me).Sum(p => p.Records.Sum(Waiting)),
+            + index.Everyone().Where(p => !p.Me).Sum(p => p.Records.Sum(Delta.Agent.Picture.PeopleIndex.RelationsWaiting)),
         matches = index.Suggestions().Count,
     });
 });

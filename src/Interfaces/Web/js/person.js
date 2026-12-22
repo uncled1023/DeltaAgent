@@ -56,7 +56,7 @@ export function relations(name, where, reload, names) {
 
 /**
  * How they communicate: five fields, each saved when you leave it. Delta fills what you haven't. Drawn again, a field you're in,
- * or whose save is on its way, keeps what you typed.
+ * or with something typed that isn't saved (its save is on its way, or failed), keeps it.
  */
 export function style(name, where) {
   let now = null, saving = 0;
@@ -64,16 +64,23 @@ export function style(name, where) {
   const save = async (body, says) => {
     saving++;
     try {
-      if (await attempt("Couldn't save it", async () => { now = await engineApi('PUT', `/people/${encodeURIComponent(name)}/style`, body, where); })) { toast(says); show(); }
+      const ok = await attempt("Couldn't save it", async () => { now = await engineApi('PUT', `/people/${encodeURIComponent(name)}/style`, body, where); });
+      if (ok) { toast(says); show(); }
+      return ok;
     } finally {
       saving--;
     }
   };
   const fields = STYLE.map(([key, label, hint, max]) => {
     const area = autogrow(h('textarea', { rows: 1, maxLength: max, placeholder: hint }));
-    area.addEventListener('change', () => {
+    let filled = '', sending = null;  // what Delta has, as filled in here; what's being saved
+    // On leaving it, not on "change": a browser forgets a change was made when the page is drawn again around the field.
+    area.addEventListener('blur', async () => {
       const text = area.value.trim();
-      if (text !== (now?.[key] ?? '')) save({ [key]: text }, text ? 'Saved. Delta won’t change it.' : 'Cleared. Delta fills it in when it notices.');
+      if (!area.isConnected || text === filled || text === sending) return;
+      sending = text;
+      if (await save({ [key]: text }, text ? 'Saved. Delta won’t change it.' : 'Cleared. Delta fills it in when it notices.')) filled = text;
+      if (sending === text) sending = null;
     });
     const yours = h('span', { class: 'yours', text: 'changed by you' });
     const release = button('Let Delta update it', { kind: 'ghost small', onclick: () => save({ release: [key] }, 'Delta may update it again.') });
@@ -81,7 +88,10 @@ export function style(name, where) {
     box.querySelector('label').append(yours);
     marks.push(fill => {
       yours.hidden = release.hidden = !now?.userEdited.includes(key);
-      if (fill && document.activeElement !== area && area.value.trim() !== (now?.[key] ?? '')) { area.value = now?.[key] ?? ''; area.dispatchEvent(new Event('input')); }
+      const has = now?.[key] ?? '';
+      if (!fill || document.activeElement === area || area.value.trim() !== filled) return;
+      filled = has;
+      if (area.value.trim() !== has) { area.value = has; area.dispatchEvent(new Event('input')); }
     });
     return h('div', { class: 'stack tight' }, box, release);
   });

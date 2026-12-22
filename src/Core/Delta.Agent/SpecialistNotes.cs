@@ -13,8 +13,11 @@ namespace Delta.Agent;
 public sealed record SpecialistNote(long Id, string Specialist, string Note, string? AboutKey, string? AboutTitle, DateTimeOffset Created,
     string? Said = null, bool Active = true, DateOnly? ValidUntil = null)
 {
-    /// <summary>Whether the desk still reads it (<see cref="SpecialistNotes.For"/>): not set aside, and not past its day.</summary>
-    public bool InUse => Active && (ValidUntil is null || ValidUntil >= DateOnly.FromDateTime(DateTime.Now));
+    /// <summary>Whether the desk still reads it (<see cref="SpecialistNotes.For"/>): not set aside, not past its day, not too old.</summary>
+    public bool InUse => Active && !Old && (ValidUntil is null || ValidUntil >= DateOnly.FromDateTime(DateTime.Now));
+
+    /// <summary>From so long ago that desks don't read it any more (<see cref="SpecialistNotes.KeptDays"/>).</summary>
+    public bool Old => Created <= DateTimeOffset.Now.AddDays(-SpecialistNotes.KeptDays);
 
     /// <summary>The note as readers get it: the summary and, when they differ, the user's own words, which win.</summary>
     public string Text => Said is { Length: > 0 } said && !said.Equals(Note, StringComparison.OrdinalIgnoreCase)
@@ -68,6 +71,9 @@ internal sealed class StoredSpecialistNoteConfiguration : IEntityTypeConfigurati
 /// </summary>
 public sealed class SpecialistNotes(DeltaOptions options)
 {
+    /// <summary>How long desks go by a note.</summary>
+    public const int KeptDays = 365;
+
     /// <param name="said">What the user said (their message), when the note is the chat's summary of it.</param>
     public SpecialistNote Add(string specialist, string note, string? aboutKey = null, string? aboutTitle = null, string? said = null)
     {
@@ -82,10 +88,10 @@ public sealed class SpecialistNotes(DeltaOptions options)
     }
 
     /// <summary>A specialist's active notes from the last <paramref name="days"/> days, newest first.</summary>
-    public List<SpecialistNote> For(string specialist, int days = 365, bool includeInactive = false) => Query(specialist, days, includeInactive);
+    public List<SpecialistNote> For(string specialist, int days = KeptDays, bool includeInactive = false) => Query(specialist, days, includeInactive);
 
     /// <summary>Every specialist's active notes from the last <paramref name="days"/> days, newest first.</summary>
-    public List<SpecialistNote> All(int days = 365, bool includeInactive = false) => Query(null, days, includeInactive);
+    public List<SpecialistNote> All(int days = KeptDays, bool includeInactive = false) => Query(null, days, includeInactive);
 
     /// <summary>Every note there is, also the ones set aside, the ones in use first, then newest first (for the Notebook).</summary>
     public List<SpecialistNote> Every()

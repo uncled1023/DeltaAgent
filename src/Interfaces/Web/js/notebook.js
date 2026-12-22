@@ -395,6 +395,7 @@ async function runTuning() {
 
 // The forms of the person shown (person.js, and the new fact) stay while the rest is drawn again: what's being typed isn't lost.
 let people = [], peoplePending = 0, person = null, parts = null;
+let personIn = null;  // the workspace the person shown is read in, once it's settled: it stays there till another is chosen
 
 async function loadPeople() {
   try {
@@ -415,10 +416,10 @@ function renderPeople() {
     placeholder(els.peopleList, 'Nothing yet. Each night Delta reads the day’s texts and email and notes what’s worth remembering about the people in them.');
     return;
   }
-  if (!person || !people.some(p => p.person === person)) { person = people[0].person; loadPerson(person); }
+  if (!person || !people.some(p => p.person === person)) { person = people[0].person; personIn = null; loadPerson(person); }
   els.peopleList.replaceChildren(...people.map(p => h('button', {
     class: `chip-button${p.person === person ? ' on' : ''}`, type: 'button',
-    onclick: () => { person = p.person; renderPeople(); loadPerson(p.person); },
+    onclick: () => { if (person !== p.person) personIn = null; person = p.person; renderPeople(); loadPerson(p.person); },
   }, p.person, p.workspaces ? h('span', { class: 'count', text: ` · ${p.workspaces.map(workspaceName).join(', ')}` }) : null,
     p.pending ? h('span', { class: 'count', text: ` · ${p.pending} new` }) : null)));
 }
@@ -443,13 +444,15 @@ async function loadMatches(count) {
 }
 
 /**
- * Someone's profile, read in the workspace that knows them: Delta's own engine's, else the first of theirs that serves its
- * pages (an Open one). What the other workspaces know comes from Delta. Known only to Sealed ones: only that.
+ * Someone's profile, read in the workspace that knows them: Delta's own engine's, else one of theirs that serves its pages (an
+ * Open one), the first with something waiting for an answer unless another is chosen. What the other workspaces know comes
+ * from Delta. Known only to Sealed ones: only that.
  */
 async function loadPerson(name) {
   const entry = people.find(x => x.person === name);
   const places = await pageWorkspaces().catch(() => null);
-  const where = entry?.workspaces?.find(w => places?.list.some(x => x.name === w)) ?? null;
+  const choices = entry?.workspaces?.filter(w => places?.list.some(x => x.name === w)) ?? [];
+  const where = choices.includes(personIn) ? personIn : choices[0] ?? null;
   const enc = encodeURIComponent;
   let p;
   try {
@@ -457,10 +460,15 @@ async function loadPerson(name) {
       : { person: name, relation: null, pending: [], facts: [], now: [], needs: [], howYouWork: [], between: [], elsewhere: null };
     p.elsewhere ??= await api('GET', `/people/${enc(name)}/elsewhere${where ? `?except=${enc(where)}` : ''}`);
   } catch (e) {
-    if (!(e instanceof SignedOut) && person === name) { parts = null; placeholder(els.person, `Couldn't load: ${e.message}`, 'bad'); }
+    if (e instanceof SignedOut || person !== name) return;
+    // Theirs is on the page already: it stays, with what's being typed in it.
+    if (parts?.of === `${where}/${name}`) { toast(`Couldn’t load: ${e.message}`); return; }
+    parts = null;
+    placeholder(els.person, `Couldn't load: ${e.message}`, 'bad');
     return;
   }
-  if (person !== name) return;  // someone else was chosen since
+  if (person !== name || (personIn && personIn !== where && choices.includes(personIn))) return;  // someone else, or another workspace, was chosen since
+  personIn = where;
   const answer = async (id, keep) => {
     if (await attempt("Couldn't save that", () => engineApi('POST', `/people/notes/${id}`, { answer: keep ? 'keep' : 'turnDown' }, where))) loadPeople();
   };
@@ -495,6 +503,10 @@ async function loadPerson(name) {
   const typing = els.person.contains(document.activeElement) ? document.activeElement : null;
   els.person.replaceChildren(...[
     h('h2', { class: 'person-name', text: p.person + (p.relation ? ` · your ${p.relation.replace('_', ' ')}` : '') }),
+    choices.length > 1 ? h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': 'What each workspace knows' } }, ...choices.map(w => h('button', {
+      class: `chip-button${w === where ? ' on' : ''}`, type: 'button', text: workspaceTitle(w), attrs: { 'aria-pressed': String(w === where) },
+      onclick: () => { personIn = w; loadPerson(name); },
+    }))) : null,
     p.pending.length ? h('div', { class: 'suggested' },
       h('div', { class: 'suggested-head' }, h('h2', { text: 'Delta noticed' }), h('span', { class: 'hint', text: 'From their messages. Nothing is used until you keep it.' })),
       ...p.pending.map(n => h('article', { class: 'review-item' },

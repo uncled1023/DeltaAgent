@@ -128,7 +128,7 @@ function brief(d) {
     const typed = text.value.trim();
     if (typed.length < limits.min) { toast(`A brief needs at least ${limits.min} characters: say what to look for and what to leave out.`); text.focus(); return; }
     if (await attempt("Couldn't save it", () => ask(d.place, 'PUT', `/specialists/${encodeURIComponent(d.name)}/brief`, { brief: typed }))) {
-      drafts.delete(d.key);
+      if (text.value.trim() === typed) drafts.delete(d.key);  // else more was typed while it saved
       toast('Saved. The desk goes by it from its next look.');
       await loadDesks();
     }
@@ -148,7 +148,7 @@ function brief(d) {
     h('h3', { class: 'section-title', text: 'Its brief' }), text,
     h('div', { class: 'editor-foot' },
       d.canUndo ? button('Go back one', { icon: 'undo', kind: 'ghost', onclick: () => back('Go back to the brief before this one?', 'Notes of yours that were folded into this one count again.', 'POST', `${path}/undo`) }) : null,
-      d.changed ? button('The original', { kind: 'ghost', onclick: () => back('Go back to the brief it came with?', 'The one it has now is kept: “Go back one” brings it back.', 'DELETE', `${path}/brief`) }) : null,
+      d.changed ? button('The original', { kind: 'ghost', onclick: () => back('Go back to the brief it came with?', 'The one it has now is kept: “Go back one” brings it back. Notes of yours that were folded into it count again.', 'DELETE', `${path}/brief`) }) : null,
       historyButton({ kind: 'deskBrief', item: d.name, name: `${d.title}’s brief`, place: d.place || undefined, onchange: loadDesks }),
       h('span', { class: 'grow' }), cancel, save),
     h('div', { class: 'desk-tune' },
@@ -171,9 +171,9 @@ function note(d, n) {
     h('div', { class: 'item-main' },
       h('span', { class: 'item-title normal lines', text: n.note }),
       h('span', { class: 'item-sub wrap', text: [day(n.created), n.aboutTitle ? `about “${n.aboutTitle}”` : '', n.said && n.said !== n.note ? `you said “${n.said}”` : '',
-        d.proposal?.absorbs.includes(n.id) ? 'taken in by the change above' : ''].filter(Boolean).join(' · ') })),
+        d.proposal?.absorbs.includes(n.id) ? 'taken in by the change above' : '', n.old ? 'over a year old, so it’s no longer read' : ''].filter(Boolean).join(' · ') })),
     n.active ? button('Set aside', { icon: 'close', iconOnly: true, kind: 'ghost', onclick: () => change("Couldn't set it aside", d, 'POST', `${path}/retire`, undefined, 'Set aside. The desk stops counting it.') })
-      : button('Use it again', { icon: 'undo', iconOnly: true, kind: 'ghost', onclick: () => change("Couldn't bring it back", d, 'POST', `${path}/restore`, undefined, 'It counts again.') }),
+      : n.old ? null : button('Use it again', { icon: 'undo', iconOnly: true, kind: 'ghost', onclick: () => change("Couldn't bring it back", d, 'POST', `${path}/restore`, undefined, 'It counts again.') }),
     button('Delete', { icon: 'delete', iconOnly: true, kind: 'ghost', onclick: async () => {
       if (await confirmDialog('Delete this note?', `The desk forgets “${n.note}”. You can bring it back from History.`, { ok: 'Delete', danger: true })) await change("Couldn't delete it", d, 'DELETE', path);
     } })));

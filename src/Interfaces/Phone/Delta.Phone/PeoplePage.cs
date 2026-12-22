@@ -120,8 +120,9 @@ public sealed class PeoplePage : ContentPage
 
 /// <summary>
 /// One person: what Delta noticed (keep or no), what's kept (tap to forget), what's going on, who they're related to and how they
-/// communicate (<see cref="PersonParts"/>), how you're in touch. Read in the
-/// workspace that knows them (<see cref="DeltaClient.PersonWorkspaceAsync"/>); what the others know comes from Delta.
+/// communicate (<see cref="PersonParts"/>), how you're in touch. Read in a
+/// workspace that knows them (<see cref="DeltaClient.PersonWorkspacesAsync"/>), chosen at the top when there's more than one;
+/// what the others know comes from Delta.
 /// </summary>
 public sealed class PersonPage : ContentPage
 {
@@ -158,9 +159,11 @@ public sealed class PersonPage : ContentPage
     private async Task LoadAsync()
     {
         JsonObject? p;
+        IReadOnlyList<string> choices;
         try
         {
-            _where = await _delta.PersonWorkspaceAsync(_workspaces);
+            choices = await _delta.PersonWorkspacesAsync(_workspaces);
+            _where = _where is { } chosen && choices.Contains(chosen) ? chosen : choices.FirstOrDefault();
             p = _where is not null ? await _delta.GetPersonAsync(_name, _where)
                 : new JsonObject { ["person"] = _name, ["pending"] = new JsonArray(), ["facts"] = new JsonArray(), ["now"] = new JsonArray() };
             if (p is not null && p["elsewhere"] is null)
@@ -182,6 +185,21 @@ public sealed class PersonPage : ContentPage
         var relation = (string?)p["relation"];
         _content.Children.Add(new Label { Text = (string?)p["person"] + (relation is { Length: > 0 } r ? $" · your {Words.Of(r)}" : ""), FontSize = 21, FontAttributes = FontAttributes.Bold }
             .Themed(Label.TextColorProperty, DeltaTheme.Text));
+        if (choices.Count > 1)
+        {
+            var chips = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
+            foreach (var workspace in choices)
+            {
+                var chip = DeltaTheme.SuggestionChip((workspace == _where ? "✓ " : "") + ActionForm.PlaceName(workspace), async () =>
+                {
+                    _where = workspace;
+                    await LoadAsync();
+                });
+                chip.Margin = new Thickness(0, 0, 6, 6);
+                chips.Children.Add(chip);
+            }
+            _content.Children.Add(chips);
+        }
 
         var pending = (p["pending"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         if (pending.Count > 0)

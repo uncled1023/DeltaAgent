@@ -144,7 +144,7 @@ public sealed class ChangeLog(DeltaOptions options, Feedback feedback, ILogger<C
         foreach (var name in before.Select(p => p.Key).Union(after.Select(p => p.Key)))
         {
             var column = table?.Columns.FirstOrDefault(x => x.Name == name);
-            if (column?.Quiet == true || (table is not null && column is null) || table?.Keys.Any(k => k.Name == name) == true)
+            if (name.StartsWith('_') || column?.Quiet == true || (table is not null && column is null) || table?.Keys.Any(k => k.Name == name) == true)
             {
                 continue;
             }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Delta.Agent.Compartments;
 
 namespace Delta.Agent;
@@ -191,22 +192,28 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
         {
             return false;
         }
-        var current = SpecialistDefinition.Load(options).FirstOrDefault(d => d.Name.Equals(safeName, StringComparison.OrdinalIgnoreCase));
+        var current = SpecialistDefinition.Load(options).FirstOrDefault(d => SanitizeName(d.Name).Equals(safeName, StringComparison.OrdinalIgnoreCase));
         if (current is null)
         {
             return false;
         }
 
-        var absorbed = (absorbedNoteIds ?? []).Where(id => specialistNotes?.Retire(id) == true).ToList();
+        var active = absorbedNoteIds is { Count: > 0 } ? specialistNotes?.Every().Where(n => n.Active).Select(n => n.Id).ToHashSet() ?? [] : [];
+        List<long> absorbed = [.. (absorbedNoteIds ?? []).Where(active.Contains).Distinct()];
         if (newBrief.ReplaceLineEndings("\n").Trim() != current.Brief)
         {
-            Archive(options, safeName, absorbed);
-            Write(options, safeName, RenderMarkdown(current, newBrief));
+            Archive(options, safeName, absorbed, []);
+            Write(options, safeName, RenderMarkdown(current, newBrief), folded: absorbed);
         }
+        // Only once the brief that has them is there: what the user said is always in one or the other.
+        absorbed.ForEach(id => specialistNotes!.Retire(id));
         return true;
     }
 
-    /// <summary>Gives a desk back the brief Delta came with (the one it had is kept for Undo). False when it has that already.</summary>
+    /// <summary>
+    /// Gives a desk back the brief Delta came with (the one it had is kept for Undo); the notes folded into the one it had
+    /// count again. False when it has that already.
+    /// </summary>
     public static bool UseBuiltIn(DeltaOptions options, string deskName)
     {
         var name = SanitizeName(deskName);
@@ -214,9 +221,26 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
         {
             return false;
         }
-        Archive(options, name, []);
-        Write(options, name, null);
+        var notes = new SpecialistNotes(options);
+        List<long> back = [.. FoldedIn(options, name).Where(notes.Restore)];
+        Archive(options, name, [], back);
+        Write(options, name, null, unfolded: back);
         return true;
+    }
+
+    /// <summary>The notes folded into the brief a desk has now, since it last had the built-in one.</summary>
+    private static List<long> FoldedIn(DeltaOptions options, string name)
+    {
+        var ids = new List<long>();
+        foreach (var file in Archived(options, name))
+        {
+            ids.AddRange(Ids(file, Folded));
+            if (File.ReadAllText(file).Trim() == BuiltinMarker)
+            {
+                break;
+            }
+        }
+        return [.. ids.Distinct()];
     }
 
     /// <summary>Whether a desk that Delta came with has another brief than the one it came with.</summary>
@@ -227,35 +251,46 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
 
     /// <summary>
     /// Keeps the brief a desk has now (or that it had the built-in one) for <see cref="UndoBrief"/>, with the notes the next
-    /// one takes in: undone, they count again, or what the user said would be in neither.
+    /// one takes in (undone, they count again, or what the user said would be in neither) and those it lets go of.
     /// </summary>
-    private static void Archive(DeltaOptions options, string name, IReadOnlyList<long> absorbed)
+    private static void Archive(DeltaOptions options, string name, IReadOnlyList<long> folded, IReadOnlyList<long> unfolded)
     {
         var dir = HistoryOf(options);
         Directory.CreateDirectory(dir);
         var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);
         File.WriteAllText(Path.Combine(dir, $"{name}.{stamp}.md"), Written(options, name) ?? BuiltinMarker);
-        if (absorbed.Count > 0)
+        foreach (var (extension, ids) in new[] { (Folded, folded), (Unfolded, unfolded) })
         {
-            File.WriteAllText(Path.Combine(dir, $"{name}.{stamp}.notes"), string.Join('\n', absorbed));
+            if (ids.Count > 0)
+            {
+                File.WriteAllText(Path.Combine(dir, $"{name}.{stamp}{extension}"), string.Join('\n', ids));
+            }
         }
     }
+
+    /// <summary>Beside a brief in the history: the notes the one after it took in, and those it let go of.</summary>
+    private const string Folded = ".notes";
+    private const string Unfolded = ".unfolded";
+
+    private static List<long> Ids(string archived, string extension) => Path.ChangeExtension(archived, extension) is var file && File.Exists(file)
+        ? [.. File.ReadAllLines(file).Select(l => long.TryParse(l, out var id) ? id : 0).Where(id => id > 0)] : [];
+
+    /// <summary>The briefs a desk had, newest first.</summary>
+    private static IEnumerable<string> Archived(DeltaOptions options, string name) => name.Length == 0 || !Directory.Exists(HistoryOf(options)) ? []
+        : Directory.GetFiles(HistoryOf(options), $"{name}.*.md").OrderByDescending(p => p, StringComparer.Ordinal);
 
     /// <summary>The briefs a desk had, newest first, down to the latest that differs from what it has now.</summary>
     private static (string? Latest, List<string> Same) Before(DeltaOptions options, string name)
     {
         var same = new List<string>();
-        if (name.Length > 0 && Directory.Exists(HistoryOf(options)))
+        var now = (Written(options, name) ?? BuiltinMarker).Trim();
+        foreach (var file in Archived(options, name))
         {
-            var now = (Written(options, name) ?? BuiltinMarker).Trim();
-            foreach (var file in Directory.GetFiles(HistoryOf(options), $"{name}.*.md").OrderByDescending(p => p, StringComparer.Ordinal))
+            if (File.ReadAllText(file).Trim() != now)
             {
-                if (File.ReadAllText(file).Trim() != now)
-                {
-                    return (file, same);
-                }
-                same.Add(file);  // put back from the change log since: nothing to undo to
+                return (file, same);
             }
+            same.Add(file);  // put back from the change log since: nothing to undo to
         }
         return (null, same);
     }
@@ -268,14 +303,32 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
 
     /// <summary>The brief written for a desk; null when it has its built-in one.</summary>
     public static string? Written(DeltaOptions options, string desk) =>
-        options.DataPath("specialists") is var dir && Path.Combine(dir, $"{SanitizeName(desk)}.md") is var path && File.Exists(path) ? File.ReadAllText(path) : null;
+        FileOf(options, desk) is var path && File.Exists(path) ? File.ReadAllText(path) : null;
 
-    /// <summary>Writes a desk's brief (null: back to the built-in one), and says so in the change log.</summary>
-    public static void Write(DeltaOptions options, string desk, string? text)
+    /// <summary>
+    /// The file in the data folder a desk's brief is in: the one that says it's that desk's, whatever it's called (the last
+    /// one, as <see cref="SpecialistDefinition.Load"/> takes them), else where one is written.
+    /// </summary>
+    private static string FileOf(DeltaOptions options, string desk)
+    {
+        var (dir, name) = (options.DataPath("specialists"), SanitizeName(desk));
+        return (Directory.Exists(dir) ? Directory.GetFiles(dir, "*.md").OrderDescending(StringComparer.Ordinal)
+                .FirstOrDefault(f => SpecialistDefinition.Parse(File.ReadAllText(f), f) is { } d && SanitizeName(d.Name).Equals(name, StringComparison.OrdinalIgnoreCase)) : null)
+            ?? Path.Combine(dir, $"{name}.md");
+    }
+
+    /// <summary>The change log's note of which notes a brief took in: ids, for <see cref="PutBack"/>, not shown.</summary>
+    private const string LoggedNotes = "_notes";
+
+    /// <summary>
+    /// Writes a desk's brief (null: back to the built-in one), and says so in the change log, with the notes it takes in
+    /// (<paramref name="folded"/>) or lets go of (<paramref name="unfolded"/>).
+    /// </summary>
+    public static void Write(DeltaOptions options, string desk, string? text, IReadOnlyList<long>? folded = null, IReadOnlyList<long>? unfolded = null)
     {
         var name = SanitizeName(desk);
         var before = Written(options, name);
-        var path = Path.Combine(options.DataPath("specialists"), $"{name}.md");
+        var path = FileOf(options, name);
         if (text is null)
         {
             File.Delete(path);
@@ -285,14 +338,35 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, text);
         }
-        ChangeLog.Record(options, LogKind, name, name, new() { ["Brief"] = before }, new() { ["Brief"] = text });
+        var (was, now) = (new JsonObject { ["Brief"] = before }, new JsonObject { ["Brief"] = text });
+        if (unfolded is { Count: > 0 })
+        {
+            was[LoggedNotes] = string.Join(',', unfolded);
+        }
+        if (folded is { Count: > 0 })
+        {
+            now[LoggedNotes] = string.Join(',', folded);
+        }
+        ChangeLog.Record(options, LogKind, name, name, was, now);
     }
 
     /// <summary>
-    /// Goes back to the brief <paramref name="deskName"/> had before; the notes folded into the one it has now
-    /// (<paramref name="notes"/>) count again.
+    /// Puts a change to a desk's brief back (<see cref="DeskBriefReverter"/>): the text it had, and the notes with it, as the
+    /// page's own Undo does. The brief's own entry is written last: it's the one that says the change was undone.
     /// </summary>
-    public static bool UndoBrief(DeltaOptions options, string deskName, SpecialistNotes? notes = null)
+    public static void PutBack(DeltaOptions options, string desk, JsonObject before, JsonObject after)
+    {
+        static List<long> Noted(JsonObject side) => [.. ((string?)side[LoggedNotes] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse)];
+        var notes = new SpecialistNotes(options);
+        List<long> back = [.. Noted(after).Where(notes.Restore)], again = [.. Noted(before).Where(id => notes.Retire(id))];
+        Write(options, desk, (string?)before["Brief"], folded: again, unfolded: back);
+    }
+
+    /// <summary>
+    /// Goes back to the brief <paramref name="deskName"/> had before; the notes folded into the one it has now count again
+    /// (and those the one before had taken in are in it again).
+    /// </summary>
+    public static bool UndoBrief(DeltaOptions options, string deskName)
     {
         var name = SanitizeName(deskName);
         var (latest, same) = Before(options, name);
@@ -301,21 +375,22 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
             return false;
         }
         var archived = File.ReadAllText(latest);
-        Write(options, name, archived.Trim() == BuiltinMarker ? null : archived);
-        foreach (var file in same.Append(latest))
+        List<string> gone = [.. same, latest];
+        // Newest first, so for a note in more than one the oldest says how it was.
+        var count = new Dictionary<long, bool>();
+        foreach (var file in gone)
         {
-            var absorbed = Path.ChangeExtension(file, ".notes");
-            if (File.Exists(absorbed))
-            {
-                foreach (var line in File.ReadAllLines(absorbed))
-                {
-                    if (long.TryParse(line, out var id))
-                    {
-                        notes?.Restore(id);
-                    }
-                }
-                File.Delete(absorbed);
-            }
+            Ids(file, Folded).ForEach(id => count[id] = true);
+            Ids(file, Unfolded).ForEach(id => count[id] = false);
+        }
+        var notes = new SpecialistNotes(options);
+        List<long> back = [.. count.Where(n => n.Value && notes.Restore(n.Key)).Select(n => n.Key)];
+        List<long> again = [.. count.Where(n => !n.Value && notes.Retire(n.Key)).Select(n => n.Key)];
+        Write(options, name, archived.Trim() == BuiltinMarker ? null : archived, folded: again, unfolded: back);
+        foreach (var file in gone)
+        {
+            File.Delete(Path.ChangeExtension(file, Folded));
+            File.Delete(Path.ChangeExtension(file, Unfolded));
             File.Delete(file);
         }
         return true;
@@ -324,6 +399,29 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
     /// <summary>Inspects each specialist desk and proposes brief refinements where enough feedback has accumulated.</summary>
     /// <param name="only">Just this desk (by name); null: every one this process runs.</param>
     public async Task<List<string>> RunAsync(bool force, CancellationToken ct, string? only = null)
+    {
+        // One at a time: asked for twice, or while the nightly pass is on, a desk isn't gone over (and paid for) twice.
+        if (only is null)
+        {
+            await _running.WaitAsync(ct);
+        }
+        else if (!await _running.WaitAsync(0, ct))
+        {
+            return [$"Specialist brief ({only}): Delta is going over the briefs already; what it drafts shows up here"];
+        }
+        try
+        {
+            return await GoOverAsync(force, ct, only);
+        }
+        finally
+        {
+            _running.Release();
+        }
+    }
+
+    private readonly SemaphoreSlim _running = new(1, 1);
+
+    private async Task<List<string>> GoOverAsync(bool force, CancellationToken ct, string? only)
     {
         using var pass = ChangeScope.Pass(nameof(SpecialistTuner), "Going over its desks' briefs");
         var report = new List<string>();

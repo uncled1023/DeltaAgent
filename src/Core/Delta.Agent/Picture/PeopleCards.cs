@@ -36,6 +36,12 @@ public static class PeopleCards
             }
             var notes = string.Join("\n", theirs.Select(r => (string?)r.Content!["notes"]).OfType<string>().Where(n => n.Length > 0).Distinct());
             var name = First("name")!;
+            // Only a first name read somewhere ("sibling of Robin"), nobody's card: as someone's whole name it would stand in
+            // front of the one Robin there is, or hide that there are two.
+            if (!name.Trim().Contains(' ') && theirs.All(r => (string?)r.Structure["source"] == "notes"))
+            {
+                continue;
+            }
             var card = new PersonCard($"directory:{person.Id}", name, Merged("nicknames"), month, day, null, [], Merged("emails"), Merged("phones"),
                 First("city"), First("organization"), notes.Length > 0 ? notes : null, person.Me);
             if (person.Me)

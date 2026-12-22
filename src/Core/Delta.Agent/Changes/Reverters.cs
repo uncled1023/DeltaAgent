@@ -76,7 +76,7 @@ public sealed class ChatModelReverter(ModelSelection models) : IChangeReverter
     }
 }
 
-/// <summary>Puts back a desk's brief (<c>specialists\{desk}.md</c>): the text it had, or the built-in one.</summary>
+/// <summary>Puts back a desk's brief (<c>specialists\{desk}.md</c>): the text it had, or the built-in one, and the notes folded into it.</summary>
 public sealed class DeskBriefReverter(DeltaOptions options) : IChangeReverter
 {
     public string Kind => SpecialistTuner.LogKind;
@@ -88,7 +88,7 @@ public sealed class DeskBriefReverter(DeltaOptions options) : IChangeReverter
 
     public string? Revert(StoredChange change)
     {
-        SpecialistTuner.Write(options, change.ItemId, (string?)ChangeLog.Values(change.Before)["Brief"]);
+        SpecialistTuner.PutBack(options, change.ItemId, ChangeLog.Values(change.Before), ChangeLog.Values(change.After));
         return null;
     }
 }

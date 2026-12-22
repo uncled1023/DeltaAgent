@@ -748,13 +748,13 @@ public sealed partial class DeltaClient
             null, ct) as JsonArray ?? [];
 
     /// <summary>
-    /// The workspace someone's profile is read in: the first of theirs that serves its pages (an Open one); null when only
-    /// Sealed ones know them.
+    /// The workspaces someone's profile can be read in: those of theirs that serve their pages (Open ones), the ones waiting for
+    /// an answer first; none when only Sealed ones know them.
     /// </summary>
-    public async Task<string?> PersonWorkspaceAsync(IReadOnlyList<string>? workspaces, CancellationToken ct = default)
+    public async Task<IReadOnlyList<string>> PersonWorkspacesAsync(IReadOnlyList<string>? workspaces, CancellationToken ct = default)
     {
         var places = await GetPagePlacesAsync(false, ct);
-        return workspaces?.FirstOrDefault(w => places?.List.Any(p => p.Name == w) == true);
+        return [.. (workspaces ?? []).Where(w => places?.List.Any(p => p.Name == w) == true)];
     }
 
     /// <summary>The same name in two workspaces with nothing else in common: one person or two? (Delta never joins on a name alone.)</summary>

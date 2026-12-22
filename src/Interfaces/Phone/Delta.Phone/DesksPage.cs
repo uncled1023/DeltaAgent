@@ -224,7 +224,7 @@ public sealed class DeskPage : ContentPage
         if ((bool?)_desk["changed"] == true)
         {
             _below.Children.Add(DeltaTheme.SheetButton(Icons.Refresh, "The one it came with", false, () => ReplaceAsync("Go back to the brief it came with?",
-                "The one it has now is kept: \"Go back one\" brings it back.", "Go back", HttpMethod.Delete, $"{DeskPath}/brief")));
+                "The one it has now is kept: \"Go back one\" brings it back. Notes of yours that were folded into it count again.", "Go back", HttpMethod.Delete, $"{DeskPath}/brief")));
         }
         _below.Children.Add(HistoryPage.Button(this, _delta, "deskBrief", _name, $"{Title}'s brief", _place));
         if (_desk["proposal"] is not JsonObject)
@@ -307,6 +307,7 @@ public sealed class DeskPage : ContentPage
             (string?)n["aboutTitle"] is { Length: > 0 } title ? $"about \"{title}\"" : null,
             said.Length > 0 && said != text ? $"you said \"{said}\"" : null,
             taken ? "taken in by the change above" : null,
+            (bool?)n["old"] == true ? "over a year old, so it's no longer read" : null,
         }.OfType<string>());
         var body = DeltaTheme.Body(text);
         if (!used)
@@ -325,7 +326,7 @@ public sealed class DeskPage : ContentPage
                     {
                         close();
                         await DoAsync("Couldn't change it", HttpMethod.Post, $"/specialists/notes/{id}/{(used ? "retire" : "restore")}");
-                    }),
+                    }).Apply(b => b.IsVisible = used || (bool?)n["old"] != true),
                     DeltaTheme.SheetButton(Icons.Delete, "Delete", false, async () =>
                     {
                         close();
