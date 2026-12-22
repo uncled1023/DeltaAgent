@@ -13,7 +13,7 @@ public static class PeopleApi
     public static void Map(RouteGroupBuilder api)
     {
         // Who they're related to (also in the profile), the ones Delta noticed first; said by the user: kept at once.
-        api.MapGet("/people/{name}/relations", (string name, People people) => Results.Ok(new { relations = people.RelationViews(name), known = People.Relations.Keys.Select(People.RelationWords) }));
+        api.MapGet("/people/{name}/relations", (string name, People people) => Results.Ok(new { relations = people.RelationViews(name) }));
 
         api.MapPost("/people/relations", (RelationRequest request, People people) =>
             people.AddRelation(Quarantine.Clip(request.Person, 80), request.Relation ?? "", Quarantine.Clip(request.Other, 80)) is { } added

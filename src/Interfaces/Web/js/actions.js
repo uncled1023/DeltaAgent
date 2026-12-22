@@ -3,16 +3,10 @@
 // message and the time it blocked on the calendar.
 import { api, engineApi, h, icon, button, toast, attempt, placeholder, dialog, confirmDialog, field, autogrow, pageWorkspaces, workspaceTitle, when, words, SignedOut } from './ui.js';
 import { historyButton } from './history.js';
+import { TIERS, TIER_NAMES } from './tiers.js';
 
 const HUB = '';  // Delta itself, among the places
 const TABS = [['queue', 'Queue'], ['autonomy', 'Autonomy'], ['playbooks', 'Playbooks'], ['sending', 'Sending'], ['calendar', 'Calendar']];
-const TIERS = {
-  inform: ['Only tell me', 'You hear about it. Nothing is prepared.'],
-  stage: ['Ask first', "It's ready, and waits for your tap."],
-  actAndNotify: ['Do it, then tell me', "It's done, and you get a notification."],
-  autonomous: ['Just do it', "It's done quietly. You can see it here."],
-};
-const TIER_NAMES = Object.fromEntries(Object.entries(TIERS).map(([k, [name]]) => [k, name]));
 const STATUS = { executed: ['Done', 'ok'], undone: ['Undone', 'off'], dismissed: ['Not done', 'off'], expired: ['Expired', 'off'], unsure: ['May have been sent', 'warn'] };
 const KIND_ICON = {
   homeControl: 'home', notify: 'info', todoAdd: 'check', shoppingAdd: 'shopping', phoneAlarm: 'snooze', phoneSetting: 'phone', calendarBlock: 'event',
