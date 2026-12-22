@@ -447,6 +447,24 @@ public sealed class DeltaOptions
     };
 
     /// <summary>
+    /// The list <paramref name="name"/> means, by the names set up here. No name, or just "tasks", is no particular list: the
+    /// reminders, or the first there is. Null: there's no such list.
+    /// </summary>
+    public (string Name, string Entity)? TodoList(string? name)
+    {
+        var wanted = name?.Trim().ToLowerInvariant() ?? "";
+        if (TodoLists.TryGetValue(wanted, out var entity))
+        {
+            return (wanted, entity);
+        }
+        if (wanted is not ("" or "tasks") || TodoLists.Count == 0)
+        {
+            return null;
+        }
+        return TodoLists.TryGetValue("reminders", out var reminders) ? ("reminders", reminders) : (TodoLists.First().Key, TodoLists.First().Value);
+    }
+
+    /// <summary>
     /// A Home Assistant to-do list whose items are moved onto Delta's shopping list (then taken off it), so things added with
     /// HA's app, by voice or by someone else still land on the list. Empty: none.
     /// </summary>

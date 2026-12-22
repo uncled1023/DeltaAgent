@@ -1700,11 +1700,16 @@ public sealed partial class DeltaTools
     /// <summary>True when a tool returned an operational error/unconfigured/unavailable reply instead of succeeding.</summary>
     public static bool IsSoftError(string result) =>
         result.StartsWith("Failed", StringComparison.OrdinalIgnoreCase)
+        || ToolFailed().IsMatch(result)
         || result.StartsWith("Unknown tool", StringComparison.OrdinalIgnoreCase)
         || result.Contains("isn't connected", StringComparison.OrdinalIgnoreCase)
         || result.Contains("not connected", StringComparison.OrdinalIgnoreCase)
         || result.Contains("unavailable", StringComparison.OrdinalIgnoreCase)
         || result.Contains("couldn't ", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What <see cref="RunAsync"/> says of a tool that threw ("The addTodo tool failed: …"), or a workspace's own.</summary>
+    [GeneratedRegex(@"^The (\w+ )?tool failed:")]
+    private static partial Regex ToolFailed();
 
     /// <summary>
     /// What the user had Delta do, in the activity log, so habits show up (an alarm at 6:30 on weekdays, milk on the list
@@ -2166,7 +2171,7 @@ public sealed partial class DeltaTools
 
     private async Task<string> AddTodoAsync(IReadOnlyDictionary<string, JsonElement> i, CancellationToken ct)
     {
-        var entity = ListEntity(Str(i, "list"));
+        var (list, entity) = _options.TodoList(Str(i, "list")) ?? (Str(i, "list")!, ListEntity(Str(i, "list")));
         var data = new JsonObject { ["entity_id"] = entity, ["item"] = Str(i, "item") };
         if (Str(i, "due") is { Length: > 0 } due)
         {
@@ -2180,7 +2185,7 @@ public sealed partial class DeltaTools
             }
         }
         await _ha.CallServiceAsync("todo", "add_item", data, ct: ct);
-        return $"Added \"{Str(i, "item")}\" to {Str(i, "list")}.";
+        return $"Added \"{Str(i, "item")}\" to {list}.";
     }
 
     private async Task<string> GetTodosAsync(IReadOnlyDictionary<string, JsonElement> i, CancellationToken ct)

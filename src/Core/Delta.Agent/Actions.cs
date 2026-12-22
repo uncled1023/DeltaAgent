@@ -737,7 +737,6 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
                 ActionKind.TodoAdd,
                 new JsonObject
                 {
-                    ["list"] = "Tasks",
                     ["item"] = Quarantine.Clip(insight.Title, 140),
                 }.ToJsonString(),
                 null),
@@ -899,7 +898,7 @@ public sealed class LocalActionExecutor(Func<DeltaTools> tools, Func<MailOutbox?
                 return new(!DeltaTools.IsSoftError(shopOut), shopOut);
 
             case ActionKind.TodoAdd:
-                var todoOut = await deltaTools.RunAsync("addTodo", Dict(("list", Str("list") is { Length: > 0 } l ? l : "Tasks"), ("item", Str("item"))), ct);
+                var todoOut = await deltaTools.RunAsync("addTodo", Dict(("list", Str("list")), ("item", Str("item"))), ct);
                 return new(!DeltaTools.IsSoftError(todoOut), todoOut);
 
             case ActionKind.CalendarBlock:

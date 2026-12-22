@@ -58,7 +58,7 @@ public static class PlaybookForm
         Step(ActionKind.HomeControl, "Do something in the house", "", new PlaybookField("command", "Say it to the house", "text", true, "Like: turn off the porch lights."))
             with { Undo = new PlaybookField("command", "To undo it", "text", false, "Like: turn on the porch lights. Empty: no Undo.") },
         Step(ActionKind.Notify, "Tell me something", "", new("message", "What to say", "long", true), new("title", "Title", "text")),
-        Step(ActionKind.TodoAdd, "Add to a to-do list", "", new("item", "What", "text", true), new("list", "List", "text", Default: "Tasks")),
+        Step(ActionKind.TodoAdd, "Add to a to-do list", "", new("item", "What", "text", true), new("list", "List", "text", false, "One of your to-do lists. Empty: your reminders.")),
         Step(ActionKind.ShoppingAdd, "Add to the shopping list", "", new("name", "What", "text", true), new("quantity", "How much", "text"), new("store", "Only from", "text")),
         Step(ActionKind.PhoneAlarm, "Set an alarm on the phone", "", new("time", "Time", "time", true), new("label", "Label", "text")),
         Step(ActionKind.PhoneSetting, "Change a phone setting", "", new("setting", "Setting", "text", true, "Like: ringer, do not disturb."), new("value", "To", "text", true)),

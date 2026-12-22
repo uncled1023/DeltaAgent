@@ -7,6 +7,8 @@ using Delta.Agent.Compartments;
 using Delta.Agent.Picture;
 using Delta.Workspaces.Spoke;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -310,6 +312,72 @@ public sealed class Phase3ActionsTests : IDisposable
         Assert.True(await gcal.RemoveManagedBlockAsync("flight:UA123"));
         Assert.Contains(calls, c => c.Method == HttpMethod.Delete && c.Url.EndsWith("/events/gcal-managed-42", StringComparison.Ordinal));
         Assert.Empty(gcal.ManagedBlocks());
+    }
+
+    // ---- To-do actions go on a list the user has ---------------------------------------------------------------
+
+    [Theory]
+    [InlineData("""{"item":"Pick up the parcel"}""", "todo.reminders")]  // as Delta stages one now
+    [InlineData("""{"list":"Tasks","item":"Pick up the parcel"}""", "todo.reminders")]  // staged (or saved in a playbook) before
+    [InlineData("""{"list":"Notes","item":"Pick up the parcel"}""", "todo.notes")]
+    [InlineData("""{"list":"garage","item":"Pick up the parcel"}""", null)]
+    public async Task ATodoActionGoesOnAListTheUserHas(string payload, string? entity)
+    {
+        var free = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        free.Start();
+        var url = $"http://127.0.0.1:{((IPEndPoint)free.LocalEndpoint).Port}";
+        free.Stop();
+        using var home = new HttpListener();
+        home.Prefixes.Add(url + "/");
+        home.Start();
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<(string Path, string Body)>();
+        _ = Task.Run(async () =>
+        {
+            while (home.IsListening)
+            {
+                var c = await home.GetContextAsync();
+                using var body = new StreamReader(c.Request.InputStream);
+                asked.Enqueue((c.Request.Url!.AbsolutePath, await body.ReadToEndAsync()));
+                await c.Response.OutputStream.WriteAsync("[]"u8.ToArray());
+                c.Response.Close();
+            }
+        });
+        var options = new DeltaOptions
+        {
+            DataDirectory = Path.Combine(_dir, "todo"), Engine = true, HomeAssistantUrl = url, You = new You { Name = "Jordan", TimeZone = "America/Denver" },
+        };
+        Directory.CreateDirectory(options.DataDirectory);
+        File.WriteAllText(options.DataPath("anthropic-key.txt"), "sk-test");
+        File.WriteAllText(options.DataPath("ha-token.txt"), "ha-test");
+        var services = new ServiceCollection();
+        services.AddLogging(l => l.ClearProviders());
+        DeltaServices.Add(services, options);
+        await using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<MailTriage>().EnsureReady();
+
+        var result = await new LocalActionExecutor(provider.GetRequiredService<DeltaTools>).ExecuteAsync(
+            new ProposedAction { Key = "insight:1:todo", PatternKey = "todo:insight:packagePickup", Title = "Add pickup to list", ActionKind = ActionKind.TodoAdd, PayloadJson = payload },
+            CancellationToken.None);
+
+        var added = asked.Where(a => a.Path == "/api/services/todo/add_item").ToList();
+        if (entity is null)
+        {
+            Assert.False(result.Ok);
+            Assert.Contains("Unknown list 'garage'", result.Message);
+            Assert.Empty(added);
+            return;
+        }
+        Assert.True(result.Ok, result.Message);
+        Assert.Contains($"to {entity["todo.".Length..]}.", result.Message);
+        Assert.Equal(entity, (string?)JsonNode.Parse(Assert.Single(added).Body)!["entity_id"]);
+    }
+
+    [Fact]
+    public void WithNoRemindersListATodoGoesOnTheFirstThereIs()
+    {
+        Assert.Equal(("errands", "todo.errands"), new DeltaOptions { TodoLists = new() { ["errands"] = "todo.errands" } }.TodoList(""));
+        Assert.Equal(("tasks", "todo.tasks"), new DeltaOptions { TodoLists = new() { ["reminders"] = "todo.reminders", ["tasks"] = "todo.tasks" } }.TodoList("Tasks"));
+        Assert.Null(new DeltaOptions { TodoLists = [] }.TodoList("Tasks"));
     }
 
     private static HttpResponseMessage JsonResp(string json) =>
