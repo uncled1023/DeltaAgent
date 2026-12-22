@@ -4,7 +4,7 @@
 import { api, h, icon, button, toast, attempt, placeholder, dialog, confirmDialog, field, autogrow, calendarDay, when, today, itemHref, pickItem, SignedOut } from './ui.js';
 import { historyButton, openHistory } from './history.js';
 
-let els, data = null, profile = null, openId = null, filter = 'active', loading = 0;
+let els, data = null, profile = null, openId = null, wanted = null, filter = 'active', loading = 0;
 
 // What's typed but not saved yet, by goal: the list is drawn again whenever a milestone or a link changes, and that must not
 // lose it. drafts: the goal's changed fields; steps: the milestone being added.
@@ -34,7 +34,13 @@ export function mount(section) {
   drawFilters();
 }
 
-export function show() {
+/** #goals, or #goals/12: that one open (from Today). */
+export function show([id] = []) {
+  if (id && Number(id)) {
+    openId = wanted = Number(id);
+    filter = 'active';
+    drawFilters();
+  }
   load();
   loadProfile();
 }
@@ -56,6 +62,8 @@ async function load() {
     if (mine !== loading) return;  // another filter was chosen, or something changed, since
     data = fresh;
     render();
+    if (wanted) els.list.querySelector('.goal.open')?.scrollIntoView({ block: 'nearest' });
+    wanted = null;
   } catch (e) {
     if (mine === loading && !(e instanceof SignedOut)) placeholder(els.list, `Couldn't load: ${e.message}`, 'bad');
   }

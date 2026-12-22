@@ -3,28 +3,41 @@
 // you owe / wait on / have to answer, who needs you, what Delta noticed (each can be rated, dismissed or corrected), the
 // next trip, packages that matter today, plans coming up, and "when you talk to" reminders. Rows open where they came
 // from: a Delta page, the email in Gmail, the day in Google Calendar.
-import { api, h, icon, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, placeholder, SignedOut } from './ui.js';
+import { api, h, icon, button, toast, attempt, calendarDay, when, today as dayHere, dialog, correctInsight, talkAbout, reactToInsight, placeholder, SignedOut } from './ui.js';
 import { summary as packageCard } from './packages.js';
 import { workspaceName } from './loops.js';
+import { waitingEverywhere, approve, kindIcon as actionIcon, placeName } from './actions.js';
+import { presenceChip } from './presence.js';
 import * as seal from './seal.js';
 import { cardsNode } from './chat.js';
 
-let els, loaded = 0, visible = false;
+let els, app, loaded = 0, visible = false, asking = 0, goes = 0;
 
-export function mount(section) {
-  els = { head: h('header', { class: 'page-head today-head' }), body: h('div', { class: 'today' }) };
+export function mount(section, shared) {
+  app = shared;
+  els = {
+    presence: presenceChip('in-today'), waiting: h('div', { hidden: true }),
+    head: h('header', { class: 'page-head today-head' }), body: h('div', { class: 'today' }) };
   section.append(els.head, els.body);
-  document.addEventListener('visibilitychange', () => { if (visible && !document.hidden) loadIfStale(); });
+  document.addEventListener('visibilitychange', () => { if (visible && !document.hidden) { loadIfStale(); loadWaiting(); } });
 }
 
 export function show() {
   visible = true;
   loadIfStale();
+  loadWaiting();  // always: it's decided on Actions, and on the phone
 }
 
-export function hide() { visible = false; }
+export function hide() {
+  visible = false;
+  clearTimeout(goes);
+}
 
-export function signedOut() { loaded = 0; }
+export function signedOut() {
+  loaded = 0;
+  asking++;
+  els?.waiting.replaceChildren();
+}
 
 function loadIfStale() {
   if (Date.now() - loaded > 2 * 60 * 1000) load();
@@ -45,6 +58,60 @@ async function load() {
     if (!loaded) placeholder(els.body, `Couldn't load: ${e.message}`, 'bad');
     else toast(`Couldn't refresh: ${e.message}`);
   }
+}
+
+// ---- waiting for you ---------------------------------------------------------------------------------------
+
+/** What Delta has ready to do, everywhere, by itself: a workspace that takes a while doesn't hold the page up. */
+async function loadWaiting() {
+  const mine = ++asking;
+  clearTimeout(goes);
+  let found;
+  try {
+    found = await waitingEverywhere();
+  } catch {
+    return;  // Today itself says so when Delta can't be reached
+  }
+  if (mine !== asking) return;
+  const { list, lost } = found;
+  els.waiting.hidden = !list.length;
+  els.waiting.replaceChildren(...(list.length ? [card('Waiting for you', [...list.slice(0, WAITING).map(waitingRow),
+    ...(lost.length ? [h('p', { class: 'hint tone-warn', text: `Out of touch, so not shown: ${lost.join(', ')}.` })] : [])],
+  h('a', { class: 'btn ghost small', href: '#actions', text: list.length > WAITING ? `See all ${list.length}` : 'Actions' }))] : []));
+  // A message counting down is gone within ten seconds of its end.
+  const next = list.find(a => a.status === 'pendingSend');
+  if (next && visible) goes = setTimeout(loadWaiting, Math.max(5000, new Date(next.executeAt) - Date.now() + 10000));
+}
+
+const WAITING = 4, GOALS = 5;  // the rest are on their pages
+
+/** Something to approve here. A message is read before it's sent, so that opens Actions, where all of it is. */
+function waitingRow(a) {
+  const going = a.status === 'pendingSend';
+  const why = a.resultNote || a.because || (a.summary !== a.title ? a.summary : '');
+  const act = going || a.message
+    ? h('a', { class: `btn small ${going ? 'ghost' : 'soft'}`, href: '#actions', text: going ? 'Look' : 'Read it', attrs: { 'aria-label': `${going ? 'Look at' : 'Read'} ${a.title}` } })
+    : button('Do it', { icon: 'check', kind: 'soft small', onclick: async () => {
+      let result;
+      const ok = await attempt("Couldn't do it", async () => { result = await approve(a); });
+      if (ok) toast(result?.message || 'Done.');
+      await loadWaiting();
+      app.refreshBadge();
+    } });
+  return h('div', { class: 'today-row' }, badge(actionIcon(a.kind), going ? 'amber' : 'blue'),
+    h('span', { class: 'today-row-text' }, h('span', { class: 'item-title normal', text: a.title }),
+      why ? h('span', { class: `item-sub wrap${a.resultNote ? ' tone-warn' : ''}`, text: why }) : null,
+      h('span', { class: 'hint', text: `${placeName(a.place)}${going ? ` · goes by itself ${when(a.executeAt)}` : a.expires ? ` · goes away ${when(a.expires)}` : ''}` })),
+    act);
+}
+
+// ---- goals this week ---------------------------------------------------------------------------------------
+
+function goalRow(m) {
+  const now = dayHere(), late = m.due < now;
+  const says = late ? `was due ${calendarDay(m.due)}` : m.due === now ? 'today' : m.due === dayHere(1) ? 'tomorrow' : `by ${calendarDay(m.due)}`;
+  return linked(`delta://goals/${m.goalId}`, 'today-row', badge('flag', late ? 'amber' : 'green'), rowText(m.title, `${m.goal} · ${says}`),
+    late ? tonedChip('Overdue', 'danger') : null);
 }
 
 // ---- links: where a row goes, on the web ------------------------------------------------------------------
@@ -88,8 +155,8 @@ function renderHead(t) {
   els.head.replaceChildren(
     h('div', { class: 'title-block' },
       h('span', { class: 'secondary', text: t?.date ?? now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) }),
-      h('h1', { class: 'today-greeting', text: t ? `${t.greeting}, ${t.name}` : 'Hello' })),
-    h('div', { class: 'page-actions' }, button('Refresh', { icon: 'refresh', kind: 'ghost', iconOnly: true, onclick: load })));
+      h('h1', { class: 'today-greeting', text: t ? `${t.greeting}, ${t.name}` : 'Hello' }), els.presence),
+    h('div', { class: 'page-actions' }, button('Refresh', { icon: 'refresh', kind: 'ghost', iconOnly: true, onclick: () => { load(); loadWaiting(); } })));
 }
 
 function render(t) {
@@ -120,9 +187,14 @@ function render(t) {
     main.push(card('Wellness', [linked('delta://wellness', 'today-row', badge('heart', t.wellness.low ? 'amber' : 'green'),
       rowText(t.wellness.low ? 'Low recovery today' : 'How you recovered', t.wellness.note))]));
   }
-  main.push(upNext(t.events ?? []));
+  main.push(els.waiting, upNext(t.events ?? []));
   if (t.needsYou?.length) main.push(card('Needs you', t.needsYou.map(needRow)));
   if (t.noticed?.length) main.push(card('Delta noticed', t.noticed.map(noticedRow)));
+
+  if (t.goals?.length) {
+    main.push(card('Goals this week', t.goals.slice(0, GOALS).map(goalRow),
+      h('a', { class: 'btn ghost small', href: '#goals', text: t.goals.length > GOALS ? `See all ${t.goals.length}` : 'Goals' })));
+  }
 
   const side = [];
   if (t.trip) side.push(tripCard(t.trip));

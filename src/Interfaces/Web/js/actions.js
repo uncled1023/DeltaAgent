@@ -49,7 +49,7 @@ export function hide() {
   loading++;  // a look on its way doesn't start the countdown again
 }
 
-const placeName = place => place === HUB ? 'Delta itself' : workspaceTitle(place);
+export const placeName = place => place === HUB ? 'Delta itself' : workspaceTitle(place);
 
 const ask = (place, method, path, body) => place === HUB ? api(method, `/delta${path}`, body) : engineApi(method, path, body, place);
 
@@ -116,11 +116,23 @@ const checkbox = (label, on) => {
 
 // ---- the queue ---------------------------------------------------------------------------------------------
 
-function drawQueue(found) {
-  const active = found.flatMap(f => f.data.active.map(a => ({ ...a, place: f.place })));
-  // What's about to go first, by when; then what waits, newest first.
-  active.sort((a, b) => (a.status === 'pendingSend' ? 0 : 1) - (b.status === 'pendingSend' ? 0 : 1)
+/** What waits, everywhere: what's about to go first, by when; then the rest, newest first. */
+const queue = found => found.flatMap(f => f.data.active.map(a => ({ ...a, place: f.place })))
+  .sort((a, b) => (a.status === 'pendingSend' ? 0 : 1) - (b.status === 'pendingSend' ? 0 : 1)
     || (a.status === 'pendingSend' ? new Date(a.executeAt) - new Date(b.executeAt) : new Date(b.created) - new Date(a.created)));
+
+/** The queue, for Today: what waits, and the places out of touch. */
+export async function waitingEverywhere() {
+  const lost = [];
+  const found = await everywhere('/actions', [HUB, ...(await pageWorkspaces(true)).list.map(p => p.name)], lost);
+  return { list: queue(found), lost: lost.map(placeName) };
+}
+
+export const approve = a => ask(a.place, 'POST', `/actions/${a.id}/approve`);
+export const kindIcon = kind => KIND_ICON[kind] ?? 'bolt';
+
+function drawQueue(found) {
+  const active = queue(found);
   const recent = found.flatMap(f => f.data.recent.map(a => ({ ...a, place: f.place })))
     .sort((a, b) => new Date(b.decidedAt ?? b.created) - new Date(a.decidedAt ?? a.created)).slice(0, 40);
   return [...offers(found),

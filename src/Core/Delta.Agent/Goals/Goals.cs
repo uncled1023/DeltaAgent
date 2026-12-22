@@ -100,6 +100,9 @@ public sealed class GoalLink
 public sealed record GoalReview(long GoalId, string Title, GoalPriority Priority, DateOnly? TargetDate, int Done, int Total,
     IReadOnlyList<GoalMilestone> Overdue, GoalMilestone? Next, bool Stalled, int Linked);
 
+/// <summary>An open milestone of an active goal that's due (Today's "Goals this week").</summary>
+public sealed record MilestoneDue(long GoalId, string Goal, long MilestoneId, string Title, DateOnly Due);
+
 /// <summary>
 /// Multi-step Goals &amp; Missions store (<see cref="DeltaDb"/>): tracks long-running goals, milestones, cross-workspace links,
 /// and produces the weekly Chief-of-Staff goal review (spotting overdue/stalled milestones and connecting incoming loops).
@@ -345,6 +348,14 @@ public sealed class Goals(DeltaOptions options)
                 overdue, open.Except(overdue).FirstOrDefault(), (now - g.Updated).TotalDays >= StalledDays, g.Links.Count);
         })];
     }
+
+    /// <summary>The active goals' open milestones due within <paramref name="days"/> days, and those already late, soonest first.</summary>
+    public List<MilestoneDue> DueWithin(DateOnly today, int days) =>
+        [.. All(GoalStatus.Active)
+            .SelectMany(g => g.Milestones, (g, m) => (Goal: g, Milestone: m))
+            .Where(x => x.Milestone.Status == MilestoneStatus.Open && x.Milestone.Due is { } due && due <= today.AddDays(days))
+            .OrderBy(x => x.Milestone.Due).ThenByDescending(x => x.Goal.Priority).ThenBy(x => x.Milestone.Id)
+            .Select(x => new MilestoneDue(x.Goal.Id, x.Goal.Title, x.Milestone.Id, x.Milestone.Title, x.Milestone.Due!.Value))];
 
     /// <summary>The weekly Chief-of-Staff goal review as text for briefs (the pages and the app show <see cref="Review"/>).</summary>
     public string WeeklyReviewSummary(DateOnly today)

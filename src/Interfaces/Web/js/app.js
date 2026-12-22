@@ -3,6 +3,7 @@
 // Notes, Shopping, Packages, Money, Goals, Actions, Wellness, Notebook, Settings, and the evening review.
 import { api, h, icon, dialog, onSignedOut, pageWorkspaces, withIn, SignedOut } from './ui.js';
 import { createOrb } from './orb.js';
+import { presenceChip, startPresence, stopPresence } from './presence.js';
 
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
@@ -85,6 +86,8 @@ async function showApp() {
     const p = await api('GET', '/setup/progress').catch(() => null);
     if (p && (!p.deltaKey || !p.personal.exists)) history.replaceState(null, '', '#settings/setup');
   }
+  if (!document.querySelector('.sidebar-foot .presence-chip')) document.querySelector('.sidebar-foot').prepend(h('div', { class: 'presence-line' }, presenceChip('in-foot')));
+  startPresence();
   route();
   // The other pages load while nothing else is happening, so opening one later is instant.
   (window.requestIdleCallback ?? (f => setTimeout(f, 1500)))(() => Object.values(PAGES).forEach(p => p.load().catch(() => {})));
@@ -229,6 +232,7 @@ function browserName() {
 /** mode: 'setup' (no account yet: create it) or 'login'. */
 function showAuth(mode, message = '') {
   $('app').hidden = true;
+  stopPresence();
   $('view-auth').hidden = false;
   for (const { module } of Object.values(mounted)) module.signedOut?.();
   authOrb ??= createOrb($('auth-orb'));

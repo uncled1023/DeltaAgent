@@ -78,7 +78,12 @@ p { margin: 0; }
 .nav a[aria-current="page"] .i { color: var(--act); }
 .badge { margin-left: auto; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--act); color: var(--act-ink); font: 700 12px/20px var(--font); text-align: center; }
 .sidebar-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 0 12px; color: var(--muted); font-size: 13px; }
-.who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-foot { flex-wrap: wrap; row-gap: 0; }
+.presence-line { flex: 0 0 100%; }
+.chip.presence-chip { background: var(--soft); color: var(--strong); }
+.presence-chip.in-foot { margin: 0 0 8px -4px; }
+.chip.presence-chip.in-today { display: none; align-self: flex-start; margin-top: 4px; }
+.who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .main { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .main.fill { overflow: hidden; scrollbar-gutter: auto; }
@@ -687,6 +692,7 @@ a.event:hover .item-title { text-decoration: underline; }
   .settings-grid { columns: 1; }
   .today-head { flex-wrap: nowrap; }
   .today-head .page-actions { width: auto; }
+  .chip.presence-chip.in-today:not([hidden]) { display: inline-flex; }
   .today-greeting { font-size: 26px; line-height: 32px; }
   .today-temp { font-size: 44px; line-height: 48px; }
 }

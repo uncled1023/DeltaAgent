@@ -14,6 +14,8 @@ public enum DesktopFocusState
     Away,
 }
 
+public sealed record DesktopPresenceRequest(string? Device, string? State);
+
 /// <summary>Latest ambient focus snapshot for one desktop device.</summary>
 public sealed record DesktopPresenceSnapshot(string Device, DesktopFocusState State, DateTimeOffset Updated);
 
@@ -27,6 +29,25 @@ public sealed class DesktopPresence
     public static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(5);
 
     private readonly ConcurrentDictionary<string, DesktopPresenceSnapshot> _devices = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The hub's routes: what a PC reports, and what Today and the sidebar show.</summary>
+    public static void Map(RouteGroupBuilder api)
+    {
+        // No PC has said anything lately: the state is null, not "available", which nothing knows.
+        api.MapGet("/presence/desktop", (DesktopPresence presence) => Results.Ok(new
+        {
+            state = presence.All() is { Count: > 0 } ? presence.CurrentState() : (DesktopFocusState?)null,
+            holdingNonUrgent = presence.ShouldHoldNonUrgent(),
+            devices = presence.All(),
+        }));
+
+        api.MapPost("/presence/desktop", (DesktopPresenceRequest req, DesktopPresence presence) =>
+        {
+            var state = EnumText.Parse<DesktopFocusState>(req.State) ?? DesktopFocusState.Available;
+            var snap = presence.Report(req.Device ?? "desktop", state);
+            return Results.Ok(new { ok = true, snap.Device, snap.State, holdingNonUrgent = presence.ShouldHoldNonUrgent() });
+        });
+    }
 
     public DesktopPresenceSnapshot Report(string device, DesktopFocusState state, DateTimeOffset? now = null)
     {

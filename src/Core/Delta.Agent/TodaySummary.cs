@@ -14,12 +14,21 @@ public sealed class TodaySummary(DeltaOptions options, Geo geo, Loops loops, Mai
     Quarantine quarantine, CalendarReader calendar, Proactive proactive, Insights insights, Packages packages, Specialists desks,
     DeltaTools tools, ILogger<TodaySummary> log, Delta.Agent.Picture.LoopsView? view = null, Delta.Agent.Picture.Others? others = null,
     Delta.Agent.Picture.PackagesView? packagesView = null, Delta.Agent.Picture.InsightsView? insightsView = null,
-    Delta.Agent.Picture.MatchTokens? tokens = null, Delta.Workspaces.WorkspaceHub? hub = null, LocalModelWatch? models = null)
+    Delta.Agent.Picture.MatchTokens? tokens = null, Delta.Workspaces.WorkspaceHub? hub = null, LocalModelWatch? models = null,
+    Goals? goals = null)
 {
     /// <summary>How long a workspace may be out of touch before Today says so (a restart or an update is shorter).</summary>
     public static readonly TimeSpan OutOfTouch = TimeSpan.FromMinutes(15);
 
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
+
+    /// <summary>The milestones due this week. Only the day: the page and the app say how far off it is, by their own clock.</summary>
+    public static JsonArray GoalsThisWeek(IEnumerable<MilestoneDue> due) =>
+        new([.. due.Select(m => (JsonNode)new JsonObject
+        {
+            ["goalId"] = m.GoalId, ["goal"] = m.Goal, ["milestoneId"] = m.MilestoneId, ["title"] = m.Title,
+            ["due"] = m.Due.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        })]);
 
     /// <param name="lat">The phone's location (with <paramref name="lon"/>, <paramref name="place"/>): weather there.</param>
     public async Task<JsonObject> BuildAsync(CancellationToken ct, double? lat = null, double? lon = null, string? place = null)
@@ -299,6 +308,7 @@ public sealed class TodaySummary(DeltaOptions options, Geo geo, Loops loops, Mai
 
         await Part("wellness", () => Task.FromResult<JsonNode?>(others?.WellnessToday(DateOnly.FromDateTime(today)) is { } w
             ? new JsonObject { ["day"] = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["note"] = HealthStore.WithoutLow(w.Note), ["low"] = w.Low } : null));
+        await Part("goals", () => Task.FromResult<JsonNode?>(goals is null ? null : GoalsThisWeek(goals.DueWithin(DateOnly.FromDateTime(today), 7))));
         await Part("alerts", async () =>
         {
             var alerts = new JsonArray();

@@ -1483,20 +1483,8 @@ GoalsApi.Map(api);
 // Finding any workspace's item by its words, for links (a goal's): Picture/ItemSearch.cs.
 Delta.Agent.Picture.ItemSearch.Map(api);
 
-// Windows Desktop coarse ambient focus presence (never window titles or screen contents).
-api.MapGet("/presence/desktop", (DesktopPresence presence) => Results.Ok(new
-{
-    state = presence.CurrentState(),
-    holdingNonUrgent = presence.ShouldHoldNonUrgent(),
-    devices = presence.All(),
-}));
-
-api.MapPost("/presence/desktop", (DesktopPresenceRequest req, DesktopPresence presence) =>
-{
-    var state = EnumText.Parse<DesktopFocusState>(req.State) ?? DesktopFocusState.Available;
-    var snap = presence.Report(req.Device ?? "desktop", state);
-    return Results.Ok(new { ok = true, snap.Device, snap.State, holdingNonUrgent = presence.ShouldHoldNonUrgent() });
-});
+// Whether you're free at your PC, as Delta for Windows says (never window titles or screen contents).
+DesktopPresence.Map(api);
 
 // A workspace's suggestion kept there, and in Delta's own too (How I work, or About you) so it reaches every workspace that
 // may receive it. The text is the user's (a device opened a Sealed one's card): Delta never reads it from the workspace.
@@ -2091,5 +2079,3 @@ public sealed record HealthIngestWorkout(string ExternalId, string Start, double
 public sealed record HealthIngestSample(string Metric, double Value, string? Unit, string RecordedAt);
 
 public sealed record HealthIngestRequest(string? Source, List<HealthIngestDay>? Days, List<HealthIngestWorkout>? Workouts, List<HealthIngestSample>? Samples);
-
-public sealed record DesktopPresenceRequest(string? Device, string? State);
