@@ -127,6 +127,10 @@ public sealed class Specialists(DeltaOptions options, SpecialistSources sources,
             ? chosen.Contains(d.Name, StringComparer.OrdinalIgnoreCase) && !Joins(d)
             : options.Engine || Joins(d))];
 
+    /// <summary>The desks this process could run, on or not: a workspace's any that reads one's data, Delta's the ones that join them all.</summary>
+    public List<SpecialistDefinition> Known() =>
+        [.. SpecialistDefinition.Load(options, log).Where(d => options.Engine ? options.Desks is null || !Joins(d) : Joins(d))];
+
     /// <summary>The sources that read across every workspace (Delta's): a desk reading only these is Delta's.</summary>
     public static readonly IReadOnlySet<string> JoiningSources = new HashSet<string>(["digest"], StringComparer.Ordinal);
 

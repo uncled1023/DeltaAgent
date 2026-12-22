@@ -156,9 +156,9 @@ public sealed class Phase4IntelligenceTests : IDisposable
         Assert.All(rayExchange.Texts, t => Assert.StartsWith("[group: HGC Board] ", t.Text, StringComparison.Ordinal));
 
         // Person-to-Person Relationship Graph: User edges auto-keep; external edges wait for approval.
-        var keptRel = people.AddRelation("Milo Ellis", "childOf", "Paige Ellis", PersonNoteSource.User);
+        var keptRel = people.AddRelation("Milo Ellis", "childOf", "Paige Ellis", PersonNoteSource.User)!;
         Assert.Equal(PersonRelationStatus.Kept, keptRel.Status);
-        var pendingRel = people.AddRelation("Ray Mercer", "boardMemberWith", "Paige Ellis", PersonNoteSource.Email);
+        var pendingRel = people.AddRelation("Ray Mercer", "boardMemberWith", "Paige Ellis", PersonNoteSource.Email)!;
         Assert.Equal(PersonRelationStatus.Pending, pendingRel.Status);
         Assert.Single(people.RelationsOf("Milo Ellis"));
         Assert.Empty(people.RelationsOf("Ray Mercer"));  // pending until approved!

@@ -194,6 +194,9 @@ public sealed class PersonRead
 
     /// <summary>The time of the latest message read.</summary>
     public DateTimeOffset Through { get; set; }
+
+    /// <summary>The <see cref="People.ReadVersion"/> they were read under; read again when that's grown since.</summary>
+    public int Version { get; set; }
 }
 
 internal sealed class PersonReadConfiguration : IEntityTypeConfiguration<PersonRead>
@@ -243,6 +246,9 @@ public sealed class PersonRelation
 
     public PersonRelationStatus Status { get; set; } = PersonRelationStatus.Pending;
 
+    /// <summary>For one from their messages: what was said, briefly.</summary>
+    public string Why { get; set; } = "";
+
     public DateTimeOffset Created { get; set; }
 }
 
@@ -279,6 +285,9 @@ public sealed class PersonStyle
 
     /// <summary>Working habits or scheduling quirks.</summary>
     public string WorkingHabits { get; set; } = "";
+
+    /// <summary>The fields the user wrote (<see cref="People.StyleFields"/>, comma-separated): what Delta notices leaves them alone.</summary>
+    public string UserEditedFields { get; set; } = "";
 
     public DateTimeOffset Updated { get; set; }
 }

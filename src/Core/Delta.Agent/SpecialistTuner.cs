@@ -42,7 +42,14 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
     public const int BiweeklyDays = 14;
     public const int MinBiweeklySignals = 2;
 
+    /// <summary>The shortest and longest a brief is, drafted or written by hand.</summary>
+    public const int MinBrief = 80;
+    public const int MaxBrief = 8000;
+
     private const string BuiltinMarker = "<!-- delta:builtin -->";
+
+    /// <summary>What a desk's brief is called among the suggestions and the trials.</summary>
+    public static string SettingOf(string desk) => $"specialist:{desk}";
 
     public sealed record BriefDraft(string Summary, string RevisedBrief, List<long> AbsorbedNoteIds);
 
@@ -110,7 +117,7 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
         }
         var summary = (root.TryGetProperty("summary", out var sEl) ? sEl.GetString() : "")?.Trim() ?? "";
         var brief = (root.TryGetProperty("revisedBrief", out var bEl) ? bEl.GetString() : "")?.Trim() ?? "";
-        if (summary.Length < 10 || brief.Length < 80 || brief.Length > 8000)
+        if (summary.Length < 10 || brief.Length < MinBrief || brief.Length > MaxBrief)
         {
             return null;
         }
@@ -170,7 +177,7 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
 
     /// <summary>
     /// Writes an approved brief update to <c>&lt;data&gt;\specialists\{deskName}.md</c>, archives the previous version for
-    /// 1-tap Undo, and retires absorbed <see cref="SpecialistNotes"/>.
+    /// 1-tap Undo, and retires absorbed <see cref="SpecialistNotes"/>. The same brief again writes nothing.
     /// </summary>
     public static bool ApplyBrief(DeltaOptions options, SpecialistNotes? specialistNotes, string deskName, string newBrief,
         IReadOnlyList<long>? absorbedNoteIds = null)
@@ -190,35 +197,71 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
             return false;
         }
 
-        var dir = options.DataPath("specialists");
-        var historyDir = Path.Combine(dir, ".history");
-        Directory.CreateDirectory(dir);
-        Directory.CreateDirectory(historyDir);
-
-        var targetPath = Path.Combine(dir, $"{safeName}.md");
-        var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);
-        var backupPath = Path.Combine(historyDir, $"{safeName}.{stamp}.md");
-        if (File.Exists(targetPath))
+        var absorbed = (absorbedNoteIds ?? []).Where(id => specialistNotes?.Retire(id) == true).ToList();
+        if (newBrief.ReplaceLineEndings("\n").Trim() != current.Brief)
         {
-            File.Copy(targetPath, backupPath, overwrite: true);
-        }
-        else
-        {
-            // Mark that no data override existed before, so Undo restores the built-in desk cleanly.
-            File.WriteAllText(backupPath, BuiltinMarker);
-        }
-
-        Write(options, safeName, RenderMarkdown(current, newBrief));
-
-        if (specialistNotes is not null && absorbedNoteIds is { Count: > 0 })
-        {
-            foreach (var id in absorbedNoteIds)
-            {
-                specialistNotes.Retire(id);
-            }
+            Archive(options, safeName, absorbed);
+            Write(options, safeName, RenderMarkdown(current, newBrief));
         }
         return true;
     }
+
+    /// <summary>Gives a desk back the brief Delta came with (the one it had is kept for Undo). False when it has that already.</summary>
+    public static bool UseBuiltIn(DeltaOptions options, string deskName)
+    {
+        var name = SanitizeName(deskName);
+        if (!Changed(options, name))
+        {
+            return false;
+        }
+        Archive(options, name, []);
+        Write(options, name, null);
+        return true;
+    }
+
+    /// <summary>Whether a desk that Delta came with has another brief than the one it came with.</summary>
+    public static bool Changed(DeltaOptions options, string deskName) =>
+        Written(options, deskName) is not null && File.Exists(Path.Combine(AppContext.BaseDirectory, "specialists", $"{SanitizeName(deskName)}.md"));
+
+    private static string HistoryOf(DeltaOptions options) => Path.Combine(options.DataPath("specialists"), ".history");
+
+    /// <summary>
+    /// Keeps the brief a desk has now (or that it had the built-in one) for <see cref="UndoBrief"/>, with the notes the next
+    /// one takes in: undone, they count again, or what the user said would be in neither.
+    /// </summary>
+    private static void Archive(DeltaOptions options, string name, IReadOnlyList<long> absorbed)
+    {
+        var dir = HistoryOf(options);
+        Directory.CreateDirectory(dir);
+        var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);
+        File.WriteAllText(Path.Combine(dir, $"{name}.{stamp}.md"), Written(options, name) ?? BuiltinMarker);
+        if (absorbed.Count > 0)
+        {
+            File.WriteAllText(Path.Combine(dir, $"{name}.{stamp}.notes"), string.Join('\n', absorbed));
+        }
+    }
+
+    /// <summary>The briefs a desk had, newest first, down to the latest that differs from what it has now.</summary>
+    private static (string? Latest, List<string> Same) Before(DeltaOptions options, string name)
+    {
+        var same = new List<string>();
+        if (name.Length > 0 && Directory.Exists(HistoryOf(options)))
+        {
+            var now = (Written(options, name) ?? BuiltinMarker).Trim();
+            foreach (var file in Directory.GetFiles(HistoryOf(options), $"{name}.*.md").OrderByDescending(p => p, StringComparer.Ordinal))
+            {
+                if (File.ReadAllText(file).Trim() != now)
+                {
+                    return (file, same);
+                }
+                same.Add(file);  // put back from the change log since: nothing to undo to
+            }
+        }
+        return (null, same);
+    }
+
+    /// <summary>Whether there's an earlier brief to go back to.</summary>
+    public static bool CanUndo(DeltaOptions options, string deskName) => Before(options, SanitizeName(deskName)).Latest is not null;
 
     /// <summary>What a desk's brief is called in the change log (<see cref="ChangeLog"/>).</summary>
     public const string LogKind = "deskBrief";
@@ -245,43 +288,44 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
         ChangeLog.Record(options, LogKind, name, name, new() { ["Brief"] = before }, new() { ["Brief"] = text });
     }
 
-    /// <summary>Reverts the most recent approved brief override for <paramref name="deskName"/>.</summary>
-    public static bool UndoBrief(DeltaOptions options, string deskName)
+    /// <summary>
+    /// Goes back to the brief <paramref name="deskName"/> had before; the notes folded into the one it has now
+    /// (<paramref name="notes"/>) count again.
+    /// </summary>
+    public static bool UndoBrief(DeltaOptions options, string deskName, SpecialistNotes? notes = null)
     {
-        var safeName = SanitizeName(deskName);
-        if (safeName.Length == 0)
-        {
-            return false;
-        }
-        var dir = options.DataPath("specialists");
-        var historyDir = Path.Combine(dir, ".history");
-        var targetPath = Path.Combine(dir, $"{safeName}.md");
-        if (!Directory.Exists(historyDir))
-        {
-            return false;
-        }
-        var latest = Directory.GetFiles(historyDir, $"{safeName}.*.md").OrderByDescending(p => p, StringComparer.Ordinal).FirstOrDefault();
+        var name = SanitizeName(deskName);
+        var (latest, same) = Before(options, name);
         if (latest is null)
         {
             return false;
         }
-
         var archived = File.ReadAllText(latest);
-        if (archived.Trim() == BuiltinMarker)
+        Write(options, name, archived.Trim() == BuiltinMarker ? null : archived);
+        foreach (var file in same.Append(latest))
         {
-            Write(options, safeName, null);
+            var absorbed = Path.ChangeExtension(file, ".notes");
+            if (File.Exists(absorbed))
+            {
+                foreach (var line in File.ReadAllLines(absorbed))
+                {
+                    if (long.TryParse(line, out var id))
+                    {
+                        notes?.Restore(id);
+                    }
+                }
+                File.Delete(absorbed);
+            }
+            File.Delete(file);
         }
-        else
-        {
-            Write(options, safeName, archived);
-        }
-        File.Delete(latest);
         return true;
     }
 
     /// <summary>Inspects each specialist desk and proposes brief refinements where enough feedback has accumulated.</summary>
-    public async Task<List<string>> RunAsync(bool force, CancellationToken ct)
+    /// <param name="only">Just this desk (by name); null: every one this process runs.</param>
+    public async Task<List<string>> RunAsync(bool force, CancellationToken ct, string? only = null)
     {
+        using var pass = ChangeScope.Pass(nameof(SpecialistTuner), "Going over its desks' briefs");
         var report = new List<string>();
         var now = DateTimeOffset.Now;
         var pendingBriefs = suggestions.Pending()
@@ -289,9 +333,9 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
             .Select(s => s.Setting!)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var desk in specialists.All())
+        foreach (var desk in specialists.All().Where(d => only is null || d.Name.Equals(only, StringComparison.OrdinalIgnoreCase)))
         {
-            var settingKey = $"specialist:{desk.Name}";
+            var settingKey = SettingOf(desk.Name);
             if (pendingBriefs.Contains(settingKey))
             {
                 report.Add($"Specialist brief ({desk.Name}): an update is already waiting for approval");
@@ -312,6 +356,10 @@ public sealed class SpecialistTuner(DeltaOptions options, Specialists specialist
             }
             if (deskNotes.Count == 0 && rated.Count == 0)
             {
+                if (only is not null)
+                {
+                    report.Add($"Specialist brief ({desk.Name}): nothing to go on yet (no notes from you, and none of its findings rated since it was last looked at)");
+                }
                 continue;
             }
 

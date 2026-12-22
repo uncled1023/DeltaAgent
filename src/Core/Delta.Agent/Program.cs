@@ -542,6 +542,8 @@ EngineApi.Map(api, options);
 // Delta's own habits and routines (its chat's actions: the alarms it sets), apart from any workspace's.
 EngineApi.MapHabits(api.MapGroup("/delta"));
 ActionsApi.Map(api.MapGroup("/delta"));
+// Its own desks (the daily review), apart from the workspaces'.
+DesksApi.Map(api.MapGroup("/delta"));
 // What changed in Delta's own database, and what was asked in the chats behind any of it (Changes/ChangesApi.cs).
 ChangesApi.Map(api.MapGroup("/delta"));
 ChangesApi.MapAsked(api);
@@ -1451,7 +1453,8 @@ api.MapDelete("/profile/{id:long}", (long id, ThreadStore thread, Suggestions su
 // Waiting for the user, newest first, plus recent auto-kept facts (undoable) and when Delta last reflected.
 api.MapGet("/suggestions", (Suggestions suggestions, Delta.Agent.Picture.PictureStore picture, WorkspaceHub hub) => Results.Ok(new
 {
-    pending = suggestions.Pending(),
+    // A desk's brief waits on its desk (GET /delta/specialists).
+    pending = suggestions.Pending().Where(s => !s.IsSpecialistBrief),
     autoKept = suggestions.AutoKeptSince(DateTimeOffset.Now.AddDays(-7)),
     lastRun = suggestions.LastRun() is { } r ? new { r.Time, r.Proposed, r.Note } : null,
     // What each workspace's own reflection proposes: in plain from an Open one, a sealed card from a Sealed one.
@@ -1462,12 +1465,9 @@ api.MapGet("/suggestions", (Suggestions suggestions, Delta.Agent.Picture.Picture
 api.MapPost("/suggestions/{id:long}/undo", (long id, Suggestions suggestions) =>
     suggestions.UndoAutoKept(id, "web") ? Results.Ok(new { ok = true }) : Results.NotFound());
 
-// Restore a superseded About-you fact or retired specialist note.
+// Restore a superseded About-you fact (a desk's note: DesksApi.cs).
 api.MapPost("/profile/{id:long}/restore", (long id, ThreadStore thread) =>
     thread.RestoreProfileFact(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
-
-api.MapPost("/specialists/notes/{id:long}/restore", (long id, SpecialistNotes notes) =>
-    notes.Restore(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
 
 // Adaptive compute routing rules, turn outcomes, and learned tool preload phrases.
 api.MapGet("/routing", (ComputeRouter router, ToolVocabulary vocabulary) => Results.Ok(new
@@ -1476,22 +1476,6 @@ api.MapGet("/routing", (ComputeRouter router, ToolVocabulary vocabulary) => Resu
     outcomes = router.RecentOutcomes(50),
     phrases = vocabulary.All(1, 200),
 }));
-
-// Specialist brief self-tuning: trigger on demand and 1-tap Undo of approved overrides.
-api.MapPost("/specialists/tune", async (bool? force, SpecialistTuner tuner, CancellationToken ct) =>
-{
-    try
-    {
-        return Results.Ok(new { report = await tuner.RunAsync(force ?? true, ct) });
-    }
-    catch (BackgroundPausedException ex)
-    {
-        return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-});
-
-api.MapPost("/specialists/{name}/undo", (string name, DeltaOptions o) =>
-    SpecialistTuner.UndoBrief(o, name) ? Results.Ok(new { ok = true }) : Results.NotFound());
 
 // ---- Phase 4: Hub-scoped Living State of Life, Goals & Desktop Focus Presence ----
 // (Engine-scoped Actions, Playbooks, Outbox, Calendar Blocks & Wellness/Health Ingest live in EngineApi.Map so Hub forwards them to Open workspaces.)
@@ -1662,15 +1646,18 @@ api.MapGet("/packages/{gid}", (string gid, Delta.Agent.Picture.PackagesView view
 api.MapGet("/people", (People people, Delta.Agent.Picture.PeopleIndex index) =>
 {
     var own = people.Everyone();
+    // Relations a workspace waits for an answer on: counted where its pages can give one (an Open one's).
+    static int Waiting(Delta.Agent.Picture.PictureRecord r) => (int?)r.Content?["relationsWaiting"] ?? 0;
     // And the people only the other workspaces have learned something about (their profiles are put together here too).
     var elsewhere = index.Everyone()
         .Where(p => !p.Me && p.Name is { } n && !own.Any(o => p.Called(o.Person))
-            && p.Records.Any(r => (int?)r.Structure["facts"] > 0 || (int?)r.Structure["now"] > 0 || (int?)r.Structure["pending"] > 0))
+            && p.Records.Any(r => (int?)r.Structure["facts"] > 0 || (int?)r.Structure["now"] > 0 || (int?)r.Structure["pending"] > 0
+                || (int?)r.Structure["relations"] > 0 || Waiting(r) > 0))
         .Select(p => new
         {
             Person = p.Name!,
             Facts = p.Records.Sum(r => (int?)r.Structure["facts"] ?? 0),
-            Pending = p.Records.Sum(r => (int?)r.Structure["pending"] ?? 0),
+            Pending = p.Records.Sum(r => ((int?)r.Structure["pending"] ?? 0) + Waiting(r)),
             Now = p.Records.Sum(r => (int?)r.Structure["now"] ?? 0),
             Last = p.Records.Select(r => DateTimeOffset.TryParse((string?)r.Structure["last"], out var at) ? at : (DateTimeOffset?)null).Max(),
             Workspaces = p.Workspaces,
@@ -1681,6 +1668,10 @@ api.MapGet("/people", (People people, Delta.Agent.Picture.PeopleIndex index) =>
             .Concat(elsewhere.Select(p => new { p.Person, p.Facts, p.Pending, p.Now, p.Last, Workspaces = (IReadOnlyList<string>?)p.Workspaces })),
         // Its own engine's, then the other workspaces' (kept or dropped by POST /api/items/{person's gid}/keep-note, {"note": id}).
         pending = people.Pending().Select(n => (object)n).Concat(index.PendingNotes()),
+        // The relations waiting for an answer (on the page of the one whose messages said so).
+        relations = own.Sum(o => people.RelationsOf(o.Person, includePending: true)
+                .Count(r => r.Status == PersonRelationStatus.Pending && r.PersonA.Equals(o.Person, StringComparison.OrdinalIgnoreCase)))
+            + index.Everyone().Where(p => !p.Me).Sum(p => p.Records.Sum(Waiting)),
         matches = index.Suggestions().Count,
     });
 });

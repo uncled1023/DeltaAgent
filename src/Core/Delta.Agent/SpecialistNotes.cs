@@ -11,8 +11,11 @@ namespace Delta.Agent;
 /// dinner for 6 on the same trip).
 /// </summary>
 public sealed record SpecialistNote(long Id, string Specialist, string Note, string? AboutKey, string? AboutTitle, DateTimeOffset Created,
-    string? Said = null)
+    string? Said = null, bool Active = true, DateOnly? ValidUntil = null)
 {
+    /// <summary>Whether the desk still reads it (<see cref="SpecialistNotes.For"/>): not set aside, and not past its day.</summary>
+    public bool InUse => Active && (ValidUntil is null || ValidUntil >= DateOnly.FromDateTime(DateTime.Now));
+
     /// <summary>The note as readers get it: the summary and, when they differ, the user's own words, which win.</summary>
     public string Text => Said is { Length: > 0 } said && !said.Equals(Note, StringComparison.OrdinalIgnoreCase)
         ? $"{Note} (the user's own words, which win where this summary disagrees: \"{said}\")"
@@ -50,7 +53,7 @@ public sealed class StoredSpecialistNote
     /// <summary>The newer note that replaced this one, if superseded.</summary>
     public long? SupersededById { get; set; }
 
-    public SpecialistNote ToNote() => new(Id, Specialist, Note, AboutKey, AboutTitle, Created, Said);
+    public SpecialistNote ToNote() => new(Id, Specialist, Note, AboutKey, AboutTitle, Created, Said, Active, ValidUntil);
 }
 
 internal sealed class StoredSpecialistNoteConfiguration : IEntityTypeConfiguration<StoredSpecialistNote>
@@ -84,6 +87,13 @@ public sealed class SpecialistNotes(DeltaOptions options)
     /// <summary>Every specialist's active notes from the last <paramref name="days"/> days, newest first.</summary>
     public List<SpecialistNote> All(int days = 365, bool includeInactive = false) => Query(null, days, includeInactive);
 
+    /// <summary>Every note there is, also the ones set aside, the ones in use first, then newest first (for the Notebook).</summary>
+    public List<SpecialistNote> Every()
+    {
+        using var db = LocalDb.Open(options);
+        return [.. db.SpecialistNotes.AsNoTracking().OrderByDescending(n => n.Id).AsEnumerable().Select(n => n.ToNote()).OrderBy(n => n.InUse ? 0 : 1)];
+    }
+
     private List<SpecialistNote> Query(string? specialist, int days, bool includeInactive)
     {
         var since = DateTimeOffset.Now.AddDays(-days);
@@ -109,7 +119,8 @@ public sealed class SpecialistNotes(DeltaOptions options)
     public bool Restore(long id)
     {
         using var db = LocalDb.Open(options);
-        return db.SpecialistNotes.Where(n => n.Id == id && !n.Active)
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        return db.SpecialistNotes.Where(n => n.Id == id && (!n.Active || n.ValidUntil < today))
             .ExecuteUpdate(s => s.SetProperty(n => n.Active, true)
                 .SetProperty(n => n.ValidUntil, (DateOnly?)null)
                 .SetProperty(n => n.SupersededById, (long?)null)) == 1;

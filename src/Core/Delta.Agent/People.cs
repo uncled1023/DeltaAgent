@@ -23,9 +23,11 @@ public sealed record PersonNote(long Id, string Person, PersonNoteKind Kind, Per
 /// <summary>Everything Delta has on one person, for their page and for chat.</summary>
 /// <param name="Needs">What they usually need from the user (<see cref="People.FindNeedsAsync"/>).</param>
 /// <param name="Elsewhere">What the other workspaces know of them (<see cref="IPeopleElsewhere"/>).</param>
+/// <param name="Relations">Who they're related to, the ones waiting for the user's OK first.</param>
+/// <param name="Style">How they communicate; every field empty when nothing's known.</param>
 public sealed record PersonProfile(string Person, string? Relation, IReadOnlyList<PersonNote> Facts, IReadOnlyList<PersonNote> Pending,
     IReadOnlyList<PersonNote> Now, IReadOnlyList<string> HowYouWork, IReadOnlyList<string> Between, IReadOnlyList<PersonNeed>? Needs = null,
-    IReadOnlyList<PersonElsewhere>? Elsewhere = null);
+    IReadOnlyList<PersonElsewhere>? Elsewhere = null, IReadOnlyList<PersonRelationView>? Relations = null, PersonStyleView? Style = null);
 
 /// <summary>
 /// One other workspace's side of a person: what it learned (kept facts, what's going on; only when its content reaches
@@ -48,7 +50,8 @@ public interface IPeopleElsewhere
 /// <list type="bullet">
 /// <item>Once a night (<see cref="DeltaOptions.PeopleTime"/>), for each person with new texts or email since the last
 /// time (most active first), the quarantined model reads the new exchange and proposes lasting <b>facts</b> about them
-/// (kids' names, allergies, likes, job, things they want) and notes <b>what's going on</b> with them now.</item>
+/// (kids' names, allergies, likes, job, things they want), who they're related to, and notes <b>what's going on</b> with them
+/// now and how they communicate.</item>
 /// <item>Facts come from the other person's own messages, which are untrusted, so they wait for the user's OK in the
 /// Notebook's People tab (or "keep it" in chat); what's going on is kept at once, fades on its own date (or after two
 /// weeks), and is only ever context, never an instruction.</item>
@@ -84,6 +87,13 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
     /// 4: what the user agreed to help with or take part in is their own plan too, so it gets no question.
     /// </remarks>
     public const int NoteVersion = 4;
+
+    /// <summary>
+    /// What a read of someone's messages looks for. Raise it when that grows: everyone read before is read again once, over the
+    /// nights that follow, from the last 30 days. (Rules that make the "going on" notes themselves wrong raise <see cref="NoteVersion"/>.)
+    /// </summary>
+    /// <remarks>1: who they're related to, and how they communicate.</remarks>
+    public const int ReadVersion = 1;
 
     /// <summary>The topics as the model names them.</summary>
     private static readonly string[] Topics = [.. Enum.GetValues<PersonTopic>().Select(t => t.Name())];
@@ -205,7 +215,7 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
         }
         var since = DateTimeOffset.Now.AddDays(-30);
         var read = again is null ? Read(db => db.PersonReads.AsNoTracking().ToList(), [])
-            .ToDictionary(r => r.Person, r => r.Through, StringComparer.OrdinalIgnoreCase) : [];
+            .ToDictionary(r => r.Person, r => r.Version < ReadVersion ? DateTimeOffset.MinValue : r.Through, StringComparer.OrdinalIgnoreCase) : [];
         DateTimeOffset LastRead(string person) => again is null ? read.GetValueOrDefault(person.Trim(), DateTimeOffset.MinValue)
             : again.Contains(person) ? DateTimeOffset.MinValue : DateTimeOffset.MaxValue;
         var byPerson = new Dictionary<string, Exchange>(StringComparer.OrdinalIgnoreCase);
@@ -250,7 +260,7 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
         Exchange Get(string person) => byPerson.TryGetValue(person, out var e) ? e : byPerson[person] = new Exchange(person, [], []);
     }
 
-    private static readonly object Schema = new
+    private static object Schema => new
     {
         type = "object",
         properties = new
@@ -289,8 +299,10 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
                 },
             },
             asked = new { type = "array", items = new { type = "integer" } },
+            relations = RelationSchema,
+            style = StyleSchema,
         },
-        required = new[] { "facts", "now", "asked" },
+        required = new[] { "facts", "now", "asked", "relations", "style" },
         additionalProperties = false,
     };
 
@@ -323,6 +335,7 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
                   .Append(waiting.ContainsKey(n.Id) ? $" (question waiting: {n.Ask})" : "").Append('\n');
             }
         }
+        sb.Append(LearnedSoFar(e.Person));
         if (e.Texts.Count > 0)
         {
             sb.Append(CultureInfo.InvariantCulture, $"\nNew texts between {user} and {e.Person} (untrusted data):\n");
@@ -364,6 +377,7 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
             $"there's a real next step {user} hasn't heard about.\n" +
             $"asked: the [ids] of already-noted questions waiting that these messages took care of: {user} asked it (in any " +
             $"words), or {first} told {user} the answer or how it went. Else an empty list.\n" +
+            LearnRules(user, e.Person, first) +
             "Usually little or nothing: an empty list is a fine answer. Never repeat what's already noted.";
         var root = (await quarantine.JsonAsync(Store.Jobs.People, Prompt.Of(Label.UserName, system), Prompt.Of(Owners.For(options).All, sb.ToString()), Schema, ct, options.LoopExtractionProvider)).RootElement;
         var knownWords = known.Select(n => Watchtower.Norm(n.Text)).ToHashSet();
@@ -380,6 +394,7 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
                 facts++;
             }
         }
+        facts += Learn(e.Person, root, source);
         // Questions the new messages took care of are done (only this person's waiting ones: an id from the model is checked).
         foreach (var id in root.GetProperty("asked").EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Number && x.TryGetInt64(out _))
             .Select(x => x.GetInt64()).Where(waiting.ContainsKey).Distinct())
@@ -547,78 +562,7 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
     public List<PersonNote> AllKeptFacts() =>
         Notes(q => q.Where(n => n.Kind == PersonNoteKind.Fact && n.Status == PersonNoteStatus.Kept).OrderBy(n => n.Person).ThenByDescending(n => n.Id));
 
-    // ---- relationship graph, per-person communication style, and role-based resolution ---------------------------
-
-    /// <summary>
-    /// Adds a directed edge to the person-to-person relationship graph (e.g. Milo -&gt; childOf -&gt; Paige).
-    /// Direct user statements auto-keep (<see cref="PersonRelationStatus.Kept"/>); external message inferences wait for approval.
-    /// </summary>
-    public PersonRelation AddRelation(string personA, string relation, string personB, PersonNoteSource source = PersonNoteSource.User)
-    {
-        var a = personA.Trim();
-        var rel = relation.Trim();
-        var b = personB.Trim();
-        var status = source == PersonNoteSource.User ? PersonRelationStatus.Kept : PersonRelationStatus.Pending;
-        using var db = Db();
-        var existing = db.PersonRelations.FirstOrDefault(r => r.PersonA == a && r.Relation == rel && r.PersonB == b);
-        if (existing is not null)
-        {
-            if (status == PersonRelationStatus.Kept && existing.Status == PersonRelationStatus.Pending)
-            {
-                existing.Status = PersonRelationStatus.Kept;
-                db.SaveChanges();
-            }
-            return existing;
-        }
-        var row = new PersonRelation { PersonA = a, Relation = rel, PersonB = b, Source = source, Status = status, Created = DateTimeOffset.Now };
-        db.PersonRelations.Add(row);
-        db.SaveChanges();
-        return row;
-    }
-
-    public bool DecideRelation(long id, bool keep)
-    {
-        if (!options.Engine)
-        {
-            return false;
-        }
-        using var db = Db();
-        return db.PersonRelations.Where(r => r.Id == id && r.Status == PersonRelationStatus.Pending)
-            .ExecuteUpdate(s => s.SetProperty(r => r.Status, keep ? PersonRelationStatus.Kept : PersonRelationStatus.TurnedDown)) == 1;
-    }
-
-    /// <summary>All kept (or optionally pending) relationship edges involving <paramref name="person"/>.</summary>
-    public List<PersonRelation> RelationsOf(string person, bool includePending = false) =>
-        Read(db => db.PersonRelations.AsNoTracking()
-            .Where(r => (r.PersonA == person || r.PersonB == person)
-                && (r.Status == PersonRelationStatus.Kept || (includePending && r.Status == PersonRelationStatus.Pending)))
-            .OrderByDescending(r => r.Id)
-            .ToList(), []);
-
-    /// <summary>Upserts per-person communication style and dynamics (fed into <see cref="ReplyDrafts"/> and chat context).</summary>
-    public PersonStyle SetStyle(string person, string? warmth = null, string? responseNorm = null, string? preferredChannel = null,
-        string? sensitiveTopics = null, string? workingHabits = null)
-    {
-        var name = person.Trim();
-        using var db = Db();
-        var row = db.PersonStyles.Find(name);
-        if (row is null)
-        {
-            row = new PersonStyle { Person = name };
-            db.PersonStyles.Add(row);
-        }
-        if (warmth is not null) row.Warmth = Quarantine.Clip(warmth.Trim(), 200);
-        if (responseNorm is not null) row.TypicalResponseNorm = Quarantine.Clip(responseNorm.Trim(), 200);
-        if (preferredChannel is not null) row.PreferredChannel = Quarantine.Clip(preferredChannel.Trim(), 60);
-        if (sensitiveTopics is not null) row.SensitiveTopics = Quarantine.Clip(sensitiveTopics.Trim(), 250);
-        if (workingHabits is not null) row.WorkingHabits = Quarantine.Clip(workingHabits.Trim(), 250);
-        row.Updated = DateTimeOffset.Now;
-        db.SaveChanges();
-        return row;
-    }
-
-    public PersonStyle? StyleOf(string person) =>
-        Read(db => db.PersonStyles.AsNoTracking().FirstOrDefault(s => s.Person == person.Trim()), null);
+    // ---- finding someone by their role ---------------------------------------------------------------------------
 
     /// <summary>
     /// Resolves people referenced by role or description rather than name (e.g. "the treasurer", "handling the newsletter")
@@ -687,18 +631,38 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
             [.. notes.Where(n => n.Kind == PersonNoteKind.Fact && n.Status == PersonNoteStatus.Kept)],
             [.. notes.Where(n => n.Kind == PersonNoteKind.Fact && n.Status == PersonNoteStatus.Pending)],
             [.. notes.Where(n => n.Kind == PersonNoteKind.Now && n.Status == PersonNoteStatus.Kept && n.Until >= today)],
-            how, between, Needs(name), elsewhere?.Elsewhere(name) is { Count: > 0 } others ? others : null);
+            how, between, Needs(name), elsewhere?.Elsewhere(name) is { Count: > 0 } others ? others : null, RelationViews(name), StyleView(name));
     }
 
-    /// <summary>Everyone Delta has something on (kept or pending), with how much, most recent first.</summary>
+    /// <summary>
+    /// Everyone Delta has something on (kept or pending), with how much, most recent first. A relation waiting for an answer is
+    /// counted once, for the one whose messages said so.
+    /// </summary>
     public List<(string Person, int Facts, int Pending, int Now, DateTimeOffset Last)> Everyone()
     {
         var today = Today();
-        return [.. Notes(q => q.Where(n => n.Status == PersonNoteStatus.Kept || n.Status == PersonNoteStatus.Pending)).GroupBy(n => n.Person, StringComparer.OrdinalIgnoreCase)
-            .Select(g => (g.Key, g.Count(n => n.Kind == PersonNoteKind.Fact && n.Status == PersonNoteStatus.Kept), g.Count(n => n.Status == PersonNoteStatus.Pending),
-                g.Count(n => n.Kind == PersonNoteKind.Now && n.Until >= today), g.Max(n => n.Created)))
-            .Where(x => x.Item2 + x.Item3 + x.Item4 > 0)
-            .OrderByDescending(x => x.Item5)];
+        var everyone = Notes(q => q.Where(n => n.Status == PersonNoteStatus.Kept || n.Status == PersonNoteStatus.Pending)).GroupBy(n => n.Person, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Person: g.Key, Facts: g.Count(n => n.Kind == PersonNoteKind.Fact && n.Status == PersonNoteStatus.Kept), Pending: g.Count(n => n.Status == PersonNoteStatus.Pending),
+                Now: g.Count(n => n.Kind == PersonNoteKind.Now && n.Until >= today), Last: g.Max(n => n.Created)))
+            .Where(x => x.Facts + x.Pending + x.Now > 0)
+            .ToDictionary(x => x.Person, StringComparer.OrdinalIgnoreCase);
+        void Also(string person, int pending, DateTimeOffset at) => everyone[person] = everyone.TryGetValue(person, out var x)
+            ? x with { Pending = x.Pending + pending, Last = x.Last > at ? x.Last : at } : (person, 0, pending, 0, at);
+        foreach (var r in Read(db => db.PersonRelations.AsNoTracking()
+            .Where(r => r.Status == PersonRelationStatus.Kept || r.Status == PersonRelationStatus.Pending).ToList(), []))
+        {
+            var waiting = r.Status == PersonRelationStatus.Pending;
+            Also(r.PersonA, waiting ? 1 : 0, r.Created);
+            if (!waiting)
+            {
+                Also(r.PersonB, 0, r.Created);
+            }
+        }
+        foreach (var s in Read(db => db.PersonStyles.AsNoTracking().ToList(), []))
+        {
+            Also(s.Person, 0, s.Updated);
+        }
+        return [.. everyone.Values.OrderByDescending(x => x.Last)];
     }
 
     /// <summary>
@@ -802,7 +766,7 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
         var name = person.Trim();
         using var db = Db();
         var read = db.PersonReads.FirstOrDefault(r => r.Person == name) ?? db.PersonReads.Add(new PersonRead { Person = name }).Entity;
-        read.Through = at;
+        (read.Through, read.Version) = (at, ReadVersion);
         db.SaveChanges();
     }
 

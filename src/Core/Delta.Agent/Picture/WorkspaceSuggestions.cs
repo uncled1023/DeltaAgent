@@ -44,6 +44,10 @@ public static class WorkspaceSuggestions
         {
             return new Shared("Say what to keep.", false, false, null);
         }
+        if (EnumText.Parse<SuggestionKind>((string?)record.Structure["kind"]) is { } what && what != SuggestionKind.Detail && !Suggestions.Kinds.Contains(what))
+        {
+            return new Shared("That's only for where it's from.", false, false, null);
+        }
         DetailProposal? detail = null;
         if (EnumText.Parse<SuggestionKind>((string?)record.Structure["kind"]) == SuggestionKind.Detail)
         {

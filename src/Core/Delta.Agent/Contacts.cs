@@ -327,6 +327,17 @@ public sealed class Contacts(DeltaOptions options, ILogger<Contacts> log)
     public string NameFor(string name) => Resolve(name)?.Name ?? name.Trim();
 
     /// <summary>
+    /// The name in what someone else said of their own people: "my sister Robin" is "Robin". Only relation words: "". (To
+    /// <see cref="Resolve"/>, "sister" would mean the user's.)
+    /// </summary>
+    public static string WithoutRelation(string text)
+    {
+        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(' ', words.SkipWhile(w => w.Trim(',', '.').ToLowerInvariant() is var word
+            && (RelationWords.Contains(word) || word is "my" or "his" or "her" or "their" or "our" or "the" or "ex" or "step" or "best"))).Trim(',', '.', ' ');
+    }
+
+    /// <summary>
     /// Every name the user goes by: their name and full name, the nicknames on their own contact card, and
     /// <see cref="DeltaOptions.UserAliases"/> ("Jay").
     /// </summary>

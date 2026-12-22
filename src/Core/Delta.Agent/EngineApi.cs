@@ -62,6 +62,9 @@ public static class EngineApi
         // What changed in its database, by whom, and putting it back.
         ChangesApi.Map(api);
 
+        // Its desks: their briefs, and what the user told them.
+        DesksApi.Map(api);
+
         api.MapPost("/contacts", (ContactsUpload upload, Contacts contacts) =>
             Results.Ok(new { contacts = contacts.Upload(upload.Contacts ?? []) }));
 
@@ -632,6 +635,9 @@ public static class EngineApi
 
         // "Not right": what Delta thought someone usually needs from the user (People.Needs.cs); not found again.
         api.MapDelete("/people/needs/{id:long}", (long id, People people) => people.RemoveNeed(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
+
+        // Who they're related to, and how they communicate.
+        PeopleApi.Map(api);
 
         // Read new exchanges now (normally nightly).
         api.MapPost("/people/run", async (int? max, People people, CancellationToken ct) =>

@@ -28,6 +28,9 @@ public sealed record Suggestion(long Id, SuggestionKind Kind, string Text, strin
     public bool IsSpecialistBrief => Kind == SuggestionKind.SpecialistBrief;
     public bool IsAutonomyUpgrade => Kind == SuggestionKind.AutonomyUpgrade;
 
+    /// <summary>For a tier change: which action, from what to what.</summary>
+    public AutonomyUpgradeProposal? Upgrade => IsAutonomyUpgrade ? AutonomyUpgradeProposal.Decode(Value) : null;
+
     /// <summary>Shown under How I work (rules, Delta's own settings, routines, specialist briefs, autonomy upgrades) rather than About you.</summary>
     public bool IsHowIWork => IsLesson || IsTuning || IsRoutine || IsSpecialistBrief || IsAutonomyUpgrade;
 }
@@ -99,7 +102,7 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
     /// Approving writes <c>&lt;data&gt;\specialists\{deskName}.md</c> with backup for 1-tap Undo and retires absorbed notes.
     /// </summary>
     public long? AddSpecialistBrief(string deskName, string revisedBrief, string summary, string why, IReadOnlyList<long>? absorbedNoteIds = null, int quietDays = 30) =>
-        AddMeasured(SuggestionKind.SpecialistBrief, $"specialist:{deskName}",
+        AddMeasured(SuggestionKind.SpecialistBrief, SpecialistTuner.SettingOf(deskName),
             SpecialistBriefProposal.Encode(deskName, revisedBrief, absorbedNoteIds ?? []), summary, why, quietDays);
 
     /// <summary>
@@ -309,9 +312,10 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         {
             return DecideDetail(s, keep, text, detail, via);
         }
-        var words = Quarantine.Clip(text, s.IsTuning ? 1500 : s.IsSpecialistBrief ? 8000 : 400) is { Length: > 0 } t ? t : s.Text;
-        // Only the item-spotting rules (and specialist briefs) can be reworded; a number, a time or a routine is kept as measured.
-        if ((s.IsTuning && s.Setting != Tuning.Guidance) || s.IsRoutine)
+        var words = Quarantine.Clip(text, s.IsTuning ? 1500 : 400) is { Length: > 0 } t ? t : s.Text;
+        // Only the item-spotting rules can be reworded; a number, a time or a routine is kept as measured. What a brief or a
+        // tier change says is only about it: reworded, it's no brief (that's changed on its desk).
+        if ((s.IsTuning && s.Setting != Tuning.Guidance) || s.IsRoutine || s.IsSpecialistBrief || s.IsAutonomyUpgrade)
         {
             words = s.Text;
         }
@@ -327,17 +331,14 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         }
         else if (keep && s.IsSpecialistBrief && SpecialistBriefProposal.Decode(s.Value) is { } brief)
         {
-            var chosenBrief = edited && words.Length >= 80 ? words : brief.Brief;
-            if (!SpecialistTuner.ApplyBrief(options, specialistNotes, brief.Desk, chosenBrief, brief.AbsorbedNoteIds))
+            if (!SpecialistTuner.ApplyBrief(options, specialistNotes, brief.Desk, brief.Brief, brief.AbsorbedNoteIds))
             {
                 return (true, null, $"Couldn't update the {brief.Desk} desk brief.");
             }
-            words = s.Text;
         }
         else if (keep && s.IsAutonomyUpgrade && AutonomyUpgradeProposal.Decode(s.Value) is { } upgrade)
         {
             Actions.ApplyUpgradeInDb(options, upgrade.PatternKey, upgrade.ToTier);
-            words = s.Text;
         }
         else if (keep)
         {

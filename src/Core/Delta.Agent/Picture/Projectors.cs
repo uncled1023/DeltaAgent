@@ -496,6 +496,9 @@ public sealed class PersonProjector(Owners owners, Contacts contacts, MatchToken
             var now = notes.Where(n => n.Kind == PersonNoteKind.Now && n.Until >= today).ToList();
             structure["facts"] = facts.Count;
             structure["now"] = now.Count;
+            var relations = people?.RelationsOf(name, includePending: true) ?? [];
+            structure["relations"] = relations.Count(r => r.Status == PersonRelationStatus.Kept);
+            content["relationsWaiting"] = relations.Count(r => r.Status == PersonRelationStatus.Pending && r.PersonA.Equals(name, StringComparison.OrdinalIgnoreCase));
             content["facts"] = new JsonArray([.. facts.Select(n => (JsonNode)new JsonObject { ["topic"] = n.Topic.Name(), ["text"] = n.Text })]);
             content["now"] = new JsonArray([.. now.Select(n => (JsonNode)new JsonObject { ["text"] = n.Text, ["until"] = n.Until.Iso() })]);
             // What they usually need from the user, so Delta can raise it before a meeting on another workspace's calendar.

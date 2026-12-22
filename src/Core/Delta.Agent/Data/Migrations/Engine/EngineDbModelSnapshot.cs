@@ -1262,6 +1262,9 @@ namespace Delta.Agent.Data.Migrations.Engine
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Person");
 
                     b.ToTable("PersonReads");
@@ -1299,6 +1302,10 @@ namespace Delta.Agent.Data.Migrations.Engine
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Why")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PersonA");
@@ -1327,6 +1334,10 @@ namespace Delta.Agent.Data.Migrations.Engine
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Updated")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserEditedFields")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
