@@ -107,7 +107,7 @@ public sealed class LearningRoutesTests : IAsyncLifetime
             DateTimeOffset.Now);
 
         var run = Assert.Single((await Send(HttpMethod.Get, "/api/learning/curation"))["runs"]!.AsArray())!;
-        Assert.Equal(3, (int)run["items"]!);
+        Assert.Equal((3, "1 fact about you replaced, 1 fact about someone replaced, 1 note to a desk is over"), ((int)run["items"]!, (string?)run["summary"]));
         var path = $"/api/learning/curation/{run["id"]}";
         var items = (await Send(HttpMethod.Get, path))["items"]!.AsArray();
         Assert.Equal(

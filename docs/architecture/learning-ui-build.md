@@ -281,29 +281,37 @@ server takes it (`POST /health/ingest`) and Settings says the phone app does.
 
 ## E. Settings › Delta › Learning (`#settings/delta/learning`)
 
-- [ ] **E1. Curation:**
-  - Runs list (time, counts, summary). Open a run to see its `DetailJson`
-    items, each with **Restore** (facts: `/profile/{id}/restore`; notes:
-    `/specialists/notes/{id}/restore`, where the desk runs).
-  - **Run now.**
-  - Endpoint: `GET /curation/{id}`, which shows the detail with each
-    item's current state, so restored items show as restored.
-- [ ] **E2. Routing:**
-  - A rules table: domain, model tier, effort, successes / friction.
-    **Pin** a domain to a tier or effort, or **Reset** it to learned. This
-    needs a `Pinned` flag on `ComputeRouteRule` (EF migration) so that
-    `RecomputePolicies` leaves pinned rules alone.
-  - Recent outcomes, shown as a compact log.
-- [ ] **E3. Learned phrases.** Phrase → tool, with hits and last seen.
-  **Forget** uses `DELETE /routing/phrases` with `{phrase, tool}`, which
-  calls `ToolVocabulary.Forget`.
-- [ ] **E4. Budget and feedback:**
-  - How much of the 75% learning budget has been spent this period. This
-    needs the budget figures added to `GET /routing` or a small `GET
-    /learning/budget`.
-  - The feedback log (`GET /feedback`), filterable by kind.
-- [ ] **E5. Tests:** a pinned rule survives recompute; phrase forget; the
-  curation detail shows restored state.
+- [x] **E1. The weekly tidying** (`Curation`):
+  - Runs from Delta itself and every workspace, together. Open one to see each
+    thing it did, what replaced it, why, and how it stands now, with **Bring
+    back**. **Tidy now**, for each place.
+- [x] **E2. How hard it thinks** (`ComputeRouter`):
+  - Every kind of question with its model, effort and how its answers went.
+    Choosing pins it (`ComputeRouteRule.Pinned`): Delta goes by it exactly,
+    also below where it starts, and `RecomputePolicies` leaves it alone. **Let
+    Delta decide** gives it back.
+  - The last 50 answers, as a compact table.
+- [x] **E3. Learned phrases.** Phrase → tool, with hits and last seen, and
+  **Forget** (put back from its history).
+- [x] **E4. Budget and log:** how much of today's budget is used and where
+  learning pauses, for each place; and what the user did with what Delta
+  produced, by kind, from every place in order.
+- [x] **E5. Tests:** `LearningRoutesTests`, over HTTP.
+
+**As built** (`LearningApi.cs`):
+
+- Each process tidies its own memory, so `/learning/...` is an engine route
+  (`?in=`), and Delta's own is `/delta/learning/...`, as with the desks. It
+  took the place of `/curation`, which only showed Delta's own.
+- `/routing` is only Delta's: its chat is what routes.
+- A run keeps typed items (`CurationItem`), not sentences; older runs' sentences
+  are still read. What each says is read from where it lives, so something
+  erased is gone from the run too.
+- What the user brought back isn't set aside again, and rules proposed as one
+  aren't proposed again while they wait or once they're turned down
+  (`Curation.Unsettled`).
+- Rules kept as one now take the place of the ones they say. Before, keeping
+  the new rule left the old ones beside it. One reworded since stays.
 
 ## F. Today and presence
 
@@ -340,7 +348,11 @@ routes as the web pages, through `DeltaClient`.
     running.
 - [x] **G-D. Notebook:** auto-kept with undo, Desks, and person relations
   and style on `PeoplePage`.
-- [ ] **G-E. Learning:** the Settings › Delta › Learning screens.
+- [x] **G-E. Learning** (`LearningPage.cs`, under Settings › Delta): the same as
+  the website, with a page for a run and one for the log.
+  - What isn't drawing (`Assistant/LearningForm.cs`) is tested on plain .NET.
+  - Still to do: look at it on a phone. It builds, but hasn't been seen
+    running.
 - [ ] **G-F. Today:** the same cards as the web.
 
 ## H. The change log (`#history`)

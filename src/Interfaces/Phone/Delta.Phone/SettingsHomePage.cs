@@ -73,6 +73,8 @@ public sealed class SettingsHomePage : ContentPage
                         DeltaTheme.Row(Icons.Delta, "Delta's model", "Claude or a local model", onTap: () => Section("delta")),
                         DeltaTheme.Row(Icons.Health, "Budgets, caps and checks", "Embeddings, budgets, quiet hours, checks across workspaces, usage",
                             onTap: () => Navigation.PushAsync(new DeltaSettingsPage(_delta))),
+                        DeltaTheme.Row(Icons.Lightbulb, "What it learned", "The weekly tidying, how hard it thinks, and what it learns from",
+                            onTap: () => Navigation.PushAsync(new LearningPage(_delta))),
                         DeltaTheme.Row(Icons.Alarm, "Briefings", "Morning brief and evening wrap-up times", onTap: () => Section("briefings"))),
                     DeltaTheme.SectionLabel("This phone"),
                     Group(

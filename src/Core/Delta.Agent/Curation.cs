@@ -263,7 +263,7 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
 
             if (!force && facts.Count < 2 && lessons.Count < 3 && notes.Count == 0 && personFacts.Count < 2)
             {
-                return Record(now, 0, 0, 0, 0, "nothing to curate yet", [], []);
+                return Record(now, 0, 0, 0, 0, Says(0, 0, 0, 0), [], []);
             }
 
             var dossier = BuildDossier(facts, lessons, notes, personFacts, now, options.LessonsMaxChars, options.You.Name);
@@ -300,6 +300,20 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>What a run did, in a few words.</summary>
+    public static string Says(CurationRun run) => Says(run.FactsSuperseded, run.NotesRetired, run.PersonNotesSuperseded, run.LessonsProposed);
+
+    private static string Says(int facts, int notes, int persons, int lessons)
+    {
+        static string? Some(int n, string one, string many) => n == 0 ? null : n == 1 ? $"1 {one}" : $"{n} {many}";
+        var parts = new[]
+        {
+            Some(facts, "fact about you replaced", "facts about you replaced"), Some(persons, "fact about someone replaced", "facts about people replaced"),
+            Some(notes, "note to a desk is over", "notes to desks are over"), Some(lessons, "rule proposed for several", "rules proposed for several"),
+        };
+        return parts.OfType<string>().ToList() is { Count: > 0 } did ? string.Join(", ", did) : "nothing to tidy";
     }
 
     /// <summary>Applies a validated curation plan: supersedes/retires reversible rows and proposes lesson consolidations.</summary>
@@ -348,12 +362,7 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
             actions.Add($"Proposed consolidated lesson for #{string.Join(", #", m.RemoveIds)}: {m.MergedText}");
         }
 
-        var parts = new List<string>();
-        if (factsSuperseded > 0) parts.Add($"{factsSuperseded} fact(s) superseded");
-        if (notesRetired > 0) parts.Add($"{notesRetired} specialist note(s) retired");
-        if (personSuperseded > 0) parts.Add($"{personSuperseded} person fact(s) superseded");
-        if (lessonsProposed > 0) parts.Add($"{lessonsProposed} lesson consolidation(s) proposed");
-        var summary = parts.Count == 0 ? "everything looks clean" : string.Join(", ", parts);
+        var summary = Says(factsSuperseded, notesRetired, personSuperseded, lessonsProposed);
 
         if (actions.Count > 0)
         {

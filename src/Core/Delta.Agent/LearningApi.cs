@@ -26,7 +26,7 @@ public static class LearningApi
     {
         api.MapGet("/learning/curation", (Curation curation, Quarantine quarantine, DeltaOptions options) => Results.Ok(new
         {
-            runs = curation.RecentRuns(30).Select(r => new { r.Id, r.Time, r.Summary, items = CurationItem.Read(r.DetailJson).Count }),
+            runs = curation.RecentRuns(30).Select(r => new { r.Id, r.Time, summary = Curation.Says(r), items = CurationItem.Read(r.DetailJson).Count }),
             running = curation.Running,
             day = options.CurationDay.ToString(),
             time = options.CurationTime,
@@ -36,7 +36,7 @@ public static class LearningApi
 
         // One time it tidied: each thing, in words, and how it stands now (also when it was brought back from History).
         api.MapGet("/learning/curation/{id:long}", (long id, Curation curation) =>
-            curation.Run(id) is { } run ? Results.Ok(new { run.Id, run.Time, run.Summary, items = curation.Items(run) }) : Results.NotFound());
+            curation.Run(id) is { } run ? Results.Ok(new { run.Id, run.Time, summary = Curation.Says(run), items = curation.Items(run) }) : Results.NotFound());
 
         api.MapPost("/learning/curation/{id:long}/restore", (long id, RestoreRequest request, Curation curation) =>
             curation.Restore(id, request.Kind, request.Id, ChangeScope.Current?.Via ?? "web") ? Results.Ok(new { ok = true })

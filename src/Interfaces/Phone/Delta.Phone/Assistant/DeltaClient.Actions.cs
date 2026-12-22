@@ -34,4 +34,8 @@ public sealed partial class DeltaClient
     /// <summary>One of the Actions routes, where it is.</summary>
     public async Task<JsonObject> ActionAsync(string place, HttpMethod method, string path, JsonObject? body = null, CancellationToken ct = default) =>
         await SendLiveAsync(method, ChangePath(place, path), body, ct) as JsonObject ?? [];
+
+    /// <summary>How hard Delta thinks about what, and the words it knows tools by (its chat's, so only Delta has it): "", "/rules/{kind}" or "/phrases".</summary>
+    public async Task<JsonObject> RoutingAsync(HttpMethod method, string path = "", JsonObject? body = null, CancellationToken ct = default) =>
+        await SendLiveAsync(method, $"/api/routing{path}", body, ct) as JsonObject ?? [];
 }

@@ -24,6 +24,7 @@
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\ActionForm.cs" Link="Linked\ActionForm.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\NotebookForm.cs" Link="Linked\NotebookForm.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\WellnessForm.cs" Link="Linked\WellnessForm.cs" />
+    <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\LearningForm.cs" Link="Linked\LearningForm.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\ChangeForm.cs" Link="Linked\ChangeForm.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\Offline\OfflineLog.cs" Link="Linked\OfflineLog.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\Local\LocalTools.cs" Link="Linked\LocalTools.cs" />
