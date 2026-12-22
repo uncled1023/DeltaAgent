@@ -209,12 +209,28 @@ server takes it (`POST /health/ingest`) and Settings says the phone app does.
 
 ## D. Notebook: suggestions, desks, people
 
-- [ ] **D1. Auto-kept this week.** Render `autoKept` from `GET
+**As built** (where it differs from the items below):
+
+- **Desks belong to where they run.** Each workspace process has its own
+  desks, briefs and notes, and runs its own tuner; Delta runs only the daily
+  review. So the routes are per process (`DesksApi.cs`): `/specialists…?in=`
+  for a workspace, `/delta/specialists…` for Delta's. The page shows them
+  together, each naming where it is.
+- **A drafted brief waits on its desk**, not among the suggestions
+  (`POST /specialists/proposals/{id}`). A workspace's was never shown
+  anywhere before.
+- **Undoing a brief brings back the notes folded into it.** A reworded
+  summary can no longer replace a brief.
+- **`People.ReadVersion`** has everyone read once more, over the following
+  nights. `NoteVersion` would have re-read only people with something to ask
+  about.
+
+- [x] **D1. Auto-kept this week.** Render `autoKept` from `GET
   /suggestions`, with Undo (`POST /suggestions/{id}/undo`).
   - Give `specialistBrief` and `autonomyUpgrade` their own look: show the
     brief as a diff against the current brief, and the upgrade's pattern
     with old tier → new tier. They no longer fall into "About you".
-- [ ] **D2. Desks tab.** A new `GET /specialists` returns, for each desk:
+- [x] **D2. Desks tab.** A new `GET /specialists` returns, for each desk:
   - name, what it covers, and which workspaces have it on;
   - the current brief, and whether an override is active, with its history
     entries;
@@ -224,7 +240,7 @@ server takes it (`POST /health/ingest`) and Settings says the phone app does.
   with `.history` like `ApplyBrief`), Undo the brief, retire / restore /
   remove a note, and **Tune now** (`POST /specialists/tune?force=true`,
   showing the report lines).
-- [ ] **D3. People: relations and style.** On a person's page:
+- [x] **D3. People: relations and style.** On a person's page:
   - **Relations:** a list with pending ones on top (Keep / Turn down),
     add a relation (person, relation, person), remove.
   - **Communication style:** five fields, edited in place.
@@ -233,7 +249,7 @@ server takes it (`POST /health/ingest`) and Settings says the phone app does.
     /people/relations/{id}`, and `GET|PUT /people/{name}/style`.
   - Add `relations` and `style` to `PersonProfile` so the page needs only
     one load.
-- [ ] **D3b. Delta proposes relations and styles.** Today nothing calls
+- [x] **D3b. Delta proposes relations and styles.** Today nothing calls
   `AddRelation`, `SetStyle` or `DecideRelation`. The People job reads each
   person's new messages with one model call (`People.ReadAsync`); this adds
   two things to that same call:
@@ -258,9 +274,9 @@ server takes it (`POST /health/ingest`) and Settings says the phone app does.
     (prompt contract, checked with a stubbed model answer); a user-edited
     style field survives a learned update; a turned-down relation isn't
     proposed again.
-- [ ] **D4. How I work:** a "Run tuning now" button (`POST /tuning/run`).
+- [x] **D4. How I work:** a "Run tuning now" button (`POST /tuning/run`).
   Show tuning trials next to the changes.
-- [ ] **D5. Tests:** the specialists GET shape; a brief edit writes history
+- [x] **D5. Tests:** the specialists GET shape; a brief edit writes history
   and undo restores it; the relation decide/remove life cycle; style upsert.
 
 ## E. Settings › Delta › Learning (`#settings/delta/learning`)
@@ -268,7 +284,7 @@ server takes it (`POST /health/ingest`) and Settings says the phone app does.
 - [ ] **E1. Curation:**
   - Runs list (time, counts, summary). Open a run to see its `DetailJson`
     items, each with **Restore** (facts: `/profile/{id}/restore`; notes:
-    `/specialists/notes/{id}/restore`).
+    `/specialists/notes/{id}/restore`, where the desk runs).
   - **Run now.**
   - Endpoint: `GET /curation/{id}`, which shows the detail with each
     item's current state, so restored items show as restored.
@@ -322,7 +338,7 @@ routes as the web pages, through `DeltaClient`.
   - What isn't drawing (`Assistant/WellnessForm.cs`) is tested on plain .NET.
   - Still to do: look at it on a phone. It builds, but hasn't been seen
     running.
-- [ ] **G-D. Notebook:** auto-kept with undo, Desks, and person relations
+- [x] **G-D. Notebook:** auto-kept with undo, Desks, and person relations
   and style on `PeoplePage`.
 - [ ] **G-E. Learning:** the Settings › Delta › Learning screens.
 - [ ] **G-F. Today:** the same cards as the web.

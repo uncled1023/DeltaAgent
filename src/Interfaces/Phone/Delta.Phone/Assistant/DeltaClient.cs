@@ -117,8 +117,11 @@ public sealed record RoutineItem(long Id, string Text, bool Delta = false);
 /// <param name="Card">A Sealed workspace's: its sealed card (the text is in it, opened on the phone).</param>
 /// <param name="Value">A question about one of the user's details (kind detail): the answer it proposes, on one line.</param>
 public sealed record SuggestionItem(long Id, string Kind, string Text, string Why, string Confidence, string? Setting = null,
-    string? Gid = null, string? Workspace = null, string? Card = null, string? Value = null)
+    string? Gid = null, string? Workspace = null, string? Card = null, string? Value = null, TierStep? Upgrade = null)
 {
+    /// <summary>Delta did one kind of thing well a few times in a row, and asks to do it with less asking.</summary>
+    public bool IsUpgrade => Kind == "autonomyUpgrade";
+
     public bool IsDetail => Kind == "detail";
 
     public bool IsLesson => Kind == "lesson";
@@ -126,12 +129,19 @@ public sealed record SuggestionItem(long Id, string Kind, string Text, string Wh
     public bool IsRoutine => Kind == "routine";
 
     /// <summary>Shown under How I work (rules and Delta's own settings) rather than About you.</summary>
-    public bool IsHowIWork => IsLesson || IsTuning || IsRoutine;
+    public bool IsHowIWork => IsLesson || IsTuning || IsRoutine || IsUpgrade;
 }
 
+/// <summary>What may be done with less asking, from which tier to which (<see cref="ActionForm.Tiers"/>).</summary>
+public sealed record TierStep(string Title, string From, string To);
+
+/// <summary>Something Delta was sure enough of to keep by itself (only from what the user said or did): it can be undone.</summary>
+public sealed record AutoKeptItem(long Id, string Text, string Why, DateTimeOffset Created);
+
 /// <summary>One of the settings Delta tunes about itself, as it is now and how it last changed.</summary>
+/// <param name="Tried">What Delta last measured for it: "Dec 15 · not better, kept as it is. …"; empty when nothing.</param>
 /// <param name="Changed">"Changed by Delta · Nov 27 · was 7:30 AM · why", or "As it started".</param>
-public sealed record TuningItem(string Key, string Name, string Shown, string Changed, bool CanUndo, string? Was);
+public sealed record TuningItem(string Key, string Name, string Shown, string Changed, bool CanUndo, string? Was, string Tried = "");
 
 /// <summary>A rule Delta follows in every conversation (How I work).</summary>
 /// <param name="SuggestionId">The suggestion of Delta's it was kept from, if any (none: the user added it).</param>
@@ -597,21 +607,34 @@ public sealed partial class DeltaClient
     public async Task HidePatternAsync(string key, bool hidden, bool delta = false, CancellationToken ct = default) =>
         await SendAsync(HttpMethod.Post, await HabitsAsync("/patterns/hide", delta, ct), new JsonObject { ["key"] = key, ["hidden"] = hidden }, ct);
 
-    /// <summary>What Delta learned on its own and is waiting for the user to keep or turn down (needs Delta).</summary>
-    /// <summary>What's waiting: Delta's own suggestions, then each workspace's own reflection's (a Sealed one's text in its card).</summary>
-    public async Task<IReadOnlyList<SuggestionItem>> GetSuggestionsAsync(CancellationToken ct = default)
+    /// <summary>
+    /// What Delta learned on its own and is waiting for the user to keep or turn down: its own suggestions, then each workspace's
+    /// own reflection's (a Sealed one's text in its card). And what it kept by itself this week.
+    /// </summary>
+    public async Task<(IReadOnlyList<SuggestionItem> Waiting, IReadOnlyList<AutoKeptItem> AutoKept)> GetSuggestionsAsync(CancellationToken ct = default)
     {
         var body = await SendAsync(HttpMethod.Get, "/api/suggestions", null, ct);
         var own = (body?["pending"] as JsonArray ?? [])
             .Select(s => new SuggestionItem((long?)s?["id"] ?? 0, (string?)s?["kind"] ?? "fact", (string?)s?["text"] ?? "", (string?)s?["why"] ?? "",
-                (string?)s?["confidence"] ?? "medium", (string?)s?["setting"], Value: (string?)s?["line"]))
+                (string?)s?["confidence"] ?? "medium", (string?)s?["setting"], Value: (string?)s?["line"],
+                Upgrade: s?["upgrade"] is JsonObject u ? new TierStep((string?)u["title"] ?? "", (string?)u["fromTier"] ?? "", (string?)u["toTier"] ?? "") : null))
             .Where(s => s.Id > 0 && s.Text.Length > 0);
         var elsewhere = (body?["elsewhere"] as JsonArray ?? [])
             .Select(s => new SuggestionItem(0, (string?)s?["kind"] ?? "fact", (string?)s?["text"] ?? "", (string?)s?["why"] ?? "",
                 (bool?)s?["guess"] == false ? "high" : "medium", null, (string?)s?["gid"], (string?)s?["workspace"], (string?)s?["card"]))
             .Where(s => s.Gid is { Length: > 0 } && (s.Text.Length > 0 || s.Card is not null));
-        return [.. own, .. elsewhere];
+        var kept = (body?["autoKept"] as JsonArray ?? [])
+            .Select(s => new AutoKeptItem((long?)s?["id"] ?? 0, (string?)s?["text"] ?? "", (string?)s?["why"] ?? "", ActionForm.Time(s?["created"]) ?? DateTimeOffset.MinValue))
+            .Where(s => s.Id > 0);
+        return ([.. own, .. elsewhere], [.. kept]);
     }
+
+    /// <summary>Takes back something Delta kept by itself; it isn't suggested again.</summary>
+    public Task UndoAutoKeptAsync(long id, CancellationToken ct = default) => SendAsync(HttpMethod.Post, $"/api/suggestions/{id}/undo", null, ct);
+
+    /// <summary>Goes over Delta's own settings now; what it looked at, a line each.</summary>
+    public async Task<IReadOnlyList<string>> RunTuningAsync(CancellationToken ct = default) =>
+        [.. (await SendAsync(HttpMethod.Post, "/api/tuning/run", null, ct) as JsonArray ?? []).Select(l => (string?)l ?? "").Where(l => l.Length > 0)];
 
     /// <summary>Keeps a workspace's suggestion there (in <paramref name="text"/>'s words, if given) or turns it down.</summary>
     public Task AnswerWorkspaceSuggestionAsync(string gid, bool keep, string? text = null, CancellationToken ct = default) =>
@@ -796,8 +819,15 @@ public sealed partial class DeltaClient
     }
 
     /// <summary>The settings Delta tunes about itself, and how each last changed (needs Delta).</summary>
-    public async Task<IReadOnlyList<TuningItem>> GetTuningAsync(CancellationToken ct = default) =>
-        ((await SendAsync(HttpMethod.Get, "/api/tuning", null, ct))?["settings"] as JsonArray ?? [])
+    public async Task<IReadOnlyList<TuningItem>> GetTuningAsync(CancellationToken ct = default)
+    {
+        var body = await SendAsync(HttpMethod.Get, "/api/tuning", null, ct);
+        string Tried(string? key) => (body?["trials"] as JsonArray ?? []).FirstOrDefault(t => (string?)t?["key"] == key) is { } trial
+            ? (ActionForm.Time(trial["at"]) is { } on ? $"{on.LocalDateTime:MMM d} · " : "") + (string?)trial["outcome"] switch
+            {
+                "offered" => "offered to you", "applied" => "changed", "notBetter" => "not better, kept as it is", "notOffered" => "already answered", var other => other,
+            } + $". {(string?)trial["detail"]}" : "";
+        return (body?["settings"] as JsonArray ?? [])
             .Select(s =>
             {
                 var last = s?["last"];
@@ -807,9 +837,10 @@ public sealed partial class DeltaClient
                       + $" · was {(string?)last["was"]}"
                       + ((string?)last["action"] != "undo" && (string?)last["why"] is { Length: > 0 } why ? $" · {why}" : "");
                 return new TuningItem((string?)s?["key"] ?? "", (string?)s?["name"] ?? "", (string?)s?["shown"] ?? "", changed,
-                    (bool?)s?["canUndo"] ?? false, (string?)last?["was"]);
+                    (bool?)s?["canUndo"] ?? false, (string?)last?["was"], Tried((string?)s?["key"]));
             })
             .Where(t => t.Key.Length > 0).ToList();
+    }
 
     /// <summary>Puts a setting back to what it was before Delta (or the user) last changed it.</summary>
     public Task UndoTuningAsync(string key, CancellationToken ct = default) =>

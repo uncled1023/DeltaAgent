@@ -109,7 +109,7 @@ public sealed class PeoplePage : ContentPage
                 Children =
                 {
                     new Label { Text = name, FontSize = 15, FontAttributes = FontAttributes.Bold }.Themed(Label.TextColorProperty, DeltaTheme.Text),
-                    new Label { Text = line, FontSize = 12 }.Themed(Label.TextColorProperty, pending > 0 ? DeltaTheme.Accent : DeltaTheme.TextMuted),
+                    new Label { Text = line, FontSize = 12, IsVisible = line.Length > 0 }.Themed(Label.TextColorProperty, pending > 0 ? DeltaTheme.Accent : DeltaTheme.TextMuted),
                 },
             }, 1, 0);
             IReadOnlyList<string>? where = p["workspaces"] is JsonArray known ? [.. known.Select(w => (string?)w).OfType<string>()] : null;
@@ -119,7 +119,8 @@ public sealed class PeoplePage : ContentPage
 }
 
 /// <summary>
-/// One person: what Delta noticed (keep or no), what's kept (tap to forget), what's going on, how you're in touch. Read in the
+/// One person: what Delta noticed (keep or no), what's kept (tap to forget), what's going on, who they're related to and how they
+/// communicate (<see cref="PersonParts"/>), how you're in touch. Read in the
 /// workspace that knows them (<see cref="DeltaClient.PersonWorkspaceAsync"/>); what the others know comes from Delta.
 /// </summary>
 public sealed class PersonPage : ContentPage
@@ -233,6 +234,17 @@ public sealed class PersonPage : ContentPage
             {
                 _content.Children.Add(NoteCard(n, (string?)n["ask"] is { Length: > 0 } ask ? $"Worth asking: {ask}" : null));
             }
+        }
+        // Only a workspace whose pages open here has these to give (an older one doesn't say).
+        if (_where is { } where)
+        {
+            var person = (string?)p["person"] ?? _name;
+            List<View> together =
+            [
+                .. p["relations"] is JsonArray ? PersonParts.Relations(this, _delta, p, person, where, LoadAsync) : [],
+                .. p["style"] is JsonObject style ? PersonParts.Style(this, _delta, style, person, where, LoadAsync) : [],
+            ];
+            together.ForEach(_content.Children.Add);
         }
         var needs = (p["needs"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         if (needs.Count > 0)

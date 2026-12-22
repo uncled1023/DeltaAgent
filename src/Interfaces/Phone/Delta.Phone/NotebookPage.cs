@@ -13,7 +13,8 @@ namespace Delta.Phone;
 /// sheet (edit, favorite, forget). Memories: the topics Delta filed away, grouped by when, each with an
 /// icon for what it was about; tapping opens its sheet (summary, facts to keep in About you, open
 /// items, edit, forget). + adds a fact; search covers both. Facts Delta extracts never reach About
-/// you without you keeping them.
+/// you without you keeping them, except what you said or did plainly: that's kept, listed for a week, with Undo.
+/// The desks and the people Delta knows have their own pages (<see cref="DesksPage"/>, <see cref="PeoplePage"/>).
 /// </summary>
 public sealed class NotebookPage : ContentPage
 {
@@ -28,6 +29,7 @@ public sealed class NotebookPage : ContentPage
     private readonly Label _howLabel = DeltaTheme.SegmentLabel();
     private readonly Border _howTab;
     private List<SuggestionItem> _suggestions = [];
+    private List<AutoKeptItem> _autoKept = [];
     private List<LessonItem> _lessons = [];
     private List<TuningItem> _tuning = [];
     private List<RoutineItem> _routines = [];
@@ -50,6 +52,13 @@ public sealed class NotebookPage : ContentPage
             Text = "Search",
             IconImageSource = DeltaTheme.IconSource(Icons.Search, 24, DeltaTheme.TextSecondary),
             Command = new Command(ToggleSearch),
+        });
+        // The specialists that look over one part of your life each day, and their briefs.
+        ToolbarItems.Add(new ToolbarItem
+        {
+            Text = "Desks",
+            IconImageSource = DeltaTheme.IconSource(Icons.Work, 24, DeltaTheme.TextSecondary),
+            Command = new Command(async () => await Navigation.PushAsync(new DesksPage(_delta))),
         });
         // What Delta learned about the people you deal with.
         ToolbarItems.Add(new ToolbarItem
@@ -124,13 +133,14 @@ public sealed class NotebookPage : ContentPage
             }
             try
             {
-                _suggestions = (await _delta.GetSuggestionsAsync()).ToList();
+                var (waiting, autoKept) = await _delta.GetSuggestionsAsync();
+                (_suggestions, _autoKept) = ([.. waiting], [.. autoKept]);
                 _lessons = (await _delta.GetLessonsAsync()).ToList();
                 _ = OpenWorkspaceSuggestionsAsync();
             }
             catch (Exception)
             {
-                _suggestions = [];  // an older Delta that doesn't learn on its own yet
+                (_suggestions, _autoKept) = ([], []);  // an older Delta that doesn't learn on its own yet
                 _lessons = [];
             }
             try
@@ -222,6 +232,7 @@ public sealed class NotebookPage : ContentPage
             var favorites = facts.Where(f => f.Pinned).ToList();
             var others = facts.Where(f => !f.Pinned).ToList();
             AddSuggested(lessons: false);
+            AddAutoKept();
             if (facts.Count == 0)
             {
                 _list.Children.Add(Note(Query.Length > 0 ? "No facts match." : "Nothing yet. Tap + to add something Delta should know about you."));
@@ -385,6 +396,30 @@ public sealed class NotebookPage : ContentPage
         }
     }
 
+    /// <summary>What Delta was sure enough of to keep by itself this week: tap one to undo it.</summary>
+    private void AddAutoKept()
+    {
+        if (Query.Length > 0 || _autoKept.Count == 0)
+        {
+            return;
+        }
+        _list.Children.Add(DeltaTheme.SectionLabel("Kept this week · tap to undo"));
+        _list.Children.Add(Note("You said or did these plainly enough that Delta kept them without asking."));
+        foreach (var kept in _autoKept)
+        {
+            var sub = string.Join(" · ", new[] { kept.Created == DateTimeOffset.MinValue ? "" : $"{kept.Created.LocalDateTime:MMM d}", kept.Why }.Where(x => x.Length > 0));
+            var card = DeltaTheme.Card(new VerticalStackLayout { Spacing = 3, Children = { DeltaTheme.Body(kept.Text), DeltaTheme.Secondary(sub, 12) } }, async () =>
+            {
+                if (await DeltaSheet.ConfirmAsync("Undo this?", $"Delta stops knowing \"{kept.Text}\", and won't suggest it again.", "Undo", Icons.Undo))
+                {
+                    await RunAsync(() => _delta.UndoAutoKeptAsync(kept.Id));
+                }
+            });
+            card.Padding = new Thickness(14, 12);
+            _list.Children.Add(card);
+        }
+    }
+
     /// <summary>A Sealed workspace's suggestions say what they are once the phone opens their cards.</summary>
     private async Task OpenWorkspaceSuggestionsAsync()
     {
@@ -417,12 +452,15 @@ public sealed class NotebookPage : ContentPage
         "tuning" => "A change to how Delta works · measured",
         "routine" => "A routine Delta would run for you",
         "detail" => "Your details",
+        "autonomyUpgrade" => "How far Delta may go by itself",
         _ => "About you",
     } + (s.Workspace is { } w ? $" · {Workspaces.Name(w)}" : "") + (s.Confidence == "medium" ? " · a guess" : "");
 
     private View SuggestionCard(SuggestionItem s)
     {
-        var what = new Label { Text = s.Text.Length > 0 ? s.Text : $"Something {Workspaces.Name(s.Workspace ?? "")} learned…", FontSize = 16, FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.WordWrap }
+        var title = s.Upgrade is { Title.Length: > 0 } step
+            ? $"{step.Title}\n{GoalForm.TitleOf(ActionForm.Tiers, step.From)} → {GoalForm.TitleOf(ActionForm.Tiers, step.To)}" : s.Text;
+        var what = new Label { Text = title.Length > 0 ? title : $"Something {Workspaces.Name(s.Workspace ?? "")} learned…", FontSize = 16, FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.WordWrap }
             .Themed(Label.TextColorProperty, DeltaTheme.Text);
         var why = new Label { Text = s.Why, FontSize = 13, LineBreakMode = LineBreakMode.WordWrap }.Themed(Label.TextColorProperty, DeltaTheme.TextMuted);
         var buttons = new Grid
@@ -431,9 +469,9 @@ public sealed class NotebookPage : ContentPage
             ColumnSpacing = 8,
             Margin = new Thickness(0, 4, 0, 0),
         };
-        // A measured setting is switched or left as is; only rules can be reworded.
-        var editable = (!s.IsTuning && !s.IsRoutine) || s.Setting == "ExtractionGuidance";
-        buttons.Add(DeltaTheme.SheetButton(Icons.Close, s.IsTuning ? "Leave" : s.IsRoutine ? "No thanks" : "No", false, () => AnswerAsync(s, false, null)), 0, 0);
+        // A measured setting, or how far Delta may go, is switched or left as is; only rules can be reworded.
+        var editable = (!s.IsTuning && !s.IsRoutine && !s.IsUpgrade) || s.Setting == "ExtractionGuidance";
+        buttons.Add(DeltaTheme.SheetButton(Icons.Close, s.IsTuning || s.IsUpgrade ? "Leave" : s.IsRoutine ? "No thanks" : "No", false, () => AnswerAsync(s, false, null)), 0, 0);
         if (editable)
         {
             buttons.Add(DeltaTheme.SheetButton(Icons.Edit, "Edit", false, () => { EditSuggestion(s); return Task.CompletedTask; }), 1, 0);
@@ -441,7 +479,7 @@ public sealed class NotebookPage : ContentPage
         // A workspace's question about one of your details is kept in who you are, never in the workspace alone.
         var keep = s.IsDetail && s.Gid is not null
             ? DeltaTheme.SheetButton(Icons.Check, "Yes", true, () => ShareAsync(s, s.Value ?? ""))
-            : DeltaTheme.SheetButton(Icons.Check, s.IsTuning ? "Switch" : s.IsDetail ? "Yes" : "Keep", true, () => AnswerAsync(s, true, null));
+            : DeltaTheme.SheetButton(Icons.Check, s.IsTuning ? "Switch" : s.IsUpgrade ? "Let it" : s.IsDetail ? "Yes" : "Keep", true, () => AnswerAsync(s, true, null));
         buttons.Add(keep, editable ? 2 : 1, 0);
         if (!editable)
         {
@@ -666,6 +704,7 @@ public sealed class NotebookPage : ContentPage
         }
         _list.Children.Add(DeltaTheme.SectionLabel("Delta's own settings"));
         _list.Children.Add(Note("Delta changes when it sends nudges and briefs by itself (and says so in the brief); anything else it measures first and asks you."));
+        _list.Children.Add(DeltaTheme.SheetButton(Icons.Refresh, "Run tuning now", false, RunTuningAsync));
         foreach (var t in _tuning)
         {
             var text = new VerticalStackLayout
@@ -675,6 +714,8 @@ public sealed class NotebookPage : ContentPage
                 {
                     new Label { Text = $"{t.Name}: {t.Shown}", FontSize = 15, LineBreakMode = LineBreakMode.WordWrap }.Themed(Label.TextColorProperty, DeltaTheme.Text),
                     new Label { Text = t.Changed + (t.CanUndo ? " · tap to undo" : ""), FontSize = 12, LineBreakMode = LineBreakMode.WordWrap }
+                        .Themed(Label.TextColorProperty, DeltaTheme.TextMuted),
+                    new Label { Text = $"Last tried: {t.Tried}", FontSize = 12, LineBreakMode = LineBreakMode.WordWrap, IsVisible = t.Tried.Length > 0 }
                         .Themed(Label.TextColorProperty, DeltaTheme.TextMuted),
                 },
             };
@@ -689,6 +730,16 @@ public sealed class NotebookPage : ContentPage
             card.Padding = new Thickness(14, 12);
             card.StrokeShape = new RoundRectangle { CornerRadius = 20 };
             _list.Children.Add(card);
+        }
+    }
+
+    private async Task RunTuningAsync()
+    {
+        IReadOnlyList<string> report = [];
+        if (await GoalUi.TryAsync("Couldn't run it", async () => report = await _delta.RunTuningAsync()))
+        {
+            await LoadAsync();
+            await DeltaSheet.NoticeAsync("What Delta looked at", report.Count > 0 ? string.Join("\n", report) : "Nothing to go on yet.");
         }
     }
 
