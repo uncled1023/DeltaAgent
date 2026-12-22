@@ -15,7 +15,7 @@ public static class DesksApi
     public sealed record ProposalAnswer(bool Keep);
 
     /// <summary>How long a look asked for on the page is waited for.</summary>
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(70);
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(70);
 
     public static void Map(RouteGroupBuilder api)
     {

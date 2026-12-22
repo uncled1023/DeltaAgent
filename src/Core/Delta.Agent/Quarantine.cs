@@ -85,11 +85,11 @@ public sealed class Quarantine(DeltaOptions options, IHttpClientFactory httpFact
     public bool OverBudgetFor(BackgroundPriority priority)
     {
         var used = store.TokensUsed(Today, UsageKind.Background);
-        var cap = priority == BackgroundPriority.Learning
-            ? (long)(options.BackgroundDailyTokenBudget * Math.Clamp(options.BackgroundLearningBudgetRatio, 0.1, 1.0))
-            : options.BackgroundDailyTokenBudget;
-        return used >= cap;
+        return used >= (priority == BackgroundPriority.Learning ? LearningBudget : options.BackgroundDailyTokenBudget);
     }
+
+    /// <summary>What background reading may have used today before learning pauses, so there's some left for what can't wait.</summary>
+    public long LearningBudget => (long)(options.BackgroundDailyTokenBudget * Math.Clamp(options.BackgroundLearningBudgetRatio, 0.1, 1.0));
 
     /// <summary>Background reading on Claude has used today's budget and is paused until midnight.</summary>
     public bool OverBudget => OverBudgetFor(BackgroundPriority.Live);

@@ -245,6 +245,9 @@ namespace Delta.Agent.Data.Migrations.Engine
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("Pinned")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("SuccessCount")
                         .HasColumnType("INTEGER");
 

@@ -65,6 +65,9 @@ public static class EngineApi
         // Its desks: their briefs, and what the user told them.
         DesksApi.Map(api);
 
+        // What its weekly tidying set aside, its learning budget, and what the user did with what it produced.
+        LearningApi.Map(api);
+
         api.MapPost("/contacts", (ContactsUpload upload, Contacts contacts) =>
             Results.Ok(new { contacts = contacts.Upload(upload.Contacts ?? []) }));
 

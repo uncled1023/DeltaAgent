@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Delta.Agent.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -39,6 +40,24 @@ public sealed record Suggestion(long Id, SuggestionKind Kind, string Text, strin
 /// <param name="SuggestionId">The suggestion of Delta's the user kept, if it came from one (none: the user added it).</param>
 /// <param name="SharedFrom">The workspace's suggestion it was kept from (its global id), if it came from one.</param>
 public sealed record Lesson(long Id, string Text, DateTimeOffset Created, long? SuggestionId = null, string? SharedFrom = null);
+
+/// <summary>A rule another one is proposed to take the place of (<see cref="Curation"/>), as it read then; kept in <see cref="StoredSuggestion.Value"/>.</summary>
+public sealed record LessonMergeProposal(long Id, string Text)
+{
+    public static string Encode(IEnumerable<Lesson> rules) => JsonSerializer.Serialize(rules.Select(l => new LessonMergeProposal(l.Id, l.Text)));
+
+    public static IReadOnlyList<LessonMergeProposal> Decode(string? value)
+    {
+        try
+        {
+            return value is { Length: > 0 } ? JsonSerializer.Deserialize<List<LessonMergeProposal>>(value) ?? [] : [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+}
 
 /// <summary>
 /// What Delta proposes to learn (<see cref="Reflection"/>), and what the user made of it (<see cref="StoredSuggestion"/>), plus
@@ -188,14 +207,15 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
             .FirstOrDefault(s => detail.Same(s.Detail))?.Status;
     }
 
+    /// <param name="value">For rules proposed as one: the ones it takes the place of (<see cref="LessonMergeProposal"/>).</param>
     public long Add(SuggestionKind kind, string text, string why, SuggestionSource source, SuggestionConfidence confidence, float[]? embedding,
-        DateTimeOffset? at = null)
+        DateTimeOffset? at = null, string? value = null)
     {
         using var db = LocalDb.Open(options);
         var row = db.Suggestions.Add(new StoredSuggestion
         {
             Kind = kind, Text = text, Why = why, Source = source, Confidence = confidence, Created = at ?? DateTimeOffset.Now,
-            Status = SuggestionStatus.Pending, Embedding = embedding is null ? null : MemoryIndex.ToBytes(embedding),
+            Status = SuggestionStatus.Pending, Embedding = embedding is null ? null : MemoryIndex.ToBytes(embedding), Value = value,
         }).Entity;
         db.SaveChanges();
         return row.Id;
@@ -343,6 +363,10 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         else if (keep)
         {
             result = s.IsLesson ? AddLesson(words, suggestionId: id).Id : thread.AddProfileFact(words, suggestionId: id).Id;
+            if (s.IsLesson)
+            {
+                Replace(LessonMergeProposal.Decode(s.Value));
+            }
         }
         var status = !keep ? SuggestionStatus.TurnedDown : edited ? SuggestionStatus.Edited : SuggestionStatus.Kept;
         using (var db = LocalDb.Open(options))
@@ -428,6 +452,24 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
     }
 
     /// <summary>A lesson the user added (none of the ids), kept from Delta's suggestion, or kept from a workspace's.</summary>
+    /// <summary>The rules a kept one takes the place of go, but not one the user has reworded since it was proposed.</summary>
+    private void Replace(IReadOnlyList<LessonMergeProposal> rules)
+    {
+        if (rules.Count == 0)
+        {
+            return;
+        }
+        using var db = LocalDb.Open(options);
+        foreach (var rule in rules)
+        {
+            if (db.Lessons.Find(rule.Id) is { } lesson && lesson.Text == rule.Text)
+            {
+                db.Lessons.Remove(lesson);
+            }
+        }
+        db.SaveChanges();
+    }
+
     public Lesson AddLesson(string text, long? suggestionId = null, string? sharedFrom = null)
     {
         using var db = LocalDb.Open(options);

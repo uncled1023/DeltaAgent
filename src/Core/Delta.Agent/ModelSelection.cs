@@ -21,6 +21,9 @@ public sealed class ModelSelection
         new("anthropic", "claude-opus-5-5", "Claude Opus 5.5 (strongest, slowest)"),
     ];
 
+    /// <summary>A Claude model's name as people know it.</summary>
+    public static string LabelOf(string model) => ClaudeModels.FirstOrDefault(m => m.Model == model)?.Label ?? model;
+
     private readonly DeltaOptions _options;
     private readonly IHttpClientFactory _http;
     private readonly string _file;

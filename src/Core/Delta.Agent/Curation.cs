@@ -1,11 +1,66 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Delta.Agent.Compartments;
 using Delta.Agent.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Delta.Agent;
+
+/// <summary>One thing a run did, as kept (<see cref="CurationRun.DetailJson"/>): what they say is read from where they live, so what's erased is gone here too.</summary>
+/// <param name="Id">What was set aside; for rules proposed as one, the suggestion.</param>
+/// <param name="By">What replaced it.</param>
+/// <param name="Of">The rules proposed as one.</param>
+/// <param name="Text">What was proposed instead of them, for a run from before the suggestion's id was kept.</param>
+public sealed partial record CurationItem(CurationKind Kind, long Id, string Why, long? By = null, List<long>? Of = null, string? Text = null)
+{
+    /// <summary>A run's items. Runs from before kept a sentence each, which says the same.</summary>
+    public static List<CurationItem> Read(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return [.. doc.RootElement.EnumerateArray()
+                .Select(e => e.ValueKind == JsonValueKind.String ? Read(e.GetString()!, Sentence()) : e.Deserialize<CurationItem>()).OfType<CurationItem>()];
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            return [];
+        }
+    }
+
+    private static CurationItem? Read(string sentence, Regex pattern)
+    {
+        if (pattern.Match(sentence) is not { Success: true } m)
+        {
+            return null;
+        }
+        List<long> ids = [.. m.Groups["id"].Captures.Select(c => long.Parse(c.Value, CultureInfo.InvariantCulture))];
+        var said = m.Groups["said"].Value.Trim();
+        return m.Groups["what"].Value switch
+        {
+            "Superseded fact" => new CurationItem(CurationKind.Fact, ids[0], said, ids.ElementAtOrDefault(1)),
+            "Superseded person fact" => new CurationItem(CurationKind.Person, ids[0], said, ids.ElementAtOrDefault(1)),
+            "Retired specialist note" => new CurationItem(CurationKind.Note, ids[0], said),
+            _ => new CurationItem(CurationKind.Lesson, 0, "", Of: ids, Text: said),
+        };
+    }
+
+    [GeneratedRegex(@"^(?<what>Superseded fact|Superseded person fact|Retired specialist note|Proposed consolidated lesson for) #(?<id>\d+)(?:(?:, | with )#(?<id>\d+))*: (?<said>.*)$",
+        RegexOptions.Singleline)]
+    private static partial Regex Sentence();
+}
+
+/// <summary>One thing a run did, as its page shows it.</summary>
+/// <param name="Text">What it says; null once it's gone.</param>
+/// <param name="By">What the newer one that replaced it says.</param>
+/// <param name="Whose">The person or the desk it's about.</param>
+public sealed record CurationView(CurationKind Kind, long Id, string? Text, string Why, string? By, string? Whose, CurationState State);
 
 /// <summary>
 /// Weekly memory, lesson and specialist-note curator (<see cref="CurationRun"/>). Keeps long-term memory crisp and prevents
@@ -13,9 +68,10 @@ namespace Delta.Agent;
 /// <list type="bullet">
 /// <item>superseding active About-you facts that clearly contradict a newer fact (reversible via <see cref="ThreadStore.RestoreProfileFact"/>);</item>
 /// <item>retiring <see cref="SpecialistNotes"/> tied to events, trips or deadlines that are already over (reversible via <see cref="SpecialistNotes.Restore"/>);</item>
-/// <item>proposing consolidated replacement lessons when redundant rules accumulate near <see cref="DeltaOptions.LessonsMaxChars"/> (always requiring user approval);</item>
+/// <item>proposing consolidated replacement lessons when redundant rules accumulate near <see cref="DeltaOptions.LessonsMaxChars"/> (always requiring user approval; kept, it takes the place of the ones it says, <see cref="LessonMergeProposal"/>);</item>
 /// <item>in workspace engines, superseding clearly contradicted kept person facts (reversible via <see cref="People.RestoreFact"/>).</item>
 /// </list>
+/// What the user brought back stays: it isn't set aside again (<see cref="Unsettled"/>).
 /// Runs inside the <see cref="BackgroundPriority.Learning"/> budget tier so live triage never starves.
 /// </summary>
 public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestions suggestions, SpecialistNotes specialistNotes,
@@ -84,6 +140,115 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
         return [.. db.CurationRuns.AsNoTracking().OrderByDescending(r => r.Id).Take(max)];
     }
 
+    public CurationRun? Run(long id)
+    {
+        using var db = LocalDb.Open(options);
+        return db.CurationRuns.AsNoTracking().FirstOrDefault(r => r.Id == id);
+    }
+
+    /// <summary>Whether it's tidying just now.</summary>
+    public bool Running => _gate.CurrentCount == 0;
+
+    /// <summary>What one run did, in words, each as it stands now.</summary>
+    public List<CurationView> Items(CurationRun run)
+    {
+        var items = CurationItem.Read(run.DetailJson);
+        if (items.Count == 0)
+        {
+            return [];
+        }
+        var facts = thread.ProfileFacts(includeInactive: true).ToDictionary(f => f.Id, f => f.Text);
+        var known = thread.ProfileFacts().Select(f => f.Id).ToHashSet();
+        var notes = specialistNotes.Every().ToDictionary(n => n.Id);
+        PersonNote? Person(long? id) => id is { } i && options.Engine ? people.Get(i) : null;
+        return [.. items.Select(i =>
+        {
+            switch (i.Kind)
+            {
+                case CurationKind.Fact:
+                    return new CurationView(i.Kind, i.Id, facts.GetValueOrDefault(i.Id), i.Why, i.By is { } by ? facts.GetValueOrDefault(by) : null, null,
+                        !facts.ContainsKey(i.Id) ? CurationState.Gone : known.Contains(i.Id) ? CurationState.Restored : CurationState.SetAside);
+                case CurationKind.Note:
+                    var note = notes.GetValueOrDefault(i.Id);
+                    return new CurationView(i.Kind, i.Id, note?.Note, i.Why, null, note?.Specialist,
+                        note is null ? CurationState.Gone : note.InUse ? CurationState.Restored : CurationState.SetAside);
+                case CurationKind.Person:
+                    var fact = Person(i.Id);
+                    return new CurationView(i.Kind, i.Id, fact?.Text, i.Why, Person(i.By)?.Text, fact?.Person, fact?.Status switch
+                    {
+                        PersonNoteStatus.Kept => CurationState.Restored,
+                        PersonNoteStatus.Superseded => CurationState.SetAside,
+                        _ => CurationState.Gone,
+                    });
+                default:
+                    var proposed = Proposal(i);
+                    return new CurationView(i.Kind, proposed?.Id ?? i.Id, proposed?.Text ?? i.Text, i.Why, null, null, proposed?.Status switch
+                    {
+                        SuggestionStatus.Pending => CurationState.Waiting,
+                        SuggestionStatus.Kept or SuggestionStatus.Edited or SuggestionStatus.AutoKept => CurationState.Kept,
+                        SuggestionStatus.TurnedDown or SuggestionStatus.Removed => CurationState.TurnedDown,
+                        SuggestionStatus.Expired or SuggestionStatus.Replaced => CurationState.Expired,
+                        _ => CurationState.Gone,
+                    });
+            }
+        })];
+    }
+
+    /// <summary>The suggestion a merge of rules became; one from before its id was kept is found by its words.</summary>
+    private Suggestion? Proposal(CurationItem item)
+    {
+        if (item.Id > 0)
+        {
+            return suggestions.Get(item.Id);
+        }
+        using var db = LocalDb.Open(options);
+        return db.Suggestions.AsNoTracking().Where(s => s.Kind == SuggestionKind.Lesson && s.Text == item.Text).OrderByDescending(s => s.Id).FirstOrDefault()?.ToSuggestion();
+    }
+
+    /// <summary>Brings back something a run set aside. False when it's back already, was deleted since, or isn't that run's.</summary>
+    public bool Restore(long runId, CurationKind kind, long id, string via)
+    {
+        if (Run(runId) is not { } run || CurationItem.Read(run.DetailJson).All(i => i.Kind != kind || i.Id != id))
+        {
+            return false;
+        }
+        var back = kind switch
+        {
+            CurationKind.Fact => thread.RestoreProfileFact(id),
+            CurationKind.Note => specialistNotes.Restore(id),
+            CurationKind.Person => options.Engine && people.RestoreFact(id),
+            _ => false,
+        };
+        if (back)
+        {
+            feedback.Record(FeedbackKind.Suggestion, $"curation:{kind.Name()}:{id}", FeedbackSignal.Undo, "brought back what the tidying set aside", via);
+        }
+        return back;
+    }
+
+    /// <summary>
+    /// The plan without what the user has settled: something set aside before that's in use again (they brought it back), and
+    /// rules proposed as one that wait for their answer or were turned down.
+    /// </summary>
+    public Plan Unsettled(Plan plan)
+    {
+        List<CurationRun> runs;
+        using (var db = LocalDb.Open(options))
+        {
+            runs = [.. db.CurationRuns.AsNoTracking()];
+        }
+        var before = runs.SelectMany(r => CurationItem.Read(r.DetailJson)).ToList();
+        HashSet<long> Before(CurationKind kind) => [.. before.Where(i => i.Kind == kind).Select(i => i.Id)];
+        var (facts, notes, persons) = (Before(CurationKind.Fact), Before(CurationKind.Note), Before(CurationKind.Person));
+        var merges = before.Where(i => i.Kind == CurationKind.Lesson && Proposal(i)?.Status is SuggestionStatus.Pending or SuggestionStatus.TurnedDown or SuggestionStatus.Removed)
+            .Select(i => (i.Of ?? []).ToHashSet()).ToList();
+        return new Plan(
+            [.. plan.SupersedeFacts.Where(f => !facts.Contains(f.OldId))],
+            [.. plan.RetireNotes.Where(n => !notes.Contains(n.Id))],
+            [.. plan.MergeLessons.Where(m => !merges.Any(x => x.SetEquals(m.RemoveIds)))],
+            [.. plan.SupersedePersonNotes.Where(p => !persons.Contains(p.OldId))]);
+    }
+
     public async Task<Result> RunAsync(bool force, CancellationToken ct)
     {
         using var pass = ChangeScope.Pass(nameof(Curation), "Tidying what it remembers");
@@ -98,7 +263,7 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
 
             if (!force && facts.Count < 2 && lessons.Count < 3 && notes.Count == 0 && personFacts.Count < 2)
             {
-                return Record(now, 0, 0, 0, 0, "nothing to curate yet", []);
+                return Record(now, 0, 0, 0, 0, "nothing to curate yet", [], []);
             }
 
             var dossier = BuildDossier(facts, lessons, notes, personFacts, now, options.LessonsMaxChars, options.You.Name);
@@ -113,7 +278,7 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
                 notes.Select(n => n.Id).ToHashSet(),
                 personById);
 
-            var result = Apply(plan, now);
+            var result = Apply(Unsettled(plan), now);
             // Also refresh the Living State of Life weekly on the Hub (preserves all user-edited fields).
             if (!options.Engine && lifeProfile is not null)
             {
@@ -141,6 +306,7 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
     public Result Apply(Plan plan, DateTimeOffset now)
     {
         var actions = new List<string>();
+        var items = new List<CurationItem>();
         int factsSuperseded = 0, notesRetired = 0, lessonsProposed = 0, personSuperseded = 0;
 
         foreach (var f in plan.SupersedeFacts)
@@ -148,6 +314,7 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
             if (thread.SupersedeProfileFact(f.OldId, f.ReplacedById, now))
             {
                 factsSuperseded++;
+                items.Add(new CurationItem(CurationKind.Fact, f.OldId, f.Why, f.ReplacedById));
                 actions.Add($"Superseded fact #{f.OldId} with #{f.ReplacedById}: {f.Why}");
             }
         }
@@ -156,6 +323,7 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
             if (specialistNotes.Retire(n.Id, DateOnly.FromDateTime(now.DateTime)))
             {
                 notesRetired++;
+                items.Add(new CurationItem(CurationKind.Note, n.Id, n.Why));
                 actions.Add($"Retired specialist note #{n.Id}: {n.Why}");
             }
         }
@@ -164,14 +332,18 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
             if (options.Engine && people.SupersedeFact(p.OldId, p.ReplacedById))
             {
                 personSuperseded++;
+                items.Add(new CurationItem(CurationKind.Person, p.OldId, p.Why, p.ReplacedById));
                 actions.Add($"Superseded person fact #{p.OldId} with #{p.ReplacedById}: {p.Why}");
             }
         }
+        var rules = suggestions.Lessons().ToDictionary(l => l.Id);
         foreach (var m in plan.MergeLessons.Take(3))
         {
-            var why = $"Consolidates rules #{string.Join(", #", m.RemoveIds)}: {m.Why}";
-            suggestions.Add(SuggestionKind.Lesson, m.MergedText, Quarantine.Clip(why, 300), SuggestionSource.Corrections,
-                SuggestionConfidence.Medium, null, now);
+            List<Lesson> of = [.. m.RemoveIds.Select(id => rules.GetValueOrDefault(id)).OfType<Lesson>()];
+            var why = $"In place of {string.Join(" and ", of.Select(l => $"“{Quarantine.Clip(l.Text, 120)}”"))}. {m.Why}";
+            var id = suggestions.Add(SuggestionKind.Lesson, m.MergedText, Quarantine.Clip(why, 600), SuggestionSource.Corrections,
+                SuggestionConfidence.Medium, null, now, LessonMergeProposal.Encode(of));
+            items.Add(new CurationItem(CurationKind.Lesson, id, m.Why, Of: m.RemoveIds));
             lessonsProposed++;
             actions.Add($"Proposed consolidated lesson for #{string.Join(", #", m.RemoveIds)}: {m.MergedText}");
         }
@@ -188,17 +360,18 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
             feedback.Record(FeedbackKind.Suggestion, "curation", FeedbackSignal.Done, summary, "curation");
         }
         log.LogInformation("Curation: {Summary}", summary);
-        return Record(now, factsSuperseded, lessonsProposed, notesRetired, personSuperseded, summary, actions);
+        return Record(now, factsSuperseded, lessonsProposed, notesRetired, personSuperseded, summary, actions, items);
     }
 
-    private Result Record(DateTimeOffset now, int facts, int lessons, int notes, int personNotes, string summary, List<string> actions)
+    private Result Record(DateTimeOffset now, int facts, int lessons, int notes, int personNotes, string summary, List<string> actions,
+        List<CurationItem> items)
     {
         using var db = LocalDb.Open(options);
         db.CurationRuns.Add(new CurationRun
         {
             Time = now, FactsSuperseded = facts, LessonsProposed = lessons, NotesRetired = notes,
             PersonNotesSuperseded = personNotes, Summary = Quarantine.Clip(summary, 300),
-            DetailJson = JsonSerializer.Serialize(actions),
+            DetailJson = JsonSerializer.Serialize(items),
         });
         db.SaveChanges();
         return new Result(facts, lessons, notes, personNotes, summary, actions);

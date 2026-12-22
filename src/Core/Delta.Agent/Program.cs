@@ -544,6 +544,8 @@ EngineApi.MapHabits(api.MapGroup("/delta"));
 ActionsApi.Map(api.MapGroup("/delta"));
 // Its own desks (the daily review), apart from the workspaces'.
 DesksApi.Map(api.MapGroup("/delta"));
+// What its own weekly tidying set aside, its learning budget, and what the user did with what it produced.
+LearningApi.Map(api.MapGroup("/delta"));
 // What changed in Delta's own database, and what was asked in the chats behind any of it (Changes/ChangesApi.cs).
 ChangesApi.Map(api.MapGroup("/delta"));
 ChangesApi.MapAsked(api);
@@ -1469,13 +1471,8 @@ api.MapPost("/suggestions/{id:long}/undo", (long id, Suggestions suggestions) =>
 api.MapPost("/profile/{id:long}/restore", (long id, ThreadStore thread) =>
     thread.RestoreProfileFact(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
 
-// Adaptive compute routing rules, turn outcomes, and learned tool preload phrases.
-api.MapGet("/routing", (ComputeRouter router, ToolVocabulary vocabulary) => Results.Ok(new
-{
-    rules = router.Rules(),
-    outcomes = router.RecentOutcomes(50),
-    phrases = vocabulary.All(1, 200),
-}));
+// How hard Delta thinks about what, and the words it knows tools by (LearningApi.cs).
+LearningApi.MapRouting(api);
 
 // ---- Phase 4: Hub-scoped Living State of Life, Goals & Desktop Focus Presence ----
 // (Engine-scoped Actions, Playbooks, Outbox, Calendar Blocks & Wellness/Health Ingest live in EngineApi.Map so Hub forwards them to Open workspaces.)
@@ -1499,22 +1496,6 @@ api.MapPost("/presence/desktop", (DesktopPresenceRequest req, DesktopPresence pr
     var state = EnumText.Parse<DesktopFocusState>(req.State) ?? DesktopFocusState.Available;
     var snap = presence.Report(req.Device ?? "desktop", state);
     return Results.Ok(new { ok = true, snap.Device, snap.State, holdingNonUrgent = presence.ShouldHoldNonUrgent() });
-});
-
-// Weekly memory/lesson/note curation history & on-demand trigger.
-api.MapGet("/curation", (Curation curation) => Results.Ok(new { runs = curation.RecentRuns(20) }));
-
-api.MapPost("/curation/run", async (Curation curation, CancellationToken ct) =>
-{
-    try
-    {
-        var result = await curation.RunAsync(true, ct);
-        return Results.Ok(result);
-    }
-    catch (BackgroundPausedException ex)
-    {
-        return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
 });
 
 // A workspace's suggestion kept there, and in Delta's own too (How I work, or About you) so it reaches every workspace that
