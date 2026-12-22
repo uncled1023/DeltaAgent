@@ -12,8 +12,8 @@
 
     <ApplicationTitle>Delta</ApplicationTitle>
     <ApplicationId>com.deltaagent.phone</ApplicationId>
-    <ApplicationDisplayVersion>1.0.12</ApplicationDisplayVersion>
-    <ApplicationVersion>9</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.13</ApplicationDisplayVersion>
+    <ApplicationVersion>10</ApplicationVersion>
 
     <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
     <!-- The Anthropic SDK (Claude, called directly when Delta can't be reached) serializes with System.Text.Json
