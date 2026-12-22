@@ -229,6 +229,50 @@ public sealed class LearningRoutesTests : IAsyncLifetime
         Assert.DoesNotContain("Initech", _curation.RecentRuns()[0].DetailJson);
         var merge = Assert.Single(_suggestions.Pending());
         Assert.DoesNotContain("Initech", merge.Value + merge.Why);
+        Assert.False(StillSays("Initech"));
+    }
+
+    /// <summary>In the log, a proposal, a run or feedback.</summary>
+    private bool StillSays(string word)
+    {
+        using var db = LocalDb.Open(_options);
+        return db.Changes.AsEnumerable().Select(c => c.Before + c.After + c.Name + c.Why)
+            .Concat(db.Suggestions.AsEnumerable().Select(s => s.Text + s.Why + s.Value))
+            .Concat(db.CurationRuns.AsEnumerable().Select(r => r.DetailJson))
+            .Concat(db.Feedback.AsEnumerable().Select(f => f.Detail ?? "")).Any(t => t.Contains(word, StringComparison.Ordinal));
+    }
+
+    /// <summary>The rule a merge became, erased; and a rule that merge replaced, whose history is all that was left.</summary>
+    [Fact]
+    public async Task AnErasedRuleIsGoneFromWhatItWasKeptFromAndFromWhatReplacedIt()
+    {
+        var (one, two) = (_suggestions.AddLesson("Never mention Initech."), _suggestions.AddLesson("Leave old jobs out."));
+        _curation.Apply(new Curation.Plan([], [], [new([one.Id, two.Id], "Keep Globex to yourself.", "The same.")], []), DateTimeOffset.Now);
+        _suggestions.Decide(_suggestions.Pending()[0].Id, true, null, "web");
+        var merged = Assert.Single(_suggestions.Lessons());
+        var changes = new ChangeLog(_options, _feedback, NullLogger<ChangeLog>.Instance);
+
+        Assert.True(StillSays("Initech"));
+        Assert.Null(changes.Erase("lesson", $"{one.Id}", false));  // only its history: it's gone already
+        Assert.False(StillSays("Initech"));
+        Assert.True(StillSays("Globex"));
+        Assert.Null(changes.Erase("lesson", $"{merged.Id}", true));
+        Assert.False(StillSays("Globex"));
+        var item = (await Send(HttpMethod.Get, $"/api/learning/curation/{_curation.RecentRuns()[0].Id}"))["items"]![0]!;
+        Assert.Equal(("gone", null, false), ((string?)item["state"], (string?)item["text"], (bool)item["back"]!));
+    }
+
+    [Fact]
+    public void OnlyTheRulesAMergeReplacedComeBackAsTheyWere()
+    {
+        var (one, two) = (_suggestions.AddLesson("Keep briefs short."), _suggestions.AddLesson("Briefs should be brief.", sharedFrom: "hgc:4"));
+        _curation.Apply(new Curation.Plan([], [], [new([one.Id, two.Id], "Keep briefs short and plain.", "The same.")], []), DateTimeOffset.Now);
+        _suggestions.DeleteLesson(one.Id, "web");  // the user's own doing, before answering
+        var id = _suggestions.Pending()[0].Id;
+        _suggestions.Decide(id, true, null, "web");
+        _suggestions.DeleteLesson(Assert.Single(_suggestions.Lessons()).Id, "web");
+        Assert.True(_suggestions.RestoreMerged(id));
+        Assert.Equal(two, Assert.Single(_suggestions.Lessons()));
     }
 
     [Fact]
@@ -240,6 +284,10 @@ public sealed class LearningRoutesTests : IAsyncLifetime
         Assert.Equal(At(20, 4), _curation.Next(At(15, 12), At(13, 4)));
         Assert.Equal(At(27, 4), _curation.Next(At(15, 12), At(15, 11)));  // "Tidy now" on the Tuesday
         Assert.Equal(At(27, 4), _curation.Next(At(20, 5), At(20, 4)));
+        // Six days end within its three hours: then, that same day. And never a time that's past.
+        Assert.Equal(At(20, 5), _curation.Next(At(15, 12), At(14, 5)));
+        Assert.Equal(At(20, 6), _curation.Next(At(20, 6), At(13, 4)));
+        Assert.Equal(At(27, 4), _curation.Next(At(20, 7), At(13, 4)));
         Assert.False(_curation.IsDue(At(20, 4), At(15, 11)));
         Assert.True(_curation.IsDue(At(27, 4), At(15, 11)));
     }

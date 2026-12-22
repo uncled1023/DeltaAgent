@@ -140,9 +140,11 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
             return null;
         }
         now = TimeZoneInfo.ConvertTime(now, _zone);
+        var earliest = lastRun is { } last && last + Apart > now ? TimeZoneInfo.ConvertTime(last + Apart, _zone) : now;
+        // Any time in its three hours will do, so it can be later than the time that's set.
         return Enumerable.Range(0, 15).Select(d => now.Date.AddDays(d)).Where(d => d.DayOfWeek == options.CurationDay)
-            .Select(d => (DateTimeOffset?)new DateTimeOffset(d + at, _zone.GetUtcOffset(d + at)))
-            .FirstOrDefault(t => t > now.AddHours(-3) && (lastRun is not { } last || t - last >= Apart));
+            .Select(d => new DateTimeOffset(d + at, _zone.GetUtcOffset(d + at)))
+            .Where(t => earliest < t.AddHours(3)).Select(t => (DateTimeOffset?)(t > earliest ? t : earliest)).FirstOrDefault();
     }
 
     /// <summary>Why the last time stopped halfway, until one goes through; null when it didn't.</summary>
@@ -225,11 +227,16 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
     /// <param name="nth">Which of the run's merges it is.</param>
     private Suggestion? Proposal(CurationItem item, CurationRun run, int nth)
     {
+        using var db = LocalDb.Open(options);
+        return Proposal(db, item, run, nth);
+    }
+
+    private static Suggestion? Proposal(LocalDb db, CurationItem item, CurationRun run, int nth)
+    {
         if (item.Id > 0)
         {
-            return suggestions.Get(item.Id);
+            return db.Suggestions.AsNoTracking().FirstOrDefault(s => s.Id == item.Id)?.ToSuggestion();
         }
-        using var db = LocalDb.Open(options);
         return db.Suggestions.AsNoTracking().Where(s => s.Kind == SuggestionKind.Lesson && s.Created == run.Time).OrderBy(s => s.Id).Skip(nth).FirstOrDefault()?.ToSuggestion();
     }
 
@@ -255,7 +262,10 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
         return back;
     }
 
-    /// <summary>Something was erased for good (<see cref="ChangeLog.Erase"/>): what the runs and proposals said of it goes too.</summary>
+    /// <summary>
+    /// Something was erased for good (<see cref="ChangeLog.Erase"/>): what the runs and proposals said of it goes too, the
+    /// proposals' own history with it.
+    /// </summary>
     /// <param name="logged">Its kind in the change log.</param>
     public static void Forget(LocalDb db, string logged, long id)
     {
@@ -264,27 +274,41 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
         {
             return;
         }
-        bool Names(CurationItem i) => i.Kind == kind && (kind == CurationKind.Lesson ? i.Of?.Contains(id) == true : i.Id == id || i.By == id);
+        // The proposal it was kept from says the same words, so that goes whole. A merge only loses what it says of a rule it replaces.
+        var from = kind switch
+        {
+            CurationKind.Lesson => db.Suggestions.Where(s => s.ResultId == id && s.Kind == SuggestionKind.Lesson).ToList(),
+            CurationKind.Fact => db.Suggestions.Where(s => s.ResultId == id && (s.Kind == SuggestionKind.Person || s.Kind == SuggestionKind.Preference
+                || s.Kind == SuggestionKind.Default || s.Kind == SuggestionKind.Fact)).ToList(),
+            _ => [],
+        };
+        var gone = from.Select(s => s.Id).ToHashSet();
+        List<StoredSuggestion> naming = kind != CurationKind.Lesson ? []
+            : [.. db.Suggestions.Where(s => s.Kind == SuggestionKind.Lesson && s.Value != null).AsEnumerable()
+                .Where(s => !gone.Contains(s.Id) && LessonMergeProposal.Decode(s.Value).Any(r => r.Id == id))];
+
+        bool Names(CurationItem i) => i.Kind == kind && (kind == CurationKind.Lesson ? i.Of?.Contains(id) == true || gone.Contains(i.Id) : i.Id == id || i.By == id);
         foreach (var run in db.CurationRuns.ToList())
         {
-            var items = CurationItem.Read(run.DetailJson);
+            // Those found by when they were made are told apart by id from here on: one that goes would shift the others.
+            var nth = 0;
+            var items = CurationItem.Read(run.DetailJson)
+                .Select(i => i.Kind == CurationKind.Lesson && Proposal(db, i, run, nth++) is { } its ? i with { Id = its.Id } : i).ToList();
             if (items.Any(Names))
             {
-                run.DetailJson = JsonSerializer.Serialize(items.Select(i => Names(i) ? i with { Why = "" } : i));
+                run.DetailJson = JsonSerializer.Serialize(items.Select(i => Names(i) ? i with { Why = "", Text = gone.Contains(i.Id) ? null : i.Text } : i));
             }
         }
-        if (kind == CurationKind.Lesson)
+        foreach (var merge in naming)
         {
-            foreach (var merge in db.Suggestions.Where(s => s.Kind == SuggestionKind.Lesson && s.Value != null).ToList())
-            {
-                var rules = LessonMergeProposal.Decode(merge.Value);
-                if (rules.Any(r => r.Id == id))
-                {
-                    (merge.Value, merge.Why) = (JsonSerializer.Serialize(rules.Where(r => r.Id != id)), "");
-                }
-            }
+            (merge.Value, merge.Why) = (JsonSerializer.Serialize(LessonMergeProposal.Decode(merge.Value).Where(r => r.Id != id)), "");
         }
+        db.Suggestions.RemoveRange(from);
         db.SaveChanges();
+
+        var keys = from.Concat(naming).Select(s => s.Id.ToString(CultureInfo.InvariantCulture)).ToList();
+        db.Changes.Where(c => c.Kind == "suggestion" && keys.Contains(c.ItemId)).ExecuteDelete();
+        db.Feedback.Where(f => f.Kind == FeedbackKind.Suggestion && keys.Contains(f.Subject)).ExecuteUpdate(s => s.SetProperty(f => f.Detail, (string?)null));
     }
 
     /// <summary>
@@ -362,7 +386,7 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or BackgroundPausedException))
         {
-            Failed = "It stopped halfway the last time, and tries again on its day.";
+            Failed = "It stopped halfway the last time, and tries again by itself.";
             throw;
         }
         finally

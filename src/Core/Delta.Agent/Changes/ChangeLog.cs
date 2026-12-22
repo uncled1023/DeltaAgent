@@ -402,6 +402,14 @@ public sealed class ChangeLog(DeltaOptions options, Feedback feedback, ILogger<C
         return cmd.ExecuteScalar() is string json ? Parse(json) : null;
     }
 
+    private static bool Exists(SqliteConnection connection, LoggedTable table, string key)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"SELECT EXISTS (SELECT 1 FROM \"{table.Table}\" WHERE {table.KeySql($"\"{table.Table}\"")} = $key)";
+        cmd.Parameters.AddWithValue("$key", key);
+        return cmd.ExecuteScalar() is 1L;
+    }
+
     private static int Run(SqliteConnection connection, string sql, string key, IReadOnlyList<JsonNode?> values)
     {
         using var cmd = connection.CreateCommand();
@@ -480,10 +488,11 @@ public sealed class ChangeLog(DeltaOptions options, Feedback feedback, ILogger<C
                 if (item)
                 {
                     gone += Run(connection, $"DELETE FROM \"{table.Table}\" WHERE {table.KeySql($"\"{table.Table}\"")} = $key", itemId, []);
-                    if (long.TryParse(itemId, System.Globalization.CultureInfo.InvariantCulture, out var number))
-                    {
-                        Curation.Forget(db, kind, number);
-                    }
+                }
+                // Also one deleted before, whose history is what's left of it.
+                if (long.TryParse(itemId, System.Globalization.CultureInfo.InvariantCulture, out var number) && (item || !Exists(connection, table, itemId)))
+                {
+                    Curation.Forget(db, kind, number);
                 }
                 erased = gone > 0;
                 // What a job said about its pass may name it.

@@ -42,9 +42,9 @@ public sealed record Suggestion(long Id, SuggestionKind Kind, string Text, strin
 public sealed record Lesson(long Id, string Text, DateTimeOffset Created, long? SuggestionId = null, string? SharedFrom = null);
 
 /// <summary>A rule another one is proposed to take the place of (<see cref="Curation"/>), as it read then; kept in <see cref="StoredSuggestion.Value"/>.</summary>
-public sealed record LessonMergeProposal(long Id, string Text)
+public sealed record LessonMergeProposal(long Id, string Text, DateTimeOffset? Created = null, long? SuggestionId = null, string? SharedFrom = null)
 {
-    public static string Encode(IEnumerable<Lesson> rules) => JsonSerializer.Serialize(rules.Select(l => new LessonMergeProposal(l.Id, l.Text)));
+    public static string Encode(IEnumerable<Lesson> rules) => JsonSerializer.Serialize(rules.Select(l => new LessonMergeProposal(l.Id, l.Text, l.Created, l.SuggestionId, l.SharedFrom)));
 
     public static IReadOnlyList<LessonMergeProposal> Decode(string? value)
     {
@@ -341,6 +341,7 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         }
         var edited = !string.Equals(words, s.Text, StringComparison.Ordinal);
         long? result = null;
+        var value = s.Value;
         if (keep && s.IsTuning)
         {
             tuning.Set(s.Setting!, s.Setting == Tuning.Guidance ? words : s.Value!, TuningBy.User, s.Why, id);
@@ -363,9 +364,9 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         else if (keep)
         {
             result = s.IsLesson ? AddLesson(words, suggestionId: id).Id : thread.AddProfileFact(words, suggestionId: id).Id;
-            if (s.IsLesson)
+            if (s.IsLesson && s.Value is not null)
             {
-                Replace(LessonMergeProposal.Decode(s.Value));
+                value = LessonMergeProposal.Encode(Replace(LessonMergeProposal.Decode(s.Value)));  // what it really replaced can come back
             }
         }
         var status = !keep ? SuggestionStatus.TurnedDown : edited ? SuggestionStatus.Edited : SuggestionStatus.Kept;
@@ -375,7 +376,7 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
             (row.Status, row.Decided, row.ResultId) = (status, DateTimeOffset.Now, result);
             if (keep)
             {
-                row.Text = words;
+                (row.Text, row.Value) = (words, value);
             }
             db.SaveChanges();
         }
@@ -452,21 +453,21 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
     }
 
     /// <summary>The rules a kept one takes the place of go, but not one the user has reworded since it was proposed.</summary>
-    private void Replace(IReadOnlyList<LessonMergeProposal> rules)
+    /// <returns>Those that went.</returns>
+    private List<Lesson> Replace(IReadOnlyList<LessonMergeProposal> rules)
     {
-        if (rules.Count == 0)
-        {
-            return;
-        }
+        List<Lesson> went = [];
         using var db = LocalDb.Open(options);
         foreach (var rule in rules)
         {
             if (db.Lessons.Find(rule.Id) is { } lesson && lesson.Text == rule.Text)
             {
+                went.Add(lesson.ToLesson());
                 db.Lessons.Remove(lesson);
             }
         }
         db.SaveChanges();
+        return went;
     }
 
     /// <summary>The rules one took the place of, back as they were, once that one's been deleted. False when there's none to bring back.</summary>
@@ -480,7 +481,7 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         var there = db.Lessons.AsNoTracking().Select(l => new { l.Id, l.Text }).ToList();
         foreach (var rule in LessonMergeProposal.Decode(merge.Value).Where(r => there.All(l => l.Id != r.Id && l.Text != r.Text)))
         {
-            db.Lessons.Add(new StoredLesson { Id = rule.Id, Text = rule.Text, Created = DateTimeOffset.Now });
+            db.Lessons.Add(new StoredLesson { Id = rule.Id, Text = rule.Text, Created = rule.Created ?? DateTimeOffset.Now, SuggestionId = rule.SuggestionId, SharedFrom = rule.SharedFrom });
         }
         return db.SaveChanges() > 0;
     }
