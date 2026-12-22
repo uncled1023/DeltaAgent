@@ -531,7 +531,23 @@ public static class DeltaTheme
     public static View SheetButton(string icon, string text, bool primary, Func<Task> onTap)
     {
         var button = new DeltaButton(text, primary, icon);
-        button.Clicked += async (_, _) => await onTap();
+        var busy = false;  // a second tap while the first still works does nothing
+        button.Clicked += async (_, _) =>
+        {
+            if (busy)
+            {
+                return;
+            }
+            busy = true;
+            try
+            {
+                await onTap();
+            }
+            finally
+            {
+                busy = false;
+            }
+        };
         return button;
     }
 

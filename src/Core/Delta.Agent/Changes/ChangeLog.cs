@@ -480,6 +480,10 @@ public sealed class ChangeLog(DeltaOptions options, Feedback feedback, ILogger<C
                 if (item)
                 {
                     gone += Run(connection, $"DELETE FROM \"{table.Table}\" WHERE {table.KeySql($"\"{table.Table}\"")} = $key", itemId, []);
+                    if (long.TryParse(itemId, System.Globalization.CultureInfo.InvariantCulture, out var number))
+                    {
+                        Curation.Forget(db, kind, number);
+                    }
                 }
                 erased = gone > 0;
                 // What a job said about its pass may name it.

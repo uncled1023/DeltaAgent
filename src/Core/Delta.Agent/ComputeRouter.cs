@@ -155,6 +155,11 @@ public sealed class ComputeRouter(DeltaOptions options, Feedback? feedback = nul
         {
             effort = options.WorkingEffort;
         }
+        // A turn that started as a kind the user made quick, now on one that's Delta's: from where that starts.
+        if (toolGroups.Length > 0 && !toolGroups.Any(g => rules.TryGetValue(g, out var r) && r.Pinned) && EffortRank(options.Effort) > EffortRank(effort))
+        {
+            effort = options.Effort;
+        }
         foreach (var g in toolGroups)
         {
             if (rules.TryGetValue(g, out var rule))
@@ -251,8 +256,12 @@ public sealed class ComputeRouter(DeltaOptions options, Feedback? feedback = nul
     }
 
     /// <summary>The user says how a kind of question is answered; Delta goes by it until they give it back. False: it's that already.</summary>
-    public bool Pin(string domain, ComputeModelTier tier, string effort)
+    /// <param name="chosenTier">Null: as it is now, also when Delta chose that.</param>
+    /// <param name="chosenEffort">Null: as it is now.</param>
+    public bool Pin(string domain, ComputeModelTier? chosenTier, string? chosenEffort)
     {
+        var now = Kinds().First(k => k.Kind == domain);
+        var (tier, effort) = (chosenTier ?? now.Tier, chosenEffort ?? now.Effort);
         using (var db = LocalDb.Open(options))
         {
             var row = db.ComputeRouteRules.Find(domain);
@@ -280,7 +289,9 @@ public sealed class ComputeRouter(DeltaOptions options, Feedback? feedback = nul
             {
                 return false;
             }
-            db.ComputeRouteRules.Remove(row);
+            // As if it had never been changed: every answer lately counts for what Delta makes of it. (The row stays, so undoing
+            // this from History finds it.)
+            (row.ModelTier, row.Effort, row.Pinned, row.Updated) = (ComputeModelTier.Default, "", false, DateTimeOffset.UnixEpoch);
             db.SaveChanges();
         }
         InvalidateCache();

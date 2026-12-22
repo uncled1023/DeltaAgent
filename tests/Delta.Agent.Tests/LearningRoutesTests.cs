@@ -170,6 +170,80 @@ public sealed class LearningRoutesTests : IAsyncLifetime
         Assert.Equal(CurationState.Kept, Assert.Single(_curation.Items(_curation.RecentRuns()[0])).State);
     }
 
+    /// <summary>Left to expire, or undone from History, counts as let go too.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RulesLeftUnansweredOrUndoneArentProposedAgain(bool expired)
+    {
+        var (one, two) = (_suggestions.AddLesson("Keep briefs short."), _suggestions.AddLesson("Briefs should be brief."));
+        var plan = new Curation.Plan([], [], [new([one.Id, two.Id], "Keep briefs short and plain.", "The same.")], []);
+        _curation.Apply(plan, DateTimeOffset.Now);
+        var id = Assert.Single(_suggestions.Pending()).Id;
+        using (var db = LocalDb.Open(_options))
+        {
+            var row = db.Suggestions.Find(id)!;
+            if (expired)
+            {
+                row.Status = SuggestionStatus.Expired;
+            }
+            else
+            {
+                db.Suggestions.Remove(row);
+            }
+            db.SaveChanges();
+        }
+        Assert.Empty(_curation.Unsettled(plan).MergeLessons);
+    }
+
+    [Fact]
+    public async Task AMergedRuleDeletedLaterGivesTheOldOnesBack()
+    {
+        var (one, two) = (_suggestions.AddLesson("Keep briefs short."), _suggestions.AddLesson("Briefs should be brief."));
+        var plan = new Curation.Plan([], [], [new([one.Id, two.Id], "Keep briefs short and plain.", "The same.")], []);
+        _curation.Apply(plan, DateTimeOffset.Now);
+        var id = _suggestions.Pending()[0].Id;
+        _suggestions.Decide(id, true, null, "web");
+        _suggestions.DeleteLesson(Assert.Single(_suggestions.Lessons()).Id, "web");
+
+        var path = $"/api/learning/curation/{_curation.RecentRuns()[0].Id}";
+        var item = (await Send(HttpMethod.Get, path))["items"]![0]!;
+        Assert.Equal(("removed", true), ((string?)item["state"], (bool)item["back"]!));
+        Assert.Equal(HttpStatusCode.OK, await Status(HttpMethod.Post, path + "/restore", new { kind = "lesson", id }));
+        Assert.Equal([(one.Id, one.Text), (two.Id, two.Text)], _suggestions.Lessons().Select(l => (l.Id, l.Text)));
+        Assert.False((bool)(await Send(HttpMethod.Get, path))["items"]![0]!["back"]!);
+        Assert.Equal(HttpStatusCode.NotFound, await Status(HttpMethod.Post, path + "/restore", new { kind = "lesson", id }));
+        Assert.Empty(_curation.Unsettled(plan).MergeLessons);
+    }
+
+    [Fact]
+    public void WhatsErasedIsGoneFromTheRunsToo()
+    {
+        var (old, now) = (_thread.AddProfileFact("Works at Initech."), _thread.AddProfileFact("Works at Globex."));
+        var (one, two) = (_suggestions.AddLesson("Never mention Initech."), _suggestions.AddLesson("Leave Initech out."));
+        _curation.Apply(new Curation.Plan([new(old.Id, now.Id, "Left Initech.")], [], [new([one.Id, two.Id], "Keep the old job out.", "Both about Initech.")], []), DateTimeOffset.Now);
+        var changes = new ChangeLog(_options, _feedback, NullLogger<ChangeLog>.Instance);
+        Assert.Null(changes.Erase("fact", $"{old.Id}", true));
+        Assert.Null(changes.Erase("lesson", $"{one.Id}", true));
+        Assert.Null(changes.Erase("lesson", $"{two.Id}", true));
+        Assert.DoesNotContain("Initech", _curation.RecentRuns()[0].DetailJson);
+        var merge = Assert.Single(_suggestions.Pending());
+        Assert.DoesNotContain("Initech", merge.Value + merge.Why);
+    }
+
+    [Fact]
+    public void TheNextTidyingIsNeverSoonerThanSixDaysAfterTheLast()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(_options.You.TimeZone);
+        DateTimeOffset At(int day, int hour) => new(new DateTime(2026, 12, day, hour, 0, 0), zone.GetUtcOffset(new DateTime(2026, 12, day, hour, 0, 0)));
+        // Sundays at 4:00 AM (the default): the 20th and the 27th.
+        Assert.Equal(At(20, 4), _curation.Next(At(15, 12), At(13, 4)));
+        Assert.Equal(At(27, 4), _curation.Next(At(15, 12), At(15, 11)));  // "Tidy now" on the Tuesday
+        Assert.Equal(At(27, 4), _curation.Next(At(20, 5), At(20, 4)));
+        Assert.False(_curation.IsDue(At(20, 4), At(15, 11)));
+        Assert.True(_curation.IsDue(At(27, 4), At(15, 11)));
+    }
+
     [Fact]
     public void RunsFromBeforeReadTheSame()
     {
@@ -231,6 +305,12 @@ public sealed class LearningRoutesTests : IAsyncLifetime
         await Send(HttpMethod.Put, "/api/routing/rules/packages", new { tier = "strong", effort = "medium" });
         var strong = _router.Choose("where is my chewy package?", [], Fast);
         Assert.Equal((_options.ReflectionModel, "medium"), (strong.Model, strong.Effort));
+
+        // One choice leaves the other as it is.
+        await Send(HttpMethod.Put, "/api/routing/rules/packages", new { effort = "low" });
+        strong = _router.Choose("where is my chewy package?", [], Fast);
+        Assert.Equal((_options.ReflectionModel, "low"), (strong.Model, strong.Effort));
+        Assert.Equal(HttpStatusCode.BadRequest, await Status(HttpMethod.Put, "/api/routing/rules/packages", new { }));
 
         Assert.Equal(HttpStatusCode.NotFound, await Status(HttpMethod.Put, "/api/routing/rules/nonsense", new { tier = "default", effort = "low" }));
         Assert.Equal(HttpStatusCode.BadRequest, await Status(HttpMethod.Put, "/api/routing/rules/money", new { tier = "default", effort = "huge" }));

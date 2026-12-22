@@ -80,4 +80,30 @@ public class LearningFormTests
         var times = all.Select(e => ActionForm.Time(e.Item["time"])).ToList();
         Assert.Equal(times.OrderDescending(), times);
     }
+
+    [Fact]
+    public async Task APlaceThatDoesntAnswerIsNamedAndAskedAgainAndNothingIsLost()
+    {
+        var start = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        var down = true;
+        var hub = Enumerable.Range(0, 12).Select(i => Json($$"""{"id":{{12 - i}},"time":"{{start.AddHours(-i):O}}"}""")).ToList();
+        var log = new LearningLog(["", "hgc"], (place, before) => place == "hgc"
+            ? down ? throw new HttpRequestException("away") : Task.FromResult<List<JsonObject>>(before is null ? [Json($$"""{"id":1,"time":"{{start.AddDays(-9):O}}"}""")] : [])
+            : down && before is not null ? throw new HttpRequestException("away")
+            : Task.FromResult(hub.Where(e => before is null || (long?)e["id"] < before).Take(5).Select(e => (JsonObject)e.DeepClone()).ToList()), 5);
+
+        var all = await log.NextAsync();
+        Assert.Equal(["hgc"], log.Lost);
+        Assert.Empty(await log.NextAsync());  // the hub is out of touch now too
+        Assert.Equal(2, log.Lost.Count);
+        Assert.True(log.More);
+        down = false;
+        while (log.More)
+        {
+            all.AddRange(await log.NextAsync());
+        }
+        Assert.Equal(13, all.Count);
+        Assert.Equal(13, all.Select(e => (e.Place, (long?)e.Item["id"])).Distinct().Count());
+        Assert.Empty(log.Lost);
+    }
 }

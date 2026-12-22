@@ -66,6 +66,14 @@ public static class LearningForm
             : $"It found nothing to tidy {(none.Count == 1 ? "once" : $"{none.Count} times")}, last on {none.Max()?.ToLocalTime().ToString("MMM d", CultureInfo.CurrentCulture)}.";
     }
 
+    /// <summary>When each next tidies by itself; one line when it's the same everywhere.</summary>
+    public static List<string> Nexts(IEnumerable<Placed> places)
+    {
+        var by = places.Where(p => ActionForm.Time(p.Item["next"]) is not null)
+            .GroupBy(p => ActionForm.Time(p.Item["next"])!.Value.ToLocalTime().ToString("ddd MMM d, h:mm tt", CultureInfo.CurrentCulture)).ToList();
+        return [.. by.Select(g => by.Count > 1 ? $"Next by itself, {string.Join(" and ", g.Select(p => ActionForm.PlaceName(p.Place)))}: {g.Key}." : $"Next by itself: {g.Key}.")];
+    }
+
     public static string About(JsonObject item) => (string?)item["kind"] switch
     {
         "fact" => "About you",
@@ -81,6 +89,7 @@ public static class LearningForm
         "waiting" => "Waiting for you",
         "kept" => "You kept it",
         "turnedDown" => "You turned it down",
+        "removed" => "You kept it, then deleted it",
         "expired" => "Never answered",
         _ => "Deleted since",
     };
@@ -104,12 +113,13 @@ public static class LearningForm
         [.. GoalForm.Items(routing["kinds"]).Where(k => all || (int?)k["turns"] > 0 || (bool?)k["pinned"] == true || (bool?)k["learned"] == true)];
 
     /// <summary>"Thinks it through · stronger model · 22 answers in 30 days, 6 with trouble".</summary>
-    public static string Says(JsonObject kind)
+    /// <param name="effort">False with a model that can't be told how hard to think (one of the user's own).</param>
+    public static string Says(JsonObject kind, bool effort = true)
     {
         var (turns, trouble) = ((int?)kind["turns"] ?? 0, (int?)kind["trouble"] ?? 0);
         return string.Join(" · ", new[]
         {
-            GoalForm.TitleOf(Efforts, (string?)kind["effort"]), (string?)kind["tier"] == "strong" ? "stronger model" : null,
+            effort ? GoalForm.TitleOf(Efforts, (string?)kind["effort"]) : null, (string?)kind["tier"] == "strong" ? "stronger model" : null,
             turns == 0 ? "not asked in 30 days" : $"{turns} answer{(turns == 1 ? "" : "s")} in 30 days, {(trouble == 0 ? "none" : $"{trouble}")} with trouble",
         }.OfType<string>());
     }
@@ -139,7 +149,7 @@ public static class LearningForm
 /// The log across places, newest first: each place's own is read on only when what's been read of it is used up, so nothing is
 /// skipped or shown out of order.
 /// </summary>
-/// <param name="read">A place's next entries, before an id (null: the newest); none when it's out of touch.</param>
+/// <param name="read">A place's next entries, before an id (null: the newest). One that throws is <see cref="Lost"/>, and asked again next time.</param>
 public sealed class LearningLog(IEnumerable<string> places, Func<string, long?, Task<List<JsonObject>>> read, int page = 20)
 {
     private sealed class Queue
@@ -151,16 +161,34 @@ public sealed class LearningLog(IEnumerable<string> places, Func<string, long?, 
 
     private readonly Dictionary<string, Queue> _places = places.ToDictionary(p => p, _ => new Queue());
 
+    /// <summary>The places that didn't answer the last time.</summary>
+    public IReadOnlyCollection<string> Lost => _lost;
+
+    private readonly HashSet<string> _lost = [];
+
     public bool More => _places.Values.Any(q => q.Waiting.Count > 0 || !q.Done);
 
     public async Task<List<Placed>> NextAsync()
     {
         var next = new List<Placed>();
+        _lost.Clear();
         while (next.Count < page)
         {
-            await Task.WhenAll(_places.Where(p => p.Value is { Done: false, Waiting.Count: 0 }).Select(async p =>
+            await Task.WhenAll(_places.Where(p => p.Value is { Done: false, Waiting.Count: 0 } && !_lost.Contains(p.Key)).ToList().Select(async p =>
             {
-                var found = await read(p.Key, p.Value.Before);
+                List<JsonObject> found;
+                try
+                {
+                    found = await read(p.Key, p.Value.Before);
+                }
+                catch (Exception)
+                {
+                    lock (_lost)
+                    {
+                        _lost.Add(p.Key);
+                    }
+                    return;
+                }
                 found.ForEach(p.Value.Waiting.Enqueue);
                 p.Value.Before = found.Count > 0 ? (long?)found[^1]["id"] : p.Value.Before;
                 p.Value.Done = found.Count < page;

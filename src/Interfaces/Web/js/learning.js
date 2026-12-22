@@ -14,7 +14,7 @@ const pill = (text, tone) => h('span', { class: `pill ${tone}`, text });
 
 let els, places = [HUB], loading = 0, runs = [], checking = 0;
 const open = new Set();          // the runs opened, by place and id
-let allKinds = false, allPhrases = false;
+let allKinds = false, allPhrases = false, allOutcomes = false;
 
 export function mount(section) {
   els = {
@@ -78,10 +78,16 @@ function drawRuns(answers) {
     const b = button(a.running ? `Tidying ${placeName(a.place)}…` : answers.length > 1 ? `Tidy ${placeName(a.place)} now` : 'Tidy now',
       { icon: 'refresh', kind: 'soft small', disabled: a.running, onclick: () => busy(b, tidy(a.place)) });
     return b;
-  }), answers.length ? h('span', { class: 'hint', text: `By itself: ${capital(answers[0].day)}s at ${clock(answers[0].time)}.` }) : '');
+  }), ...nexts(answers).map(text => h('span', { class: 'hint', text })),
+  ...answers.filter(a => a.failed).map(a => h('span', { class: 'hint tone-warn', text: `${placeName(a.place)}: ${a.failed}` })));
 }
 
-const clock = hhmm => { const [hour, minute] = hhmm.split(':').map(Number); return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
+/** When each next tidies by itself: once when it's the same everywhere (tidying one now puts only its own off). */
+function nexts(answers) {
+  const by = new Map();
+  for (const a of answers.filter(a => a.next)) by.set(when(a.next), [...(by.get(when(a.next)) ?? []), placeName(a.place)]);
+  return [...by].map(([at, who]) => `Next by itself${by.size > 1 ? `, ${who.join(' and ')}` : ''}: ${at}.`);
+}
 
 async function tidy(place) {
   await attempt("Couldn't tidy", async () => {
@@ -108,7 +114,7 @@ function run(r) {
 }
 
 const STATES = { setAside: ['Set aside', 'off'], restored: ['Back in use', 'ok'], gone: ['Deleted since', 'off'], waiting: ['Waiting for you', 'warn'],
-  kept: ['You kept it', 'ok'], turnedDown: ['You turned it down', 'off'], expired: ['Never answered', 'off'] };
+  kept: ['You kept it', 'ok'], turnedDown: ['You turned it down', 'off'], removed: ['You kept it, then deleted it', 'off'], expired: ['Never answered', 'off'] };
 const WHAT = { fact: () => 'About you', note: i => `Told the ${i.whose ?? ''} desk`.replace('  ', ' '), person: i => `About ${i.whose ?? 'someone'}`, lesson: () => 'Rules that say the same, as one' };
 
 async function inside(r, body) {
@@ -127,13 +133,14 @@ async function inside(r, body) {
       i.by ? h('div', { class: 'sub', text: `Now: ${i.by}` }) : null,
       i.why ? h('div', { class: 'sub', text: `Why: ${i.why}` }) : null),
     h('div', { class: 'row-actions' }, pill(...STATES[i.state]),
-      i.state === 'setAside' ? restoreButton(r, i, body) : null,
+      i.back ? restoreButton(r, i, body) : null,
       i.state === 'waiting' ? h('a', { href: '#notebook/how', text: 'Answer it' }) : null))));
 }
 
 function restoreButton(r, i, body) {
-  const b = button('Bring back', { icon: 'undo', kind: 'soft small', onclick: () => busy(b, (async () => {
-    if (await attempt("Couldn't bring it back", () => ask(r.place, 'POST', `/curation/${r.id}/restore`, { kind: i.kind, id: i.id }))) toast('It’s back, and the tidying leaves it alone from now on.');
+  const rules = i.kind === 'lesson';
+  const b = button(rules ? 'Bring back the old ones' : 'Bring back', { icon: 'undo', kind: 'soft small', onclick: () => busy(b, (async () => {
+    if (await attempt("Couldn't bring it back", () => ask(r.place, 'POST', `/curation/${r.id}/restore`, { kind: i.kind, id: i.id }))) toast(rules ? 'The rules it replaced are back.' : 'It’s back, and the tidying leaves it alone from now on.');
     await inside(r, body);
   })()) });
   return b;
@@ -189,6 +196,7 @@ function drawKinds() {
   els.routing.replaceChildren(...[
     h('p', { class: 'hint', text: routing.strongerApplies ? `Delta answers with ${routing.model}. The stronger model is ${routing.stronger}.`
       : `Delta answers with ${routing.model}, and there’s no stronger one it steps up to from there.` }),
+    routing.effortApplies ? null : h('p', { class: 'hint', text: 'It’s a model of your own, which can’t be told how hard to think. What you chose for the others is kept for when you go back to one.' }),
     ...shown.map(kindRow),
     rest || allKinds ? button(allKinds ? 'Show only what you ask about' : `Show ${plural(rest, 'other kind')}`, { kind: 'ghost', onclick: () => { allKinds = !allKinds; drawKinds(); } }) : null,
     outcomes()].filter(Boolean));
@@ -197,14 +205,15 @@ function drawKinds() {
 
 function kindRow(k) {
   const title = kindTitle(k.kind);
-  const pin = change => set(k, () => api('PUT', `/routing/rules/${k.kind}`, { tier: k.tier, effort: k.effort, ...change }), `${title}: Delta keeps to that from now on.`);
+  // Only what was chosen is sent: two choices in a row don't undo each other.
+  const pin = change => set(k, () => api('PUT', `/routing/rules/${k.kind}`, change), `${title}: Delta keeps to that from now on.`);
   const went = k.turns ? `${plural(k.turns, 'answer')} in 30 days, ${k.trouble ? `${k.trouble} with trouble` : 'none with trouble'}` : 'Not asked in 30 days';
   return h('div', { class: 'row learning-kind' },
     h('div', { class: 'text' }, h('div', { class: 'title', text: title, attrs: { title: k.covers } }), h('div', { class: 'sub', text: went })),
     h('div', { class: 'row-actions' },
       k.pinned ? pill('Your choice', 'ok') : k.learned ? pill('Delta stepped up', 'warn') : null,
       routing.strongerApplies || k.tier === 'strong' ? select(`Which model answers: ${title}`, [['default', 'Usual model'], ['strong', 'Stronger model']], k.tier, tier => pin({ tier })) : null,
-      select(`How hard to think: ${title}`, EFFORTS, k.effort, effort => pin({ effort })),
+      routing.effortApplies ? select(`How hard to think: ${title}`, EFFORTS, k.effort, effort => pin({ effort })) : null,
       k.pinned ? button('Let Delta decide', { icon: 'undo', kind: 'ghost small', onclick: () => set(k, () => api('DELETE', `/routing/rules/${k.kind}`), `${title}: Delta decides again.`) }) : null));
 }
 
@@ -216,7 +225,7 @@ async function set(k, change, says) {
 function outcomes() {
   if (!routing.outcomes.length) return null;
   const how = o => [o.stretched ? 'needed more room' : '', o.cutOff ? 'cut off' : '', o.toolErrors ? plural(o.toolErrors, 'tool error') : ''].filter(Boolean).join(', ') || 'went fine';
-  return h('details', { class: 'disclosure' }, h('summary', { text: `The last ${plural(routing.outcomes.length, 'answer')}` }),
+  return h('details', { class: 'disclosure', open: allOutcomes, ontoggle: e => { if (e.target.isConnected) allOutcomes = e.target.open; } }, h('summary', { text: `The last ${plural(routing.outcomes.length, 'answer')}` }),
     h('div', { class: 'table-scroll learning-table', attrs: { tabindex: 0, role: 'region', 'aria-label': 'The last answers' } }, h('table', {},
       h('thead', {}, h('tr', {}, ...['When', 'About', 'Thought', 'Took', 'How it went'].map(t => h('th', { text: t, attrs: { scope: 'col' } })))),
       h('tbody', {}, ...routing.outcomes.map(o => h('tr', {}, ...[when(o.at), kindTitle(o.domain), EFFORTS.find(e => e[0] === o.effort)?.[1] ?? o.effort,
@@ -258,16 +267,19 @@ async function showLog(earlier = false) {
     log = { queues: new Map(places.map(p => [p, { waiting: [], before: null, done: false }])), shown: [] };
     if (!els.log.childElementCount) placeholder(els.log, 'Loading…');
   }
-  const state = log, kind = els.kind.value;
+  const state = log, kind = els.kind.value, lost = new Set();
   const next = [];
   while (next.length < PAGE) {
-    await Promise.all([...state.queues].filter(([, q]) => !q.waiting.length && !q.done).map(async ([place, q]) => {
+    await Promise.all([...state.queues].filter(([place, q]) => !q.waiting.length && !q.done && !lost.has(place)).map(async ([place, q]) => {
       try {
         const { entries } = await ask(place, 'GET', `/log?take=${PAGE}${kind ? `&kind=${kind}` : ''}${q.before ? `&before=${q.before}` : ''}`);
         q.waiting = entries.map(e => ({ ...e, place }));
         q.before = entries.at(-1)?.id;
         q.done = entries.length < PAGE;
-      } catch { q.done = true; }  // out of touch: said at the top
+      } catch (e) {
+        if (e instanceof SignedOut) q.done = true;
+        lost.add(place);  // said, and tried again with Show earlier
+      }
     }));
     if (mine !== logLoads) return;
     const first = [...state.queues.values()].filter(q => q.waiting.length).sort((a, b) => Date.parse(b.waiting[0].time) - Date.parse(a.waiting[0].time))[0];
@@ -276,8 +288,10 @@ async function showLog(earlier = false) {
   }
   state.shown.push(...next);
   els.more.hidden = ![...state.queues.values()].some(q => q.waiting.length || !q.done);
-  if (!state.shown.length) { els.log.replaceChildren(h('p', { class: 'hint', text: 'Nothing yet.' })); return; }
-  els.log.replaceChildren(...state.shown.map(e => h('div', { class: 'row' },
+  const away = lost.size ? [h('p', { class: 'hint tone-warn', text: `${[...lost].map(placeName).join(', ')} didn’t answer, so what’s there is missing. ${state.shown.length ? 'Show earlier' : 'The button below'} tries again.` })] : [];
+  els.more.querySelector('span').textContent = state.shown.length ? 'Show earlier' : 'Try again';
+  if (!state.shown.length) { els.log.replaceChildren(...(away.length ? away : [h('p', { class: 'hint', text: 'Nothing yet.' })])); return; }
+  els.log.replaceChildren(...away, ...state.shown.map(e => h('div', { class: 'row' },
     h('div', { class: 'text' }, h('div', { class: 'title', text: e.about ? (e.kind === 'tool' ? capital(words(e.about)) : e.about) : e.detail ?? ONE[e.kind] }),
       h('div', { class: 'sub', text: [ONE[e.kind], e.about ? e.detail : null, places.length > 1 ? placeName(e.place) : null, when(e.time)].filter(Boolean).join(' · ') })),
     pill(SIGNALS[e.signal] ?? capital(words(e.signal)), 'off'))));

@@ -451,7 +451,6 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         return [.. db.Lessons.AsNoTracking().OrderBy(l => l.Id).AsEnumerable().Select(l => l.ToLesson())];
     }
 
-    /// <summary>A lesson the user added (none of the ids), kept from Delta's suggestion, or kept from a workspace's.</summary>
     /// <summary>The rules a kept one takes the place of go, but not one the user has reworded since it was proposed.</summary>
     private void Replace(IReadOnlyList<LessonMergeProposal> rules)
     {
@@ -470,6 +469,23 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         db.SaveChanges();
     }
 
+    /// <summary>The rules one took the place of, back as they were, once that one's been deleted. False when there's none to bring back.</summary>
+    public bool RestoreMerged(long suggestionId)
+    {
+        if (Get(suggestionId) is not { Status: SuggestionStatus.Removed } merge)
+        {
+            return false;
+        }
+        using var db = LocalDb.Open(options);
+        var there = db.Lessons.AsNoTracking().Select(l => new { l.Id, l.Text }).ToList();
+        foreach (var rule in LessonMergeProposal.Decode(merge.Value).Where(r => there.All(l => l.Id != r.Id && l.Text != r.Text)))
+        {
+            db.Lessons.Add(new StoredLesson { Id = rule.Id, Text = rule.Text, Created = DateTimeOffset.Now });
+        }
+        return db.SaveChanges() > 0;
+    }
+
+    /// <summary>A lesson the user added (none of the ids), kept from Delta's suggestion, or kept from a workspace's.</summary>
     public Lesson AddLesson(string text, long? suggestionId = null, string? sharedFrom = null)
     {
         using var db = LocalDb.Open(options);

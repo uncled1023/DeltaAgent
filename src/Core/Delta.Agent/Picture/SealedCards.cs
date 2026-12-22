@@ -47,7 +47,7 @@ public static class SealedCards
         {
             if (Text(field) is { } value)
             {
-                fields.Add(new JsonObject { ["label"] = label, ["value"] = Quarantine.Clip(value, 300) });
+                fields.Add(new JsonObject { ["label"] = label, ["value"] = Quarantine.Clip(value, field == "detail" ? Curation.WhyMax : 300) });
             }
         }
         // What it keeps about it (a person's facts, what's going on with them lately), as a list.

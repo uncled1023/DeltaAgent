@@ -24,12 +24,12 @@ public static class LearningApi
 
     public static void Map(RouteGroupBuilder api)
     {
-        api.MapGet("/learning/curation", (Curation curation, Quarantine quarantine, DeltaOptions options) => Results.Ok(new
+        api.MapGet("/learning/curation", (Curation curation, Quarantine quarantine) => Results.Ok(new
         {
             runs = curation.RecentRuns(30).Select(r => new { r.Id, r.Time, summary = Curation.Says(r), items = CurationItem.Read(r.DetailJson).Count }),
             running = curation.Running,
-            day = options.CurationDay.ToString(),
-            time = options.CurationTime,
+            failed = curation.Failed,
+            next = curation.Next(DateTimeOffset.Now, curation.LastRun()?.Time),
             // Learning stops first, so there's always some left for what can't wait.
             budget = new { quarantine.BackgroundToday.Used, learning = quarantine.LearningBudget, all = quarantine.BackgroundToday.Budget },
         }));
@@ -103,18 +103,20 @@ public static class LearningApi
             model = models.Current.Label,
             stronger = ModelSelection.LabelOf(options.ReflectionModel),
             strongerApplies = ComputeRouter.CanStepUp(models.Current, options),
+            effortApplies = models.Current.Provider != "ollama",  // a local model has no setting for it
             kinds = router.Kinds(),
             outcomes = router.RecentOutcomes(50),
             phrases = vocabulary.All(1, 200),
             usedFrom = ToolVocabulary.MinHitsToPreload,
         }));
 
-        // The user's own choice for a kind of question: Delta doesn't change it.
+        // The user's own choice for a kind of question: Delta doesn't change it. What isn't said stays as it is.
         api.MapPut("/routing/rules/{kind}", (string kind, RuleRequest request, ComputeRouter router) =>
             !ComputeRouter.IsKind(kind) ? Results.NotFound()
-            : EnumText.Parse<ComputeModelTier>(request.Tier) is not { } tier || request.Effort is not ("low" or "medium" or "high")
+            : request is { Tier: null, Effort: null } || (request.Tier is not null && EnumText.Parse<ComputeModelTier>(request.Tier) is null)
+                || request.Effort is not (null or "low" or "medium" or "high")
                 ? Results.BadRequest(new { error = "Which model (default or strong), and how hard to think (low, medium or high), please." })
-            : Results.Ok(new { ok = true, changed = router.Pin(kind, tier, request.Effort) }));
+            : Results.Ok(new { ok = true, changed = router.Pin(kind, EnumText.Parse<ComputeModelTier>(request.Tier), request.Effort) }));
 
         // Back to what Delta works out from how those answers go.
         api.MapDelete("/routing/rules/{kind}", (string kind, ComputeRouter router) =>
@@ -156,5 +158,8 @@ public enum CurationState
     Waiting,
     Kept,
     TurnedDown,
+
+    /// <summary>Kept, and deleted since: the ones it took the place of can come back.</summary>
+    Removed,
     Expired,
 }

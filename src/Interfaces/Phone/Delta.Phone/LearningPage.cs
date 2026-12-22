@@ -123,6 +123,17 @@ public sealed class LearningPage : ContentPage
         {
             _tidying.Children.Add(TripUi.Note(quiet));
         }
+        foreach (var next in LearningForm.Nexts(found.Found))
+        {
+            _tidying.Children.Add(TripUi.Note(next));
+        }
+        foreach (var place in found.Found)
+        {
+            if ((string?)place.Item["failed"] is { Length: > 0 } failed)
+            {
+                _tidying.Children.Add(TripUi.Note($"{ActionForm.PlaceName(place.Place)}: {failed}"));
+            }
+        }
         foreach (var place in found.Found)
         {
             var name = ActionForm.PlaceName(place.Place);
@@ -191,12 +202,17 @@ public sealed class LearningPage : ContentPage
         var routing = _routing!;
         Say(_kinds, (bool?)routing["strongerApplies"] == true ? $"Delta answers with {(string?)routing["model"]}. The stronger model is {(string?)routing["stronger"]}."
             : $"Delta answers with {(string?)routing["model"]}, and there's no stronger one it steps up to from there.");
+        var effort = (bool?)routing["effortApplies"] != false;
+        if (!effort)
+        {
+            _kinds.Children.Add(TripUi.Note("It's a model of your own, which can't be told how hard to think. What you chose for the others is kept for when you go back to one."));
+        }
         var shown = LearningForm.Asked(routing, _allKinds);
         foreach (var kind in shown)
         {
             var stack = new VerticalStackLayout
             {
-                Spacing = 4, Children = { DeltaTheme.Body(LearningForm.KindTitle((string?)kind["kind"])), DeltaTheme.Secondary(LearningForm.Says(kind)) },
+                Spacing = 4, Children = { DeltaTheme.Body(LearningForm.KindTitle((string?)kind["kind"])), DeltaTheme.Secondary(LearningForm.Says(kind, effort)) },
             };
             if (LearningForm.Whose(kind) is { } whose)
             {
@@ -226,23 +242,27 @@ public sealed class LearningPage : ContentPage
         var (name, effort, tier) = ((string?)kind["kind"] ?? "", (string?)kind["effort"] ?? "low", (string?)kind["tier"] ?? "default");
         var stack = new VerticalStackLayout { Spacing = 10, Children = { DeltaSheet.Title(LearningForm.KindTitle(name)), DeltaTheme.Secondary(ActionForm.Capital((string?)kind["covers"] ?? "")) } };
 
-        View Option(string title, bool on, string newEffort, string newTier) => DeltaTheme.Row(on ? Icons.Check : Icons.Open, title, null, null, async () =>
+        // Only what's chosen is sent: the rest stays as it is by then.
+        View Option(string title, bool on, string field, string value) => DeltaTheme.Row(on ? Icons.Check : Icons.Open, title, null, null, async () =>
         {
             close();
-            await ChangeAsync(() => _delta.RoutingAsync(HttpMethod.Put, $"/rules/{name}", new JsonObject { ["tier"] = newTier, ["effort"] = newEffort }));
+            await ChangeAsync(() => _delta.RoutingAsync(HttpMethod.Put, $"/rules/{name}", new JsonObject { [field] = value }));
         });
 
-        stack.Children.Add(DeltaTheme.SectionLabel("How hard to think"));
-        foreach (var (key, title) in LearningForm.Efforts)
+        if ((bool?)_routing?["effortApplies"] != false)
         {
-            stack.Children.Add(Option(title, key == effort, key, tier));
+            stack.Children.Add(DeltaTheme.SectionLabel("How hard to think"));
+            foreach (var (key, title) in LearningForm.Efforts)
+            {
+                stack.Children.Add(Option(title, key == effort, "effort", key));
+            }
         }
         if ((bool?)_routing?["strongerApplies"] == true || tier == "strong")
         {
             stack.Children.Add(DeltaTheme.SectionLabel("Which model answers"));
             foreach (var (key, title) in LearningForm.Models)
             {
-                stack.Children.Add(Option(title, key == tier, effort, key));
+                stack.Children.Add(Option(title, key == tier, "tier", key));
             }
         }
         if ((bool?)kind["pinned"] == true)
@@ -357,9 +377,9 @@ public sealed class TidyingPage : ContentPage
             }
             var state = (string?)item["state"];
             stack.Children.Add(DeltaTheme.Chip(LearningForm.State(state), DeltaTheme.ChipFill, DeltaTheme.ChipInk));
-            if (state == "setAside")
+            if ((bool?)item["back"] == true)
             {
-                stack.Children.Add(DeltaTheme.SheetButton(Icons.Undo, "Bring back", false, async () =>
+                stack.Children.Add(DeltaTheme.SheetButton(Icons.Undo, state == "removed" ? "Bring back the old ones" : "Bring back", false, async () =>
                 {
                     await GoalUi.TryAsync("Couldn't bring it back", () => _delta.ActionAsync(_run.Place, HttpMethod.Post, $"{Path}/restore",
                         new JsonObject { ["kind"] = (string?)item["kind"], ["id"] = (long?)item["id"] }));
@@ -384,6 +404,8 @@ public sealed class LearningLogPage : ContentPage
     private readonly View _more;
     private IReadOnlyList<string> _places = [];
     private LearningLog? _log;
+    private Label? _lost;
+    private int _starting;
 
     public LearningLogPage(DeltaClient delta)
     {
@@ -407,6 +429,8 @@ public sealed class LearningLogPage : ContentPage
 
     private async Task StartAsync()
     {
+        var mine = ++_starting;
+        _log = null;
         _list.Children.Clear();
         _list.Children.Add(new LoadingView());
         _more.IsVisible = false;
@@ -416,30 +440,28 @@ public sealed class LearningLogPage : ContentPage
         }
         catch (Exception ex)
         {
+            if (mine != _starting)
+            {
+                return;
+            }
             _list.Children.Clear();
             _list.Children.Add(TripUi.Note(DeltaClient.IsUnreachable(ex, default) ? "Delta can't be reached. This shows when it's back." : $"Couldn't load it: {ex.Message}"));
             return;
         }
+        if (mine != _starting)
+        {
+            return;  // another kind was chosen meanwhile
+        }
         var kind = _kind.SelectedIndex > 0 ? $"&kind={LearningForm.Kinds[_kind.SelectedIndex - 1].Key}" : "";
         _log = new LearningLog(_places, async (place, before) =>
-        {
-            try
-            {
-                return GoalForm.Items((await _delta.ActionAsync(place, HttpMethod.Get, $"/learning/log?take=20{kind}{(before is { } id ? $"&before={id}" : "")}"))["entries"]);
-            }
-            catch (Exception) when (place.Length > 0)
-            {
-                return [];  // out of touch: the rest is shown
-            }
-        });
+            GoalForm.Items((await _delta.ActionAsync(place, HttpMethod.Get, $"/learning/log?take=20{kind}{(before is { } id ? $"&before={id}" : "")}"))["entries"]));
         await ShowAsync();
     }
 
     private async Task ShowAsync()
     {
         var log = _log!;
-        List<Placed> next = [];
-        var ok = await GoalUi.TryAsync("Couldn't load it", async () => next = await log.NextAsync());
+        var next = await log.NextAsync();
         if (log != _log)
         {
             return;  // another kind was chosen meanwhile
@@ -456,7 +478,17 @@ public sealed class LearningLogPage : ContentPage
                 Spacing = 4, Children = { DeltaTheme.Body(title), DeltaTheme.Secondary(sub), DeltaTheme.Chip(signal, DeltaTheme.ChipFill, DeltaTheme.ChipInk) },
             }));
         }
-        if (ok && _list.Children.Count == 0)
+        if (_lost is not null)
+        {
+            _list.Children.Remove(_lost);
+            _lost = null;
+        }
+        if (log.Lost.Count > 0)
+        {
+            _lost = TripUi.Note($"{string.Join(", ", log.Lost.Select(ActionForm.PlaceName))} didn't answer, so what's there is missing. Show earlier tries again.");
+            _list.Children.Add(_lost);
+        }
+        if (_list.Children.Count == 0)
         {
             _list.Children.Add(TripUi.Note("Nothing yet."));
         }
