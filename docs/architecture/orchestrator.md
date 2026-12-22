@@ -409,6 +409,12 @@ The rules above are kept by code, not by care:
   (`localModelsDown`: address, since when); Delta checks its own the same
   way. Each shows on Today and in Settings → Check, naming the address and
   since when. Nothing is checked when no local model is set.
+- A workspace's model calls go as `usage` records, one a day for the last 400
+  days (`UsageProjector`): by hour, engine, model and effort, and by job, with
+  the tokens and the cost. Numbers and code words only, so a Sealed
+  workspace's fits too: a job goes without which desk it was, and a model's
+  name as a code word (`ministral-3:3b` is `ministral-3-3b`). Delta adds them
+  to its own for the Usage page.
 - Location, presence and the phone's state are Delta's. Workspaces get the
   parts they may receive.
 
@@ -638,7 +644,7 @@ width; on a phone the sidebar becomes a row across the top.
   ([data.md](data.md), "Facts: typed models").
 - **Delta:**
   - its model, key and budgets;
-  - usage today;
+  - usage today (every day, by workspace and model, is on the Usage page);
   - briefs and quiet hours (what may buzz you);
   - checks across workspaces;
   - Advanced: the embedding model.

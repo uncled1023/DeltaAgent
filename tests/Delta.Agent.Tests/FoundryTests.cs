@@ -20,6 +20,7 @@ public sealed class FoundryTests : IDisposable
 
     public void Dispose()
     {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (Directory.Exists(_dir))
         {
             Directory.Delete(_dir, true);
@@ -128,13 +129,19 @@ public sealed class FoundryTests : IDisposable
         // Current Claude models refuse a forced tool: an agent that looked things up to the last round got an error instead of an answer.
         var azure = new Azure { LooksUp = true };
         var source = new Lookup();
+        var usage = new Store(new DeltaOptions { DataDirectory = _dir, Engine = true });
         var model = new ClaudeWorkspaceModel(ClaudeAccess.Foundry(Access, Key, azure), "claude-sonnet-5-5", "claude-haiku-5-5",
-            () => new Clearance("work's model", ModelGate.WorkspaceIn.Append("work")), NullLogger.Instance);
+            () => new Clearance("work's model", ModelGate.WorkspaceIn.Append("work")), NullLogger.Instance, usage: usage);
         var draft = await model.AnswerAsync(Prompt.Of(Label.Of("work"), "system"), Prompt.Of(Label.Of("work"), "question"), [source], CancellationToken.None);
         Assert.Equal("Done", draft.ForYou?.Title);
         Assert.Equal(7, source.Ran);
         Assert.All(azure.Bodies, b => Assert.Null(b["tool_choice"]));
         Assert.Single(azure.Bodies.Select(b => b["tools"]!.ToJsonString()).Distinct());
+        // Every one of its calls is counted, and none against the background budget.
+        var counted = Assert.Single(usage.JobUsageSince(2));
+        Assert.Equal((Store.Jobs.WorkspaceAnswer, ModelEngine.Claude, "claude-sonnet-5-5", (long)azure.Bodies.Count),
+            (counted.Job, counted.Engine, counted.Model, counted.Requests));
+        Assert.Equal(0, usage.TokensUsed(DateOnly.FromDateTime(DateTime.Now), UsageKind.Background));
     }
 
     /// <summary>Claude Code's settings in a folder of this test: Windows' environment, its own settings.json, and a company's.</summary>

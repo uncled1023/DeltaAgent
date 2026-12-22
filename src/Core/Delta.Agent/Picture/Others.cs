@@ -323,6 +323,13 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
         [.. picture.RecordsFromOthers(RecordKinds.Health, owners.Self).Where(r => r.Id.Local == HealthProjector.Local)
             .OrderBy(r => r.Id.Owner, StringComparer.Ordinal).Select(r => (r.Id.Owner, r.Structure))];
 
+    /// <summary>The other workspaces' model calls from one day through another (their <see cref="UsageProjector"/> records).</summary>
+    public List<UsageRow> Usage(DateOnly from, DateOnly to) =>
+        [.. picture.RecordsFromOthers(RecordKinds.Usage, owners.Self).SelectMany(r => UsageProjector.Read(r, from, to))];
+
+    /// <summary>The workspaces whose usage has reached Delta (one on an older version sends none).</summary>
+    public List<string> UsageFrom() => [.. picture.RecordsFromOthers(RecordKinds.Usage, owners.Self).Select(r => r.Owner).Distinct().Order(StringComparer.Ordinal)];
+
     /// <summary>
     /// Projected personal wellness/readiness records from Open workspaces (<see cref="WellnessProjector"/>), formatted for
     /// briefs and chat when running on the Hub (where local <see cref="HealthStore"/> has no engine data).

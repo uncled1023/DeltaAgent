@@ -218,7 +218,8 @@ public sealed class WorkspaceEngineTests : IDisposable
         Assert.Contains(provider.GetServices<Delta.Agent.Picture.IProjector>(), p => p is Delta.Agent.Picture.PatternProjector);
         Assert.Contains(provider.GetServices<Delta.Agent.Picture.IProjector>(), p => p is Delta.Agent.Picture.ActionProjector);
         Assert.Contains(provider.GetServices<Delta.Agent.Picture.IProjector>(), p => p is Delta.Agent.Picture.WellnessProjector);
-        Assert.Equal(17, provider.GetServices<Delta.Agent.Picture.IProjector>().Count());
+        Assert.Contains(provider.GetServices<Delta.Agent.Picture.IProjector>(), p => p is Delta.Agent.Picture.UsageProjector);
+        Assert.Equal(18, provider.GetServices<Delta.Agent.Picture.IProjector>().Count());
         var loops = provider.GetRequiredService<Loops>();
         var id = loops.Add(Loops.Mine, LoopSource.Email, "board", "Pat", "pat@board.org", "Send the minutes", null, DateTimeOffset.Now, "m1@board.org")!.Value;
         var applier = provider.GetRequiredService<Delta.Agent.Picture.CommandApplier>();

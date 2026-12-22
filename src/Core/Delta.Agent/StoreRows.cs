@@ -86,14 +86,40 @@ public sealed class UsageByKind : UsageCount
     public UsageKind Kind { get; set; }
 }
 
-/// <summary>A day's calls for one job on one model, local ones too (they count toward no budget): for the breakdown.</summary>
-[PrimaryKey(nameof(Day), nameof(Job), nameof(Model))]
+/// <summary>
+/// An hour's calls for one job on one model at one effort, local ones too (they count toward no budget): for the breakdown
+/// (<see cref="UsageReport"/>).
+/// </summary>
+[PrimaryKey(nameof(Day), nameof(Hour), nameof(Job), nameof(Engine), nameof(Model), nameof(Effort))]
 public sealed class UsageByJob : UsageCount
 {
+    /// <summary>The <see cref="Hour"/> of what was counted before hours were kept: only its day is known.</summary>
+    public const int NoHour = -1;
+
+    /// <summary>The hour of the day it was in (0 to 23), or <see cref="NoHour"/>.</summary>
+    public int Hour { get; set; } = NoHour;
+
+    public ModelEngine Engine { get; set; }
+
+    public CallEffort Effort { get; set; }
+
     /// <summary>What the calls were for (<see cref="Store.Jobs"/>).</summary>
     public required string Job { get; set; }
 
     public required string Model { get; set; }
 
     public long ElapsedMs { get; set; }
+
+    /// <summary>Web searches Claude made, which are billed each.</summary>
+    public long Searches { get; set; }
+
+    /// <summary>
+    /// What the calls cost, in billionths of a dollar, each priced as it was made (<see cref="ModelPrices"/>: a long prompt can
+    /// cost more, which the totals can't show). Null when they weren't: counted before costs were, or a model with no known price.
+    /// </summary>
+    public long? CostNanos { get; set; }
+
+    /// <summary>The cost, worked out from the totals when the calls weren't priced; null when there's no price for the model.</summary>
+    public long? Cost => CostNanos ?? ModelPrices.Of(Engine, Model, InputTokens, OutputTokens, CacheReadTokens, CacheWriteTokens, Searches,
+        together: true);
 }

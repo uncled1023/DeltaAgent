@@ -616,7 +616,7 @@ public sealed class GuestTests : IDisposable
         var agent = Agent(model, new FakeTools(Labelled.Code("")));
         var store = new Store(_options);
         var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_clock.Now, TimeZoneInfo.FindSystemTimeZoneById(_options.You.TimeZone)).DateTime);
-        store.AddUsage(day, _options.GuestDailyTokenBudget, 0, 0, 0, UsageKind.Guest, Store.Jobs.Guest, "m", 1);
+        store.AddUsage(day.ToDateTime(TimeOnly.MinValue), new ModelCall(Store.Jobs.Guest, ModelEngine.Claude, "m", CallEffort.Low, _options.GuestDailyTokenBudget, 0, 0, 0, 0, 1), UsageKind.Guest);
         var result = await agent.AnswerAsync(Guest("Tell me a story"), Nothing, CancellationToken.None);
         Assert.Contains("tomorrow", result.Reply);
         Assert.Empty(model.Sent);

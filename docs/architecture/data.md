@@ -621,8 +621,8 @@ a test of that mapping against its old schema (`tests/Delta.Agent.Tests/OldSchem
   without `history_imported`); the marker itself isn't kept
 - [x] Usage and episodes (every process's own): `Store`. Each exchange
   (`Episode`) keeps the tools it used as a list; the day's usage, all kinds
-  (`UsageDay`), by budget (`UsageByKind`, with `UsageKind`) and by job and
-  model (`UsageByJob`), is keyed by the day as a date
+  (`UsageDay`), by budget (`UsageByKind`, with `UsageKind`) and by hour, job,
+  engine, model and effort (`UsageByJob`), is keyed by the day as a date
 - [x] Notifications and the outcome log (every process's own): `Outbox`,
   `Feedback`. A notification's kind is a value (`NotificationKind`), its
   items, buttons and what it's about are lists (`StoredNotification`); a

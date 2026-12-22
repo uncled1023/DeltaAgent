@@ -751,9 +751,10 @@ public sealed class Sync
     {
         var model = Str(d, "model") ?? "unknown";
         var tz = TimeZoneInfo.FindSystemTimeZoneById(_options.You.TimeZone);
-        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, tz).DateTime);
-        _store.AddUsage(day, Long(d, "input"), Long(d, "output"), Long(d, "cacheRead"), Long(d, "cacheWrite"), UsageKind.Chat,
-            Store.Jobs.Phone, model, Long(d, "elapsedMs"));
+        // An app from before efforts were kept says none: that's not knowing, not the default.
+        var effort = d.ContainsKey("effort") ? ModelCall.EffortOf(Str(d, "effort")) : CallEffort.Unknown;
+        _store.AddUsage(TimeZoneInfo.ConvertTime(at, tz).DateTime, new ModelCall(Store.Jobs.Phone, ModelEngine.Claude, model, effort,
+            Long(d, "input"), Long(d, "output"), Long(d, "cacheRead"), Long(d, "cacheWrite"), Long(d, "searches"), Long(d, "elapsedMs")), UsageKind.Chat);
         return new SyncResult(op.Id, SyncStatus.Applied);
     }
 

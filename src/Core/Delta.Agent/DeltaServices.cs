@@ -44,6 +44,7 @@ public static class DeltaServices
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.InsightProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.PersonProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.HealthProjector>();
+        services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.UsageProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.PatternProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.ActionProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.WellnessProjector>();

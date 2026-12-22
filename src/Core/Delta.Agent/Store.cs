@@ -11,53 +11,61 @@ public sealed class Store(DeltaOptions options)
 {
     private readonly Lock _gate = new();
 
-    /// <summary>A Claude call: counts toward the day's totals, its kind's budget, and its job's row.</summary>
-    /// <param name="kind">Each kind has its own daily budget.</param>
-    /// <param name="job">What the call was for (see <see cref="Jobs"/>), so usage can be broken down.</param>
-    public void AddUsage(DateOnly day, long input, long output, long cacheRead, long cacheWrite, UsageKind kind, string job, string model,
-        long elapsedMs)
-    {
-        lock (_gate)
-        {
-            using var db = LocalDb.Open(options);
-            Job(db, day, job, model, input, output, cacheRead, cacheWrite, elapsedMs);
-            (db.UsageDays.Find(day) ?? db.UsageDays.Add(new UsageDay { Day = day }).Entity).Add(input, output, cacheRead, cacheWrite);
-            (db.UsageByKind.Find(day, kind) ?? db.UsageByKind.Add(new UsageByKind { Day = day, Kind = kind }).Entity).Add(input, output, cacheRead, cacheWrite);
-            db.SaveChanges();
-        }
-    }
-
     /// <summary>
-    /// Per-job row only. Local (Ollama) calls go here alone: they cost no credit, so they never count
-    /// toward a budget, but their volume and speed are kept for comparison.
+    /// A model call: its hour's row, with what it cost. A Claude one counts toward the day's totals too, and toward
+    /// <paramref name="budget"/>'s when it has one. A local one costs no credit, so it never counts toward a budget.
     /// </summary>
-    public void AddJobUsage(DateOnly day, string job, string model, long input, long output, long cacheRead, long cacheWrite, long elapsedMs)
+    /// <param name="at">When, on the user's clock: its day is the one the budgets go by.</param>
+    /// <param name="budget">Each kind has its own daily budget; null for a call no budget covers.</param>
+    public void AddUsage(DateTime at, ModelCall call, UsageKind? budget = null)
     {
+        var day = DateOnly.FromDateTime(at);
         lock (_gate)
         {
             using var db = LocalDb.Open(options);
-            Job(db, day, job, model, input, output, cacheRead, cacheWrite, elapsedMs);
+            var row = db.UsageByJob.Find(day, at.Hour, call.Job, call.Engine, call.Model, call.Effort)
+                ?? db.UsageByJob.Add(new UsageByJob
+                {
+                    Day = day, Hour = at.Hour, Job = call.Job, Engine = call.Engine, Model = call.Model, Effort = call.Effort, CostNanos = 0,
+                }).Entity;
+            // Priced before the call is added: what the row has so far, whether or not its calls were.
+            row.CostNanos = row.Cost + call.Cost;
+            row.Add(call.Input, call.Output, call.CacheRead, call.CacheWrite);
+            row.Searches += call.Searches;
+            row.ElapsedMs += call.ElapsedMs;
+            if (call.Engine == ModelEngine.Claude)
+            {
+                (db.UsageDays.Find(day) ?? db.UsageDays.Add(new UsageDay { Day = day }).Entity).Add(call.Input, call.Output, call.CacheRead, call.CacheWrite);
+                if (budget is { } kind)
+                {
+                    (db.UsageByKind.Find(day, kind) ?? db.UsageByKind.Add(new UsageByKind { Day = day, Kind = kind }).Entity)
+                        .Add(call.Input, call.Output, call.CacheRead, call.CacheWrite);
+                }
+            }
             db.SaveChanges();
         }
     }
 
-    private static void Job(LocalDb db, DateOnly day, string job, string model, long input, long output, long cacheRead, long cacheWrite, long elapsedMs)
+    /// <summary>Every row from one day through another.</summary>
+    public List<UsageByJob> Usage(DateOnly from, DateOnly to)
     {
-        var row = db.UsageByJob.Find(day, job, model) ?? db.UsageByJob.Add(new UsageByJob { Day = day, Job = job, Model = model }).Entity;
-        row.Add(input, output, cacheRead, cacheWrite);
-        row.ElapsedMs += elapsedMs;
+        using var db = LocalDb.Open(options);
+        return [.. db.UsageByJob.AsNoTracking().Where(u => u.Day >= from && u.Day <= to)];
     }
 
-    /// <summary>Per-job usage for the last <paramref name="days"/> days (today included), newest first, biggest first.</summary>
+    /// <summary>Per-job usage for the last <paramref name="days"/> days (today included), a day's together: newest first, biggest first.</summary>
     public List<UsageByJob> JobUsageSince(int days)
     {
-        var since = DateOnly.FromDateTime(DateTime.Today.AddDays(1 - Math.Max(1, days)));
-        using var db = LocalDb.Open(options);
-        return [.. db.UsageByJob.AsNoTracking().Where(u => u.Day >= since).AsEnumerable()
-            .OrderByDescending(u => u.Day).ThenByDescending(u => u.Counted)];
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return [.. Usage(today.AddDays(1 - Math.Max(1, days)), DateOnly.MaxValue).GroupBy(u => (u.Day, u.Job, u.Engine, u.Model)).Select(g => new UsageByJob
+        {
+            Day = g.Key.Day, Job = g.Key.Job, Engine = g.Key.Engine, Model = g.Key.Model, Requests = g.Sum(u => u.Requests),
+            InputTokens = g.Sum(u => u.InputTokens), OutputTokens = g.Sum(u => u.OutputTokens), CacheReadTokens = g.Sum(u => u.CacheReadTokens),
+            CacheWriteTokens = g.Sum(u => u.CacheWriteTokens), ElapsedMs = g.Sum(u => u.ElapsedMs), Searches = g.Sum(u => u.Searches),
+        }).OrderByDescending(u => u.Day).ThenByDescending(u => u.Counted)];
     }
 
-    /// <summary>Job names for <see cref="AddUsage"/> / <see cref="AddJobUsage"/>.</summary>
+    /// <summary>Job names for <see cref="AddUsage"/>.</summary>
     public static class Jobs
     {
         public const string Chat = "chat";
@@ -117,6 +125,12 @@ public sealed class Store(DeltaOptions options)
         public const string Phone = "phone";
         /// <summary>Cleaning a question before it goes to a workspace, to what that workspace may receive (<see cref="Delta.Workspaces.WorkspaceIngress"/>).</summary>
         public const string WorkspaceIngress = "workspace-ingress";
+        /// <summary>A workspace's own agent answering what Delta asked it.</summary>
+        public const string WorkspaceAnswer = "workspace-answer";
+        /// <summary>Cleaning a workspace's answer before it goes to Delta.</summary>
+        public const string WorkspaceCleaner = "workspace-cleaner";
+        /// <summary>Turning text into vectors for search, on the local embedding model (<see cref="MemoryIndex"/>).</summary>
+        public const string Embeddings = "embeddings";
     }
 
     /// <summary>Tokens of that kind counted against its budget that day (cache reads count at a tenth).</summary>

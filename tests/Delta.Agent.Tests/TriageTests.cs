@@ -27,7 +27,7 @@ public sealed class TriageTests : IDisposable
         _loops = new Loops(_options, NullLogger<Loops>.Instance);
         _feedback = new Feedback(_options, NullLogger<Feedback>.Instance);
         _insights = new Insights(_options, _feedback);
-        var index = new MemoryIndex(new NoHttp(), new ThreadStore(_options), _options, NullLogger<MemoryIndex>.Instance);
+        var index = new MemoryIndex(new NoHttp(), new ThreadStore(_options), _options, new Store(_options), NullLogger<MemoryIndex>.Instance);
         var corrections = new Corrections(_options, _loops, index, _feedback, NullLogger<Corrections>.Instance);
         _later = new Later(_options);
         _outbox = new Outbox(_options);

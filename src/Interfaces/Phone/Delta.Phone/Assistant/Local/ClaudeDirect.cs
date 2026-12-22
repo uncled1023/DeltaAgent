@@ -138,7 +138,8 @@ public sealed class ClaudeDirect(LocalTools tools, IDeltaChanges changes, Func<J
             {
                 ["model"] = model, ["input"] = usage.InputTokens, ["output"] = usage.OutputTokens,
                 ["cacheRead"] = usage.CacheReadInputTokens ?? 0, ["cacheWrite"] = usage.CacheCreationInputTokens ?? 0,
-                ["elapsedMs"] = started.ElapsedMilliseconds,
+                ["elapsedMs"] = started.ElapsedMilliseconds, ["searches"] = usage.ServerToolUse?.WebSearchRequests ?? 0,
+                ["effort"] = parameters.OutputConfig is null ? "" : ClaudeDirectSettings.Effort,
             }, ct);
 
             // Cut off at the token cap (thinking used it all, or a tool call is half written): asked again once with more room.

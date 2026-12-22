@@ -181,7 +181,7 @@ public sealed class Phase1LearningTests : IDisposable
         var gate = new ModelGate(opts, Owners.For(opts), [], NullLogger<ModelGate>.Instance);
         var quarantine = new Quarantine(opts, new DummyHttp(), new ModelSelection(opts, new Secrets(opts), new DummyHttp(), NullLogger<ModelSelection>.Instance), store, gate, NullLogger<Quarantine>.Instance);
 
-        store.AddUsage(DateOnly.FromDateTime(DateTime.Now), 800_000, 0, 0, 0, UsageKind.Background, Store.Jobs.EmailTriage, "haiku", 10);
+        store.AddUsage(DateTime.Now, new ModelCall(Store.Jobs.EmailTriage, ModelEngine.Claude, "haiku", CallEffort.Default, 800_000, 0, 0, 0, 0, 10), UsageKind.Background);
 
         Assert.True(quarantine.OverBudgetFor(BackgroundPriority.Learning));  // 800k >= 750k learning cap
         Assert.False(quarantine.OverBudgetFor(BackgroundPriority.Live));     // 800k < 1M live cap
@@ -263,7 +263,7 @@ public sealed class Phase1LearningTests : IDisposable
         var secrets = new Secrets(_options);
         var gate = new ModelGate(_options, Owners.For(_options), [], NullLogger<ModelGate>.Instance);
         var quarantine = new Quarantine(_options, new DummyHttp(), new ModelSelection(_options, secrets, new DummyHttp(), NullLogger<ModelSelection>.Instance), store, gate, NullLogger<Quarantine>.Instance);
-        var index = new MemoryIndex(new DummyHttp(), _thread, _options, NullLogger<MemoryIndex>.Instance);
+        var index = new MemoryIndex(new DummyHttp(), _thread, _options, store, NullLogger<MemoryIndex>.Instance);
         var corrections = new Corrections(_options, loops, index, _feedback, NullLogger<Corrections>.Instance);
         var insights = new Insights(_options, _feedback);
         var notices = new MailNotices(_options, null!, quarantine, NullLogger<MailNotices>.Instance);

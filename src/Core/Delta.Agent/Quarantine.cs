@@ -121,13 +121,9 @@ public sealed class Quarantine(DeltaOptions options, IHttpClientFactory httpFact
         }, ct);
         response.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-        store.AddJobUsage(Today, job, model, OllamaCount(doc.RootElement, "prompt_eval_count"), OllamaCount(doc.RootElement, "eval_count"),
-            0, 0, started.ElapsedMilliseconds);
+        store.AddUsage(DateTime.Now, ModelCall.Ollama(job, model, doc.RootElement, started.ElapsedMilliseconds));
         return JsonDocument.Parse(doc.RootElement.GetProperty("message").GetProperty("content").GetString() ?? "{}");
     }
-
-    public static long OllamaCount(JsonElement root, string name) =>
-        root.TryGetProperty(name, out var v) && v.TryGetInt64(out var n) ? n : 0;
 
     private async Task<JsonDocument> ClaudeAsync(string job, string system, string user, object schemaObject, string model, CancellationToken ct,
         IReadOnlyList<(string Base64, string MediaType)>? images = null, int maxTokens = 8000)
@@ -179,9 +175,7 @@ public sealed class Quarantine(DeltaOptions options, IHttpClientFactory httpFact
                 },
             },
         }, ct);
-        store.AddUsage(Today, response.Usage.InputTokens, response.Usage.OutputTokens,
-            response.Usage.CacheReadInputTokens ?? 0, response.Usage.CacheCreationInputTokens ?? 0, UsageKind.Background,
-            job, model, started.ElapsedMilliseconds);
+        store.AddUsage(DateTime.Now, ModelCall.Claude(job, model, CallEffort.Default, response.Usage, started.ElapsedMilliseconds), UsageKind.Background);
         var text = string.Concat(response.Content.Select(b => b.Value).OfType<Anthropic.Models.Messages.TextBlock>().Select(t => t.Text));
         try
         {

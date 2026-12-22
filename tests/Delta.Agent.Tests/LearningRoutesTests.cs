@@ -312,7 +312,7 @@ public sealed class LearningRoutesTests : IAsyncLifetime
     {
         var budget = (await Send(HttpMethod.Get, "/api/learning/curation"))["budget"]!;
         Assert.Equal((0, 750, 1000), ((int)budget["used"]!, (int)budget["learning"]!, (int)budget["all"]!));
-        _store.AddUsage(DateOnly.FromDateTime(DateTime.Now), 800, 0, 0, 0, UsageKind.Background, Store.Jobs.Reflection, Fast.Model, 10);
+        _store.AddUsage(DateTime.Now, new ModelCall(Store.Jobs.Reflection, ModelEngine.Claude, Fast.Model, CallEffort.Default, 800, 0, 0, 0, 0, 10), UsageKind.Background);
         using var response = await _http.PostAsync("/api/learning/curation/run", null);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Contains("paused until midnight", await response.Content.ReadAsStringAsync());

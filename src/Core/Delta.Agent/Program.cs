@@ -1166,11 +1166,21 @@ api.MapGet("/usage", (int? days, Store store, Quarantine quarantine, Delta.Agent
             {
                 r.Job, r.Model, r.Requests, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWriteTokens,
                 // What the budget counts (cache reads at a tenth); 0 for local models.
-                budgetTokens = r.Model.StartsWith("claude", StringComparison.OrdinalIgnoreCase) ? r.Counted : 0,
+                budgetTokens = r.Engine == ModelEngine.Claude ? r.Counted : 0,
                 avgMs = r.Requests > 0 ? r.ElapsedMs / r.Requests : 0,
             }),
         }),
     });
+});
+
+// The Usage page: every model call Delta and each workspace made from one day through another, by hour, day or month.
+api.MapGet("/usage/report", (string? from, string? to, string? by, Store store, Delta.Agent.Picture.Others others, DeltaOptions options) =>
+{
+    var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.Now, TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone)).DateTime);
+    return UsageReport.Ask(from, to, by, today, out var problem) is { } asked
+        ? Results.Ok(UsageReport.Make(asked, today, store.Usage(asked.From, asked.To), others.Usage(asked.From, asked.To),
+            others.Health().Select(h => h.Workspace), others.UsageFrom()))
+        : Results.BadRequest(new { error = problem });
 });
 
 // ---- Settings → Delta: budgets, the caps and quiet hours, the embedding model, checks across workspaces, attention ----

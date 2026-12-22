@@ -30,7 +30,7 @@ public sealed class CorrectionsTests : IDisposable
         _loops = new Loops(_options, NullLogger<Loops>.Instance);
         _feedback = new Feedback(_options, NullLogger<Feedback>.Instance);
         var thread = new ThreadStore(_options);
-        var index = new MemoryIndex(new NoHttp(), thread, _options, NullLogger<MemoryIndex>.Instance);
+        var index = new MemoryIndex(new NoHttp(), thread, _options, new Store(_options), NullLogger<MemoryIndex>.Instance);
         _corrections = new Corrections(_options, _loops, index, _feedback, NullLogger<Corrections>.Instance);
     }
 

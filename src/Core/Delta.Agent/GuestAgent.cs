@@ -74,7 +74,7 @@ public sealed class GuestAgent(ModelSelection models, IGuestTools tools, Store s
             }
             var asked = Quarantine.Clip(request.Text, MaxQuestionChars);
             var said = _talks.TryGetValue(request.Conversation, out var talk) ? talk.Said : [];
-            var (reply, used) = await AskAsync(asked, said, request, now, day, onEvent, ct);
+            var (reply, used) = await AskAsync(asked, said, request, now, onEvent, ct);
             _talks[request.Conversation] = new Talk(_time.GetUtcNow(), [.. said.Append((asked, reply)).TakeLast(MaxExchanges)]);
             // Not what was said: a guest's words aren't kept.
             log.LogInformation("[guest] answered at {Area} with {Tools} ({Ms} ms)", Quarantine.Clip(request.Area, 60) is { Length: > 0 } a ? a : "a shared device",
@@ -88,7 +88,7 @@ public sealed class GuestAgent(ModelSelection models, IGuestTools tools, Store s
     }
 
     private async Task<(string Reply, List<string> Used)> AskAsync(string asked, IReadOnlyList<(string Asked, string Answer)> said,
-        TurnRequest request, DateTimeOffset now, DateOnly day, Func<string, string, Task> onEvent, CancellationToken ct)
+        TurnRequest request, DateTimeOffset now, Func<string, string, Task> onEvent, CancellationToken ct)
     {
         var model = models.Current;  // fixed for this request even if switched meanwhile
         var client = models.Client;
@@ -132,15 +132,9 @@ public sealed class GuestAgent(ModelSelection models, IGuestTools tools, Store s
             var started = Stopwatch.StartNew();
             var response = await client.Messages.Create(parameters, ct);
             var usage = response.Usage;
-            if (web)
-            {
-                store.AddUsage(day, usage.InputTokens, usage.OutputTokens, usage.CacheReadInputTokens ?? 0, usage.CacheCreationInputTokens ?? 0,
-                    UsageKind.Guest, Store.Jobs.Guest, model.Model, started.ElapsedMilliseconds);
-            }
-            else
-            {
-                store.AddJobUsage(day, Store.Jobs.Guest, model.Model, usage.InputTokens, usage.OutputTokens, 0, 0, started.ElapsedMilliseconds);
-            }
+            store.AddUsage(now.DateTime, web
+                ? ModelCall.Claude(Store.Jobs.Guest, model.Model, CallEffort.Low, usage, started.ElapsedMilliseconds)
+                : ModelCall.Local(Store.Jobs.Guest, model.Model, usage.InputTokens, usage.OutputTokens, started.ElapsedMilliseconds), UsageKind.Guest);
             var cut = response.StopReason == "max_tokens";
             var words = new List<string>();
             var back = new List<ContentBlockParam>();

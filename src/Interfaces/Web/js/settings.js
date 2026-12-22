@@ -4,6 +4,7 @@
 import { api, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, when, words, day, placeholder, breadcrumb, SignedOut } from './ui.js';
 import * as seal from './seal.js';
 import { cardsNode } from './chat.js';
+import { jobName } from './usage-numbers.js';
 
 let els, context, models = [], codeTimer = 0, gmPoll = 0, shownWorkspace = null;
 // Where the page is (for the settings sidebar), the tab a workspace shows, and the sidebar's workspaces and check count.
@@ -1736,8 +1737,6 @@ async function loadBriefs() {
   els.evening.value = times.evening;
 }
 
-const JOB_NAMES ={ chat: 'Chat', mail: 'Email', texts: 'Texts', briefs: 'Briefs', topics: 'Memories', bookings: 'Bookings' };
-
 async function loadUsage() {
   const usage = await api('GET', '/usage?days=1');
   const todayRow = usage.days[0];
@@ -1748,7 +1747,7 @@ async function loadUsage() {
   else for (const j of todayRow.jobs) {
     const tokens = j.inputTokens + j.outputTokens;
     const sub = `${j.model} · ${j.requests} request${j.requests === 1 ? '' : 's'} · ${(j.avgMs / 1000).toFixed(1)} s each`;
-    rows.push(row('bolt', JOB_NAMES[j.job] ?? j.job, sub, pill(`${tokens.toLocaleString()} tokens`, j.budgetTokens > 0 ? 'off' : 'ok')));
+    rows.push(row('bolt', jobName(j.job), sub, pill(`${tokens.toLocaleString()} tokens`, j.budgetTokens > 0 ? 'off' : 'ok')));
   }
   // Each workspace reads on its own key, with its own budget.
   if (usage.workspaces?.length) {
@@ -1759,5 +1758,6 @@ async function loadUsage() {
         pill(`${w.tokensToday.toLocaleString()}${w.budget ? ` of ${w.budget.toLocaleString()}` : ''} tokens`, w.overBudget ? 'warn' : 'ok')));
     }
   }
+  rows.push(h('a', { class: 'btn ghost', href: '#usage' }, icon('chart', 18), h('span', { text: 'Every day, by workspace and model' })));
   els.usage.replaceChildren(...rows);
 }

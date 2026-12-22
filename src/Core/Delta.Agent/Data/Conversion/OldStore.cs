@@ -19,7 +19,14 @@ internal static class OldStore
 
     public static UsageByKind Kind(OldRow r) => Counted(r, new UsageByKind { Kind = r.Enum<UsageKind>("kind") });
 
-    public static UsageByJob Job(OldRow r) => Counted(r, new UsageByJob { Job = r.Text("job"), Model = r.Text("model"), ElapsedMs = r.Long("elapsed_ms") });
+    public static UsageByJob Job(OldRow r) => Counted(r, new UsageByJob
+    {
+        Job = r.Text("job"), Model = r.Text("model"), ElapsedMs = r.Long("elapsed_ms"),
+        Engine = Claude(r) ? ModelEngine.Claude : ModelEngine.Ollama, Effort = Claude(r) ? CallEffort.Unknown : CallEffort.None,
+    });
+
+    /// <summary>The engine wasn't kept: it's told from the model's name (the phone only ever asked Claude).</summary>
+    private static bool Claude(OldRow r) => r.Text("model").StartsWith("claude", StringComparison.OrdinalIgnoreCase) || r.Text("job") == Store.Jobs.Phone;
 
     private static T Counted<T>(OldRow r, T row) where T : UsageCount
     {

@@ -1,9 +1,9 @@
-// One measure over days, as a small chart: bars from zero for an amount (sleep, steps), a line for a level (heart rate).
-// A day without a value is a gap, never a zero. The pointer or the arrow keys read a day off it.
+// The app's charts. dayChart is one measure over days, as a small chart: bars from zero for an amount (sleep, steps), a line for a level (heart rate).
+// A day without a value is a gap, never a zero. The pointer or the arrow keys read a day off it. stackChart is amounts over time, each split into its parts.
 import { h, calendarDay } from './ui.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const HEIGHT = 132, TOP = 10, BOTTOM = 20, LEFT = 38, RIGHT = 6;
+const STACK_HEIGHT = 240, HEIGHT = 132, TOP = 10, BOTTOM = 20, LEFT = 38, RIGHT = 6;
 
 function s(tag, attrs, text) {
   const node = document.createElementNS(NS, tag);
@@ -120,4 +120,96 @@ export function dayChart({ label, points, kind = 'bar', say, axis = say, domain,
   };
   new ResizeObserver(draw).observe(box);
   return box;
+}
+
+/**
+ * Amounts over time, each bar stacked from its parts. The pointer or the arrow keys read a bar; a click or Enter opens it.
+ * @param points [{ name: 'Tuesday, Dec 22', short: 'Dec 22', parts: [{ name, color, value }] }], oldest first, parts from the bottom up
+ * @param say    a value in words
+ * @param axis   a value as short as it goes, for the scale
+ * @param onpick called with a bar's position when it's opened; left out when there's nothing under a bar
+ */
+export function stackChart({ label, points, say, axis = say, onpick }) {
+  const tip = h('div', { class: 'chart-tip stacked', hidden: true, attrs: { role: 'status' } });
+  const box = h('div', { class: 'chart tall' }, tip);
+  const sums = points.map(p => p.parts.reduce((n, part) => n + part.value, 0));
+  const high = Math.max(...sums) || 1;
+  const marks = ticks(0, high, 4), left = 12 + 7 * Math.max(...marks.map(v => axis(v).length));
+  let at = null, width = 0;
+
+  const draw = () => {
+    const wide = Math.round(box.clientWidth);
+    if (!wide || wide === width) return;
+    width = wide;
+    const slot = (width - left - RIGHT) / points.length, thick = Math.max(1, Math.min(24, slot - (slot > 4 ? 2 : 0.5))), gap = thick > 8 ? 2 : thick > 3 ? 1 : 0;
+    const x = i => left + slot * (i + 0.5);
+    const y = v => TOP + (STACK_HEIGHT - TOP - BOTTOM) * (1 - v / high);
+    const svg = s('svg', { width, height: STACK_HEIGHT, viewBox: `0 0 ${width} ${STACK_HEIGHT}`, tabindex: '0', role: 'img', class: onpick ? 'opens' : '',
+      'aria-label': `${label}, ${points[0].name} to ${points.at(-1).name}. Arrow keys read each bar${onpick ? ', Enter opens it' : ''}.` });
+    for (const v of marks) {
+      svg.append(s('line', { class: 'chart-grid', x1: left, x2: width - RIGHT, y1: Math.round(y(v)) + .5, y2: Math.round(y(v)) + .5 }),
+        s('text', { class: 'chart-text', x: left - 6, y: y(v) + 4, 'text-anchor': 'end' }, axis(v)));
+    }
+    // As many of the times as fit under the bars, evenly apart (hours by 3, 6 or 12, so days start at one).
+    const every = [1, 2, 3, 6, 12, 24, 48].find(n => n * slot >= 58) ?? Math.ceil(58 / slot);
+    points.forEach((p, i) => {
+      if (i % every) return;
+      const half = p.short.length * 3.2, middle = Math.min(Math.max(x(i), left + half), width - half);
+      svg.append(s('text', { class: 'chart-text', x: middle, y: STACK_HEIGHT - 4, 'text-anchor': 'middle' }, p.short));
+    });
+    const bars = points.map((p, i) => {
+      const bar = s('g', { class: 'chart-stack' }), l = x(i) - thick / 2, parts = p.parts.filter(part => part.value > 0);
+      let sum = 0;
+      parts.forEach((part, n) => {
+        const base = y(sum) - (n ? gap : 0), top = Math.min(y(sum += part.value), base - 1);
+        const r = n === parts.length - 1 ? Math.min(4, thick / 2, base - top) : 0;
+        const fill = s('path', { d: `M${l} ${base}V${top + r}Q${l} ${top} ${l + r} ${top}H${l + thick - r}Q${l + thick} ${top} ${l + thick} ${top + r}V${base}Z` });
+        fill.style.fill = part.color;
+        bar.append(fill);
+      });
+      svg.append(bar);
+      return bar;
+    });
+    const show = i => {
+      if (at != null) bars[at].classList.remove('on');
+      at = i;
+      svg.classList.toggle('reading', i != null);
+      tip.hidden = i == null;
+      if (i == null) return;
+      bars[i].classList.add('on');
+      tip.replaceChildren(h('span', { text: points[i].name }), h('strong', { text: sums[i] ? say(sums[i]) : 'Nothing' }),
+        ...points[i].parts.filter(part => part.value > 0).reverse()
+          .map(part => h('div', { class: 'chart-tip-part' }, swatch(part.color), h('span', { text: part.name }), h('b', { text: say(part.value) }))));
+      // Beside the bar it reads, on the side with room.
+      const right = x(i) + thick / 2 + 10;
+      tip.style.left = `${right + tip.offsetWidth <= width ? right : Math.max(0, x(i) - thick / 2 - 10 - tip.offsetWidth)}px`;
+    };
+    const place = e => Math.min(points.length - 1, Math.max(0, Math.floor((e.clientX - svg.getBoundingClientRect().left - left) / slot)));
+    let ready = true;  // a finger's first tap reads a bar, and its second opens it
+    svg.addEventListener('pointerdown', e => { const i = place(e); ready = e.pointerType !== 'touch' || at === i; show(i); });
+    svg.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') show(place(e)); });
+    svg.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') show(null); });
+    svg.addEventListener('click', e => { const i = place(e); if (ready && sums[i]) onpick?.(i); });
+    svg.addEventListener('focus', () => { if (at == null && svg.matches(':focus-visible')) show(points.length - 1); });
+    svg.addEventListener('blur', () => show(null));
+    svg.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && at != null && sums[at]) { onpick?.(at); return; }
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      show(Math.min(points.length - 1, Math.max(0, (at ?? points.length) + by)));
+    });
+    at = null;
+    tip.hidden = true;
+    box.replaceChildren(svg, tip);
+  };
+  new ResizeObserver(draw).observe(box);
+  return box;
+}
+
+/** A series' colour, beside its name. */
+export function swatch(color) {
+  const mark = h('i', { class: 'swatch' });
+  mark.style.background = color;
+  return mark;
 }

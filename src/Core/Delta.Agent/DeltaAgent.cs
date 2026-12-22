@@ -299,16 +299,9 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
             input += usage.InputTokens;
             output += usage.OutputTokens;
             cacheRead += usage.CacheReadInputTokens ?? 0;
-            if (model.Provider == "ollama")
-            {
-                // Local: no credit, so it only goes in the per-job breakdown, never the chat budget.
-                store.AddJobUsage(day, Store.Jobs.Chat, route.Model, usage.InputTokens, usage.OutputTokens, 0, 0, started.ElapsedMilliseconds);
-            }
-            else
-            {
-                store.AddUsage(day, usage.InputTokens, usage.OutputTokens, usage.CacheReadInputTokens ?? 0, usage.CacheCreationInputTokens ?? 0,
-                    UsageKind.Chat, Store.Jobs.Chat, route.Model, started.ElapsedMilliseconds);
-            }
+            store.AddUsage(tools.LocalNow(), model.Provider == "ollama"
+                ? ModelCall.Local(Store.Jobs.Chat, route.Model, usage.InputTokens, usage.OutputTokens, started.ElapsedMilliseconds)
+                : ModelCall.Claude(Store.Jobs.Chat, route.Model, ModelCall.EffortOf(route.Effort), usage, started.ElapsedMilliseconds), UsageKind.Chat);
 
             // Cut off at the token cap (thinking used it all, or the answer stopped mid-way; a tool call may be half written):
             // nothing from this round is kept or run, and it's asked again once with more room.

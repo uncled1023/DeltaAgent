@@ -34,7 +34,7 @@ public sealed class SyncTests : IDisposable
         var http = new NoHttp();
         var store = new Store(_options);
         var models = new ModelSelection(_options, secrets, http, NullLogger<ModelSelection>.Instance);
-        var index = new MemoryIndex(http, _thread, _options, NullLogger<MemoryIndex>.Instance);
+        var index = new MemoryIndex(http, _thread, _options, store, NullLogger<MemoryIndex>.Instance);
         _feedback = new Feedback(_options, NullLogger<Feedback>.Instance);
         _corrections = new Corrections(_options, _loops, index, _feedback, NullLogger<Corrections>.Instance);
         var topics = new TopicManager(models, http, _thread, new ThreadLock(), store, index, _feedback, _options,

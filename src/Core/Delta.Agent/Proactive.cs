@@ -603,9 +603,8 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
                 Format = new JsonOutputFormat { Schema = schema.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone()) },
             },
         }, ct);
-        store.AddUsage(DateOnly.FromDateTime(tools.LocalNow()), response.Usage.InputTokens, response.Usage.OutputTokens,
-            response.Usage.CacheReadInputTokens ?? 0, response.Usage.CacheCreationInputTokens ?? 0, UsageKind.Background,
-            Store.Jobs.Brief, options.BackgroundModel, started.ElapsedMilliseconds);
+        store.AddUsage(tools.LocalNow(), ModelCall.Claude(Store.Jobs.Brief, options.BackgroundModel, CallEffort.Low, response.Usage,
+            started.ElapsedMilliseconds), UsageKind.Background);
         var json = string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(t => t.Text)).Trim();
         try
         {

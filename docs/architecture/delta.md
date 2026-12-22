@@ -2807,16 +2807,41 @@ The **chat** (`ChatPage.cs`):
     - Briefs aren't paused: they're short and they're for you.
   - **Totals:** daily totals are in `UsageDays`, and per kind in `UsageByKind`.
     Cache reads count at a tenth.
-  - **Per job:** `UsageByJob` keeps requests, tokens and time per day, job and
-    model: `chat`, `topic-check`, `topic-package`, `brief`, `email-triage`,
+  - **Per call:** `UsageByJob` keeps requests, tokens, web searches, time and
+    cost per day, hour, job, engine (Claude or Ollama), model and effort. The
+    jobs (`Store.Jobs`): `chat`, `topic-check`, `topic-package`, `brief`, `email-triage`,
     `email-recheck`, `email-sent`, `meeting-notes`, `bookings`, `texts`,
     `texts-recheck`, `ingest`, `loop-quotes`, `errand-kinds`,
-    `calendar-kinds`, `flight-status`, `trip-notes`, `topic-categorize`.
+    `calendar-kinds`, `flight-status`, `trip-notes`, `topic-categorize`,
+    and more. Hours are the user's own; rows from before hours were kept have
+    hour -1 and effort `Unknown`.
     - Local (Ollama) calls are recorded too, but they cost no credit and never
       count toward a budget. Chat on a local model no longer counts toward
       the chat budget either.
     - `GET /api/usage?days=7` returns it by day, biggest first, with
       `budgetTokens` (what the budget counts) and `avgMs` per row.
+    - A workspace's own agent and its cleaner (`workspace-answer`,
+      `workspace-cleaner`) and the embedding model (`embeddings`) are counted
+      too, against no budget. Two things aren't: the tiny call that checks a
+      key when it's saved, and a workspace with only a local model, which runs
+      no engine and so keeps no count.
+  - **Cost:** each call is priced as it's counted, at Anthropic's list prices
+    (`ModelPrices`; Foundry's are the same). It has to be then: Claude Haiku 5.5
+    costs five times as much for a prompt over 100K tokens, which totals don't
+    show. A local model costs nothing. A Claude model with no price there has
+    no cost, never zero, and the page says how many tokens that leaves out:
+    **add a line to `ModelPrices` for each new model.** Older rows are priced
+    from their totals. Credit the plan includes isn't taken off.
+  - **The Usage page** (`#usage`, `js/usage.js`; the website and the desktop
+    app): cost, tokens or calls as stacked bars by hour, day or month, split by
+    workspace, model, effort or engine, for Delta and every workspace or one of
+    them. A month's bar opens its days, and a day's its hours. Under it are the
+    totals of each, what the calls were for, and the numbers as a table.
+    - `GET /api/usage/report?from=&to=&by=hour|day|month` gives it (at most 400
+      days, or 31 by the hour): `buckets` by time and `jobs` by purpose
+      (`UsageReport`). The page does the splitting.
+    - Workspaces send theirs as `usage` records
+      ([orchestrator.md](orchestrator.md), "The picture").
 - **Billing:** the Max plan's API credit is linked to the "Delta Agent"
   workspace's organization. When the credit runs out, the API stops instead
   of billing.

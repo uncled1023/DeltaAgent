@@ -49,6 +49,9 @@ public static class RecordKinds
     /// <summary>How a workspace is doing (its message bridge, its reading budget): structure only, one record.</summary>
     public const string Health = "health";
 
+    /// <summary>A day's model calls by hour, model and effort, and what they cost: structure only (<see cref="UsageProjector"/>).</summary>
+    public const string Usage = "usage";
+
     /// <summary>A habit learned from a workspace's activity ("pays CPL around the 1st"), for Delta's daily review.</summary>
     public const string Pattern = "pattern";
 
@@ -65,7 +68,7 @@ public static class RecordKinds
     public const string Wellness = "wellness";
 
     public static readonly IReadOnlySet<string> All =
-        new HashSet<string>([Event, Booking, Loop, Person, Message, Notice, Package, Note, Activity, Insight, Suggestion, Health, Pattern, Shared, Action, Wellness],
+        new HashSet<string>([Event, Booking, Loop, Person, Message, Notice, Package, Note, Activity, Insight, Suggestion, Health, Usage, Pattern, Shared, Action, Wellness],
             StringComparer.Ordinal);
 }
 

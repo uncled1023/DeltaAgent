@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Anthropic;
 using Anthropic.Models.Messages;
+using Delta.Agent;
 using Delta.Agent.Compartments;
 
 namespace Delta.Workspaces.Spoke;
@@ -48,13 +50,15 @@ public interface IWorkspaceModel
 /// model, through Ollama's Messages API (<paramref name="localUrl"/>), whose cleaner uses Ollama's own chat with a JSON schema.
 /// </summary>
 /// <param name="clearanceNow">What this workspace's model may see: its own, and what may come in from Delta (by its settings at each call).</param>
+/// <param name="usage">Where its calls are counted: the workspace's engine's. Null when it has no engine, which keeps none.</param>
 public sealed class ClaudeWorkspaceModel(AnthropicClient client, string model, string cleanerModel, Func<Clearance> clearanceNow, ILogger log,
-    string? localUrl = null) : IWorkspaceModel
+    string? localUrl = null, Store? usage = null) : IWorkspaceModel
 {
     private const int MaxRounds = 8;
 
     /// <summary>Its cloud model on its own account, or null while it has none: its Anthropic key, or its company's Foundry.</summary>
-    public static ClaudeWorkspaceModel? Cloud(WorkspaceInstance instance, WorkspaceSecrets secrets, Func<Clearance> clearanceNow, ILogger log)
+    public static ClaudeWorkspaceModel? Cloud(WorkspaceInstance instance, WorkspaceSecrets secrets, Func<Clearance> clearanceNow, ILogger log,
+        Store? usage = null)
     {
         if (!secrets.HasModel)
         {
@@ -73,12 +77,12 @@ public sealed class ClaudeWorkspaceModel(AnthropicClient client, string model, s
             log.LogWarning("No Claude account: {Problem}", ex.Message);
             return null;
         }
-        return new(client, config.Model, config.CleanerModel, clearanceNow, log);
+        return new(client, config.Model, config.CleanerModel, clearanceNow, log, usage: usage);
     }
 
     /// <summary>Its local model (<see cref="LocalModel"/>): what only it may see is checked against <paramref name="clearanceNow"/>.</summary>
-    public static ClaudeWorkspaceModel Local(LocalModel local, Func<Clearance> clearanceNow, ILogger log) =>
-        new(new AnthropicClient { ApiKey = "ollama", BaseUrl = local.Url.TrimEnd('/') }, local.Model, local.Model, clearanceNow, log, local.Url);
+    public static ClaudeWorkspaceModel Local(LocalModel local, Func<Clearance> clearanceNow, ILogger log, Store? usage = null) =>
+        new(new AnthropicClient { ApiKey = "ollama", BaseUrl = local.Url.TrimEnd('/') }, local.Model, local.Model, clearanceNow, log, local.Url, usage);
 
     /// <summary>The agent ends by calling this with both parts of its answer.</summary>
     public static readonly Tool AnswerTool = new()
@@ -115,6 +119,7 @@ public sealed class ClaudeWorkspaceModel(AnthropicClient client, string model, s
         var messages = new List<MessageParam> { new UserMessageParam { Content = question } };
         for (var round = 0; round < MaxRounds; round++)
         {
+            var started = Stopwatch.StartNew();
             var response = await client.Messages.Create(new MessageCreateParams
             {
                 Model = model,
@@ -123,6 +128,7 @@ public sealed class ClaudeWorkspaceModel(AnthropicClient client, string model, s
                 Tools = definitions,
                 Messages = messages,
             }, ct);
+            Count(Store.Jobs.WorkspaceAnswer, model, response.Usage, started);
             log.LogInformation("Agent round {Round}: {In} in, {Out} out, stop {Stop}.", round + 1, response.Usage.InputTokens, response.Usage.OutputTokens, response.StopReason);
             var assistant = new List<ContentBlockParam>();
             var results = new List<ContentBlockParam>();
@@ -202,6 +208,7 @@ public sealed class ClaudeWorkspaceModel(AnthropicClient client, string model, s
         {
             return await LocalCleanAsync(system, text, ct);
         }
+        var started = Stopwatch.StartNew();
         var response = await client.Messages.Create(new MessageCreateParams
         {
             Model = cleanerModel,
@@ -222,10 +229,16 @@ public sealed class ClaudeWorkspaceModel(AnthropicClient client, string model, s
                 },
             },
         }, ct);
+        Count(Store.Jobs.WorkspaceCleaner, cleanerModel, response.Usage, started);
         var json = string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(t => t.Text));
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.TryGetProperty("text", out var t) ? t.GetString() ?? "" : "";
     }
+
+    /// <summary>Counts a call for the usage page. No budget covers these: they answer what was asked.</summary>
+    private void Count(string job, string called, Usage used, Stopwatch started) => usage?.AddUsage(DateTime.Now, localUrl is null
+        ? ModelCall.Claude(job, called, CallEffort.Default, used, started.ElapsedMilliseconds)
+        : ModelCall.Local(job, called, used.InputTokens, used.OutputTokens, started.ElapsedMilliseconds));
 
     private static string Clip(string s, int max) => s.Length > max ? s[..max] : s;
 
@@ -233,6 +246,7 @@ public sealed class ClaudeWorkspaceModel(AnthropicClient client, string model, s
 
     private async Task<string> LocalCleanAsync(string system, string text, CancellationToken ct)
     {
+        var started = Stopwatch.StartNew();
         using var response = await LocalHttp.PostAsync(new Uri(new Uri(localUrl!.TrimEnd('/') + "/"), "api/chat"), new StringContent(new JsonObject
         {
             ["model"] = cleanerModel,
@@ -245,7 +259,9 @@ public sealed class ClaudeWorkspaceModel(AnthropicClient client, string model, s
             ["messages"] = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = system }, new JsonObject { ["role"] = "user", ["content"] = text }),
         }.ToJsonString(), System.Text.Encoding.UTF8, "application/json"), ct);
         response.EnsureSuccessStatusCode();
-        var content = (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))?["message"]?["content"] ?? "{}";
+        using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        usage?.AddUsage(DateTime.Now, ModelCall.Ollama(Store.Jobs.WorkspaceCleaner, cleanerModel, answer.RootElement, started.ElapsedMilliseconds));
+        var content = answer.RootElement.TryGetProperty("message", out var said) && said.TryGetProperty("content", out var c) ? c.GetString() ?? "{}" : "{}";
         return (string?)JsonNode.Parse(content)?["text"] ?? "";
     }
 }

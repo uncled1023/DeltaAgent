@@ -812,7 +812,7 @@ public sealed class ConversionTests : IDisposable
         var store = new Store(options);
         var day = new DateOnly(2026, 12, 18);
         Assert.Equal(900 + 40 + 50 + 300, store.TokensUsed(day, UsageKind.Chat));
-        store.AddUsage(day, 10, 5, 0, 0, UsageKind.Background, "email-triage", "claude-haiku", 100);
+        store.AddUsage(day.ToDateTime(new TimeOnly(9, 0)), new ModelCall("email-triage", ModelEngine.Claude, "claude-haiku", CallEffort.Low, 10, 5, 0, 0, 0, 100), UsageKind.Background);
         Assert.Equal(100 + 60 + 15, store.TokensUsed(day, UsageKind.Background));
         var triage = Assert.Single(store.JobUsageSince(90), u => u.Job == "email-triage");
         Assert.Equal((2L, 1000L), (triage.Requests, triage.ElapsedMs));
@@ -1087,7 +1087,7 @@ public sealed class ConversionTests : IDisposable
         Assert.Equal(1, thread.TurnByKey("k1"));
         Assert.Equal(TurnStatus.Interrupted, Assert.Single(thread.OpenTurns(DateTimeOffset.MinValue, "kitchen")).Status);
         // What was retrieved and how it was judged still go together (by when, what and which).
-        var index = new MemoryIndex(null!, thread, options, NullLogger<MemoryIndex>.Instance);
+        var index = new MemoryIndex(null!, thread, options, new Store(options), NullLogger<MemoryIndex>.Instance);
         var logged = index.Logged(100000);
         Assert.Equal([(RetrievalPhase.Context, MemoryKind.Topic, 1L, true), (RetrievalPhase.Context, MemoryKind.Fact, 5L, false)],
             logged.Select(r => (r.Phase, r.Kind, r.Id, r.Included)));

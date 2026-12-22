@@ -211,11 +211,12 @@ public static class WorkspaceHost
         builder.Services.AddHostedService(sp =>
         {
             var log = sp.GetRequiredService<ILogger<HubLink>>();
+            var usage = sp.GetService<Delta.Agent.Store>();  // the engine's, when it runs one
             IWorkspaceModel? cached = null;
             IWorkspaceModel? Model()
             {
                 return cached ??= ClaudeWorkspaceModel.Cloud(instance, secrets,
-                    () => new Delta.Agent.Compartments.Clearance($"{instance.Name}'s model", instance.Settings.Clearance.Append(instance.Name)), log);
+                    () => new Delta.Agent.Compartments.Clearance($"{instance.Name}'s model", instance.Settings.Clearance.Append(instance.Name)), log, usage);
             }
             // Its local model, read at each answer (set up from a device: no restart needed for it to be used).
             (LocalModel Config, IWorkspaceModel Model)? localCached = null;
@@ -233,7 +234,7 @@ public static class WorkspaceHost
                 if (localCached?.Config != local)
                 {
                     localCached = (local, ClaudeWorkspaceModel.Local(local,
-                        () => new Delta.Agent.Compartments.Clearance($"{instance.Name}'s local model", instance.Settings.LocalClearance.Append(instance.Name)), log));
+                        () => new Delta.Agent.Compartments.Clearance($"{instance.Name}'s local model", instance.Settings.LocalClearance.Append(instance.Name)), log, usage));
                 }
                 return localCached.Value.Model;
             }

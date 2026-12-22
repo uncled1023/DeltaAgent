@@ -15,6 +15,9 @@ public sealed class AnswerStreamTests
     [Fact]
     public Task TheMicrophoneStopsWhenYouDo() => RunAsync("mic");
 
+    [Fact]
+    public Task TheUsagePageAddsUpAndMovesThroughTime() => RunAsync("usage-numbers");
+
     private static async Task RunAsync(string script)
     {
         var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };

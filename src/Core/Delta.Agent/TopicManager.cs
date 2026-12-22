@@ -252,9 +252,7 @@ public sealed class TopicManager(ModelSelection models, IHttpClientFactory httpF
                 },
             },
         }, ct);
-        store.AddUsage(DateOnly.FromDateTime(DateTime.Now), response.Usage.InputTokens, response.Usage.OutputTokens,
-            response.Usage.CacheReadInputTokens ?? 0, response.Usage.CacheCreationInputTokens ?? 0, UsageKind.Chat,
-            job, models.BackgroundModel, started.ElapsedMilliseconds);
+        store.AddUsage(DateTime.Now, ModelCall.Claude(job, models.BackgroundModel, CallEffort.Default, response.Usage, started.ElapsedMilliseconds), UsageKind.Chat);
         var text = string.Concat(response.Content.Select(b => b.Value).OfType<TextBlock>().Select(t => t.Text));
         return JsonDocument.Parse(text);
     }
@@ -282,9 +280,7 @@ public sealed class TopicManager(ModelSelection models, IHttpClientFactory httpF
         using var response = await http.PostAsJsonAsync("api/chat", body, ct);
         response.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-        store.AddJobUsage(DateOnly.FromDateTime(DateTime.Now), job, models.BackgroundModel,
-            Quarantine.OllamaCount(doc.RootElement, "prompt_eval_count"), Quarantine.OllamaCount(doc.RootElement, "eval_count"),
-            0, 0, started.ElapsedMilliseconds);
+        store.AddUsage(DateTime.Now, ModelCall.Ollama(job, models.BackgroundModel, doc.RootElement, started.ElapsedMilliseconds));
         var content = doc.RootElement.GetProperty("message").GetProperty("content").GetString() ?? "{}";
         return JsonDocument.Parse(content);
     }

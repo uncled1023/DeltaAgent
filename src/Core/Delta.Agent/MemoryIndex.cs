@@ -11,7 +11,7 @@ namespace Delta.Agent;
 /// ~0.2 s per query once loaded) and stored in SQLite; each question pulls in
 /// only what's relevant. Falls back to keyword search if Ollama is down.
 /// </summary>
-public sealed class MemoryIndex(IHttpClientFactory httpFactory, ThreadStore thread, DeltaOptions options, ILogger<MemoryIndex> log)
+public sealed class MemoryIndex(IHttpClientFactory httpFactory, ThreadStore thread, DeltaOptions options, Store store, ILogger<MemoryIndex> log)
 {
     private readonly SemaphoreSlim _embedGate = new(1, 1);
 
@@ -197,10 +197,12 @@ public sealed class MemoryIndex(IHttpClientFactory httpFactory, ThreadStore thre
     private async Task<List<float[]>> EmbedAsync(IReadOnlyList<string> inputs, CancellationToken ct)
     {
         var http = httpFactory.CreateClient("ollama");
+        var started = System.Diagnostics.Stopwatch.StartNew();
         using var response = await http.PostAsJsonAsync("api/embed",
             new { model = options.EmbeddingModel, input = inputs, keep_alive = "30m" }, ct);
         response.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        store.AddUsage(DateTime.Now, ModelCall.Ollama(Store.Jobs.Embeddings, options.EmbeddingModel, doc.RootElement, started.ElapsedMilliseconds));
         return doc.RootElement.GetProperty("embeddings").EnumerateArray().Select(e =>
         {
             var v = e.EnumerateArray().Select(x => x.GetSingle()).ToArray();

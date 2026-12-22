@@ -115,6 +115,7 @@ const PAGES = {
   goals: page('Goals', () => import('./goals.js')),
   actions: page('Actions', () => import('./actions.js')),
   wellness: page('Wellness', () => import('./wellness.js')),
+  usage: page('Usage', () => import('./usage.js')),
   history: page('History', () => import('./history.js')),
   notebook: page('Notebook', () => import('./notebook.js')),
   settings: page('Settings', () => import('./settings.js')),
@@ -172,6 +173,7 @@ const MORE = [
   { view: 'actions', icon: 'bolt', title: 'Actions', sub: 'What waits for your tap, what Delta may do by itself, playbooks' },
   { view: 'wellness', icon: 'heart', title: 'Wellness', sub: 'How you slept and recovered, trends, workouts' },
   { view: 'notebook', icon: 'notebook', title: 'Notebook', sub: 'What Delta knows and remembers' },
+  { view: 'usage', icon: 'chart', title: 'Usage', sub: 'Tokens and what they cost, by workspace and model' },
   { view: 'history', icon: 'history', title: 'History', sub: 'What you and Delta changed, and undoing it' },
   { view: 'settings', icon: 'settings', title: 'Settings', sub: 'Account, devices, model, briefs, bridges and more' },
 ];

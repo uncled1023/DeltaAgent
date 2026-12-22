@@ -2482,16 +2482,28 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.Property<DateOnly>("Day")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Hour")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Job")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Engine")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Model")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Effort")
                         .HasColumnType("TEXT");
 
                     b.Property<long>("CacheReadTokens")
                         .HasColumnType("INTEGER");
 
                     b.Property<long>("CacheWriteTokens")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("CostNanos")
                         .HasColumnType("INTEGER");
 
                     b.Property<long>("ElapsedMs")
@@ -2506,7 +2518,10 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.Property<long>("Requests")
                         .HasColumnType("INTEGER");
 
-                    b.HasKey("Day", "Job", "Model");
+                    b.Property<long>("Searches")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Day", "Hour", "Job", "Engine", "Model", "Effort");
 
                     b.ToTable("UsageByJob");
                 });
