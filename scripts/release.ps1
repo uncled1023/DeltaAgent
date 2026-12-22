@@ -2,10 +2,10 @@
   Builds, packages, checksums, and publishes a Delta GitHub Release directly from this repo (zero GitHub Actions usage).
   Requires the GitHub CLI (`gh`) signed into an account with push/release access to the repo.
 
-    ./scripts/release.ps1                        # bumps patch version, builds Setup + Server (self-contained) + Desktop + Workspace, uploads Release
+    ./scripts/release.ps1                        # bumps patch version, builds Setup + Server (self-contained) + Desktop + Workspace + Phone, uploads Release
     ./scripts/release.ps1 -Repo owner/fork       # publish to a specific GitHub repository
     ./scripts/release.ps1 -Version 1.2.0         # explicit version
-    ./scripts/release.ps1 -Phone                 # also builds Delta.apk (requires Android SDK + maui-android)
+    ./scripts/release.ps1 -NoPhone               # leaves out Delta.apk (it needs the Android SDK, JDK 17 and the maui-android workload)
     ./scripts/release.ps1 -Notes "Phase 4..."    # custom release notes
     ./scripts/release.ps1 -Draft                 # publish as draft GitHub Release
     ./scripts/release.ps1 -NoPush                # build & package locally into dist/release-<ver> without uploading to GitHub
@@ -14,7 +14,7 @@ param(
     [string]$Version = "",
     [string]$Repo = "",
     [string]$Notes = "",
-    [switch]$Phone,
+    [switch]$NoPhone,
     [switch]$Draft,
     [switch]$NoPush
 )
@@ -50,6 +50,21 @@ if (-not $NoPush) {
     gh auth status | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "Sign in to GitHub CLI first: run 'gh auth login'."
+    }
+}
+
+# The phone app is part of every release unless it's left out on purpose: without its tools, stop before anything is changed.
+if (-not $NoPhone) {
+    $androidSdk = $env:ANDROID_HOME ? $env:ANDROID_HOME : "$env:LOCALAPPDATA\Android\Sdk"
+    $jdk = ($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME\bin\javac.exe")) -or
+        (Test-Path "C:\Program Files\Microsoft\jdk-17*\bin\javac.exe")
+    $missing = @(
+        if (-not (Test-Path (Join-Path $androidSdk "platforms"))) { "the Android SDK ($androidSdk)" }
+        if (-not $jdk) { "JDK 17 (winget install Microsoft.OpenJDK.17)" }
+        if (-not ((dotnet workload list) -match '^\s*maui(-android)?\s')) { "the maui-android workload (dotnet workload install maui-android)" }
+    )
+    if ($missing) {
+        throw "The phone app can't be built here. Missing: $($missing -join '; '). Install that, or pass -NoPhone to release without the phone app."
     }
 }
 
@@ -123,8 +138,8 @@ Write-Host "Building Standalone Workspace (DeltaWorkspace.exe)..." -ForegroundCo
 if ($LASTEXITCODE -ne 0) { throw "Workspace build failed." }
 Copy-Item (Join-Path $repoRoot "src\Interfaces\Desktop\dist\DeltaWorkspace.exe") (Join-Path $outDir "DeltaWorkspace.exe") -Force
 
-# 4. Optional Android App (Delta.apk)
-if ($Phone) {
+# 4. Android App (Delta.apk)
+if (-not $NoPhone) {
     Write-Host "Building Android Phone App (Delta.apk)..." -ForegroundColor Cyan
     $phoneText = Get-Content $phoneProj -Raw
     if ($phoneText -match '<ApplicationVersion>(\d+)</ApplicationVersion>') {

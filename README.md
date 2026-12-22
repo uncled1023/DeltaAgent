@@ -148,7 +148,7 @@ git clone https://github.com/uncled1023/DeltaAgent.git
 cd DeltaAgent
 dotnet test Delta.slnx                      # needs the .NET 10 SDK
 dotnet run --project src/Core/Delta.Agent   # run it in development, on http://127.0.0.1:5181
-./scripts/release.ps1 -NoPush               # build Setup and every Windows part into dist/release-<version>
+./scripts/release.ps1 -NoPush -NoPhone      # build Setup and every Windows part into dist/release-<version>
 ```
 
 To install your own build, run the `DeltaSetup.exe` it made and pick that folder under **Change source → Local folder…**. Each `release.ps1` run raises the version in the project files. The phone, watch and Message Bridge need more tools; see the [setup guide](docs/operations/setup.md#1-prerequisites).

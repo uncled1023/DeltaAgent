@@ -26,7 +26,7 @@ Building from source? Verify the repository builds and unit tests pass first:
 dotnet test Delta.slnx
 ```
 
-To install your own build of the server, desktop app or workspace, run `./scripts/release.ps1 -NoPush`. It builds them and Setup into `dist/release-<version>`. Run the `DeltaSetup.exe` there and pick that folder under **Change source → Local folder…**.
+To install your own build of the server, desktop app or workspace, run `./scripts/release.ps1 -NoPush -NoPhone`. It builds them and Setup into `dist/release-<version>`. (Without `-NoPhone` it builds the phone app too, which needs the Android tools above.) Run the `DeltaSetup.exe` there and pick that folder under **Change source → Local folder…**.
 
 ---
 
