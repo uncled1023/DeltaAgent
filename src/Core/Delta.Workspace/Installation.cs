@@ -2,8 +2,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Delta.Installing;
 using Delta.Workspaces.Spoke;
 using Microsoft.Win32;
 
@@ -35,15 +35,21 @@ internal sealed class RunKey : IAtSignIn
 }
 
 /// <summary>
-/// The workspaces installed for this person on this computer: the program in <c>app</c>, and each workspace's data in a folder
-/// of its own name, all in <c>%LOCALAPPDATA%\DeltaWorkspace</c>.
+/// The workspaces set up for this person on this computer: each one's data in a folder of its own name in
+/// <c>%LOCALAPPDATA%\DeltaWorkspace</c>, and the program they run where Delta Setup installed it (Windows' record of installed
+/// programs; <c>%LOCALAPPDATA%\DeltaWorkspace\app</c> to start with). Setup installs and moves the program
+/// (docs/operations/install.md); this only lays it out for Setup (<see cref="Stage"/>) and runs it.
 /// </summary>
-internal sealed partial class Installation(string root, IAtSignIn signIn)
+internal sealed partial class Installation(string root, IAtSignIn signIn, string? program = null)
 {
     /// <summary>DELTA_WORKSPACE_HOME is for trying it out beside an installed one (it doesn't start at sign-in).</summary>
     public static Installation Current { get; } = Environment.GetEnvironmentVariable("DELTA_WORKSPACE_HOME") is { Length: > 0 } other
         ? new(Path.GetFullPath(other), new Never())
-        : new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeltaWorkspace"), new RunKey());
+        : new(Data, new RunKey(),
+            // An earlier Setup put the program straight in the data folder: not a program folder (an update, or Setup, moves it to its own).
+            InstallRecord.Read(InstallRecord.Workspace)?.Folder is { } folder && !InstallRecord.Same(folder, Data) ? folder : null);
+
+    private static string Data => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeltaWorkspace");
 
     private sealed class Never : IAtSignIn
     {
@@ -57,7 +63,9 @@ internal sealed partial class Installation(string root, IAtSignIn signIn)
     }
 
     public string Root => root;
-    public string App => Path.Combine(root, "app");
+
+    /// <summary>The program's folder.</summary>
+    public string App => program ?? Path.Combine(root, "app");
     public string Exe => Path.Combine(App, "DeltaWorkspace.exe");
     public string DataOf(string name) => Path.Combine(root, name);
 
@@ -89,41 +97,30 @@ internal sealed partial class Installation(string root, IAtSignIn signIn)
 
     public WorkspaceInstance Open(string name) => new(name, DataOf(name), machineScope: false);
 
-    /// <summary>Whether the program installed here isn't <paramref name="running"/>, the one just opened (an older or newer version).</summary>
-    public bool Outdated(string running) => File.Exists(Exe) && !SamePath(running, Exe) && !Hash(running).SequenceEqual(Hash(Exe));
+    /// <summary>Tried out beside an installed one (DELTA_WORKSPACE_HOME): it keeps its own copy of the program.</summary>
+    public bool TryingOut => signIn is Never;
 
-    private static byte[] Hash(string file)
-    {
-        using var stream = File.OpenRead(file);
-        return SHA256.HashData(stream);
-    }
+    /// <summary>Whether the program is installed (by Delta Setup), and this is it.</summary>
+    public bool Installed => File.Exists(Exe);
 
-    /// <summary>Puts the program (<paramref name="running"/>, as it was downloaded) in its folder. What's running from there stops first.</summary>
-    public void PutProgram(string running)
+    public bool IsInstalledProgram(string? running) => Installed && SamePath(running, Exe);
+
+    /// <summary>
+    /// Lays the program out in <paramref name="to"/>: <paramref name="running"/> (the downloaded DeltaWorkspace.exe) and the
+    /// files it carries (its settings, the desks). Delta Setup, or an update, then copies that folder in.
+    /// </summary>
+    public static void Stage(string running, string to)
     {
-        if (SamePath(running, Exe))
-        {
-            return;
-        }
-        Stop();
-        Directory.CreateDirectory(App);
-        Retry(() =>
-        {
-            using (var from = File.OpenRead(running))
-            using (var to = File.Create(Exe + ".new"))
-            {
-                from.CopyTo(to);
-            }
-            File.Move(Exe + ".new", Exe, overwrite: true);
-        });
+        Directory.CreateDirectory(to);
+        Retry(() => File.Copy(running, Path.Combine(to, "DeltaWorkspace.exe"), overwrite: true));
         var program = Assembly.GetExecutingAssembly();
         foreach (var resource in program.GetManifestResourceNames().Where(r => r.StartsWith("app/", StringComparison.Ordinal)))
         {
-            var file = Path.Combine(root, resource.Replace('/', Path.DirectorySeparatorChar));
+            var file = Path.Combine(to, resource["app/".Length..].Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             using var content = program.GetManifestResourceStream(resource)!;
-            using var to = File.Create(file);
-            content.CopyTo(to);
+            using var target = File.Create(file);
+            content.CopyTo(target);
         }
     }
 
@@ -146,6 +143,29 @@ internal sealed partial class Installation(string root, IAtSignIn signIn)
 
     /// <summary>Stops every workspace here (an update replaces what they run).</summary>
     public void StopAll() => Stop();
+
+    /// <summary>
+    /// Starts every workspace set up here, from the installed program (and at sign-in from it): what Delta Setup runs once it
+    /// has put the program in place, wherever that is now.
+    /// </summary>
+    public void StartAll()
+    {
+        foreach (var name in Workspaces())
+        {
+            Start(name);
+        }
+    }
+
+    /// <summary>What Setup's record runs to remove it when Setup itself wasn't kept: nothing starts at sign-in, and it isn't listed.</summary>
+    public void Uninstall()
+    {
+        Stop();
+        foreach (var name in Workspaces())
+        {
+            signIn.Remove($"DeltaWorkspace-{name}");
+        }
+        InstallRecord.Remove(InstallRecord.Workspace);
+    }
 
     /// <summary>
     /// Stops what runs from the program's folder, and nothing else. The oldest first: a keeper is older than the workspace it
@@ -183,8 +203,8 @@ internal sealed partial class Installation(string root, IAtSignIn signIn)
     }
 
     /// <summary>
-    /// Removes a workspace from this computer with everything it keeps (its keys too: it would have to be set up again), and the
-    /// program with the last one. The others go on.
+    /// Removes a workspace from this computer with everything it keeps (its keys too: it would have to be set up again). The
+    /// others go on, and the program stays (Delta Setup removes it, from Settings → Apps).
     /// </summary>
     public void Remove(string name)
     {
@@ -192,10 +212,6 @@ internal sealed partial class Installation(string root, IAtSignIn signIn)
         Stop();
         Retry(() => Directory.Delete(DataOf(name), recursive: true));
         var others = Workspaces();
-        if (others.Count == 0 && Directory.Exists(App) && !SamePath(Environment.ProcessPath, Exe))
-        {
-            Retry(() => Directory.Delete(App, recursive: true));
-        }
         // Stopping stopped them all (they run from the same program): those left start again.
         foreach (var other in File.Exists(Exe) ? others : [])
         {

@@ -12,6 +12,10 @@ internal sealed partial record SetupOptions
     public string InstallDir { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Delta", "app");
     public string DataDir { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Delta");
     public string LocalDir { get; init; } = "";
+
+    /// <summary>Where to install the desktop app and the workspace program; null: where each is, else its default.</summary>
+    public string? DesktopDir { get; init; }
+    public string? WorkspaceDir { get; init; }
     public bool InstallServer { get; init; }
     public bool InstallDesktop { get; init; }
     public bool InstallWorkspace { get; init; }
@@ -19,7 +23,11 @@ internal sealed partial record SetupOptions
     public bool SetupPython { get; init; } = true;
     public bool Silent { get; init; }
     public bool ElevatedRun { get; init; }
+
+    /// <summary>Where the administrator's copy leaves its details, for the window that started it to show.</summary>
+    public string LogFile { get; init; } = "";
     public bool Uninstall { get; init; }
+    public bool UninstallServerOnly { get; init; }
     public bool UninstallDesktopOnly { get; init; }
     public bool UninstallWorkspaceOnly { get; init; }
 
@@ -41,6 +49,9 @@ internal sealed partial record SetupOptions
                 "--install-dir" => opts with { InstallDir = Next().Trim() },
                 "--data-dir" => opts with { DataDir = Next().Trim() },
                 "--local-dir" => opts with { LocalDir = Next().Trim() },
+                "--desktop-dir" => opts with { DesktopDir = Next().Trim() },
+                "--workspace-dir" => opts with { WorkspaceDir = Next().Trim() },
+                "--log" => opts with { LogFile = Next().Trim() },
                 "--server" => opts with { InstallServer = true },
                 "--desktop" => opts with { InstallDesktop = true },
                 "--workspace" => opts with { InstallWorkspace = true },
@@ -49,6 +60,7 @@ internal sealed partial record SetupOptions
                 "--silent" => opts with { Silent = true },
                 "--elevated" => opts with { ElevatedRun = true },
                 "--uninstall" => opts with { Uninstall = true },
+                "--uninstall-server" => opts with { Uninstall = true, UninstallServerOnly = true },
                 "--uninstall-desktop" => opts with { Uninstall = true, UninstallDesktopOnly = true },
                 "--uninstall-workspace" => opts with { Uninstall = true, UninstallWorkspaceOnly = true },
                 _ => opts,

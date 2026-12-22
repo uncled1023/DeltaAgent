@@ -241,6 +241,7 @@ public sealed class UpdateTests : IDisposable
     {
         public string Running { get; init; } = "1.0.0";
         public string Staging => staging;
+        public bool NeedsAdmin { get; init; }
         public HashSet<string> FailedVersions { get; } = [];
         public (string Version, string File)? Applied { get; private set; }
         public void Apply(string file, string version) => Applied = (version, file);

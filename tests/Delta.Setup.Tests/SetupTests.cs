@@ -138,6 +138,72 @@ public sealed class SetupTests : IDisposable
         Assert.Equal(payload, File.ReadAllBytes(copied));
     }
 
+    [Fact]
+    public void EachProgramGoesWhereYouChoose()
+    {
+        var opts = SetupOptions.Parse(["--desktop", "--desktop-dir", @"C:\Program Files\Delta", "--workspace", "--workspace-dir", @"D:\Tools\Delta Workspace"]);
+        Assert.Equal(@"C:\Program Files\Delta", opts.DesktopDir);
+        Assert.Equal(@"D:\Tools\Delta Workspace", opts.WorkspaceDir);
+        // Not said: where each is installed, else its default (Setup decides when it installs).
+        Assert.Null(SetupOptions.Parse(["--desktop"]).DesktopDir);
+        // Removing one part leaves the others.
+        var remove = SetupOptions.Parse(["--uninstall-server"]);
+        Assert.True(remove is { Uninstall: true, UninstallServerOnly: true, UninstallDesktopOnly: false, UninstallWorkspaceOnly: false });
+    }
+
+    [Fact]
+    public void TheServerIsUpdatedWhereItIsAndNeverStartedOnOtherData()
+    {
+        var here = (true, @"V:\Delta\app", @"V:\DeltaData");
+        // No folders given: where it is, not the defaults.
+        var kept = ServiceInstaller.KeepFolders(here, SetupOptions.Parse(["--server"]));
+        Assert.Equal((@"V:\Delta\app", @"V:\DeltaData"), (kept.InstallDir, kept.DataDir));
+        Assert.Equal(@"V:\DeltaData", ServiceInstaller.KeepFolders(here, SetupOptions.Parse(["--server", "--install-dir", @"v:\delta\app\", "--data-dir", @"V:\DeltaData"])).DataDir);
+
+        // Others: refused, with what does move it.
+        var moved = Assert.Throws<InvalidOperationException>(() => ServiceInstaller.KeepFolders(here, SetupOptions.Parse(["--server", "--data-dir", @"D:\Elsewhere"])));
+        Assert.Contains("move-delta.ps1", moved.Message);
+
+        // Not installed yet: what you chose.
+        Assert.Equal(@"D:\Elsewhere", ServiceInstaller.KeepFolders((false, "", ""), SetupOptions.Parse(["--server", "--data-dir", @"D:\Elsewhere"])).DataDir);
+    }
+
+    [Fact]
+    public void WhatSetupDoesAsAdministratorIsOneCopyOrOneRemoval()
+    {
+        var from = Path.Combine(_dir, "stage");
+        Directory.CreateDirectory(Path.Combine(from, "specialists"));
+        File.WriteAllText(Path.Combine(from, "DeltaWorkspace.exe"), "new");
+        File.WriteAllText(Path.Combine(from, "specialists", "finance.md"), "desk");
+        var to = Path.Combine(_dir, "Program Files", "Delta Workspace");
+        Directory.CreateDirectory(to);
+        File.WriteAllText(Path.Combine(to, "DeltaWorkspace.exe"), "old");
+
+        Assert.Equal(0, Elevated.Handle(["--elevated-copy", from, to]));
+        Assert.Equal("new", File.ReadAllText(Path.Combine(to, "DeltaWorkspace.exe")));
+        Assert.Equal("desk", File.ReadAllText(Path.Combine(to, "specialists", "finance.md")));
+
+        // A single file, into a folder not made yet.
+        var exe = Path.Combine(_dir, "Program Files", "Delta", "Delta.exe");
+        Assert.Equal(0, Elevated.Handle(["--elevated-copy", Path.Combine(from, "DeltaWorkspace.exe"), exe]));
+        Assert.Equal("new", File.ReadAllText(exe));
+
+        // Removing takes only what Setup put there: the folder is one you chose, and may hold other things.
+        var yours = Path.Combine(to, "yours.txt");
+        File.WriteAllText(yours, "keep");
+        string[] remove = ["--elevated-delete", to, Path.Combine(to, "DeltaWorkspace.exe"), Path.Combine(to, "specialists"), Path.Combine(to, "never-there")];
+        Assert.Equal(0, Elevated.Handle(remove));
+        Assert.Equal([yours], Directory.GetFileSystemEntries(to));
+
+        // Empty after that, the folder goes too.
+        File.Delete(yours);
+        Assert.Equal(0, Elevated.Handle(remove));
+        Assert.False(Directory.Exists(to));
+
+        // Anything else isn't the administrator side: Setup goes on as usual.
+        Assert.Null(Elevated.Handle(["--desktop"]));
+    }
+
     private static HttpResponseMessage OkJson(string json) =>
         new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 

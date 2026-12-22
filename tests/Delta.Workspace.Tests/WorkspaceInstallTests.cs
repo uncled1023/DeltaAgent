@@ -36,31 +36,45 @@ public sealed class WorkspaceInstallTests : IDisposable
     public void DeltasAddress(string typed, string? hub) => Assert.Equal(hub, Installation.HubFrom(typed));
 
     [Fact]
-    public void ItGoesInItsOwnFolderWithItsOwnSettings()
+    public void ItLaysItselfOutForSetupWithItsOwnSettings()
     {
-        var installation = new Installation(_root, _signIn);
         var download = Path.Combine(_root, "Downloads", "DeltaWorkspace.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(download)!);
         File.WriteAllText(download, "version 1");
-        Assert.False(installation.Outdated(download));  // nothing installed
+        var stage = Path.Combine(_root, "stage");
 
-        installation.PutProgram(download);
-        Assert.Equal("version 1", File.ReadAllText(installation.Exe));
-        Assert.True(File.Exists(Path.Combine(installation.App, "specialists", "finance.md")));
+        Installation.Stage(download, stage);
+        Assert.Equal("version 1", File.ReadAllText(Path.Combine(stage, "DeltaWorkspace.exe")));
+        Assert.True(File.Exists(Path.Combine(stage, "specialists", "finance.md")));
         // Its settings are its own, and say nothing of who you are (that comes from Delta): none of the household's
         // addresses, calendars or names.
-        var settings = File.ReadAllText(Path.Combine(installation.App, "appsettings.json"));
+        var settings = File.ReadAllText(Path.Combine(stage, "appsettings.json"));
         Assert.Contains("OllamaUrl", settings);
         Assert.DoesNotContain("Ridgeview", settings);
         Assert.DoesNotContain("UserName", settings);
-        Assert.False(File.Exists(Path.Combine(installation.App, "appsettings.Local.json")));
+        Assert.False(File.Exists(Path.Combine(stage, "appsettings.Local.json")));
         Assert.DoesNotContain("calendar.", settings);
         Assert.DoesNotContain("DataDirectory", settings);
-        Assert.False(installation.Outdated(download));
+    }
 
-        File.WriteAllText(download, "version 2");
-        Assert.True(installation.Outdated(download));
-        Assert.False(installation.Outdated(installation.Exe));  // opened from where it's installed
+    [Fact]
+    public void ItsProgramIsWhereSetupInstalledItAndItsDataStaysYours()
+    {
+        var programFiles = Path.Combine(_root, "Program Files", "Delta Workspace");
+        var installation = new Installation(_root, _signIn, programFiles);
+        Assert.Equal(programFiles, installation.App);
+        Assert.Equal(Path.Combine(programFiles, "DeltaWorkspace.exe"), installation.Exe);
+        Assert.Equal(Path.Combine(_root, "work"), installation.DataOf("work"));
+        Assert.False(installation.Installed);
+
+        Directory.CreateDirectory(programFiles);
+        File.WriteAllText(installation.Exe, "");
+        Assert.True(installation.Installed);
+        Assert.True(installation.IsInstalledProgram(Path.Combine(programFiles, "DELTAWORKSPACE.EXE")));
+        Assert.False(installation.IsInstalledProgram(Path.Combine(_root, "Downloads", "DeltaWorkspace.exe")));
+
+        // Not recorded (tried out, or from before Setup recorded it): its own folder in the data folder.
+        Assert.Equal(Path.Combine(_root, "app"), new Installation(_root, _signIn).App);
     }
 
     [Fact]
@@ -83,10 +97,15 @@ public sealed class WorkspaceInstallTests : IDisposable
         }
         _signIn.Set("DeltaWorkspace-work", "x");
         _signIn.Set("DeltaWorkspace-hgc", "x");
+        Directory.CreateDirectory(installation.App);
         installation.Remove("hgc");
         Assert.False(Directory.Exists(installation.DataOf("hgc")));
         Assert.True(Directory.Exists(installation.DataOf("work")));
         Assert.Equal(["DeltaWorkspace-work"], _signIn.Names);
+
+        // The last one going leaves the program: Delta Setup removes that (Settings → Apps).
+        installation.Remove("work");
+        Assert.True(Directory.Exists(installation.App));
     }
 
     [Fact]

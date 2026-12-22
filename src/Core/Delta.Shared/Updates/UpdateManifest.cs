@@ -15,7 +15,7 @@ namespace Delta.Updates;
 public sealed record UpdateManifest(string Component, string Version, string File, long Size, string Sha256, DateTimeOffset Published)
 {
     /// <summary>What can be updated: the desktop app (Delta.exe), the workspace for another computer, the phone app.</summary>
-    public static readonly string[] Components = ["desktop", "workspace", "phone"];
+    public static readonly string[] Components = ["desktop", "workspace", "phone", "setup"];
 
     public string ToJson() => new JsonObject
     {

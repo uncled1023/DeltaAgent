@@ -1,13 +1,16 @@
 using System.Diagnostics;
 using System.Reflection;
+using Delta.Installing;
 using Delta.Workspaces.Spoke;
 
 namespace Delta.Workspace;
 
 /// <summary>
-/// How this computer's workspaces get a new version from Delta (docs/updates.md): the build, downloaded and checked by a
-/// workspace, is started from where it was downloaded; it keeps the program folder as it was, puts itself in, and starts the
-/// workspaces again. If none reaches Delta within 3 minutes, the folder as it was goes back, and that version isn't tried again.
+/// How this computer's workspaces get a new version from Delta (docs/operations/updates.md): the build, downloaded and checked
+/// by a workspace, is started from where it was downloaded. It lays the new program out and keeps the one before (both in the
+/// workspaces' own folder), puts the new one in the program's folder, and starts the workspaces again. If none reaches Delta
+/// within 3 minutes, the one before goes back, and that version isn't tried again. Where only an administrator can change the
+/// program's folder (Delta Setup installed it in Program Files, say), Windows asks first, before anything stops.
 /// </summary>
 internal sealed class Updates(Installation installation) : IWorkspaceInstaller
 {
@@ -17,7 +20,11 @@ internal sealed class Updates(Installation installation) : IWorkspaceInstaller
 
     public string Staging => Path.Combine(installation.Root, "updates");
 
-    private string Backup => installation.App + ".old";
+    public bool NeedsAdmin => InstallRecord.NeedsAdmin(installation.App);
+
+    private string Next => Path.Combine(Staging, "program-next");
+
+    private string Previous => Path.Combine(Staging, "program-previous");
 
     private string OkFile(string version) => Path.Combine(Staging, $"ok-{version}");
 
@@ -46,6 +53,7 @@ internal sealed class Updates(Installation installation) : IWorkspaceInstaller
         {
             Directory.CreateDirectory(Staging);
             File.WriteAllText(OkFile(version), DateTimeOffset.Now.ToString("o"));
+            InstallRecord.NoteVersion(InstallRecord.Workspace, version);  // what Settings → Apps shows
         }
         catch (IOException)
         {
@@ -54,23 +62,23 @@ internal sealed class Updates(Installation installation) : IWorkspaceInstaller
 
     public bool Failed(string version) => File.Exists(FailedFile(version));
 
-    /// <summary>Run as the new build (<c>apply-update --version x</c>): see the class.</summary>
+    /// <summary>Run as the new build (<c>apply-update --version x --apart</c>): see the class.</summary>
     public int ApplyUpdate(string version)
     {
         var names = installation.Workspaces();
+        var replaced = false;
         try
         {
             File.Delete(OkFile(version));
-            if (Directory.Exists(Backup))
-            {
-                Directory.Delete(Backup, recursive: true);
-            }
-            installation.StopAll();
+            Fresh(Next);
+            Fresh(Previous);
+            Installation.Stage(Environment.ProcessPath!, Next);
             if (Directory.Exists(installation.App))
             {
-                CopyFolder(installation.App, Backup);
+                CopyFolder(installation.App, Previous);
             }
-            installation.PutProgram(Environment.ProcessPath!);
+            replaced = true;  // from here a half-done copy may have been left: the one before goes back
+            Put(Next);
             foreach (var name in names)
             {
                 installation.Start(name);
@@ -82,30 +90,141 @@ internal sealed class Updates(Installation installation) : IWorkspaceInstaller
             }
             if (File.Exists(OkFile(version)) || names.Count == 0)
             {
-                Directory.Delete(Backup, recursive: true);
+                Tidy();
                 return 0;
             }
+            Log($"{version} didn't reach Delta within 3 minutes: the one before goes back.");
+        }
+        catch (DeclinedException)
+        {
+            // Nothing stopped and nothing changed; not held against this version (it's offered again).
+            Log($"{version}: Windows didn't get permission to change {installation.App}, so nothing changed.");
+            Tidy();
+            return 1;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            File.AppendAllText(Path.Combine(Staging, "update.log"), $"{DateTimeOffset.Now:o} {version}: {ex.Message}{Environment.NewLine}");
+            Log($"{version}: {ex.Message}");
         }
         // Back as it was, and not this version again.
         File.WriteAllText(FailedFile(version), DateTimeOffset.Now.ToString("o"));
-        if (Directory.Exists(Backup))
+        if (replaced && Directory.Exists(Previous))
         {
-            installation.StopAll();
-            if (Directory.Exists(installation.App))
+            try
             {
-                Directory.Delete(installation.App, recursive: true);
+                Put(Previous);
             }
-            Directory.Move(Backup, installation.App);
+            catch (Exception ex) when (ex is DeclinedException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                Log($"Couldn't put the one before back in {installation.App}: {ex.Message}");
+            }
         }
         foreach (var name in names)
         {
             installation.Start(name);
         }
         return 1;
+    }
+
+    /// <summary>
+    /// The workspaces stop, and the laid-out program goes into the program's folder: directly, or (where that folder needs an
+    /// administrator) by this program again as one, once Windows has asked. Only then does anything stop.
+    /// </summary>
+    private void Put(string from)
+    {
+        if (!NeedsAdmin)
+        {
+            PutProgram(installation, from, installation.App);
+            return;
+        }
+        Process? admin;
+        try
+        {
+            admin = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["put-program", "--from", from, "--to", installation.App])
+            {
+                UseShellExecute = true, Verb = "runas", WorkingDirectory = Staging,
+            });
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)  // ERROR_CANCELLED: No on Windows' prompt
+        {
+            throw new DeclinedException();
+        }
+        using (admin)
+        {
+            if (admin is null)
+            {
+                throw new InvalidOperationException("Windows didn't start the copy.");
+            }
+            admin.WaitForExit();
+            if (admin.ExitCode != 0)
+            {
+                throw new IOException($"Couldn't put the program in {installation.App} (as administrator, exit {admin.ExitCode}).");
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>put-program</c> (as administrator, where the folder needs one): the workspaces here stop, then the folder's program is
+    /// replaced by <paramref name="from"/>'s. Nothing else.
+    /// </summary>
+    public static int PutProgram(Installation installation, string from, string to)
+    {
+        try
+        {
+            installation.StopAll();
+            CopyFolder(from, to);
+            return 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(installation.Root, "updates", "update.log"), $"{DateTimeOffset.Now:o} put-program: {ex.Message}{Environment.NewLine}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+            return 1;
+        }
+    }
+
+    private sealed class DeclinedException() : Exception("Windows didn't get permission.");
+
+    private void Tidy()
+    {
+        foreach (var folder in new[] { Next, Previous })
+        {
+            try
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, recursive: true);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private static void Fresh(string folder)
+    {
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private void Log(string line)
+    {
+        try
+        {
+            Directory.CreateDirectory(Staging);
+            File.AppendAllText(Path.Combine(Staging, "update.log"), $"{DateTimeOffset.Now:o} {line}{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+        }
     }
 
     private static void CopyFolder(string from, string to)
@@ -115,7 +234,18 @@ internal sealed class Updates(Installation installation) : IWorkspaceInstaller
         {
             var target = Path.Combine(to, Path.GetRelativePath(from, file));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target, overwrite: true);
+            for (var tries = 1; ; tries++)
+            {
+                try
+                {
+                    File.Copy(file, target, overwrite: true);
+                    break;
+                }
+                catch (Exception ex) when (tries < 20 && ex is IOException or UnauthorizedAccessException)
+                {
+                    Thread.Sleep(500);  // a program just stopped can stay held for a moment
+                }
+            }
         }
     }
 }

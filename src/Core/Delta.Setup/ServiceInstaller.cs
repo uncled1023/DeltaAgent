@@ -1,3 +1,4 @@
+using Delta.Installing;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.AccessControl;
@@ -64,6 +65,27 @@ internal static class ServiceInstaller
         return (false, defaultInstall, defaultData);
     }
 
+    /// <summary>
+    /// The folders to install the server in: once it's installed, the ones it has. Setup updates it there and doesn't move it: in
+    /// another data folder it would start with nothing (scripts/move-delta.ps1 moves it). Other folders asked for are refused.
+    /// </summary>
+    internal static SetupOptions KeepFolders((bool Installed, string InstallDir, string DataDir) existing, SetupOptions asked)
+    {
+        if (!existing.Installed)
+        {
+            return asked;
+        }
+        var defaults = new SetupOptions();
+        foreach (var (has, wants, usual) in new[] { (existing.InstallDir, asked.InstallDir, defaults.InstallDir), (existing.DataDir, asked.DataDir, defaults.DataDir) })
+        {
+            if (!InstallRecord.Same(wants, has) && !InstallRecord.Same(wants, usual))
+            {
+                throw new InvalidOperationException($"Delta's server is in {existing.InstallDir}, with its data in {existing.DataDir}. Setup doesn't move it to {wants}: use scripts/move-delta.ps1.");
+            }
+        }
+        return asked with { InstallDir = existing.InstallDir, DataDir = existing.DataDir };
+    }
+
     public static async Task<string> InstallOrUpdateAsync(
         SetupOptions options,
         GitHubReleaseInfo release,
@@ -78,6 +100,7 @@ internal static class ServiceInstaller
             throw new UnauthorizedAccessException("Installing or updating Delta Server requires Administrator privileges.");
         }
 
+        options = KeepFolders(DetectExisting(), options);  // before anything stops
         var installDir = Path.GetFullPath(options.InstallDir);
         var dataDir = Path.GetFullPath(options.DataDir);
         var appsRoot = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(installDir)) ?? installDir;
@@ -452,7 +475,7 @@ internal static class ServiceInstaller
         key.SetValue("Publisher", "Delta");
         key.SetValue("InstallLocation", appsRoot);
         key.SetValue("DisplayIcon", displayIcon);
-        key.SetValue("UninstallString", $"\"{uninstallerPath}\" --uninstall");
+        key.SetValue("UninstallString", $"\"{uninstallerPath}\" --uninstall-server");
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
     }

@@ -1,53 +1,47 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
-using Microsoft.Win32;
+using Delta.Installing;
 
 namespace Delta.Desktop;
 
 /// <summary>
-/// One-click self-installer for Delta.exe: installs into <c>%LocalAppData%\Delta\Delta.exe</c> (always user-writable,
-/// no Administrator rights needed, so <see cref="Updater"/> can silently replace it forever), creates a Start Menu
-/// shortcut, enables Run-at-Windows-startup, and launches the installed copy.
+/// Delta.exe doesn't install itself: Delta Setup does (docs/operations/install.md), and records where in Windows' list of
+/// installed programs. Started from there, it just runs. Started before it's installed, it says so and offers Delta Setup (or to
+/// run from where it is); started from somewhere else while it's installed, it offers the installed one.
 /// </summary>
 internal static class Installer
 {
-    public static string InstallFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Delta");
+    public static string? InstalledExe =>
+        InstallRecord.Read(InstallRecord.Desktop) is { } record && Path.Combine(record.Folder, "Delta.exe") is var exe && File.Exists(exe) ? exe : null;
 
-    public static string InstallExe => Path.Combine(InstallFolder, "Delta.exe");
-
-    public static string StartMenuShortcut =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Delta.lnk");
-
-    /// <summary>True when running from an ad-hoc folder (like Downloads) where installing into LocalAppData makes sense.</summary>
-    public static bool ShouldOfferInstall(string? processPath, string installExe, string[] args, string? devHome = null)
+    public enum Start
     {
-        if (string.IsNullOrWhiteSpace(processPath) || !string.IsNullOrWhiteSpace(devHome))
+        /// <summary>Just run.</summary>
+        Run,
+        /// <summary>Not installed: say so, and offer Delta Setup.</summary>
+        NotInstalled,
+        /// <summary>Installed somewhere else: offer that one.</summary>
+        InstalledElsewhere,
+    }
+
+    /// <summary>What starting this copy should do, given where Delta is installed (null: it isn't).</summary>
+    public static Start Decide(string? processPath, string? installedExe, string[] args, string? devHome = null)
+    {
+        if (string.IsNullOrWhiteSpace(processPath) || !string.IsNullOrWhiteSpace(devHome)
+            || args.Any(a => a is "--portable" or "--apply-update" or "--put-file" or "--updated" or "--start" or "--uninstall"))
         {
-            return false;
+            return Start.Run;
         }
-        if (args.Any(a => a is "--portable" or "--apply-update" or "--put-file" or "--updated" or "--start" or "--uninstall"))
+        // A build being worked on (dotnet run, Visual Studio) isn't something to install.
+        if (processPath.Contains(@"\bin\Debug\", StringComparison.OrdinalIgnoreCase) || processPath.Contains(@"\bin\Release\", StringComparison.OrdinalIgnoreCase))
         {
-            return false;
+            return Start.Run;
         }
-        var current = Path.GetFullPath(processPath);
-        var target = Path.GetFullPath(installExe);
-        if (string.Equals(current, target, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-        // Don't prompt during local dotnet run / Visual Studio debug runs.
-        if (current.Contains(@"\bin\Debug\", StringComparison.OrdinalIgnoreCase)
-            || current.Contains(@"\bin\Release\", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-        return true;
+        return installedExe is null ? Start.NotInstalled : InstallRecord.Same(processPath, installedExe) ? Start.Run : Start.InstalledElsewhere;
     }
 
     /// <summary>
-    /// Handles <c>--uninstall</c>, <c>--install</c>, or a first-run prompt when launched from Downloads.
-    /// Returns true if the current process should exit (installed &amp; relaunched, or uninstalled).
+    /// Before Delta starts: <c>--uninstall</c> (what Setup's record runs when Setup itself isn't kept), and the checks above.
+    /// True when this process should end.
     /// </summary>
     public static bool MaybeHandle(string[] args)
     {
@@ -56,112 +50,93 @@ internal static class Installer
             Uninstall();
             return true;
         }
-        var force = args.Contains("--install");
         var current = Environment.ProcessPath;
-        if (!force && !ShouldOfferInstall(current, InstallExe, args, Environment.GetEnvironmentVariable("DELTA_DESKTOP_HOME")))
+        Adopt(current);
+        var installed = InstalledExe;
+        switch (Decide(current, installed, args, Environment.GetEnvironmentVariable("DELTA_DESKTOP_HOME")))
         {
-            return false;
-        }
-        if (!force)
-        {
-            var already = File.Exists(InstallExe);
-            var question = already
-                ? $"Update your installed Delta ({InstallFolder}) with this copy and launch it?\n\nChoose No to run Delta directly from this folder instead."
-                : $"Install Delta on this PC?\n\nInstalls to {InstallFolder} (no admin needed), adds a Start Menu shortcut, starts with Windows, and updates itself automatically.\n\nChoose No to run portable from this folder instead.";
-            var choice = MessageBox.Show(question, "Install Delta", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-            if (choice == DialogResult.Cancel)
+            case Start.NotInstalled:
+                return OfferSetup(current);
+            case Start.InstalledElsewhere:
             {
-                return true;
+                var choice = MessageBox.Show(
+                    $"Delta is installed in {Path.GetDirectoryName(installed)}. Start that one?\n\nTo update it, or to install it somewhere else, use Delta Setup.\n\nChoose No to run this copy from here.",
+                    "Delta", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (choice == DialogResult.Yes)
+                {
+                    Process.Start(new ProcessStartInfo(installed!) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(installed)! })?.Dispose();
+                }
+                return choice != DialogResult.No;
             }
-            if (choice != DialogResult.Yes)
-            {
+            default:
+                if (installed is not null && InstallRecord.Same(current, installed))
+                {
+                    InstallRecord.NoteVersion(InstallRecord.Desktop, Updater.Running);  // after it updated itself
+                }
                 return false;
+        }
+    }
+
+    /// <summary>Not installed: Delta Setup installs it (where you choose). Or it runs from here, as it is.</summary>
+    private static bool OfferSetup(string? current)
+    {
+        var setup = InstallRecord.FindSetup(current);
+        var text = setup is not null
+            ? "Delta isn't installed on this computer. Delta Setup installs it: you choose where, and it adds Delta to the Start menu and to starting with Windows.\n\nOpen Delta Setup now? Choose No to run Delta from here without installing it."
+            : $"Delta isn't installed on this computer. Delta Setup installs it: you choose where, and it adds Delta to the Start menu and to starting with Windows. Get DeltaSetup.exe from the same place as Delta.exe:\n{InstallRecord.SetupDownload}\n\nOpen that page now? Choose No to run Delta from here without installing it.";
+        var choice = MessageBox.Show(text, "Delta", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
+        if (choice == DialogResult.Yes)
+        {
+            try
+            {
+                Process.Start(setup is not null
+                    ? new ProcessStartInfo(setup, ["--desktop"]) { UseShellExecute = true }
+                    : new ProcessStartInfo(InstallRecord.SetupDownload) { UseShellExecute = true })?.Dispose();
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                MessageBox.Show($"Couldn't open it: {ex.Message}", "Delta", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
-        if (string.IsNullOrWhiteSpace(current))
+        return choice != DialogResult.No;
+    }
+
+    /// <summary>
+    /// A Delta installed before Setup recorded it (by an earlier Delta.exe, in %LocalAppData%\Delta) is installed: it's
+    /// recorded, not asked about.
+    /// </summary>
+    private static void Adopt(string? current)
+    {
+        var legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Delta");
+        if (current is null || InstallRecord.Read(InstallRecord.Desktop) is not null || !InstallRecord.Same(current, Path.Combine(legacy, "Delta.exe")))
         {
-            return false;
+            return;
         }
         try
         {
-            InstallFrom(current);
-            Process.Start(new ProcessStartInfo(InstallExe) { UseShellExecute = true });
-            return true;
+            InstallRecord.Write(InstallRecord.Desktop, "Delta Desktop", legacy, Updater.Running, current, $"\"{current}\" --uninstall");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
-            Log.Write($"Self-install failed: {ex.Message}");
-            MessageBox.Show($"Couldn't install Delta to {InstallFolder}: {ex.Message}\n\nDelta will run from here instead.", "Delta", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return false;
+            Log.Write($"Couldn't record the install: {ex.Message}");
         }
     }
 
-    public static void InstallFrom(string sourceExe)
-    {
-        Directory.CreateDirectory(InstallFolder);
-        if (!string.Equals(Path.GetFullPath(sourceExe), Path.GetFullPath(InstallExe), StringComparison.OrdinalIgnoreCase))
-        {
-            File.Copy(sourceExe, InstallExe, overwrite: true);
-        }
-        CreateShortcut(StartMenuShortcut, InstallExe, InstallFolder, "Delta personal assistant");
-        using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-        key.SetValue("Delta", $"\"{InstallExe}\" --start");
-    }
-
+    /// <summary>What Setup's record runs when Setup itself wasn't kept: Delta stops starting with Windows, and isn't listed.</summary>
     public static void Uninstall()
     {
         try
         {
-            if (File.Exists(StartMenuShortcut))
+            var shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Delta.lnk");
+            if (File.Exists(shortcut))
             {
-                File.Delete(StartMenuShortcut);
+                File.Delete(shortcut);
             }
         }
         catch (IOException)
         {
         }
         StartUp.On = false;
-    }
-
-    /// <summary>Creates a Windows .lnk shortcut via COM WScript.Shell without extra dependencies.</summary>
-    private static void CreateShortcut(string shortcutPath, string targetPath, string workingDirectory, string description)
-    {
-        try
-        {
-            var shellType = Type.GetTypeFromProgID("WScript.Shell");
-            if (shellType is null)
-            {
-                return;
-            }
-            dynamic? shell = Activator.CreateInstance(shellType);
-            if (shell is null)
-            {
-                return;
-            }
-            try
-            {
-                dynamic shortcut = shell.CreateShortcut(shortcutPath);
-                shortcut.TargetPath = targetPath;
-                shortcut.WorkingDirectory = workingDirectory;
-                shortcut.Description = description;
-                shortcut.IconLocation = $"{targetPath},0";
-                shortcut.Save();
-                if (Marshal.IsComObject(shortcut))
-                {
-                    Marshal.ReleaseComObject(shortcut);
-                }
-            }
-            finally
-            {
-                if (Marshal.IsComObject(shell))
-                {
-                    Marshal.ReleaseComObject(shell);
-                }
-            }
-        }
-        catch (Exception ex) when (ex is COMException or InvalidOperationException or IOException)
-        {
-            Log.Write($"Start Menu shortcut: {ex.Message}");
-        }
+        InstallRecord.Remove(InstallRecord.Desktop);
     }
 }

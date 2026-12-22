@@ -127,7 +127,7 @@ export function mount(section, ctx) {
         els.devices, ...(inApp() ? onWebsite('Pairing a new device', '#settings/devices') : [button('Pair a new device', { icon: 'add', kind: 'primary', onclick: newCode }), els.code]),
         h('p', { class: 'hint', text: 'On the phone: Settings → Connection → enter the code and tap Pair with Delta. The watch pairs with the phone (Settings → Watch on the phone).' })),
       card('Install Delta on your devices',
-        h('p', { class: 'hint', text: 'Download directly from your Delta server. Double-clicking Delta.exe installs it to your user folder with a Start Menu shortcut, login autostart, and silent auto-updates.' }),
+        h('p', { class: 'hint', text: 'Download directly from your Delta server. On Windows, Delta Setup installs the desktop app or the workspace for another computer: you choose where, and they keep themselves up to date after that.' }),
         els.downloads),
       card('Shared devices',
         h('p', { class: 'hint', text: 'A voice device is used by whoever is in the room, so Delta answers as it would a guest: the house, the weather, general questions, and nothing of yours. Ask it for something of yours and your phone gets a quiet notification with “It’s me”. Tap that, or the button here, and it’s you there until it’s been quiet for 5 minutes.' }),
@@ -290,14 +290,15 @@ async function loadCheck(where, name) {
 
 const devicesPage = () => { guard(loadDevices, els.devices); guard(loadDownloads, els.downloads); guard(loadSeal, els.seal); };
 
+// What a new device downloads. On Windows that's Delta Setup, which installs the desktop app and the workspace (their own
+// files are what Setup and their updates use, so they aren't listed); the phone app installs itself through Android.
 const INSTALLER_LABELS = {
-  desktop: ['computer', 'Desktop app (Windows)', 'Hovers in the corner with quick panel, ambient focus presence, and automatic updates.'],
-  workspace: ['lock', 'Standalone workspace (Windows)', 'Run a Sealed workspace on another PC (e.g. a work laptop) with zero admin rights.'],
+  setup: ['computer', 'Delta Setup (Windows)', 'Installs the desktop app, or the workspace for another computer (a work laptop, say). You choose where.'],
   phone: ['phone', 'Android phone app', 'Voice assistant, Health Connect sync, wake word, and Garmin watch companion.'],
 };
 
 async function loadDownloads() {
-  const list = await api('GET', '/updates/available').catch(() => []);
+  const list = (await api('GET', '/updates/available').catch(() => [])).filter(item => item.component in INSTALLER_LABELS);
   if (!list.length) {
     els.downloads.replaceChildren(h('p', { class: 'secondary', text: 'No installers published on this server yet. Publish a GitHub release with scripts/release.ps1 and update Delta Host, or run scripts/publish-updates.ps1.' }));
     return;
@@ -721,7 +722,7 @@ async function workspacePage(name) {
     model: locked ? lockedNote() : h('div', { class: 'card-grid two' }, card('Model', parts.model), card('Desks', parts.desks)),
     advanced: h('div', { class: 'card-grid' },
       card('Its identity', h('div', { class: 'rows' }, row('lock', 'Fingerprint', fp, approval)),
-        h('p', { class: 'hint', text: `On its machine, its window shows the same (open DeltaWorkspace.exe again; on a server, Delta.Agent.exe workspace --name ${name} status).` })),
+        h('p', { class: 'hint', text: `On its machine, its window shows the same (open Delta Workspace from its Start menu; on a server, Delta.Agent.exe workspace --name ${name} status).` })),
       card('What crossed', h('p', { class: 'hint', text: 'Its log, a day at a time: what Delta asked it, and exactly what went back.' }),
         h('div', {}, button('Open its log', { kind: 'soft small', onclick: () => workspaceAudit(w) }))),
       card(`Remove ${title}`,
@@ -1579,7 +1580,7 @@ async function addWorkspace() {
   if (!made?.code) return;
   const command = `Delta.Agent.exe workspace --name ${made.name} pair --hub ${location.origin}`;
   showCode(els.wsCode, made.code, made.expires, `the ${made.name} workspace only`,
-    h('p', { class: 'hint', text: `On another computer (a laptop): open DeltaWorkspace.exe there, and type ${made.name}, ${location.origin} and this code, letters and all. It needs no administrator.` }),
+    h('p', { class: 'hint', text: `On another computer (a laptop): install the workspace there with Delta Setup (Settings → Devices), open Delta Workspace, and type ${made.name}, ${location.origin} and this code, letters and all.` }),
     h('p', { class: 'hint', text: `On a server, after install-workspace.ps1 -Name ${made.name}, run this in the app folder it printed (workspace-app, beside Delta's own), with --hub http://localhost:5180 on Delta's own machine:` }),
     h('code', { class: 'command', text: command }),
     button('Copy the command', { kind: 'soft small', onclick: () => navigator.clipboard.writeText(command).then(() => toast('Copied.')) }),
@@ -1593,7 +1594,7 @@ async function addWorkspace() {
 
 async function approveWorkspace(w, fp) {
   const ok = await confirmDialog(`Approve the ${w.name} workspace?`,
-    `Only if, on its machine, its window (DeltaWorkspace.exe) or Delta.Agent.exe workspace --name ${w.name} status shows exactly ${fp}. Approved, it can send content to your devices.`,
+    `Only if, on its machine, its window (Delta Workspace) or Delta.Agent.exe workspace --name ${w.name} status shows exactly ${fp}. Approved, it can send content to your devices.`,
     { ok: 'It matches: approve' });
   if (ok && await attempt("Couldn't approve it", () => seal.approveWorkspace(w))) {
     if (shownWorkspace === w.name && location.hash.startsWith('#settings/workspace/')) workspacePage(w.name); else loadWorkspaces();

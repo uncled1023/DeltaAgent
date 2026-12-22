@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>DeltaSetup</AssemblyName>
     <RootNamespace>Delta.Setup</RootNamespace>
-    <Version>1.0.4</Version>
+    <Version>1.0.10</Version>
     <Product>Delta Setup</Product>
     <ApplicationIcon>..\..\Interfaces\Desktop\Delta.Desktop\delta.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -31,6 +31,10 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Delta.Setup.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Delta.Shared\Delta.Shared.csproj" />
   </ItemGroup>
 
 </Project>

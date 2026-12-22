@@ -3,6 +3,7 @@
 New to Delta? Start with the [README](../README.md) for an overview and quick start, then follow the [Installation & Setup Guide](operations/setup.md).
 
 ## Operations & Getting Started
+- [Installing Delta's programs](operations/install.md) — Delta Setup: installing, updating and removing the server, desktop app and standalone workspace, and moving the last two
 - [Installation & Setup Guide](operations/setup.md) — End-to-end setup for the server, workspaces, desktop, phone, watch, Home Assistant, and message bridge
 - [Pairing & Authentication](operations/pairing.md) — Website admin account, revocable device tokens, watch signing, and workspace pairing
 - [Self-Updates](operations/updates.md) — Cryptographically signed builds and automatic device updates (`scripts/publish-updates.ps1`)

@@ -25,9 +25,12 @@ off if you use the computer that way.
 
 1. `src/Interfaces/Desktop/build.ps1` makes `src/Interfaces/Desktop/dist/Delta.exe`: one file, about 48 MB, with .NET in it (`-Small`: a few MB, for a
    computer that has the .NET 10 Desktop Runtime).
-2. Copy it somewhere it can stay and start it. In a folder of your own it updates by itself; in one only an administrator
-   can change (`Program Files`), Windows asks you each time it updates. It isn't signed, so
-   Windows may warn the first time: More info, then Run anyway.
+2. Install it with Delta Setup (`DeltaSetup.exe`, from the release or Delta's website: Settings → Devices). Setup asks
+   where (`%LocalAppData%\Delta` to start with), adds it to the Start menu and to starting with Windows, and records it in
+   Settings → Apps. In a folder only an administrator can change (`Program Files`), Windows asks first, and again each
+   time it updates. Delta.exe started before it's installed says so and offers Setup, or runs from where it is
+   ([install.md](../operations/install.md)). It isn't signed, so Windows may warn the first time: More info, then Run
+   anyway.
 3. On Delta's website: Settings, Pair a new device. Type the code in the panel.
 
 Delta's server needs the matching version first (`panel.html`, `/api/hear`, the device kind `pc`).

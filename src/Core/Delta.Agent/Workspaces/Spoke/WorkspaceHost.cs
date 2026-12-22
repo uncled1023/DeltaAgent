@@ -269,7 +269,7 @@ public static class WorkspaceHost
                             }
                             if (updates.Ready is { } ready)
                             {
-                                if (updates.Mode == "auto")
+                                if (updates.Mode == "auto" && !updates.NeedsAdmin)
                                 {
                                     updates.Apply();
                                     continue;
@@ -277,7 +277,8 @@ public static class WorkspaceHost
                                 var name = Delta.Agent.SettingsCheck.Title(instance.Name);
                                 await needs.AskAsync("update:workspace", $"{name}: version {ready.Manifest.Version} is ready",
                                     $"{name}'s computer has a new version of its program, checked and signed by your Delta. Put it in from any device: "
-                                    + $"Settings → Workspaces → {name} → Connectors → Update.");
+                                    + $"Settings → Workspaces → {name} → Connectors → Update."
+                                    + (updates.NeedsAdmin ? $" Its program is in a folder only an administrator can change, so Windows asks on {name}'s computer first: say go when you're there." : ""));
                             }
                             else
                             {
