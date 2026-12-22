@@ -79,6 +79,12 @@ public sealed class ChangeScope : IDisposable
         ? new(of.By, of.Via, of.Device, why, of.Group)
         : new(ChangeBy.Delta, job, "", why, null);
 
+    /// <summary>
+    /// What Delta does because time passed (something waited too long), whoever's request or job happened to come by when it
+    /// was noticed: Delta's own, and a group of its own, so opening a page never says the user did it.
+    /// </summary>
+    public static ChangeScope Upkeep(string why) => new(ChangeBy.Delta, nameof(Upkeep), "", why, null) { Silent = Current?.Silent == true };
+
     /// <summary>What's erased or withheld until it's disposed isn't logged.</summary>
     public static ChangeScope Unlogged() => new(ChangeBy.Delta, "", "", "", null) { Silent = true };
 

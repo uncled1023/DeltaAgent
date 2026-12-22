@@ -39,7 +39,7 @@ public static class ChangeForm
         ["MailTriage"] = "reading your mail", ["Texts"] = "reading your texts", ["Captures"] = "reading your notes",
         ["Curation"] = "tidying what it remembers", ["Reflection"] = "learning from how things went", ["SelfTuning"] = "tuning itself",
         ["People"] = "learning about people", ["Specialists"] = "one of its desks", ["LoopReview"] = "checking open items",
-        ["LoopMerge"] = "joining the same items", ["LoopQuotes"] = "finding where items came from", ["PlaybookRunner"] = "running a playbook",
+        ["LoopMerge"] = "joining the same items", ["Upkeep"] = "clearing out old ones", ["LoopQuotes"] = "finding where items came from", ["PlaybookRunner"] = "running a playbook",
         ["ActionDispatcher"] = "doing an action", ["RoutineRunner"] = "running a routine", ["Watchtower"] = "watching for things",
         ["LifeProfile"] = "updating your life profile", ["TopicManager"] = "packing up a conversation", ["DetailIntake"] = "learning your details",
         ["DetailLearner"] = "learning your details", ["CrossRules"] = "matching up workspaces", ["CrossRechecks"] = "matching up workspaces",

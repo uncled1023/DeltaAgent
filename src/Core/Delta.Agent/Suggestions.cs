@@ -283,6 +283,7 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         {
             return 0;
         }
+        using var upkeep = ChangeScope.Upkeep("Making room for newer suggestions");
         return db.Suggestions.Where(s => ids.Contains(s.Id))
             .ExecuteUpdate(s => s.SetProperty(x => x.Status, SuggestionStatus.Expired).SetProperty(x => x.Decided, now));
     }
@@ -435,6 +436,7 @@ public sealed class Suggestions(DeltaOptions options, ThreadStore thread, Feedba
         var now = DateTimeOffset.Now;
         var cutoff = now.AddDays(-Math.Max(1, options.SuggestionDays));
         var mediumCutoff = now.AddDays(-Math.Max(1, options.SuggestionMediumDays));
+        using var upkeep = ChangeScope.Upkeep("It waited too long for an answer");
         using var db = LocalDb.Open(options);
         foreach (var s in db.Suggestions.Where(s => s.Status == SuggestionStatus.Pending
             && (s.Created < cutoff || (s.Confidence == SuggestionConfidence.Medium && s.Created < mediumCutoff))))

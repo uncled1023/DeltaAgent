@@ -207,6 +207,35 @@ public sealed class ChangeLogTests : IDisposable
         Assert.Equal((ChangeBy.Asked, "chat", "Jordan’s phone", group), (there.By, there.Via, there.Device, there.Group));
     }
 
+    [Fact]
+    public void WhatExpiresWhileThePageIsOpenedIsDeltasNotTheUsers()
+    {
+        var suggestions = new Suggestions(_options, new ThreadStore(_options), _feedback, new Tuning(_options), new Routines(_options));
+        var old = suggestions.Add(SuggestionKind.Fact, "Jordan drives a Honda.", "Service emails.", SuggestionSource.Bills, SuggestionConfidence.High, null,
+            DateTimeOffset.Now.AddDays(-60));
+        long action;
+        using (var db = LocalDb.Open(_options))
+        {
+            var row = db.ProposedActions.Add(new ProposedAction { Key = "lock:1", PatternKey = "ha:lockDoor", Title = "Lock the door", Status = ActionStatus.Staged, Created = DateTimeOffset.Now.AddDays(-9) }).Entity;
+            db.SaveChanges();
+            action = row.Id;
+        }
+
+        using (var web = Web())
+        {
+            suggestions.Pending();
+            new Actions(_options, _feedback).Active();
+            Assert.Same(web, ChangeScope.Current);
+        }
+
+        Assert.Equal(SuggestionStatus.Expired, suggestions.Get(old)!.Status);
+        foreach (var (kind, id) in new[] { ("suggestion", old), ("action", action) })
+        {
+            var group = _log.List(new ChangeQuery(kind, id.ToString(System.Globalization.CultureInfo.InvariantCulture))).First();
+            Assert.Equal((ChangeBy.Delta, "Upkeep", ""), (group.By, group.Via, group.Device));
+        }
+    }
+
     // ---- putting back -----------------------------------------------------------
 
     [Fact]

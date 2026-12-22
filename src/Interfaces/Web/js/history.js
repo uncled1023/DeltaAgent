@@ -14,7 +14,7 @@ const VIA = { web: 'on the website', phone: 'on the phone', desktop: 'on a compu
 // What a job does, for the ones whose name doesn't say.
 const JOBS = {
   mailTriage: 'reading your mail', texts: 'reading your texts', captures: 'reading your notes', curation: 'tidying what it remembers', reflection: 'learning from how things went',
-  selfTuning: 'tuning itself', people: 'learning about people', specialists: 'one of its desks', loopReview: 'checking open items', loopMerge: 'joining the same items',
+  selfTuning: 'tuning itself', people: 'learning about people', specialists: 'one of its desks', loopReview: 'checking open items', loopMerge: 'joining the same items', upkeep: 'clearing out old ones',
   loopQuotes: 'finding where items came from', playbookRunner: 'running a playbook', actionDispatcher: 'doing an action', routineRunner: 'running a routine', watchtower: 'watching for things',
   lifeProfile: 'updating your life profile', topicManager: 'packing up a conversation', detailIntake: 'learning your details', detailLearner: 'learning your details',
   crossRules: 'matching up workspaces', crossRechecks: 'matching up workspaces', tripPlanner: 'planning a trip', calendarPlans: 'reading your calendar',

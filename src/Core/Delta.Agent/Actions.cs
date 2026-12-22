@@ -845,6 +845,7 @@ public sealed class Actions(DeltaOptions options, Feedback feedback, Suggestions
     private void ExpireStale(DateTimeOffset now)
     {
         var cutoff = now.AddHours(-StaleActionHours);
+        using var upkeep = ChangeScope.Upkeep("It waited too long for an answer");
         using var db = LocalDb.Open(options);
         db.ProposedActions
             .Where(a => a.Status == ActionStatus.Staged && a.Created < cutoff)

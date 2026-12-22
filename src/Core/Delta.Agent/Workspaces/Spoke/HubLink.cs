@@ -19,7 +19,6 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
     private bool _registered;
     private DateTimeOffset _refreshed = DateTimeOffset.MinValue;
     private string? _settingsAt;
-    private bool _nextSeen;
     private string? _versionSaid;
     private (DateTimeOffset At, SealTrust Trust)? _trust;
 
@@ -50,17 +49,13 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
                 await FlushAsync(hub, ct);
                 await SendAuditAsync(hub, ct);
                 var (asks, inbound, commands) = await hub.NextAsync(ct);
-                // New settings signed on a device: taken now (the first time seen, the refresh above has them).
+                // New settings signed on a device: taken now. The first time too: they may have been signed after the refresh above.
                 if (hub.SettingsAt != _settingsAt)
                 {
-                    var first = !_nextSeen;
-                    _settingsAt = hub.SettingsAt;
-                    if (!first)
-                    {
-                        await RefreshAsync(hub, ct);
-                    }
+                    var at = hub.SettingsAt;
+                    await RefreshAsync(hub, ct);
+                    _settingsAt = at;  // only once they're read: a refresh that fails is tried again
                 }
-                _nextSeen = true;
                 if (hub is HubSocket { VersionRefused: { } refused } && refused != _versionSaid)
                 {
                     // It still works (over HTTP), and Delta shows the user which one to update.
