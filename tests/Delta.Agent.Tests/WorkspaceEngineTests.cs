@@ -7,6 +7,7 @@ using Delta.Workspaces.Spoke;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -737,6 +738,21 @@ public sealed class WorkspaceEngineTests : IDisposable
         // A workspace from before bridges said their states in camel case.
         Assert.Equal(["Messenger in Personal needs you to log in"], TodaySummary.WorkspaceAlerts([Link("personal", now)], _ => true,
             [("personal", new JsonObject { ["bridges"] = new JsonObject { ["messenger"] = "needs_login" } })], zone, now).Select(a => (string?)a["title"]));
+    }
+
+    /// <summary>What reads an engine's data runs in the workspaces only: in Delta's process, which has none, it failed every few minutes.</summary>
+    [Fact]
+    public void DeltasProcessRunsNothingThatNeedsAnEngine()
+    {
+        var services = new ServiceCollection();
+        DeltaServices.AddBackground(services);
+        var own = services.Where(s => s.ServiceType == typeof(IHostedService)).Select(s => s.ImplementationFactory!.GetType().GenericTypeArguments[1]).ToList();
+        Assert.Contains(typeof(Watchtower), own);
+        foreach (var engines in new[] { typeof(MailTriage), typeof(CalendarPlans), typeof(LoopQuotes), typeof(LoopReview) })
+        {
+            Assert.DoesNotContain(engines, own);
+            Assert.Contains(engines, WorkspaceEngine.Background);
+        }
     }
 
     [Fact]

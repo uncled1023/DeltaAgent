@@ -445,6 +445,10 @@ public static class DeltaServices
         services.AddSingleton<Delta.Agent.Picture.Attention>();
     }
 
+    /// <summary>
+    /// Delta's own background work. Not what reads an engine's data (the mail, its open items, the calendar's plans): Delta's
+    /// process has no engine, and each workspace does that for itself (<see cref="Workspaces.Spoke.WorkspaceEngine.Background"/>).
+    /// </summary>
     public static void AddBackground(IServiceCollection services)
     {
         services.AddHostedService(sp => sp.GetRequiredService<RoutineRunner>());
@@ -469,13 +473,9 @@ public static class DeltaServices
 
         services.AddHostedService(sp => sp.GetRequiredService<Proactive>());
 
-        services.AddHostedService(sp => sp.GetRequiredService<MailTriage>());
-
         services.AddHostedService(sp => sp.GetRequiredService<HomeTools>());
 
         services.AddHostedService(sp => sp.GetRequiredService<Specialists>());
-
-        services.AddHostedService(sp => sp.GetRequiredService<CalendarPlans>());
 
         services.AddHostedService(sp => sp.GetRequiredService<Bridges>());
 
@@ -483,11 +483,7 @@ public static class DeltaServices
 
         services.AddHostedService(sp => sp.GetRequiredService<TripPlanner>());
 
-        services.AddHostedService(sp => sp.GetRequiredService<LoopQuotes>());
-
         services.AddHostedService(sp => sp.GetRequiredService<LoopMerge>());
-
-        services.AddHostedService(sp => sp.GetRequiredService<LoopReview>());
 
         services.AddHostedService(sp => sp.GetRequiredService<TopicManager>());
     }
