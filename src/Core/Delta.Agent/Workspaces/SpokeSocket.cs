@@ -129,11 +129,15 @@ public static class SpokeSocket
                 {
                     try
                     {
-                        await AnswerAsync(ws, send, token, api, id, (string?)message["op"] ?? "", message["args"] as JsonObject ?? [], cts);
-                        if (Volatile.Read(ref connected) is null && hub.NameOf(device.Id) is { } registered)
+                        await AnswerAsync(ws, send, token, api, id, (string?)message["op"] ?? "", message["args"] as JsonObject ?? [], () =>
                         {
-                            Known(registered);
-                        }
+                            // Before it hears it's registered: done after, it could have come back on another socket by then, and
+                            // what that one's was found to be wrong would be cleared here.
+                            if (Volatile.Read(ref connected) is null && hub.NameOf(device.Id) is { } registered)
+                            {
+                                Known(registered);
+                            }
+                        }, cts);
                     }
                     finally
                     {
@@ -165,7 +169,7 @@ public static class SpokeSocket
     }
 
     private static async Task AnswerAsync(WebSocket ws, SemaphoreSlim send, string token, SpokeApi api, long id, string op, JsonObject args,
-        CancellationTokenSource cts)
+        Action answering, CancellationTokenSource cts)
     {
         SpokeReply reply;
         var cut = false;
@@ -190,6 +194,7 @@ public static class SpokeSocket
         {
             body = await ChunkAsync(path, (long?)args["offset"] ?? 0, cts.Token);
         }
+        answering();
         await SendAsync(ws, send, new JsonObject { ["type"] = "result", ["id"] = id, ["status"] = reply.Status, ["body"] = body }, cts.Token);
         if (cut)
         {
