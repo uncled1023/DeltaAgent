@@ -592,7 +592,8 @@ on its machine.)
   the workspace. Delta can't use the code: only the verifier can. Then which
   accounts it reads (`MonarchAccounts`): with only some, it keeps only their
   transactions and doesn't read the household's budget.
-- **Google Maps:** an API key, tried on one short route.
+- **Google Maps:** an API key, tried on one short route. It needs the Routes
+  API, Places API (New) to find places by name, and Maps Static API for the maps.
 - **Local model:** Ollama's address and a model there (`local-probe`,
   `local-save`). A Sealed workspace's must run on its own machine
   (127.0.0.1 or localhost), checked when it's set and again when it's used.

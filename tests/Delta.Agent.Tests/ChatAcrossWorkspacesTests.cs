@@ -283,6 +283,30 @@ public sealed class ChatAcrossWorkspacesTests : IDisposable
                 ["relation"] = relation, ["organization"] = organization, ["city"] = city, ["notes"] = notes,
             }, Label.Of(owner), null);
 
+    [Fact]
+    public async Task TravelTimeIsDeltasOwnWithTheTrafficFromTheWorkspaceThatHasAMapsKey()
+    {
+        await using var delta = await Orchestrator.StartAsync(_dir);
+        delta.Workspace("personal", new WorkspaceSettings { Out = "full" }, ["maps"]);
+        await delta.OnlineAsync("personal");
+        delta.Get<Weather>().PhoneAt(39.5, -105.25, "Ridgeview");
+        var tools = delta.Get<DeltaTools>();
+        Assert.Contains("travelTime", tools.Definitions.Select(t => t.TryPickTool(out var tool) ? tool.Name : ""));
+
+        var cards = tools.CollectCards();
+        var input = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>("""{"to": "Blue Heron"}""")!;
+        var said = await tools.RunAsync("travelTime", input, CancellationToken.None);
+        Assert.Contains("33 min", said);
+        var card = Assert.Single(cards);
+        Assert.Equal(("route", "Light traffic", "12 Lake St"), ((string?)card["kind"], (string?)card["data"]?["chip"], (string?)card["data"]?["address"]));
+        Assert.Equal(2, delta.Asked("personal", "directions"));
+
+        cards.Clear();
+        input["card"] = JsonSerializer.SerializeToElement(false);  // one step in working something else out
+        await tools.RunAsync("travelTime", input, CancellationToken.None);
+        Assert.Empty(cards);
+    }
+
     /// <summary>A cleaner that answers what it's given to (or the question as it is) and keeps what it saw.</summary>
     private sealed class FakeCleaner : IQuestionCleaner
     {
@@ -353,6 +377,10 @@ public sealed class ChatAcrossWorkspacesTests : IDisposable
                         cards.Add(new JsonObject { ["kind"] = "package", ["data"] = new JsonObject { ["id"] = 1, ["what"] = "Chewy order" } });
                     }
                     return new JsonObject { ["output"] = $"{name} ran {tool}", ["cards"] = cards };
+                case "directions" when tools?.Contains("maps") == true:  // it has a Google Maps key
+                    return (string?)input["mode"] == "place"
+                        ? new JsonObject { ["place"] = new JsonObject { ["name"] = "Blue Heron", ["address"] = "12 Lake St", ["lat"] = 39.7, ["lon"] = -105.1, ["id"] = "p1" } }
+                        : new JsonObject { ["drives"] = new JsonArray(new JsonObject { ["minutes"] = 33, ["clear"] = 32, ["km"] = 30, ["via"] = "C-470" }) };
                 default:
                     return null;
             }

@@ -263,10 +263,11 @@ function messageNode(m) {
   return null;
 }
 
-// ---- cards under a reply (packages, drafts) --------------------------------------------------------
+// ---- cards under a reply (packages, drafts, travel times) --------------------------------------------------------
 
 export function cardsNode(cards) {
   const nodes = (cards ?? []).map(c => c.kind === 'package' ? packageSummary(c.data) : c.kind === 'draft' ? draftNode(c.data)
+    : c.kind === 'route' ? routeNode(c.data)
     : c.kind === 'sealed' && c.data?.ref ? sealedNode(c.data.ref) : null).filter(Boolean);
   return nodes.length ? h('div', { class: 'reply-cards' }, nodes) : null;
 }
@@ -312,6 +313,52 @@ function draftNode(d) {
     h('div', { class: 'draft-actions' }, copy,
       d.openUrl ? h('a', { class: 'btn primary small', href: d.openUrl, text: email ? 'Open in mail' : 'Open in Messages' }) : null,
       d.threadUrl ? h('a', { class: 'btn ghost small', href: d.threadUrl, text: 'Their email', attrs: { target: '_blank', rel: 'noopener' } }) : null));
+}
+
+const ways = { drive: 'car', walk: 'walk', transit: 'train' };
+
+/**
+ * The map of the way there, asked for once the card is on screen: Google's pictures may not be kept, so each showing asks for
+ * its own. Shown whole, with Google's name on it. Without one the card is as it was; a key that needs something says what.
+ */
+function routeMap(r) {
+  const img = h('img', { alt: `Map of the way from ${r.from} to ${r.title}`, attrs: { width: 640, height: 280 } });
+  const box = h('a', { class: 'route-map', href: r.url, attrs: { target: '_blank', rel: 'noopener' } }, img);
+  const seen = new IntersectionObserver(async entries => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    seen.disconnect();
+    try {
+      const { image, note } = await api('POST', '/route-map', r.map);
+      if (image) { img.src = `data:image/png;base64,${image}`; box.classList.add('ready'); }
+      else if (note) box.replaceWith(h('p', { class: 'hint', text: note }));
+      else box.remove();
+    } catch { box.remove(); }
+  }, { rootMargin: '200px' });
+  seen.observe(box);
+  return box;
+}
+
+/** How long it takes to get somewhere: the map, the time, the traffic, when to leave, the other ways, and the way there in Google Maps. */
+function routeNode(r) {
+  return h('div', { class: 'draft-card route-card' },
+    r.map ? routeMap(r) : null,
+    h('div', { class: 'route-head' },
+      h('span', { class: `package-icon tone-${r.tone}` }, icon(ways[r.mode] ?? 'car', 20)),
+      h('div', { class: 'route-place' },
+        h('span', { class: 'item-title', text: r.title }),
+        r.address ? h('span', { class: 'item-sub clamp', text: r.address }) : null,
+        h('span', { class: 'item-sub', text: `From ${r.from}` }))),
+    h('div', { class: 'route-time' },
+      h('span', { class: 'route-duration', text: r.duration }),
+      r.chip ? h('span', { class: `chip tone-${r.tone}`, text: r.chip }) : null),
+    h('div', { class: `route-timing${r.late ? ' late' : ''}`, text: r.timing }),
+    r.detail ? h('div', { class: 'item-sub wrap', text: r.detail }) : null,
+    r.others?.length ? h('div', { class: 'route-others' }, r.others.map(o => h('div', { class: 'route-other' },
+      icon(ways[o.mode] ?? 'car', 16), h('span', { class: 'route-way', text: o.text }),
+      h('span', { class: 'item-sub', text: o.detail }), h('span', { class: 'route-other-time', text: o.duration })))) : null,
+    h('div', { class: 'draft-actions route-foot' },
+      h('a', { class: 'btn primary small', href: r.url, text: 'Open in Google Maps', attrs: { target: '_blank', rel: 'noopener' } }),
+      h('span', { class: 'hint', text: r.asOf })));
 }
 
 /** One earlier conversation at a time, above what's shown, keeping your place. */

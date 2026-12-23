@@ -267,6 +267,21 @@ a.reason { text-decoration: none; }
 .draft-text { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 12px; border-radius: 12px; background: var(--card-alt); user-select: text; }
 .draft-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .msg.delta .draft-actions a.btn:hover { text-decoration: none; }
+.route-card { overflow: hidden; }
+.route-map { display: block; margin: -14px -14px 0; background: var(--card-alt); }
+.route-map img { display: block; width: 100%; height: auto; aspect-ratio: 640 / 280; opacity: 0; transition: opacity .2s; }
+.route-map.ready img { opacity: 1; }
+.route-head { display: flex; gap: 12px; align-items: center; }
+.route-place { display: grid; min-width: 0; }
+.route-time { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.route-duration { font: 700 28px/34px var(--font); color: var(--text); }
+.route-timing { font-weight: 600; color: var(--text); }
+.route-timing.late { color: var(--warning); }
+.route-others { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--card-alt); }
+.route-other { display: flex; align-items: center; gap: 8px; color: var(--text2); }
+.route-way { flex: 1; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.route-other-time { font-weight: 600; color: var(--text); white-space: nowrap; }
+.route-foot { align-items: center; }
 .msg .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; color: var(--muted); font-size: 11px; }
 .typing::after { content: ""; display: inline-block; width: 28px; height: 8px; background: radial-gradient(circle, var(--muted) 3px, transparent 3.5px) 0 0 / 10px 8px repeat-x; animation: dots 1s steps(3) infinite; }
 @keyframes dots { from { width: 8px; } to { width: 38px; } }

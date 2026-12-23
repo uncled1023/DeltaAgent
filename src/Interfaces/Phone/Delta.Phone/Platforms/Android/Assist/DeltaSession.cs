@@ -719,6 +719,7 @@ public sealed class DeltaSession(Context context) : VoiceInteractionSession(cont
         "emailsNeedingReply" or "recentEmails" or "searchEmails" => "email",
         "recentTexts" => "texts",
         "homeControl" => "the house",
+        "travelTime" => "the traffic",
         _ => Words.Of(tool),
     };
 

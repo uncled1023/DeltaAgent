@@ -41,6 +41,8 @@ public sealed partial class DeltaTools
         "getCalendarEvents", "freeEvenings", "theirCalendar",
         // Birthdays of everyone every workspace knows (the directory) and every workspace's birthdays calendar.
         "upcomingBirthdays",
+        // From where you are, or home: Delta's. The traffic comes through a workspace's Maps key (LiveRoutes).
+        "travelTime",
     ];
 
     /// <summary>Tools that read what came with the user's message (pictures, PDFs, files): they're sent with the tool call.</summary>

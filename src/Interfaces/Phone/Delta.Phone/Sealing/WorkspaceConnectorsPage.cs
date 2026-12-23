@@ -776,7 +776,7 @@ public sealed class WorkspaceConnectorsPage : ContentPage
         var key = Secret("");
         return Navigation.PushAsync(new ConnectorForm(this, "Google Maps",
             [Label("API key"), DeltaTheme.Field(key),
-             Hint("With the Routes API on (Google Cloud console → APIs & Services). Tried on one short route before it's kept.")],
+             Hint("With the Routes API on, Places API (New) to find places by name, and Maps Static API for the maps (Google Cloud console → APIs & Services). Tried on one short route before it's kept.")],
             () => new JsonObject { ["op"] = "maps-save", ["key"] = key.Text?.Trim() }));
     }
 

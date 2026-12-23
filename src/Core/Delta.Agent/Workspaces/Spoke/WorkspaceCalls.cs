@@ -152,10 +152,14 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
                 case "route" when settings.Open && routes is not null:
                     (result, problem) = await routes.AnswerAsync(call.Input, ct);
                     break;
-                case "route" when !settings.Open:
+                // The chat's travel times: a place by name, every way to drive with traffic, transit from a time.
+                case "directions" when settings.Open && routes is not null:
+                    (result, problem) = await routes.AnswerDirectionsAsync(call.Input, ct);
+                    break;
+                case "route" or "directions" when !settings.Open:
                     problem = $"The {instance.Name} workspace is Sealed: its connectors are its own.";
                     break;
-                case "route":
+                case "route" or "directions":
                     problem = "Its engine isn't running, so it has no Maps key to use.";
                     break;
                 default:
@@ -174,6 +178,7 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
         var asked = call.Op == "page" ? $"page: {(string?)call.Input["method"]} {(string?)call.Input["path"]}{(string?)call.Input["query"]}" : $"{call.Op}: {Asked(call.Input)}";
         var answered = call.Op == "page" && result is JsonObject page
             ? $"{(int?)page["status"]}{(page["data"] is { } d ? $", {((string?)d)?.Length * 3 / 4} bytes of a file" : "")}"
+            : call.Op == "directions" && result?["image"] is not null ? "a map"  // Google's pictures aren't kept
             : text;
         store.Audit(ask.Id, asked, answered is null ? problem : Clip(answered, 4000),
             text is null ? AuditOutcome.Refused : settings.Open ? AuditOutcome.PlainOpen : AuditOutcome.StructureSealed, [], envelope?.Ref);

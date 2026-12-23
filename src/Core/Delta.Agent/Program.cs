@@ -210,6 +210,8 @@ if (args is ["route-check", ..])
         ("From now on, don't include the weather in my evening wrap-up", ["rememberRule"]),
         ("Remember that our anniversary is June 14", ["remember"]),
         ("Where's my Chewy order?", ["packages"]),
+        ("How long would it take me to get to the Denver airport right now?", ["travelTime"]),
+        ("When should I leave to be at 410 Maple Dr by 6 tonight?", ["travelTime"]),
         ("What subscriptions am I paying for?", ["spending"]),
         ("What do you know about Robin lately?", ["aboutPerson"]),
     ];
@@ -1249,6 +1251,14 @@ api.MapPost("/location", (LocationReport report, Weather weather) =>
 {
     weather.PhoneAt(report.Lat, report.Lon, report.Place);
     return Results.Ok(new { ok = true });
+});
+
+// The map on a travel card (its data.map, as the card has it): Google's picture, made now and never kept, or why there's none.
+api.MapPost("/route-map", async (System.Text.Json.Nodes.JsonObject map, LiveRoutes routes, HttpContext http, CancellationToken ct) =>
+{
+    var (image, note) = await routes.MapAsync(map, ct);
+    http.Response.Headers.CacheControl = "no-store";
+    return Results.Ok(new { image, note });
 });
 
 // Everything you're doing over the next days, by day: calendar, appointments and plans from any source, trip bookings.

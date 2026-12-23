@@ -222,7 +222,7 @@ public static class DeltaServices
             () => sp.GetService<Delta.Agent.Picture.InsightsView>(), () => sp.GetService<Delta.Agent.Picture.IItemCommands>(),
             () => sp.GetService<WorkspaceIngress>(), sp.GetService<DeltaSettings>(), sp.GetService<YouStore>(),
             sp.GetService<GoogleCalendar>(), sp.GetService<MailOutbox>(), sp.GetService<Playbooks>(),
-            sp.GetService<Goals>(), sp.GetService<HealthStore>()));  // a workspace has neither
+            sp.GetService<Goals>(), sp.GetService<HealthStore>(), sp.GetService<Directions>()));  // a workspace has neither
 
         services.AddSingleton<HomeTools>();
 
@@ -332,6 +332,17 @@ public static class DeltaServices
         });
 
         services.AddSingleton<LiveRoutes>();
+        services.AddSingleton<Directions>();
+        services.AddHttpClient("google-maps-static", c =>
+        {
+            c.BaseAddress = new Uri("https://maps.googleapis.com/");
+            c.Timeout = TimeSpan.FromSeconds(20);
+        }).RemoveAllLoggers();  // its address has the key in it (this API takes it no other way), and where you're going
+        services.AddHttpClient("google-places", c =>
+        {
+            c.BaseAddress = new Uri("https://places.googleapis.com/");
+            c.Timeout = TimeSpan.FromSeconds(20);
+        });
         services.AddSingleton<LocalModelWatch>();
 
         services.AddHttpClient("google-routes", c =>

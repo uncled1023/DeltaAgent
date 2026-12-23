@@ -20,7 +20,7 @@ public sealed record TransitTrip(DateTimeOffset Leave, DateTimeOffset Arrive, st
 /// <see cref="AnswerAsync"/>). Without any, the free services: OSRM for drives (no traffic) and Transitous (community-run,
 /// worldwide transit timetables). Results keep a few minutes, so checking often costs little.
 /// </summary>
-public sealed class LiveRoutes(DeltaOptions options, Geo geo, IHttpClientFactory httpFactory, ILogger<LiveRoutes> log,
+public sealed partial class LiveRoutes(DeltaOptions options, Geo geo, IHttpClientFactory httpFactory, ILogger<LiveRoutes> log,
     Delta.Workspaces.WorkspaceHub? hub = null)
 {
     private readonly string? _googleKey = ReadKey(options);
@@ -31,7 +31,10 @@ public sealed class LiveRoutes(DeltaOptions options, Geo geo, IHttpClientFactory
     /// <summary>How long a workspace may take to give a route, and how long one that gave none isn't asked again.</summary>
     public static readonly TimeSpan Wait = TimeSpan.FromSeconds(10), NotAgainFor = TimeSpan.FromMinutes(30);
 
-    /// <summary>The workspaces that gave no route lately (no key, an older version, not answering): not asked until then.</summary>
+    /// <summary>
+    /// The workspaces that didn't answer a call lately (no key, an older version, not answering), by call and name: not asked
+    /// until then. By call, so an older one that doesn't know <c>directions</c> is still asked for a <c>route</c>.
+    /// </summary>
     private readonly Dictionary<string, DateTimeOffset> _noRoute = new(StringComparer.Ordinal);
 
     /// <summary>The workspace whose key gave the last route, if one did.</summary>
@@ -146,10 +149,7 @@ public sealed class LiveRoutes(DeltaOptions options, Geo geo, IHttpClientFactory
                 var trip = await GoogleTransitAsync(from, to, at, ct);
                 return (new JsonObject
                 {
-                    ["trip"] = trip is null ? null : new JsonObject
-                    {
-                        ["leave"] = trip.Leave.ToString("o"), ["arrive"] = trip.Arrive.ToString("o"), ["summary"] = trip.Summary, ["transfers"] = trip.Transfers,
-                    },
+                    ["trip"] = trip is null ? null : Json(trip),
                 }, "");
             default:
                 return (null, $"It doesn't know the route mode \"{(string?)input["mode"]}\".");
@@ -183,7 +183,7 @@ public sealed class LiveRoutes(DeltaOptions options, Geo geo, IHttpClientFactory
     /// result, or null when none gives one. One that gave none isn't asked again for a while, so a check doesn't wait on every
     /// workspace every time.
     /// </summary>
-    private async Task<JsonNode?> ViaWorkspaceAsync(JsonObject input, CancellationToken ct)
+    private async Task<JsonNode?> ViaWorkspaceAsync(JsonObject input, CancellationToken ct, string op = "route")
     {
         if (hub is null)
         {
@@ -193,12 +193,12 @@ public sealed class LiveRoutes(DeltaOptions options, Geo geo, IHttpClientFactory
         List<string> names;
         lock (_gate)
         {
-            names = [.. hub.Linked().Where(l => l.Open && hub.Online(l.Name) && !(_noRoute.TryGetValue(l.Name, out var until) && until > now))
+            names = [.. hub.Linked().Where(l => l.Open && hub.Online(l.Name) && !(_noRoute.TryGetValue($"{op}:{l.Name}", out var until) && until > now))
                 .Select(l => l.Name).OrderBy(n => n == _via ? 0 : n == options.DefaultWorkspace ? 1 : 2).ThenBy(n => n, StringComparer.Ordinal)];
         }
         foreach (var name in names)
         {
-            var answer = await hub.CallAsync(name, "route", (JsonObject)input.DeepClone(), ct, Wait);
+            var answer = await hub.CallAsync(name, op, (JsonObject)input.DeepClone(), ct, Wait);
             lock (_gate)
             {
                 if (answer.Result is not null)
@@ -206,13 +206,13 @@ public sealed class LiveRoutes(DeltaOptions options, Geo geo, IHttpClientFactory
                     _via = name;
                     return answer.Result;
                 }
-                _noRoute[name] = DateTimeOffset.UtcNow + NotAgainFor;
-                if (_via == name)
+                _noRoute[$"{op}:{name}"] = DateTimeOffset.UtcNow + NotAgainFor;
+                if (_via == name && op == "route")
                 {
                     _via = null;
                 }
             }
-            log.LogDebug("The {Workspace} workspace gave no route: {Problem}", name, answer.Problem ?? answer.ForDelta);
+            log.LogDebug("The {Workspace} workspace gave no {Op}: {Problem}", name, op, answer.Problem ?? answer.ForDelta);
         }
         return null;
     }
@@ -238,7 +238,10 @@ public sealed class LiveRoutes(DeltaOptions options, Geo geo, IHttpClientFactory
             : null;
     }
 
-    private async Task<JsonArray?> GoogleAsync(JsonObject body, string fields, CancellationToken ct)
+    private async Task<JsonArray?> GoogleAsync(JsonObject body, string fields, CancellationToken ct) =>
+        (await GoogleResultAsync(body, fields, ct))?["routes"] as JsonArray;
+
+    private async Task<JsonObject?> GoogleResultAsync(JsonObject body, string fields, CancellationToken ct)
     {
         var http = httpFactory.CreateClient("google-routes");
         using var request = new HttpRequestMessage(HttpMethod.Post, "directions/v2:computeRoutes") { Content = JsonContent.Create(body) };
@@ -249,17 +252,18 @@ public sealed class LiveRoutes(DeltaOptions options, Geo geo, IHttpClientFactory
         {
             throw new HttpRequestException($"HTTP {(int)response.StatusCode}");
         }
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(ct))?["routes"] as JsonArray;
+        return await response.Content.ReadFromJsonAsync<JsonObject>(ct);
     }
 
-    private async Task<TransitTrip?> GoogleTransitAsync(GeoPoint from, GeoPoint to, DateTimeOffset arriveBy, CancellationToken ct)
+    /// <param name="when">When to arrive by, or with <paramref name="arriveBy"/> false, when to leave.</param>
+    private async Task<TransitTrip?> GoogleTransitAsync(GeoPoint from, GeoPoint to, DateTimeOffset when, CancellationToken ct, bool arriveBy = true)
     {
         var body = new JsonObject
         {
             ["origin"] = Waypoint(from),
             ["destination"] = Waypoint(to),
             ["travelMode"] = "TRANSIT",
-            ["arrivalTime"] = arriveBy.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            [arriveBy ? "arrivalTime" : "departureTime"] = when.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
         };
         if (await GoogleAsync(body, "routes.duration,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.transitDetails", ct)
             is not [JsonObject route, ..])
@@ -301,12 +305,13 @@ public sealed class LiveRoutes(DeltaOptions options, Geo geo, IHttpClientFactory
 
     // ---- Transitous (MOTIS) -----------------------------------------------------------------------
 
-    private async Task<TransitTrip?> TransitousAsync(GeoPoint from, GeoPoint to, DateTimeOffset arriveBy, CancellationToken ct)
+    /// <param name="when">When to arrive by, or with <paramref name="arriveBy"/> false, when to leave.</param>
+    private async Task<TransitTrip?> TransitousAsync(GeoPoint from, GeoPoint to, DateTimeOffset when, CancellationToken ct, bool arriveBy = true)
     {
         var http = httpFactory.CreateClient("transitous");
         var url = string.Create(CultureInfo.InvariantCulture,
             $"api/v5/plan?fromPlace={from.Lat:0.#####},{from.Lon:0.#####}&toPlace={to.Lat:0.#####},{to.Lon:0.#####}" +
-            $"&time={arriveBy.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}&arriveBy=true&numItineraries=3");
+            $"&time={when.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}&arriveBy={(arriveBy ? "true" : "false")}&numItineraries=3");
         var plan = await http.GetFromJsonAsync<JsonObject>(url, ct);
         TransitTrip? best = null;
         foreach (var it in (plan?["itineraries"] as JsonArray ?? []).OfType<JsonObject>())
@@ -316,7 +321,7 @@ public sealed class LiveRoutes(DeltaOptions options, Geo geo, IHttpClientFactory
             if (rides.Count == 0
                 || !DateTimeOffset.TryParse((string?)it["startTime"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var leave)
                 || !DateTimeOffset.TryParse((string?)it["endTime"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var arrive)
-                || arrive > arriveBy.AddMinutes(1))
+                || arriveBy && arrive > when.AddMinutes(1))
             {
                 continue;
             }
@@ -326,9 +331,9 @@ public sealed class LiveRoutes(DeltaOptions options, Geo geo, IHttpClientFactory
             var name = ((string?)rides[0]["displayName"] is { Length: > 0 } dn ? dn : (string?)rides[0]["routeShortName"] ?? "").Trim() is var n
                 && n.Any(char.IsLetter) ? n : $"{mode} {n}".Trim();
             var trip = new TransitTrip(leave, arrive, Describe(name, (string?)rides[0]["from"]?["name"] ?? "", board), rides.Count - 1);
-            if (best is null || trip.Leave > best.Leave)
+            if (best is null || (arriveBy ? trip.Leave > best.Leave : trip.Arrive < best.Arrive))
             {
-                best = trip;  // the latest you can leave and still be on time
+                best = trip;  // the latest you can leave and still be on time; leaving at a time, the first one there
             }
         }
         return best;

@@ -29,7 +29,7 @@ public static class ToolAccess
         "packages", "spending", "finances", "cashPlan", "cardPayoff", "moneyHistory", "monarch", "askSpecialist",
         // People, mail and texts, loops and trips.
         "aboutPerson", "findPerson", "upcomingBirthdays", "emailsNeedingReply", "recentEmails", "searchEmails", "recentTexts",
-        "openLoops", "trips",
+        "openLoops", "trips", "travelTime",
         // Delta's own memory and what it keeps an eye on.
         "mySuggestions", "placeReminders", "myWatches", "myPatterns", "searchMemory", "listPlaybooks", "myGoals", "healthSummary",
         // The workspaces, read through Delta.

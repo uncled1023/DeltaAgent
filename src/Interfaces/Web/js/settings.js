@@ -973,8 +973,8 @@ async function workspaceConnectors(w, parts) {
         need: 'signing in to Monarch in a new tab', has: !!d.monarch, start: monarch },
       { icon: 'sms', title: 'Message bridges', what: 'Google Messages and Messenger, from the bridge on its machine.',
         need: 'the bridge running on its machine; Messenger logs in from the phone', has: !!d.bridge, start: connectBridge },
-      { icon: 'car', title: 'Google Maps', what: 'Travel times with traffic, for leaving on time.',
-        need: 'an API key with the Routes API on', has: !!d.maps, start: maps },
+      { icon: 'car', title: 'Google Maps', what: 'Travel times with traffic, in chat and for leaving on time.',
+        need: 'an API key with the Routes API, Places API (New) and Maps Static API on', has: !!d.maps, start: maps },
       { icon: 'bolt', title: 'A local model', what: 'Runs jobs on your own GPU (Ollama), for what its cloud model may not see.',
         need: 'Ollama’s address, with a model pulled', has: !!d.localModel, start: () => localModel(d) },
     ];
@@ -1320,7 +1320,7 @@ async function workspaceConnectors(w, parts) {
 
   async function maps() {
     const key = h('input', { type: 'password', autocomplete: 'off' });
-    redraw(await form('Google Maps', [field('API key', key, { hint: 'With the Routes API on (Google Cloud console → APIs & Services). Tried on one short route before it\'s kept.' })],
+    redraw(await form('Google Maps', [field('API key', key, { hint: 'With the Routes API on, Places API (New) to find places by name, and Maps Static API for the maps (Google Cloud console → APIs & Services). Tried on one short route before it\'s kept.' })],
       () => ({ op: 'maps-save', key: key.value })));
   }
 

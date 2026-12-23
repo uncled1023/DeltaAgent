@@ -93,6 +93,33 @@ public sealed class Geo(DeltaOptions options, IHttpClientFactory httpFactory, Ho
     public Task<GeoPoint?> FindAsync(string query, CancellationToken ct) =>
         query.Trim() is { Length: > 0 } q ? LocateOnceAsync(q, ct) : Task.FromResult<GeoPoint?>(null);
 
+    /// <summary>
+    /// This address or place itself, with or without its unit number and country, never just its city; a name alone near
+    /// <paramref name="near"/> first ("Costco": the one there, not one in another state).
+    /// </summary>
+    public async Task<GeoPoint?> ExactlyAsync(string query, GeoPoint? near, CancellationToken ct)
+    {
+        var q = query.Trim();
+        if (q.Length == 0)
+        {
+            return null;
+        }
+        if (near is { } n && !q.Contains(',') && await LocateOnceAsync(q, ct, new GeoPoint(Math.Round(n.Lat, 1), Math.Round(n.Lon, 1))) is { } close)
+        {
+            return close;
+        }
+        return await FindAsync(q, ct) ?? (WithoutUnit(q) is { Length: > 0 } simpler && simpler != q ? await FindAsync(simpler, ct) : null);
+    }
+
+    private static string WithoutUnit(string query) => string.Join(", ", Parts(query));
+
+    private static List<string> Parts(string query)
+    {
+        var parts = query.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+        parts.RemoveAll(p => p is "US" or "USA" or "United States" || p.StartsWith('#') || p.StartsWith("Suite", StringComparison.OrdinalIgnoreCase));
+        return parts;
+    }
+
     /// <summary>The address, then without unit numbers and country, then just its last parts (city, state).</summary>
     private static IEnumerable<string> Simplifications(string query)
     {
@@ -102,8 +129,7 @@ public sealed class Geo(DeltaOptions options, IHttpClientFactory httpFactory, Ho
             yield break;
         }
         yield return q;
-        var parts = q.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
-        parts.RemoveAll(p => p is "US" or "USA" or "United States" || p.StartsWith('#') || p.StartsWith("Suite", StringComparison.OrdinalIgnoreCase));
+        var parts = Parts(q);
         var simpler = string.Join(", ", parts);
         if (simpler != q && simpler.Length > 0)
         {
@@ -115,9 +141,16 @@ public sealed class Geo(DeltaOptions options, IHttpClientFactory httpFactory, Ho
         }
     }
 
-    private async Task<GeoPoint?> LocateOnceAsync(string query, CancellationToken ct)
+    /// <param name="within">Only within about 60 km of here (kept apart from the same words looked up anywhere).</param>
+    private async Task<GeoPoint?> LocateOnceAsync(string query, CancellationToken ct, GeoPoint? within = null)
     {
         var key = query.ToLowerInvariant();
+        var box = "";
+        if (within is { } w)
+        {
+            key = string.Create(CultureInfo.InvariantCulture, $"{key} @{w.Lat:0.0},{w.Lon:0.0}");
+            box = string.Create(CultureInfo.InvariantCulture, $"&bounded=1&viewbox={w.Lon - 0.7:0.0},{w.Lat + 0.5:0.0},{w.Lon + 0.7:0.0},{w.Lat - 0.5:0.0}");
+        }
         using (var db = LocalDb.Open(options))
         {
             if (db.CachedPlaces.AsNoTracking().FirstOrDefault(p => p.Query == key) is { } cached)
@@ -135,7 +168,7 @@ public sealed class Geo(DeltaOptions options, IHttpClientFactory httpFactory, Ho
                 await Task.Delay(wait, ct);
             }
             var http = httpFactory.CreateClient("nominatim");
-            var result = await http.GetFromJsonAsync<JsonArray>($"search?format=jsonv2&limit=1&q={Uri.EscapeDataString(query)}", ct);
+            var result = await http.GetFromJsonAsync<JsonArray>($"search?format=jsonv2&limit=1&q={Uri.EscapeDataString(query)}{box}", ct);
             _lastNominatim = DateTimeOffset.Now;
             if (result is [JsonObject first]
                 && double.TryParse((string?)first["lat"], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat)

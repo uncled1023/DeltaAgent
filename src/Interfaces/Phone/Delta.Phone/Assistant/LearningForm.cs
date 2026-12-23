@@ -24,7 +24,7 @@ public static class LearningForm
     private static readonly Dictionary<string, string> KindNames = new()
     {
         ["general"] = "Everything else", ["home"] = "The house", ["phone"] = "Your phone", ["memory"] = "What it remembers", ["loops"] = "Open loops",
-        ["messages"] = "Email and texts", ["trips"] = "Trips and travel", ["notes"] = "Notes and meetings", ["lists"] = "To-do lists",
+        ["messages"] = "Email and texts", ["trips"] = "Trips and travel", ["travel"] = "Travel times", ["notes"] = "Notes and meetings", ["lists"] = "To-do lists",
         ["shopping"] = "The shopping list", ["places"] = "Reminders at places", ["specialists"] = "The desks",
     };
 

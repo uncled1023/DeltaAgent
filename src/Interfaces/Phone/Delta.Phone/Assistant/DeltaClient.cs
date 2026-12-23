@@ -818,6 +818,13 @@ public sealed partial class DeltaClient
         return card;
     }
 
+    /// <summary>A travel card's map (its data.map) as a picture, or why there's none. Google's: shown, never saved.</summary>
+    public async Task<(byte[]? Image, string? Note)> GetRouteMapAsync(JsonObject map, CancellationToken ct = default)
+    {
+        var body = await SendAsync(HttpMethod.Post, "/api/route-map", (JsonObject)map.DeepClone(), ct);
+        return ((string?)body?["image"] is { } image ? Convert.FromBase64String(image) : null, (string?)body?["note"]);
+    }
+
     /// <summary>The settings Delta tunes about itself, and how each last changed (needs Delta).</summary>
     public async Task<IReadOnlyList<TuningItem>> GetTuningAsync(CancellationToken ct = default)
     {

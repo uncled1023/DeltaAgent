@@ -6,8 +6,9 @@ using Delta.Sealing;
 namespace Delta.Phone;
 
 /// <summary>
-/// The cards Delta puts under a chat reply ({kind, data}): a package (the same card as the Packages page; tap for its page) or
-/// a reply Delta drafted (the text, Copy, and Open in Messages or the mail app, filled in; Delta never sends it).
+/// The cards Delta puts under a chat reply ({kind, data}): a package (the same card as the Packages page; tap for its page),
+/// a reply Delta drafted (the text, Copy, and Open in Messages or the mail app, filled in; Delta never sends it), or how long
+/// it takes to get somewhere (tap for the way in Google Maps).
 /// </summary>
 internal static class ReplyCards
 {
@@ -15,6 +16,7 @@ internal static class ReplyCards
     {
         "package" when card["data"] is JsonObject p => PackageUi.Summary(p, () => OpenPackageAsync(p)),
         "draft" when card["data"] is JsonObject d => Draft(d),
+        "route" when card["data"] is JsonObject r => Route(r),
         "sealed" when (string?)card["data"]?["ref"] is { Length: > 0 } r => SealedCard(r),
         _ => null,
     };
@@ -103,6 +105,135 @@ internal static class ReplyCards
             actions.Children.Add(DeltaTheme.SuggestionChip("Their email", () => Launch(thread)));
         }
         stack.Children.Add(actions);
+        return DeltaTheme.Card(stack);
+    }
+
+    private static string WayIcon(JsonNode? mode) => (string?)mode switch { "walk" => Icons.Walk, "transit" => Icons.Train, _ => Icons.Car };
+
+    // The maps shown lately, in memory only: the list makes a row's views again each time it scrolls into view.
+    private static readonly Dictionary<string, (DateTimeOffset At, byte[] Image)> Maps = [];
+
+    /// <summary>
+    /// The map of the way there, asked for as the card is shown (Google's pictures may not be kept) and shown whole, with
+    /// Google's name on it. Without one the card is as it was; a key that needs something says what.
+    /// </summary>
+    private static View RouteMap(JsonObject map, string url)
+    {
+        var image = new Image { Aspect = Aspect.AspectFit, HeightRequest = 130 };
+        image.SizeChanged += (_, _) =>
+        {
+            if (image.Width > 0 && Math.Abs(image.HeightRequest - (image.Width * 280 / 640)) > 1)
+            {
+                image.HeightRequest = image.Width * 280 / 640;  // the picture's own shape
+            }
+        };
+        SemanticProperties.SetDescription(image, "Map of the way there");
+        var box = new Border
+        {
+            StrokeThickness = 0, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 12 }, Content = image,
+        }.Themed(VisualElement.BackgroundColorProperty, DeltaTheme.CardAlt);
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += async (_, _) => await Launch(url);
+        box.GestureRecognizers.Add(tap);
+        _ = LoadAsync();
+        return box;
+
+        async Task LoadAsync()
+        {
+            var key = map.ToJsonString();
+            foreach (var old in Maps.Where(m => DateTimeOffset.Now - m.Value.At > TimeSpan.FromMinutes(10)).Select(m => m.Key).ToList())
+            {
+                Maps.Remove(old);
+            }
+            try
+            {
+                if (!Maps.TryGetValue(key, out var shown))
+                {
+                    if (IPlatformApplication.Current?.Services.GetService<DeltaClient>() is not { } delta)
+                    {
+                        box.IsVisible = false;
+                        return;
+                    }
+                    var (bytes, note) = await delta.GetRouteMapAsync(map);
+                    if (bytes is null)
+                    {
+                        box.IsVisible = note is not null;
+                        if (note is not null)
+                        {
+                            box.Padding = new Thickness(12, 10);
+                            box.Content = DeltaTheme.Secondary(note, 12);
+                        }
+                        return;
+                    }
+                    Maps[key] = shown = (DateTimeOffset.Now, bytes);
+                }
+                image.Source = ImageSource.FromStream(() => new MemoryStream(shown.Image));
+            }
+            catch (Exception)
+            {
+                box.IsVisible = false;  // out of reach: the rest of the card is still right
+            }
+        }
+    }
+
+    /// <summary>The map, the time, the traffic, when to leave, the other ways, and the way there in Google Maps. Delta words all of it.</summary>
+    private static View Route(JsonObject r)
+    {
+        var (soft, ink) = (string?)r["tone"] switch
+        {
+            "good" => (DeltaTheme.SuccessSoft, DeltaTheme.Success),
+            "warn" => (DeltaTheme.WarningSoft, DeltaTheme.Warning),
+            "bad" => (DeltaTheme.DangerSoft, DeltaTheme.Danger),
+            _ => (DeltaTheme.ChipFill, DeltaTheme.ChipInk),
+        };
+        var stack = new VerticalStackLayout { Spacing = 8 };
+        if (r["map"] is JsonObject map)
+        {
+            stack.Children.Add(RouteMap(map, (string?)r["url"] ?? ""));
+        }
+        var place = new VerticalStackLayout { Spacing = 1, Children = { DeltaTheme.Heading((string?)r["title"] ?? "", 16) } };
+        if ((string?)r["address"] is { Length: > 0 } address)
+        {
+            place.Children.Add(DeltaTheme.Secondary(address, 12));
+        }
+        place.Children.Add(DeltaTheme.Secondary($"From {(string?)r["from"]}", 12));
+        var head = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star)], ColumnSpacing = 12 };
+        head.Add(DeltaTheme.Icon(WayIcon(r["mode"]), 26, ink), 0, 0);
+        head.Add(place, 1, 0);
+        stack.Children.Add(head);
+
+        var time = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Center };
+        var duration = DeltaTheme.Heading((string?)r["duration"] ?? "", 28);
+        duration.Margin = new Thickness(0, 0, 10, 0);
+        time.Children.Add(duration);
+        if ((string?)r["chip"] is { Length: > 0 } chip)
+        {
+            time.Children.Add(DeltaTheme.Chip(chip, soft, ink));
+        }
+        stack.Children.Add(time);
+        stack.Children.Add(new Label { Text = (string?)r["timing"] ?? "", FontSize = 15, FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.WordWrap }
+            .Themed(Label.TextColorProperty, (bool?)r["late"] == true ? DeltaTheme.Warning : DeltaTheme.Text));
+        if ((string?)r["detail"] is { Length: > 0 } detail)
+        {
+            stack.Children.Add(DeltaTheme.Secondary(detail, 13));
+        }
+        foreach (var other in (r["others"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            var row = new Grid
+            {
+                ColumnDefinitions = [new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)],
+                ColumnSpacing = 8,
+            };
+            row.Add(DeltaTheme.Icon(WayIcon(other["mode"]), 16, DeltaTheme.TextMuted), 0, 0);
+            row.Add(DeltaTheme.Secondary($"{(string?)other["text"]} · {(string?)other["detail"]}", 13), 1, 0);
+            row.Add(DeltaTheme.Body((string?)other["duration"] ?? "", 13), 2, 0);
+            stack.Children.Add(row);
+        }
+        if ((string?)r["url"] is { Length: > 0 } url)
+        {
+            stack.Children.Add(DeltaTheme.SuggestionChip("Open in Google Maps", () => Launch(url)));
+        }
+        stack.Children.Add(DeltaTheme.Secondary((string?)r["asOf"] ?? "", 12));
         return DeltaTheme.Card(stack);
     }
 

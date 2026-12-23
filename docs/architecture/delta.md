@@ -1077,6 +1077,31 @@ A reply can carry cards (`AskResult.Cards`), each `{kind, data}`:
   `packages` tool adds the ones asked about, or what's on the way and
   waiting.
 - **`draft`:** a drafted reply (above).
+- **`route`:** how long it takes to get somewhere (`Directions.cs`). The
+  `travelTime` tool adds one for each question about travel time, distance,
+  traffic or when to leave.
+  - **From** where the phone is (else where it last was, else home, and it
+    says which), or anywhere named. **When:** now, leaving at a time, or
+    arriving by one, which settles on when to leave from the traffic then.
+  - **By car:** the time with live traffic, how much of it is traffic, up to
+    two other ways, and the walk when it's near. Also on foot, and by bus and
+    train.
+  - **Where the times come from:** the Google Maps key in a workspace's
+    connectors, asked through the `directions` call, with the routing Google
+    Maps itself uses (`TRAFFIC_AWARE_OPTIMAL`; its quicker one if that takes
+    over 5 seconds). A place's name is looked up with Places API (New), which
+    has to be on for the key; the nearest of a chain is taken. Without a key,
+    OpenStreetMap, and the card says traffic isn't counted.
+  - **The map** (`LiveRoutes.Map.cs`): Google's own picture (Maps Static API,
+    which has to be on for the key), dark, with the way coloured by its traffic
+    and the other ways in grey. Google's terms don't allow keeping its maps or
+    routes, so the card has only the two ends and the time (`map`), and the
+    website and the phone ask for the picture when the card is shown
+    (`POST /api/route-map`). Traffic is drawn only for a way left about now:
+    an older card, or one for later, has its way in plain blue. Without a key
+    there's no map: Google's routes may not go on another map.
+  - Its button opens the way in Google Maps. The card says when it was true,
+    since it stays in the conversation.
 - **How they get there:** tools add them during an ask (`DeltaTools.AddCard`,
   collected per ask through an `AsyncLocal`, at most 5).
   - They're stored with the message (`messages.cards`), so they come back

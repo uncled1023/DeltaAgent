@@ -40,6 +40,7 @@ public sealed partial class ChatPage : ContentPage
         ["recentEmails"] = "email",
         ["recentTexts"] = "texts",
         ["trips"] = "trips",
+        ["travelTime"] = "travel time",
         ["remindWhenTalking"] = "person reminders",
         ["searchEmails"] = "email",
         ["openLoops"] = "open loops",
@@ -1209,6 +1210,7 @@ public sealed partial class ChatPage : ContentPage
         "contacts" => Icons.Person,
         "birthdays" => Icons.Cake,
         "trips" => Icons.Flight,
+        "travel time" => Icons.Car,
         "web" or "web page" => Icons.Search,
         "lists" or "added to list" or "open loops" or "tracking" => Icons.Loops,
         _ => Icons.Bolt,
@@ -1237,7 +1239,7 @@ public sealed class ChatItem
     public IReadOnlyList<string> Tools { get; }
     public bool IsError { get; }
 
-    /// <summary>Cards under a reply ({kind, data}: "package", "draft").</summary>
+    /// <summary>Cards under a reply ({kind, data}: "package", "draft", "route").</summary>
     public IReadOnlyList<System.Text.Json.Nodes.JsonObject> Cards { get; }
 
     /// <param name="source">Where it was asked: app, watch, assistant, brief, nudge; ".offline" when the phone answered it without Delta.</param>
