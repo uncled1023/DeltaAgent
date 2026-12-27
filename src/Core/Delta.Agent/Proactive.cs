@@ -964,13 +964,14 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
     /// <summary>
     /// "Time to leave" for every timed booking in the next 6 hours (flights, trains, tables, shows, tours), from
     /// where the phone is (else where it was last, else home): the walk, the drive (with live traffic when there's a
-    /// Google key) or a bus or train when it's about as quick. Checked every 15 minutes, every 5 once leaving is near;
-    /// the alert comes LeaveHeadsUpMinutes before the leave-by time, and once more if traffic moves it 10+ minutes
-    /// earlier. Whatever the hour (you booked it), and not counted against the nudge budget.
+    /// Google key) or a bus or train when it's about as quick. Checked every 15 minutes, every 5 once the alert is near;
+    /// the alert comes LeaveHeadsUpMinutes before the leave-by time, and once more if it moves 10+ minutes
+    /// earlier. Whatever the hour (you booked it), and not held back by the nudge budget.
     /// </summary>
     private async Task CheckLeaveTimesAsync(CancellationToken ct)
     {
         var now = DateTimeOffset.Now;
+        var headsUp = TimeSpan.FromMinutes(options.LeaveHeadsUpMinutes);
         foreach (var b in LeaveFor(now, TimeSpan.FromHours(6)))
         {
             var starts = b.StartsAt!.Value;
@@ -982,7 +983,7 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
             {
                 continue;  // past the time to leave: done
             }
-            var soon = state?.LeaveBy is { } lb && lb - now < TimeSpan.FromMinutes(45);
+            var soon = state?.LeaveBy is { } lb && lb - now < headsUp + TimeSpan.FromMinutes(35);
             if (state is not null && now - state.Checked < TimeSpan.FromMinutes(soon ? 5 : 15))
             {
                 continue;
@@ -1002,7 +1003,7 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
             {
                 var what = b.Kind == BookingKind.Flight ? $"{b.Title} at {Clock(starts)} from {b.FromPlace}" : $"{b.Title} at {Clock(starts)}";
                 var transit = plan.Transit is { } t ? $" Or {t.Summary}, there by {Clock(t.Arrive)}." : "";
-                if (state.Alerted is null && now >= plan.LeaveBy.AddMinutes(-options.LeaveHeadsUpMinutes))
+                if (state.Alerted is null && now >= plan.LeaveBy - headsUp)
                 {
                     var title = plan.LeaveBy > now.AddMinutes(1) ? $"Leave by {Clock(plan.LeaveBy)}" : "Time to leave";
                     Interrupt(title, $"For {what}: {plan.How}.{transit}", $"delta-leave-{b.Key}");
@@ -1011,12 +1012,36 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
                 }
                 else if (state.AlertedLeaveBy is { } told && plan.LeaveBy <= told.AddMinutes(-10) && now < told)
                 {
-                    Interrupt($"Leave earlier: by {Clock(plan.LeaveBy)}", $"For {what}: traffic got worse, {plan.How} now.{transit}", $"delta-leave-{b.Key}");
+                    Interrupt($"Leave earlier: by {Clock(plan.LeaveBy)}", $"For {what}: now {plan.How}.{transit}", $"delta-leave-{b.Key}");
                     state.AlertedLeaveBy = plan.LeaveBy;
                 }
             }
             db.SaveChanges();
         }
+    }
+
+    /// <summary>
+    /// The longest walk given as the way there. Being near a place doesn't mean you're on foot (you may be driving up to
+    /// it), so a longer one comes after the drive.
+    /// </summary>
+    private const int ShortWalkMinutes = 10;
+
+    /// <summary>
+    /// When to leave to be there by <paramref name="arriveBy"/>, and how: a short walk, else the drive (with a longer walk
+    /// and when to leave for it, if it's close enough for one). Null when there's neither.
+    /// </summary>
+    public static (DateTimeOffset LeaveBy, string How)? WayThere(DateTimeOffset arriveBy, int? walk, LiveDrive? drive, Func<DateTimeOffset, string> clock)
+    {
+        if (walk is { } onFoot && (onFoot <= ShortWalkMinutes || drive is null))
+        {
+            return (arriveBy.AddMinutes(-onFoot), $"{onFoot} min walk");
+        }
+        if (drive is null)
+        {
+            return null;
+        }
+        var how = $"{Duration(drive.Minutes)} drive{(drive.Traffic ? " with traffic" : "")} ({Math.Round(drive.Km * 0.621371, 1)} mi)";
+        return (arriveBy.AddMinutes(-drive.Minutes), walk is { } m ? $"{how}, or {m} min on foot if you leave by {clock(arriveBy.AddMinutes(-m))}" : how);
     }
 
     /// <summary>When to leave for a booking, how (walk, drive, or a bus or train about as quick), from where you are.</summary>
@@ -1046,26 +1071,26 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
             _ => options.ArriveEarlyMinutes,
         };
         var arriveBy = starts.AddMinutes(-early);
-        if (await geo.BestRouteAsync(origin, to, ct) is { Walk: true } walk)
+        int? walk = await geo.BestRouteAsync(origin, to, ct) is { Walk: true } near ? near.Route.Minutes : null;
+        if (walk <= ShortWalkMinutes && WayThere(arriveBy, walk, null, Clock) is { } onFoot)
         {
-            return new LeavePlan(arriveBy.AddMinutes(-walk.Route.Minutes), $"{walk.Route.Minutes} min walk", null);
+            return new LeavePlan(onFoot.LeaveBy, onFoot.How, null);
         }
         // Traffic when you'd actually leave: estimate the leave time, then ask about then.
         var estimate = await geo.RouteAsync(origin, to, false, ct);
         var drive = await routes.DriveAsync(origin, to, arriveBy.AddMinutes(-(estimate?.Minutes ?? 30)), ct);
-        if (drive is null)
+        if (WayThere(arriveBy, walk, drive, Clock) is not { } way)
         {
             return null;
         }
-        var how = $"{Duration(drive.Minutes)} drive{(drive.Traffic ? " with traffic" : "")} ({Math.Round(drive.Km * 0.621371, 1)} mi)";
         // A bus or train when it's about as quick (and leaves after now); flights to the airport too.
         TransitTrip? transit = null;
-        if (drive.Km > 2 && await routes.TransitAsync(origin, to, arriveBy, ct) is { } t
+        if (drive is { Km: > 2 } && await routes.TransitAsync(origin, to, arriveBy, ct) is { } t
             && t.Leave > DateTimeOffset.Now && t.Transfers <= 2 && t.Minutes <= Math.Max(drive.Minutes * 1.5, drive.Minutes + 20))
         {
             transit = t;
         }
-        return new LeavePlan(arriveBy.AddMinutes(-drive.Minutes), how, transit);
+        return new LeavePlan(way.LeaveBy, way.How, transit);
     }
 
     /// <summary>

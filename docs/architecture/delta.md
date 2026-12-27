@@ -2393,9 +2393,13 @@ clashed with getters, and the Kotlin `Companion` fields (exposed as
       hours, within the daily budget (it waits for room). The watchtower
       lists check-in too, but doesn't push it again.
     - "Leave by …" for every timed booking in the next 6 hours
-      (`CheckLeaveTimesAsync`), `LeaveHeadsUpMinutes` (10) before, from
-      where the phone is. Flights add `AirportArriveMinutes` (90). It can't
-      wait, so it goes out whatever the budget.
+      (`CheckLeaveTimesAsync`), `LeaveHeadsUpMinutes` (60) before, from
+      where the phone is, quiet hours or not: you need the time to get
+      ready either way. Flights add `AirportArriveMinutes` (90). It
+      gives the drive, with a walk of 11 to 25 minutes as the other way:
+      being near a place doesn't mean you're on foot. Only a walk of 10
+      minutes or less is given alone. It's sent again if leaving moves 10+
+      minutes earlier. It can't wait, so it goes out whatever the budget.
     - **A flight's status changing** (from the airline's app notifications
       and emails): the gate, terminal, time, delayed or cancelled. Pushed
       from 36 hours before until it lands, at any hour within 12 hours of

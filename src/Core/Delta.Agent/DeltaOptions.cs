@@ -388,8 +388,8 @@ public sealed class DeltaOptions
     /// <summary>Time to leave: be at a restaurant, show or event this long before it starts.</summary>
     public int ArriveEarlyMinutes { get; set; } = 10;
 
-    /// <summary>Time to leave: notify this long before the leave-by time.</summary>
-    public int LeaveHeadsUpMinutes { get; set; } = 10;
+    /// <summary>Time to leave: notify this long before the leave-by time, so there's time to get ready. Quiet hours too.</summary>
+    public int LeaveHeadsUpMinutes { get; set; } = 60;
 
     /// <summary>Trips: typical drive from home to the airport.</summary>
     public int DriveToAirportMinutes { get; set; } = 40;
