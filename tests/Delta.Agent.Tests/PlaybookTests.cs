@@ -15,7 +15,7 @@ namespace Delta.Agent.Tests;
 
 /// <summary>
 /// The Actions page (stage B): how far Delta may go is followed, each thing is done once, what starts a playbook really does,
-/// and the routes the pages use.
+/// and the routes the pages use. Its days are fixed ones: what waits is asked as of then, since it expires after 48 hours.
 /// </summary>
 public sealed class PlaybookTests : IDisposable
 {
@@ -132,7 +132,7 @@ public sealed class PlaybookTests : IDisposable
         for (var i = 0; i < Actions.ApprovalsForUpgrade; i++)
         {
             await _playbooks.ExecutePlaybookAsync(pb, "test", Noon.AddHours(i), CancellationToken.None);
-            foreach (var step in _actions.Active())
+            foreach (var step in _actions.Active(Noon.AddHours(i)))
             {
                 await _actions.ApproveAsync(step.Id, "web", CancellationToken.None);
             }
@@ -157,7 +157,7 @@ public sealed class PlaybookTests : IDisposable
         var pb = Lights(PlaybookTriggerKind.Schedule, """{"time":"12:00"}""", AutonomyTier.Inform);
         await _playbooks.ExecutePlaybookAsync(pb, "test", Noon, CancellationToken.None);
         Assert.Empty(_exec.Executed);
-        Assert.Empty(_actions.Active());
+        Assert.Empty(_actions.Active(Noon));
         Assert.Contains("Lights off 1?", Assert.Single(_outbox.Since(DateTimeOffset.MinValue)).Message);
     }
 
@@ -253,7 +253,7 @@ public sealed class PlaybookTests : IDisposable
         {
             await _playbooks.FireEventAsync(s.Kind, s.Values, Noon, CancellationToken.None, occurrence: s.Occurrence, detail: s.Detail);
         }
-        Assert.Equal("2026-12-21 12:10", (string?)JsonNode.Parse(Assert.Single(_actions.Active()).PayloadJson)!["start"]);
+        Assert.Equal("2026-12-21 12:10", (string?)JsonNode.Parse(Assert.Single(_actions.Active(Noon)).PayloadJson)!["start"]);
     }
 
     [Fact]
@@ -404,11 +404,11 @@ public sealed class PlaybookTests : IDisposable
         var run = await _playbooks.ExecutePlaybookAsync(pb, "test", Noon, CancellationToken.None);
         Assert.Equal("done", run.Status);
         Assert.Contains("waiting for your tap", run.Result);
-        Assert.Equal(ActionStatus.Staged, Assert.Single(_actions.Active()).Status);
+        Assert.Equal(ActionStatus.Staged, Assert.Single(_actions.Active(Noon)).Status);
 
         _mail.Allow("Robin", "text", "+15550100", Actions.PlaybookPattern(pb.Id));
         await _playbooks.ExecutePlaybookAsync(pb, "test", Noon.AddHours(1), CancellationToken.None);
-        Assert.Contains(_actions.Active(), a => a.Status == ActionStatus.PendingSend);
+        Assert.Contains(_actions.Active(Noon.AddHours(1)), a => a.Status == ActionStatus.PendingSend);
         Assert.Empty(_exec.Executed);
     }
 
