@@ -211,7 +211,9 @@ public sealed class TodayPage : ContentPage
         var notPaired = false;
         try
         {
+            var sharing = _delta.GetPagePlacesAsync(fresh: true);  // who things are shared with now, for every page
             today = await _delta.GetTodayAsync(LocationReporter.Latest);
+            await sharing;
         }
         catch (Exception ex)
         {
@@ -607,7 +609,7 @@ public sealed class TodayPage : ContentPage
             var bar = new BoxView { WidthRequest = 4, CornerRadius = 2, VerticalOptions = LayoutOptions.Fill }.Themed(BoxView.ColorProperty, DeltaTheme.Accent);
             var detail = new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center };
             detail.Children.Add(DeltaTheme.Body((string?)e?["title"] ?? "", 15));
-            var sub = string.Join(" · ", new[] { e is JsonObject o ? Workspaces.Of(o) ?? "" : "", (string?)e?["end"] is { Length: > 0 } end ? $"until {end}" : "", (string?)e?["location"] ?? "" }.Where(s => s.Length > 0));
+            var sub = string.Join(" · ", new[] { e is JsonObject o ? Workspaces.Of(o, "calendars") ?? "" : "", (string?)e?["end"] is { Length: > 0 } end ? $"until {end}" : "", (string?)e?["location"] ?? "" }.Where(s => s.Length > 0));
             if (sub.Length > 0)
             {
                 detail.Children.Add(DeltaTheme.Secondary(sub, 12));
@@ -719,7 +721,7 @@ public sealed class TodayPage : ContentPage
         foreach (var i in items.OfType<JsonObject>())
         {
             var (icon, tone) = NoticedStyle((string?)i["kind"] ?? "");
-            var detail = string.Join(" · ", new[] { Workspaces.Of(i), (string?)i["detail"] }.Where(x => !string.IsNullOrEmpty(x)));
+            var detail = string.Join(" · ", new[] { Workspaces.Of(i, (string?)i["area"]), (string?)i["detail"] }.Where(x => !string.IsNullOrEmpty(x)));
             var row = Item(DeltaTheme.Badge(icon, tone), (string?)i["title"] ?? "", detail.Length > 0 ? detail : null);
             if ((string?)i["when"] is { Length: > 0 } when && row is Grid g)
             {

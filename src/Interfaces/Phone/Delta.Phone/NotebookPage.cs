@@ -843,7 +843,7 @@ public sealed class NotebookPage : ContentPage
         {
             return;
         }
-        _list.Children.Add(DeltaTheme.SectionLabel("About the house · shared"));
+        _list.Children.Add(DeltaTheme.SectionLabel(Workspaces.SharedWith(_house, "lists") is { } with ? $"About the house · {with}" : "About the house"));
         if (facts.Count == 0)
         {
             _list.Children.Add(Note("Nothing yet. Tap + to add something, or open a fact of yours to move it here."));
@@ -899,7 +899,7 @@ public sealed class NotebookPage : ContentPage
     private static string SourceLine(NotebookFact fact)
     {
         var when = fact.Created == DateTimeOffset.MinValue ? "" : $" · {fact.Created.LocalDateTime:MMM d}";
-        return (fact.House is not null ? "Shared"
+        return (fact.House is not null ? Workspaces.SharedWith(fact.House, "lists") ?? Workspaces.Name(fact.House)
             : fact.TopicId is not null ? "Kept from a memory"
             : fact.SuggestionId is not null ? "You kept this from Delta"
             : fact.SharedFrom is not null ? "Delta noted" : "You added") + when;
@@ -990,7 +990,7 @@ public sealed class NotebookPage : ContentPage
         // About you unless the user says it's the house's: that one others see.
         var forHouse = false;
         var youLabel = DeltaTheme.SegmentLabel("About you");
-        var houseLabel = DeltaTheme.SegmentLabel("The house · shared");
+        var houseLabel = DeltaTheme.SegmentLabel("The house");
         Border? youTab = null, houseTab = null;
         void Whose(bool house)
         {

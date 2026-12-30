@@ -970,7 +970,7 @@ public sealed class LoopsPage : ContentPage
             {
                 meta.Children.Add(PillView(pill, current.PillKind));
             }
-            meta.Children.Add(new Label { Text = current.Item.Workspace == "personal" ? current.Age : $"{Workspaces.Name(current.Item.Workspace)} · {current.Age}", FontSize = 12, VerticalOptions = LayoutOptions.Center }.Themed(Label.TextColorProperty, DeltaTheme.TextMuted));
+            meta.Children.Add(new Label { Text = current.Item.Workspace == "personal" ? current.Age : $"{Workspaces.SharedWith(current.Item.Workspace, "lists") ?? Workspaces.Name(current.Item.Workspace)} · {current.Age}", FontSize = 12, VerticalOptions = LayoutOptions.Center }.Themed(Label.TextColorProperty, DeltaTheme.TextMuted));
         };
         return host;
     }

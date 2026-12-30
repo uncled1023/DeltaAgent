@@ -119,7 +119,7 @@ public sealed class TodaySummary(DeltaOptions options, Geo geo, Loops loops, Mai
                     e.Location, elsewhere ? null : SourceLinks.Calendar(calendar.Instant(e.Start), e.Title));
                 if (elsewhere)
                 {
-                    item["workspace"] = e.Calendar["workspace:".Length..];
+                    item["workspace"] = e.InWorkspace(options.House);
                     item["card"] = e.Card;  // a Sealed workspace's: the device opens it for the title
                 }
                 events.Add((e.Start, item));

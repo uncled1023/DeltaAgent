@@ -76,7 +76,7 @@ public sealed class ScheduleView(CalendarReader calendar, Itineraries itinerarie
                 ["location"] = e.Location,
                 // Another workspace's event has no link here (its calendar is that workspace's) and says which it is.
                 ["link"] = e.Calendar.StartsWith("workspace:", StringComparison.Ordinal) ? null : SourceLinks.Calendar(start, e.Title),
-                ["workspace"] = e.Calendar.StartsWith("workspace:", StringComparison.Ordinal) ? e.Calendar["workspace:".Length..] : null,
+                ["workspace"] = e.InWorkspace(options.House),
                 ["card"] = e.Card,  // a Sealed workspace's: the device opens it for the title
                 ["past"] = !e.AllDay && (e.End > e.Start ? e.End : e.Start) < now,
             };

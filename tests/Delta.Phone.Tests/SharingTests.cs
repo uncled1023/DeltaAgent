@@ -1,0 +1,35 @@
+using System.Text.Json.Nodes;
+using Delta.Phone.Assistant;
+using Xunit;
+
+namespace Delta.Phone.Tests;
+
+/// <summary>What the phone says about things others see too, and the notifications Delta takes back.</summary>
+public class SharingTests
+{
+    [Fact]
+    public void AnItemSaysWhoElseSeesIt()
+    {
+        static JsonObject In(string workspace) => new() { ["workspace"] = workspace };
+        Workspaces.TakeSharing(JsonNode.Parse("""{ "household": { "lists": ["Robin"], "home": ["Robin", "Pat", "Sam"], "money": [] } }"""));
+        Assert.Equal("Shared with Robin", Workspaces.Of(In("household"), "lists"));
+        Assert.Equal("Shared with Robin, Pat and Sam", Workspaces.Of(In("household"), "home"));
+        Assert.Equal("Household", Workspaces.Of(In("household"), "money"));
+        Assert.Equal("Household", Workspaces.Of(In("household"), null));
+        Assert.Null(Workspaces.Of(In("personal"), "lists"));
+        Assert.Null(Workspaces.SharedWith(null, "shopping"));
+        // No longer shared, or a Delta that doesn't say.
+        Workspaces.TakeSharing(null);
+        Assert.Equal("Household", Workspaces.Of(In("household"), "lists"));
+    }
+
+    [Fact]
+    public void OnlyAClearCommandTakesANotificationBack()
+    {
+        Assert.Equal("ws-household-leak", Withdrawn.Tag("command", "clear", """{"tag":"ws-household-leak"}"""));
+        Assert.Null(Withdrawn.Tag("nudge", "clear", """{"tag":"ws-household-leak"}"""));
+        Assert.Null(Withdrawn.Tag("command", "alarm", """{"tag":"ws-household-leak"}"""));
+        Assert.Null(Withdrawn.Tag("command", "clear", "not json"));
+        Assert.Null(Withdrawn.Tag("command", "clear", """{"tag":4}"""));
+    }
+}

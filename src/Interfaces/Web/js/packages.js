@@ -2,7 +2,7 @@
 // and today's mail from the USPS scans, from every workspace. #packages/<key> is one package: its card, what to do, and its
 // history (key: Delta's own number, or another workspace's global id; that one's history stays in its workspace).
 // The cards are worked out by Delta, so this page, the app and chat say the same thing.
-import { api, engineApi, chosenWorkspace, h, icon, button, toast, attempt, confirmDialog, placeholder, day, whileSaving, SignedOut } from './ui.js';
+import { api, engineApi, askSharing, whereIs, sharedWith, chosenWorkspace, h, icon, button, toast, attempt, confirmDialog, placeholder, day, whileSaving, SignedOut } from './ui.js';
 import { shrink } from './attach.js';
 import { workspaceName } from './loops.js';
 
@@ -27,7 +27,7 @@ async function showList() {
     button('Pickup slip', { icon: 'camera', onclick: () => els.slip.click() })));
   if (!data) placeholder(els.body, 'Loading…');
   try {
-    data = await api('GET', '/packages?days=3');
+    [data] = await Promise.all([api('GET', '/packages?days=3'), askSharing()]);
     renderList();
     whileSaving('packages', data.packages, () => { if (!location.hash.startsWith('#packages/')) showList(); }, els.body);
   } catch (e) {
@@ -58,7 +58,7 @@ function renderList() {
 const chip = p => h('span', { class: `chip tone-${p.tone}`, text: p.chip });
 
 // Where it lives and whether a change is on its way to it ("HGC · saving…"); nothing for Delta's own.
-const where = p => [p.workspace && p.workspace !== 'personal' ? workspaceName(p.workspace) : null, p.pending ? 'saving…' : null].filter(Boolean).join(' · ');
+const where = p => [p.workspace && p.workspace !== 'personal' ? whereIs(p.workspace, 'shopping') : null, p.pending ? 'saving…' : null].filter(Boolean).join(' · ');
 
 export function summary(p) {
   const sub = [where(p), p.subtitle].filter(Boolean).join(' · ');
@@ -78,7 +78,7 @@ async function showPackage(id, quiet = false) {
   if (!quiet) placeholder(els.body, 'Loading…');
   let p;
   try {
-    p = await api('GET', `/packages/${encodeURIComponent(id)}`);
+    [p] = await Promise.all([api('GET', `/packages/${encodeURIComponent(id)}`), askSharing()]);
   } catch (e) {
     if (!(e instanceof SignedOut)) placeholder(els.body, e.message.includes('404') ? 'This package isn’t there any more.' : `Couldn't load: ${e.message}`, 'bad');
     return;
@@ -92,7 +92,7 @@ async function showPackage(id, quiet = false) {
     tile('Expected', date(c.expected)),
     c.waiting ? tile('Pick up by', date(c.pickupBy)) : tile('Where', c.where || '—'),
     tile('Carrier', c.carrierName === 'carrier' ? '—' : c.carrierName, c.tracking));
-  const notes = [...c.notes, ...(c.id == null ? [{ kind: 'info', text: `In ${workspaceName(c.workspace)}${c.pending ? ' · saving…' : ''}. Its updates stay there.` }] : [])].map(n => h('div', { class: `note ${n.kind === 'bad' ? 'warn' : n.kind}` }, icon(n.kind === 'info' ? 'info' : 'warning', 18), h('span', { text: n.text })));
+  const notes = [...c.notes, ...(c.id == null ? [{ kind: 'info', text: `${sharedWith(c.workspace, 'shopping').length ? `${whereIs(c.workspace, 'shopping')}, in` : 'In'} ${workspaceName(c.workspace)}${c.pending ? ' · saving…' : ''}. Its updates stay there.` }] : [])].map(n => h('div', { class: `note ${n.kind === 'bad' ? 'warn' : n.kind}` }, icon(n.kind === 'info' ? 'info' : 'warning', 18), h('span', { text: n.text })));
 
   const actions = [];
   if (c.waiting) {

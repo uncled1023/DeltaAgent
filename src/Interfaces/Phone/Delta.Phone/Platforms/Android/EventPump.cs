@@ -60,8 +60,18 @@ public static class EventPump
                 }
                 var after = Preferences.Get(LastIdKey, -1L);
                 var (items, lastId) = await delta.GetEventsAsync(after, ct);
-                foreach (var item in items)
+                for (var at = 0; at < items.Count; at++)
                 {
+                    var item = items[at];
+                    if (Withdrawn.Tag(item.Kind, item.Title, item.Message) is { } over)
+                    {
+                        NotificationManagerCompat.From(context)!.Cancel(over, NotificationId);
+                        continue;
+                    }
+                    if (item.Kind != "command" && items.Skip(at + 1).Any(later => Withdrawn.Tag(later.Kind, later.Title, later.Message) == item.Tag))
+                    {
+                        continue;  // dealt with while the phone was out of touch: it needn't buzz first
+                    }
                     if (item.Kind == "command")
                     {
                         // Delta asks the phone to do something (an alarm, do not disturb...): do it and answer, no notification.

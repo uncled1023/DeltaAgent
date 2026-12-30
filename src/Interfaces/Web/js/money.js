@@ -1,7 +1,6 @@
 // Money: the cash plan, the cards and their promotions, what's coming, what Delta noticed about money, and what recurs.
 // From Monarch (synced daily) and the cards' emails; card terms Monarch doesn't have are edited here (or told to Delta in chat).
-import { api, engineApi, workspacePicker, chosenWorkspace, workspaceTitle, h, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, field, day, placeholder, whileSaving, SignedOut } from './ui.js';
-import { workspaceName } from './loops.js';
+import { api, engineApi, askSharing, whereIs, workspacePicker, chosenWorkspace, workspaceTitle, h, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, field, day, placeholder, whileSaving, SignedOut } from './ui.js';
 
 let els;
 
@@ -30,7 +29,7 @@ export function mount(section) {
     foot: h('p', { class: 'hint' }),
   };
   // The cash plan, cards and spending are a workspace's (its Monarch, its cards' emails); what Delta noticed is everyone's.
-  section.append(h('header', { class: 'page-head' }, h('h1', { text: 'Money' }), workspacePicker(load)),
+  section.append(h('header', { class: 'page-head' }, h('h1', { text: 'Money' }), workspacePicker(load, false, 'money')),
     els.overview, els.promos, els.cards, els.noticed, els.coming, els.recurring, els.foot);
 }
 
@@ -187,7 +186,7 @@ function renderComing(p) {
 async function loadNoticed() {
   let items;
   try {
-    items = await api('GET', '/insights?kinds=finance,money,budget,cashPlan');
+    [items] = await Promise.all([api('GET', '/insights?kinds=finance,money,budget,cashPlan'), askSharing()]);
   } catch {
     els.noticed.replaceChildren();
     return;
@@ -198,7 +197,7 @@ async function loadNoticed() {
   els.noticed.replaceChildren(...(items.length ? [
     h('h2', { class: 'section-title', text: 'Delta noticed' }),
     ...items.map(i => h('article', { class: `review-item noticed-${i.severity}` },
-      h('span', { class: `chip${i.severity === 'urgent' ? ' tone-bad' : i.severity === 'soon' ? ' tone-warn' : ''}`, text: [i.workspace ? workspaceName(i.workspace) : '', SEVERITY[i.severity], i.when, i.pending ? 'saving…' : ''].filter(Boolean).join(' · ') }),
+      h('span', { class: `chip${i.severity === 'urgent' ? ' tone-bad' : i.severity === 'soon' ? ' tone-warn' : ''}`, text: [i.workspace ? whereIs(i.workspace, i.area) : '', SEVERITY[i.severity], i.when, i.pending ? 'saving…' : ''].filter(Boolean).join(' · ') }),
       i.link ? h('a', { class: 'item-title normal', href: i.link, target: '_blank', rel: 'noopener', text: i.title }) : h('span', { class: 'item-title normal', text: i.title }),
       h('span', { class: 'item-sub wrap', text: i.detail }),
       h('div', { class: 'review-actions' },

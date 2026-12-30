@@ -35,6 +35,7 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
     /// <summary>What the members may see may have changed: their records are gone through now, not at the minute.</summary>
     public void Poke()
     {
+        services.GetService<Publisher>()?.Poke();  // who it's shared with, said to its owner's Delta too
         try
         {
             _poked.Release();
@@ -97,6 +98,7 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
                 if (with is null)
                 {
                     Forget(id);
+                    services.GetService<Publisher>()?.Poke();
                     _log.LogInformation("{Name} isn't a member any more.", running.With.Name);
                 }
             }
@@ -106,6 +108,7 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
             try
             {
                 _running[id] = await StartAsync(id, with, ct);
+                services.GetService<Publisher>()?.Poke();
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {

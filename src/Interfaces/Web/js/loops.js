@@ -1,6 +1,6 @@
 // Loops: what you owe people and what you're waiting on, from every source. Each one opens in place to be
 // rewritten (what, who, which way), given a due date, snoozed, closed or deleted.
-import { api, engineApi, ownerOf, localOf, noteHref, h, icon, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, confirmDialog, field, autogrow, calendarDay, today, age, placeholder, whileSaving, SignedOut, pageWorkspaces } from './ui.js';
+import { api, engineApi, askSharing, whereIs, ownerOf, localOf, noteHref, h, icon, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, confirmDialog, field, autogrow, calendarDay, today, age, placeholder, whileSaving, SignedOut, pageWorkspaces } from './ui.js';
 import * as seal from './seal.js';
 import { historyButton } from './history.js';
 
@@ -69,7 +69,7 @@ const SEVERITY = { urgent: 'Today', soon: 'This week', fyi: 'FYI' };
 async function loadNoticed() {
   let items;
   try {
-    items = await api('GET', '/insights');
+    [items] = await Promise.all([api('GET', '/insights'), askSharing()]);
   } catch {
     els.noticed.hidden = true;
     return;
@@ -83,7 +83,7 @@ async function loadNoticed() {
     h('div', { class: 'suggested-head' }, h('h2', { text: 'Delta noticed' }),
       h('span', { class: 'hint', text: 'Across your email, calendar, texts, packages and home. Your reactions tune what Delta brings up.' })),
     ...shown.map(i => h('article', { class: `review-item noticed-${i.severity}` },
-      h('span', { class: `chip${i.severity === 'urgent' ? ' tone-bad' : i.severity === 'soon' ? ' tone-warn' : ''}`, text: [i.workspace ? workspaceName(i.workspace) : '', SEVERITY[i.severity], i.when, i.pending ? 'saving…' : ''].filter(Boolean).join(' · ') }),
+      h('span', { class: `chip${i.severity === 'urgent' ? ' tone-bad' : i.severity === 'soon' ? ' tone-warn' : ''}`, text: [i.workspace ? whereIs(i.workspace, i.area) : '', SEVERITY[i.severity], i.when, i.pending ? 'saving…' : ''].filter(Boolean).join(' · ') }),
       i.link ? h('a', { class: 'item-title normal', href: i.link, target: '_blank', rel: 'noopener', text: i.title }) : h('span', { class: 'item-title normal', text: i.title }),
       h('span', { class: 'item-sub wrap', text: i.detail }),
       h('div', { class: 'review-actions' },
@@ -103,6 +103,7 @@ async function load() {
     [all, closures] = await Promise.all([
       api('GET', '/loops?all=true'),
       api('GET', '/loops/closed-by-delta').catch(e => { if (e instanceof SignedOut) throw e; return []; }),
+      askSharing(),
     ]);
     render();
     seal.openCards(all, render);  // a Sealed workspace's, on an approved browser: what and who
@@ -193,7 +194,7 @@ function row(l) {
   const expanded = openId === l.gid;
   const toggle = () => { openId = expanded ? null : l.gid; render(); };
   const from = [...new Set((l.origins?.length ? l.origins : [l]).map(o => SOURCES[o.source] ?? 'You noted'))].join(' + ');
-  const sub = [l.workspace && l.workspace !== 'personal' ? workspaceName(l.workspace) : null, l.pending ? 'saving…' : null,
+  const sub = [l.workspace && l.workspace !== 'personal' ? whereIs(l.workspace, 'lists') : null, l.pending ? 'saving…' : null,
     l.person && l.person !== 'someone' ? l.person : null, from, closed && l.resolvedAt ? `closed ${age(l.resolvedAt)} ago` : `${age(l.since)}`, l.context !== l.person ? l.context : null]
     .filter(Boolean).join(' · ');
   const node = h('article', { class: `item loop${expanded ? ' open' : ''}${closed ? ' closed' : ''}` },

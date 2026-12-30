@@ -216,7 +216,7 @@ public sealed class PackagePage : ContentPage
         var notes = (card["notes"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         if (Workspaces.Of(card) is { } workspace && card["id"] is null)
         {
-            notes.Add(new JsonObject { ["kind"] = "info", ["text"] = $"In {workspace}{((bool?)card["pending"] == true ? " · saving…" : "")}. Its updates stay there." });
+            notes.Add(new JsonObject { ["kind"] = "info", ["text"] = $"{(Workspaces.SharedWith((string?)card["workspace"], "shopping") is { } with ? $"{with}, in" : "In")} {workspace}{((bool?)card["pending"] == true ? " · saving…" : "")}. Its updates stay there." });
         }
         foreach (var note in notes)
         {
@@ -340,7 +340,7 @@ internal static class PackageUi
         var text = new VerticalStackLayout { Spacing = 4 };
         text.Children.Add(new Label { Text = (string?)card["title"] ?? "", FontSize = 15, FontAttributes = FontAttributes.Bold }.Themed(Label.TextColorProperty, DeltaTheme.Text));
         // Where it lives (another workspace's) and whether a change is on its way to it.
-        var where = string.Join(" · ", new[] { Workspaces.Of(card), (bool?)card["pending"] == true ? "saving…" : null }.OfType<string>());
+        var where = string.Join(" · ", new[] { Workspaces.Of(card, "shopping"), (bool?)card["pending"] == true ? "saving…" : null }.OfType<string>());
         if (string.Join(" · ", new[] { where, (string?)card["subtitle"] ?? "" }.Where(x => x.Length > 0)) is { Length: > 0 } sub)
         {
             text.Children.Add(new Label { Text = sub, FontSize = 13, MaxLines = 2, LineBreakMode = LineBreakMode.TailTruncation }.Themed(Label.TextColorProperty, DeltaTheme.TextSecondary));

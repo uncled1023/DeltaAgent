@@ -425,6 +425,7 @@ public sealed partial class DeltaTools
     private readonly Playbooks? _playbooks;
     private readonly Goals? _goals;
     private readonly HealthStore? _health;
+    private readonly Delta.Agent.Picture.SharingView? _sharing;
 
     public DeltaTools(HomeAssistant ha, ThreadStore thread, MemoryIndex index, Contacts contacts, MailTriage mail, Loops loops, Texts texts,
         PersonReminders reminders, Itineraries itineraries, Corrections corrections, Feedback feedback, PhoneCommands phone, Watches watches,
@@ -437,8 +438,9 @@ public sealed partial class DeltaTools
         Func<Delta.Workspaces.WorkspaceIngress?>? ingress = null, DeltaSettings? settings = null, YouStore? you = null,
         GoogleCalendar? googleCalendar = null, MailOutbox? mailOutbox = null, Playbooks? playbooks = null,
         Goals? goals = null, HealthStore? health = null, Directions? directions = null, ListPlaces? listPlaces = null,
-        HouseFacts? houseFacts = null)
+        HouseFacts? houseFacts = null, Delta.Agent.Picture.SharingView? sharing = null)
     {
+        _sharing = sharing;
         _listPlaces = listPlaces;
         _goals = goals;
         _health = health;

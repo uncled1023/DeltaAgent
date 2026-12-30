@@ -224,7 +224,8 @@ public static class DeltaServices
             () => sp.GetService<Delta.Agent.Picture.InsightsView>(), () => sp.GetService<Delta.Agent.Picture.IItemCommands>(),
             () => sp.GetService<WorkspaceIngress>(), sp.GetService<DeltaSettings>(), sp.GetService<YouStore>(),
             sp.GetService<GoogleCalendar>(), sp.GetService<MailOutbox>(), sp.GetService<Playbooks>(),
-            sp.GetService<Goals>(), sp.GetService<HealthStore>(), sp.GetService<Directions>(), sp.GetService<ListPlaces>(), sp.GetRequiredService<HouseFacts>()));  // a workspace has neither
+            sp.GetService<Goals>(), sp.GetService<HealthStore>(), sp.GetService<Directions>(), sp.GetService<ListPlaces>(), sp.GetRequiredService<HouseFacts>(),
+            sp.GetService<Delta.Agent.Picture.SharingView>()));  // a workspace has neither
 
         services.AddSingleton<HomeTools>();
 
@@ -438,6 +439,7 @@ public static class DeltaServices
         services.AddSingleton<Delta.Agent.Picture.PictureStore>();
         services.AddSingleton<Delta.Agent.Picture.Others>();
         services.AddSingleton<Delta.Agent.Picture.HouseFactsView>();
+        services.AddSingleton<Delta.Agent.Picture.SharingView>();
         // Commands go to the owners: Delta's own engine's items here, a workspace's over its link.
         services.AddSingleton<Delta.Agent.Picture.ICommandQueue>(sp => sp.GetRequiredService<WorkspaceHub>());
         services.AddSingleton<Delta.Agent.Picture.WorkspaceCommands>();

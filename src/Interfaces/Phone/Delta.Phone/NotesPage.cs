@@ -40,7 +40,7 @@ public sealed class NotesPage : ContentPage
         var top = new VerticalStackLayout
         {
             Padding = new Thickness(16, 8, 16, 0),
-            Children = { new WorkspacePicker(delta, () => _ = LoadAsync()), DeltaTheme.Field(_search) },
+            Children = { new WorkspacePicker(delta, () => _ = LoadAsync(), "lists"), DeltaTheme.Field(_search) },
         };
         _content.Children.Add(new LoadingView());
         var refresh = new RefreshView { Content = new ScrollView { Content = _content } };

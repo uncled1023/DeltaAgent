@@ -37,4 +37,16 @@ for (const house of ['personal', undefined]) {
   assert.equal(await goes('/shopping'), 'personal');
   kept.set('delta-workspace', 'household');
 }
+
+// An item says who else sees it: by the part of the workspace it's in; else where it is.
+where = { default: 'personal', house: 'household', list, shared: { household: { lists: ['Robin'], home: ['Robin', 'Pat', 'Sam'] } } };
+await u.pageWorkspaces(true);
+assert.equal(u.whereIs('household', 'lists'), 'Shared with Robin');
+assert.equal(u.whereIs('household', 'home'), 'Shared with Robin, Pat and Sam');
+assert.equal(u.whereIs('household', 'money'), 'Household');
+assert.equal(u.whereIs('household', null), 'Household');
+assert.equal(u.whereIs('hgc', 'lists'), 'HGC');
+where = { default: 'personal', house: 'household', list };  // a Delta that doesn't say
+await u.pageWorkspaces(true);
+assert.equal(u.whereIs('household', 'lists'), 'Household');
 console.log('ok');

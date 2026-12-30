@@ -3,7 +3,8 @@ using System.Text.Json.Nodes;
 namespace Delta.Phone.Assistant;
 
 /// <summary>Where the engine's pages can be read: the workspace a page without a choice is for, and each one that serves them.</summary>
-public sealed record PagePlaces(string Default, IReadOnlyList<(string Name, bool Online)> List);
+/// <param name="House">The one shopping is in, when Delta says.</param>
+public sealed record PagePlaces(string Default, IReadOnlyList<(string Name, bool Online)> List, string? House = null);
 
 /// <summary>
 /// Which workspace a page is for. The engine's pages (notes, money, habits, routines, a person, the message bridges) are a
@@ -13,7 +14,21 @@ public sealed record PagePlaces(string Default, IReadOnlyList<(string Name, bool
 public sealed partial class DeltaClient
 {
     private const string ChosenKey = "deltaWorkspace";
+    private const string SharedKey = "deltaShared";
     private PagePlaces? _places;
+
+    /// <summary>Who things are shared with, as Delta last said: there from the start, also offline.</summary>
+    static DeltaClient()
+    {
+        try
+        {
+            Workspaces.TakeSharing(JsonNode.Parse(Preferences.Get(SharedKey, "{}")));
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // asked again when Delta is reached
+        }
+    }
 
     /// <summary>Where pages can be read, as Delta last said (null until it has).</summary>
     public PagePlaces? Places => _places;
@@ -33,7 +48,9 @@ public sealed partial class DeltaClient
             if (await SendAsync(HttpMethod.Get, "/api/pages/workspaces", null, ct) is JsonObject o)
             {
                 _places = new PagePlaces((string?)o["default"] ?? "personal",
-                    [.. (o["list"] as JsonArray ?? []).Select(p => ((string?)p?["name"] ?? "", (bool?)p?["online"] ?? false)).Where(p => p.Item1.Length > 0)]);
+                    [.. (o["list"] as JsonArray ?? []).Select(p => ((string?)p?["name"] ?? "", (bool?)p?["online"] ?? false)).Where(p => p.Item1.Length > 0)], (string?)o["house"]);
+                Workspaces.TakeSharing(o["shared"]);
+                Preferences.Set(SharedKey, o["shared"]?.ToJsonString() ?? "{}");
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

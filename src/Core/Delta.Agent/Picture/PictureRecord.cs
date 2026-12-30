@@ -70,8 +70,11 @@ public static class RecordKinds
     /// <summary>A lasting fact about the house, for everyone it's shared with (<see cref="HouseFactProjector"/>).</summary>
     public const string HouseFact = "house-fact";
 
+    /// <summary>Who an area of a shared workspace is shared with (<see cref="SharingProjector"/>).</summary>
+    public const string Sharing = "sharing";
+
     public static readonly IReadOnlySet<string> All =
-        new HashSet<string>([Event, Booking, Loop, Person, Message, Notice, Package, Note, Activity, Insight, Suggestion, Health, Usage, Pattern, Shared, Action, Wellness, HouseFact],
+        new HashSet<string>([Event, Booking, Loop, Person, Message, Notice, Package, Note, Activity, Insight, Suggestion, Health, Usage, Pattern, Shared, Action, Wellness, HouseFact, Sharing],
             StringComparer.Ordinal);
 }
 

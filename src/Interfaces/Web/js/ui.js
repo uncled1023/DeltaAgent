@@ -79,16 +79,30 @@ export async function engineApi(method, path, body, workspace) {
 
 export const workspaceTitle = w => !w ? '' : w.length <= 4 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1);
 
+/** Who else sees what's in one part (area) of a workspace: names, as Delta last said. None when it isn't shared. */
+export const sharedWith = (workspace, area) => places?.shared?.[workspace]?.[area] ?? [];
+
+/** Where an item is, as it's said on the item: who it's shared with ("Shared with Robin"), else its workspace's name. */
+export function whereIs(workspace, area) {
+  const names = sharedWith(workspace, area);
+  return names.length ? `Shared with ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`}` : workspaceTitle(workspace);
+}
+
+/** Asked beside a page's own data, so its items can say who they're shared with now. The page does without when it can't be had. */
+export const askSharing = () => pageWorkspaces(true).catch(e => { if (e instanceof SignedOut) throw e; });
+
 /**
  * Says which workspace the page is for, and with more than one, lets it change (for every such page). onchange reloads the
- * page. The element fills in once Delta says where pages can be read. house: the page is shopping's.
+ * page. The element fills in once Delta says where pages can be read. house: the page is shopping's. area: the part of a
+ * shared workspace the page shows, to say who else sees it.
  */
-export function workspacePicker(onchange, house = false) {
+export function workspacePicker(onchange, house = false, area = null) {
   const box = h('div', { class: 'workspace-picker', attrs: { 'aria-live': 'polite' } });
   const render = () => {
     const current = chosenWorkspace(house);
+    const shared = sharedWith(current, area).length ? h('span', { class: 'hint', text: ` · ${whereIs(current, area)}` }) : '';
     if (!places || places.list.length <= 1) {
-      box.replaceChildren(current ? h('span', { class: 'hint', text: `In ${workspaceTitle(current)}` }) : '');
+      box.replaceChildren(current ? h('span', { class: 'hint', text: `In ${workspaceTitle(current)}` }) : '', shared);
       return;
     }
     const select = h('select', { attrs: { 'aria-label': 'Workspace' } },
@@ -98,7 +112,7 @@ export function workspacePicker(onchange, house = false) {
       localStorage.setItem(choiceFor(house).key, select.value);
       document.dispatchEvent(new CustomEvent('delta-workspace', { detail: select.value }));
     });
-    box.replaceChildren(h('label', { class: 'hint', text: 'In ' }), select);
+    box.replaceChildren(h('label', { class: 'hint', text: 'In ' }), select, shared);
   };
   // Every picker shows the same choice; the page it's on reloads.
   document.addEventListener('delta-workspace', () => { render(); onchange?.(); });

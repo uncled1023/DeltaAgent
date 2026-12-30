@@ -180,6 +180,10 @@ their tap shares something. Everything shared shows who it's shared with
 wherever it appears, and the confirmation says so: "Added to the household
 list."
 
+Household tells each Delta who else may see each of its areas (`Sharing`), so
+an item can say "Shared with Robin". Each person is told only about the areas
+they share, and someone who isn't connected yet isn't named.
+
 ### Surprises
 
 A gift for Robin can show up in shopping, packages, a joint account, a
@@ -218,6 +222,19 @@ The default is *either*. The item shows who did what, from the change log.
 - Being at a store nudges only the person who's there. When they check items
   off, the list updates for everyone.
 - An event on both a private and a shared calendar is shown once.
+
+How it works now (H3):
+
+- A notification says which areas it's about (`OutboxProjector`), and goes to
+  everyone who may see all of them. One that doesn't say, or is about something
+  in no area (mail, a trip), goes to whoever runs Household. Naming one person
+  comes with shared to-dos (H4), and trips with H5.
+- Someone who may only see an area is told without buttons: Household would
+  refuse them.
+- Once someone marks it done, or not a thing, it's marked settled. A Delta that
+  hasn't shown it doesn't, and one that has takes it off the phone. *Later*
+  doesn't settle it, and neither does a check that stops seeing the problem: a
+  leak that dried up is still worth knowing about.
 
 ## Learning
 
@@ -403,7 +420,7 @@ would be nearly empty.
   - [x] Moving the home: Home Assistant, shopping, and the lists and calendars
     Jordan picks.
   - [x] House facts: Household keeps them, and both Deltas read them.
-  - [ ] "Shared" shown on items, and who a notification is for.
+  - [x] "Shared" shown on items, and who a notification is for.
 - [ ] **H4. Sharing one thing.** Moving and mirroring to-dos and notes, note
   commands, who does it, private-when-unclear, "Hide from". *Try: share a
   to-do that came from mail; Robin sees the task and nothing of the email.*

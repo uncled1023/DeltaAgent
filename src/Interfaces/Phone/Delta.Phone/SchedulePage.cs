@@ -121,7 +121,7 @@ public sealed class SchedulePage : ContentPage
         }
         var detail = new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center };
         detail.Children.Add(DeltaTheme.Body((string?)e["title"] ?? "", 15).Apply(l => l.LineBreakMode = LineBreakMode.TailTruncation));
-        var sub = string.Join(" · ", new[] { Workspaces.Of(e) ?? "", (string?)e["location"] ?? "", (string?)e["source"] is "calendar" ? "" : TripUi.SourceLine(e) }
+        var sub = string.Join(" · ", new[] { Workspaces.Of(e, "calendars") ?? "", (string?)e["location"] ?? "", (string?)e["source"] is "calendar" ? "" : TripUi.SourceLine(e) }
             .Where(s => s.Length > 0));
         if (sub.Length > 0)
         {

@@ -19,6 +19,7 @@
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\Offline\OfflineStore.cs" Link="Linked\OfflineStore.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\Offline\Overlay.cs" Link="Linked\Overlay.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\TurnFollower.cs" Link="Linked\TurnFollower.cs" />
+    <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\Withdrawn.cs" Link="Linked\Withdrawn.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\LoopRef.cs" Link="Linked\LoopRef.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\GoalForm.cs" Link="Linked\GoalForm.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\ActionForm.cs" Link="Linked\ActionForm.cs" />

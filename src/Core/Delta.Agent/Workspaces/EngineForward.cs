@@ -17,7 +17,7 @@ public sealed class EngineRoute
 /// for its own data (<c>page</c>; <see cref="Spoke.EnginePages"/>). Only an Open workspace serves them: a Sealed one's stay on
 /// its machine.
 /// </summary>
-public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, DeviceAuth auth, ILogger<EngineForward> log)
+public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, DeviceAuth auth, Delta.Agent.Picture.SharingView sharing, ILogger<EngineForward> log)
 {
     public const string InParameter = "in";
 
@@ -32,7 +32,7 @@ public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, Device
     /// machine); and the one a page without a choice is for, and shopping without one.
     /// </summary>
     public PagePlaces Places() => new(options.DefaultWorkspace,
-        [.. hub.Linked().Where(w => w.Open).OrderBy(w => w.Name, StringComparer.Ordinal).Select(w => new PagePlace(w.Name, hub.Online(w.Name)))], options.House);
+        [.. hub.Linked().Where(w => w.Open).OrderBy(w => w.Name, StringComparer.Ordinal).Select(w => new PagePlace(w.Name, hub.Online(w.Name)))], options.House) { Shared = sharing.All() };
 
     /// <summary>Whether <paramref name="workspace"/> is one paired with Delta.</summary>
     public bool Has(string workspace) => hub.Link(workspace) is not null;
@@ -361,7 +361,12 @@ public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, Device
 /// <summary>Where the engine's pages can be read (<see cref="EngineForward.Places"/>).</summary>
 /// <param name="Default">The workspace a page without a choice is for.</param>
 /// <param name="House">The one shopping without a choice is for.</param>
-public sealed record PagePlaces(string Default, IReadOnlyList<PagePlace> List, string House);
+public sealed record PagePlaces(string Default, IReadOnlyList<PagePlace> List, string House)
+{
+    /// <summary>Who else sees what's in each, by area (<see cref="Delta.Agent.Picture.SharingView.All"/>): said on their items.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> Shared { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>();
+}
 
 /// <param name="Online">Whether it's in touch now (its pages answer).</param>
 public sealed record PagePlace(string Name, bool Online);

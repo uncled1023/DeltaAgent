@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using Delta.Agent.Compartments;
 using Delta.Agent.Data;
+using Delta.Workspaces;
+using Microsoft.EntityFrameworkCore;
 
 namespace Delta.Agent.Picture;
 
@@ -8,29 +10,46 @@ namespace Delta.Agent.Picture;
 /// A workspace's notifications, as candidates (docs/orchestrator.md, "Attention"): what its engine would have shown, as
 /// insight records with kind "notify". It never shows them itself; Delta decides. Registered only in a workspace's process.
 /// </summary>
-public sealed class OutboxProjector(Owners owners, Outbox outbox, RecordShape shape) : IProjector
+public sealed class OutboxProjector(DeltaOptions options, Owners owners, Outbox outbox, RecordShape shape) : IProjector
 {
+    /// <summary>The kind of insight record a notification is.</summary>
+    public const string Notify = "notify";
+
     public static readonly TimeSpan Keep = TimeSpan.FromDays(2);
 
     public string Kind => RecordKinds.Insight;
 
-    public string Name => "notify";
+    public string Name => Notify;
 
     public Task<IReadOnlyList<PictureRecord>?> ProjectAsync(CancellationToken ct)
     {
         var list = new List<PictureRecord>();
-        foreach (var item in outbox.Since(DateTimeOffset.Now - Keep))
+        var items = outbox.Since(DateTimeOffset.Now - Keep);
+        var known = Known([.. items.SelectMany(i => Parts(i.Subject))]);
+        foreach (var item in items)
         {
+            var parts = Parts(item.Subject);
             var about = About(item.Subject);
             var structure = new JsonObject
             {
                 ["key"] = $"notify:{item.Id}",
-                ["kind"] = "notify",
+                ["kind"] = Notify,
                 ["channel"] = item.Kind.Name(),
                 ["created"] = item.Created.ToString("o"),
                 // What it's about (its findings' or loops' global ids), for the push's buttons.
                 ["about"] = about,
             };
+            // Who it's for in a shared workspace: everyone who may see all it's about (MemberAccess); without this, its owner.
+            var areas = parts.Select(p => known.GetValueOrDefault(p).Area).Distinct().ToList();
+            if (areas.Count > 0 && areas.All(a => a is not null))
+            {
+                structure["areas"] = new JsonArray([.. areas.Select(a => (JsonNode)a!)]);
+            }
+            // Someone dealt with it: it's taken back from everyone's devices.
+            if (parts.Count > 0 && parts.All(p => known.GetValueOrDefault(p).Settled))
+            {
+                structure["settled"] = true;
+            }
             var content = new JsonObject
             {
                 ["title"] = item.Title,
@@ -49,6 +68,41 @@ public sealed class OutboxProjector(Owners owners, Outbox outbox, RecordShape sh
             list.Add(shape.Make(ItemId.Of(owners.Self, RecordKinds.Insight, $"notify-{item.Id}"), structure, content));
         }
         return Task.FromResult<IReadOnlyList<PictureRecord>?>(list);
+    }
+
+    /// <summary>What a notification is about, by kind and own id ("loop:12", or its global id); one of another workspace's has no area here.</summary>
+    private List<(string Kind, long Id)> Parts(string subject) =>
+    [
+        .. subject.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(part =>
+            ItemId.TryParse(part, out var gid) ? gid.Owner == owners.Self && long.TryParse(gid.Local, out var own) ? (gid.Kind, own) : ("", 0)
+            : part.Split(':') is [var kind, var local] && long.TryParse(local, out var id) ? (kind, id) : ("", 0L)),
+    ];
+
+    /// <summary>
+    /// The area each thing is in, and whether someone settled it (done, or not a thing). A finding whose check just stopped
+    /// seeing it isn't settled: nobody has dealt with it, so whoever hasn't looked still finds the notification.
+    /// </summary>
+    private Dictionary<(string Kind, long Id), (string? Area, bool Settled)> Known(IReadOnlyCollection<(string Kind, long Id)> parts)
+    {
+        var known = parts.Distinct().ToDictionary(p => p, p => (Area: p.Kind == RecordKinds.Insight ? null : MemberAccess.AreaOf(p.Kind), Settled: false));
+        List<long> Ids(string kind) => [.. known.Keys.Where(p => p.Kind == kind).Select(p => p.Id)];
+        if (Ids(RecordKinds.Insight) is { Count: > 0 } findings)
+        {
+            using var db = LocalDb.Open(options);
+            foreach (var i in db.Insights.AsNoTracking().Where(i => findings.Contains(i.Id)).Select(i => new { i.Id, i.Kind, i.Status }).ToList())
+            {
+                known[(RecordKinds.Insight, i.Id)] = (MemberAccess.AreaOf(i.Kind), i.Status is InsightStatus.Done or InsightStatus.Dismissed or InsightStatus.Muted);
+            }
+        }
+        if (options.Engine && Ids(RecordKinds.Loop) is { Count: > 0 } loops)
+        {
+            using var db = EngineDb.Open(options);
+            foreach (var l in db.Loops.AsNoTracking().Where(l => loops.Contains(l.Id)).Select(l => new { l.Id, l.Status }).ToList())
+            {
+                known[(RecordKinds.Loop, l.Id)] = (MemberAccess.AreaOf(RecordKinds.Loop), l.Status != LoopStatus.Open);
+            }
+        }
+        return known;
     }
 
     /// <summary>
@@ -110,9 +164,13 @@ public sealed class Attention : Job
     private readonly IInterrupter _proactive;
     private readonly Owners _owners;
     private readonly ILogger<Attention> _log;
+    private readonly SharingView? _sharing;
 
-    public Attention(DeltaOptions options, PictureStore picture, Outbox outbox, IInterrupter proactive, Owners owners, ILogger<Attention> log)
+    /// <param name="sharing">What the user may change in what others share with them; without it, everything.</param>
+    public Attention(DeltaOptions options, PictureStore picture, Outbox outbox, IInterrupter proactive, Owners owners, ILogger<Attention> log,
+        SharingView? sharing = null)
     {
+        _sharing = sharing;
         _options = options;
         _picture = picture;
         _outbox = outbox;
@@ -144,8 +202,25 @@ public sealed class Attention : Job
         // What Delta's own engine found it shows itself; these are what workspaces hand it.
         foreach (var r in _picture.RecordsFromOthers(RecordKinds.Insight, _owners.Self))
         {
-            if ((string?)r.Structure["kind"] != "notify" || Done(r.Id.ToString()))
+            if ((string?)r.Structure["kind"] != OutboxProjector.Notify)
             {
+                continue;
+            }
+            var tag = $"ws-{r.Owner}-{(string?)r.Content?["tag"] ?? r.Id.Local}";
+            var settled = (bool?)r.Structure["settled"] == true;
+            if (How(r.Id.ToString()) is { } was)
+            {
+                if (settled && was is (AttentionHow.Interrupted or AttentionHow.Nudged or AttentionHow.Posted))
+                {
+                    // Dealt with since it was shown, here or by someone it's shared with: gone from the phone too.
+                    PhoneCommands.Clear(_outbox, tag);
+                    Mark(r.Id.ToString(), now, AttentionHow.Settled);
+                }
+                continue;
+            }
+            if (settled)
+            {
+                Mark(r.Id.ToString(), now, AttentionHow.Settled);  // dealt with before it was shown (it waited for the morning)
                 continue;
             }
             var created = DateTimeOffset.TryParse((string?)r.Structure["created"], out var c) ? c : now;
@@ -158,13 +233,13 @@ public sealed class Attention : Job
             var channel = Cap((string?)r.Structure["channel"] ?? "note", _options.WorkspaceAttention.GetValueOrDefault(r.Owner));
             var title = (string?)r.Content?["title"] ?? (r.Card is { } card ? $"[[{card}]]" : $"{Name(r.Owner)} has something for you");
             var detail = (string?)r.Content?["detail"] ?? (r.Card is not null ? $"In {Name(r.Owner)}." : "Open it in the app.");
-            var tag = $"ws-{r.Owner}-{(string?)r.Content?["tag"] ?? r.Id.Local}";
             var id = r.Id.ToString();
             // What it's about, when it names that workspace's findings or loops: the push carries its buttons (those it asked
             // for, "Asked it" and "Drop it" for a reminder about someone; else Handled, Later, Not a thing), which act there.
             var about = About(r);
             var subject = about ?? id;
-            var actions = about is null ? null : ActionsFor(r, about);
+            // None for what the user may only see: the workspace would refuse them.
+            var actions = about is null || !MayChange(r) ? null : ActionsFor(r, about);
             if (channel == "interrupt")
             {
                 // Soon (a flight leaving within hours changed, a leak): it can't wait for the morning or tomorrow's budget.
@@ -251,10 +326,14 @@ public sealed class Attention : Job
 
     private static string Name(string owner) => owner.Length == 0 ? "A workspace" : char.ToUpperInvariant(owner[0]) + owner[1..];
 
-    private bool Done(string id)
+    private bool MayChange(PictureRecord r) =>
+        _sharing is null || (r.Structure["areas"] as JsonArray ?? []).All(a => _sharing.MayChange(r.Owner, (string?)a ?? ""));
+
+    /// <summary>What became of one handled before; null: it wasn't.</summary>
+    private AttentionHow? How(string id)
     {
         using var db = PictureDb.Open(_options);
-        return db.AttentionDone.Any(a => a.Id == id);
+        return db.AttentionDone.Find(id)?.How;
     }
 
     private void Mark(string id, DateTimeOffset at, AttentionHow how, NotificationKind? postedAs = null)
@@ -263,8 +342,12 @@ public sealed class Attention : Job
         if (db.AttentionDone.Find(id) is null)
         {
             db.AttentionDone.Add(new AttentionDone { Id = id, At = at, How = how, PostedAs = postedAs });
-            db.SaveChanges();
         }
+        else if (how == AttentionHow.Settled)
+        {
+            db.AttentionDone.Where(a => a.Id == id).ExecuteUpdate(set => set.SetProperty(a => a.How, how));
+        }
+        db.SaveChanges();
     }
 
 }

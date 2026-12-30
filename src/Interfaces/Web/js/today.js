@@ -3,9 +3,8 @@
 // you owe / wait on / have to answer, who needs you, what Delta noticed (each can be rated, dismissed or corrected), the
 // next trip, packages that matter today, plans coming up, and "when you talk to" reminders. Rows open where they came
 // from: a Delta page, the email in Gmail, the day in Google Calendar.
-import { api, h, icon, button, toast, attempt, calendarDay, when, today as dayHere, dialog, correctInsight, talkAbout, reactToInsight, placeholder, SignedOut } from './ui.js';
+import { api, askSharing, whereIs, h, icon, button, toast, attempt, calendarDay, when, today as dayHere, dialog, correctInsight, talkAbout, reactToInsight, placeholder, SignedOut } from './ui.js';
 import { summary as packageCard } from './packages.js';
-import { workspaceName } from './loops.js';
 import { waitingEverywhere, approve, kindIcon as actionIcon, placeName } from './actions.js';
 import { presenceChip } from './presence.js';
 import * as seal from './seal.js';
@@ -51,7 +50,7 @@ async function load() {
     placeholder(els.body, 'Loading…');
   }
   try {
-    const t = await api('GET', '/today');
+    const [t] = await Promise.all([api('GET', '/today'), askSharing()]);
     loaded = Date.now();
     render(t);
     seal.openCards(t, () => render(t));  // a Sealed workspace's events and loops, on an approved browser
@@ -277,7 +276,7 @@ function weatherCard(w) {
 // ---- up next and the next two weeks ----------------------------------------------------------------------
 
 function eventRow(e, day) {
-  const sub = [e.workspace ? workspaceName(e.workspace) : '', e.end ? `until ${e.end}` : '', e.location ?? ''].filter(Boolean).join(' · ');
+  const sub = [e.workspace ? whereIs(e.workspace, 'calendars') : '', e.end ? `until ${e.end}` : '', e.location ?? ''].filter(Boolean).join(' · ');
   return linked(e.link, 'today-event',
     h('span', { class: 'today-event-time' }, h('span', { class: 'item-title', text: e.time }), day ? h('span', { class: 'hint', text: day }) : null),
     h('span', { class: 'today-event-bar' }),
@@ -298,7 +297,7 @@ async function openSchedule() {
   const body = h('div', { class: 'today-schedule' }, h('p', { class: 'secondary', text: 'Loading…' }));
   const open = dialog({ title: 'Next two weeks', body: [body], wide: true });
   try {
-    const s = await api('GET', '/schedule?days=14&items=200');
+    const [s] = await Promise.all([api('GET', '/schedule?days=14&items=200'), askSharing()]);
     const days = (s.days ?? []).filter(d => d.items?.length);
     const draw = () => body.replaceChildren(...(days.length ? days.map(d => h('div', { class: 'today-schedule-day' },
       h('h3', { class: 'section-title', text: d.label }),
@@ -368,7 +367,7 @@ function noticedStyle(kind) {
 function noticedRow(i) {
   const [name, tone] = noticedStyle(i.kind);
   const row = h('button', { class: 'today-row', type: 'button', onclick: () => openNoticed(i, row) },
-    badge(name, tone), rowText(i.title, [i.workspace ? workspaceName(i.workspace) : '', i.detail].filter(Boolean).join(' · ')),
+    badge(name, tone), rowText(i.title, [i.workspace ? whereIs(i.workspace, i.area) : '', i.detail].filter(Boolean).join(' · ')),
     i.when ? tonedChip(i.when, i.severity === 'urgent' ? 'danger' : tone) : null);
   return row;
 }

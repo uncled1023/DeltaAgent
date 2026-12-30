@@ -55,8 +55,11 @@ public sealed class HouseholdMembersTests : IDisposable
         {
             Assert.False(Everything.Sees(new PictureRecord(ItemId.Of("household", kind, 1), [], null, Label.None, null)), kind);
         }
-        // Its notifications say who they're for later (H3); until then they're the owner's.
+        // A notification that doesn't say what it's about, or is about something that's nobody's, is its owner's.
         Assert.False(Everything.Sees(Finding("notify")));
+        Assert.False(Everything.Sees(Notice([])));
+        Assert.False(Everything.Sees(Notice(["mail"])));
+        Assert.True(Everything.Sees(Notice([Areas.Home])));
         Assert.False(Everything.Sees(Finding("unansweredText")));
         Assert.True(Everything.Sees(Finding("homeSafety")));
         foreach (var tool in new[] { "recentTexts", "searchEmails", "aboutPerson", "remember", "askSpecialist", "draftReply", "createPlaybook", "aToolAddedLater" })
@@ -107,6 +110,31 @@ public sealed class HouseholdMembersTests : IDisposable
         Errand[] errands = [new("milk", Delta.Agent.Errands.ShoppingWhy, []), new("post a parcel", "Errands list", []), new("a gift for Robin", Delta.Agent.Errands.GiftWhy, [])];
         Assert.Equal(["milk"], sees.Errands(errands).Select(e => e.Text));
         Assert.Equal(["milk", "post a parcel"], Everything.Errands(errands).Select(e => e.Text));
+    }
+
+    [Fact]
+    public void AnEventOnAPrivateAndTheSharedCalendarIsOnceAndInTheHouse()
+    {
+        var at = new DateTime(2027, 1, 4, 18, 0, 0);
+        CalendarEvent On(string workspace, string title = "Dinner with Pat") => new(title, at, at.AddHours(2), false, "", "", $"workspace:{workspace}");
+        var once = Assert.Single(CalendarEvent.Join([], [On("personal"), On("household")]));
+        Assert.Equal("household", once.InWorkspace("household"));
+        Assert.Equal("personal", once.InWorkspace("elsewhere"));
+        Assert.Equal("personal", On("personal").InWorkspace("household"));
+        Assert.Null((On("personal") with { Calendar = "calendar.mine" }).InWorkspace("household"));
+    }
+
+    [Fact]
+    public void ANotificationIsForEveryoneWhoMaySeeAllItsAbout()
+    {
+        var guest = Access((Areas.Home, Areas.See), (Areas.Lists, Areas.See));
+        Assert.True(guest.Sees(Notice([Areas.Home])));
+        Assert.True(guest.Sees(Notice([Areas.Home, Areas.Lists])));
+        Assert.False(guest.Sees(Notice([Areas.Locks])));
+        Assert.False(guest.Sees(Notice([Areas.Lists, Areas.Money])));
+        // Who shares an area is told to those who share it.
+        Assert.True(guest.Sees(new PictureRecord(ItemId.Of("household", RecordKinds.Sharing, Areas.Lists), [], null, Label.None, null)));
+        Assert.False(guest.Sees(new PictureRecord(ItemId.Of("household", RecordKinds.Sharing, Areas.Money), [], null, Label.None, null)));
     }
 
     [Fact]
@@ -201,7 +229,7 @@ public sealed class HouseholdMembersTests : IDisposable
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         var ct = cts.Token;
         await using var jordan = await APersonsDelta.StartAsync(Path.Combine(_dir, "jordan"));
-        await using var robin = await APersonsDelta.StartAsync(Path.Combine(_dir, "robin"));
+        await using var robin = await APersonsDelta.StartAsync(Path.Combine(_dir, "robin"), "robin");
 
         // Household, with its engine and its pages, as its own process has them (nothing in the background).
         var instance = new WorkspaceInstance("household", Path.Combine(_dir, "household"), machineScope: false);
@@ -384,8 +412,61 @@ public sealed class HouseholdMembersTests : IDisposable
         Assert.DoesNotContain(robin.House.All(), f => f.Text.Contains("surprise", StringComparison.Ordinal));
         Assert.Equal(400, (await robin.Forward.SendAsync("household", "POST", "/api/house-facts", new JsonObject { ["text"] = " " }, ct)).Status);
 
+        // Each is told who else sees what: the areas they share, and never themselves.
+        instance.Update(c => c with { You = new You { Name = "Jordan" } });
+        own.Poke();
+        await Until(() => robin.Sharing.All().TryGetValue("household", out var with) && with.ContainsKey(Areas.Lists)
+            && jordan.Sharing.All().ContainsKey("household"), ct);
+        Assert.Equal(["Robin"], jordan.Sharing.All()["household"][Areas.Lists]);
+        Assert.Equal(["Jordan"], robin.Sharing.All()["household"][Areas.Shopping]);
+        Assert.Equal([Areas.Lists, Areas.Shopping], jordan.Forward.Places().Shared["household"].Keys.Order());
+        Assert.True(robin.Sharing.MayChange("household", Areas.Lists));
+
+        // Notifications: what's about the lists is for both; what's about money, or says nothing, is only for Jordan.
+        var (night, day) = (new Hours { Allow = false }, new Hours());
+        var outbox = household.Services.GetRequiredService<Outbox>();
+        var gutters = loops.Add(Loops.Mine, LoopSource.Manual, "", "", null, "Clear the gutters", null, DateTimeOffset.Now, "manual:2")!.Value;
+        var filter = loops.Add(Loops.Mine, LoopSource.Manual, "", "", null, "Change the filter", null, DateTimeOffset.Now, "manual:3")!.Value;
+        var insights = household.Services.GetRequiredService<Insights>();
+        insights.Report([InsightKind.Budget], [new Insight("budget:1", InsightKind.Budget, InsightSeverity.Urgent, "Over budget", "By 40")]);
+        outbox.Add(NotificationKind.Interrupt, "Gutters", "Rain tomorrow", "gutters", subject: $"loop:{gutters}");
+        outbox.Add(NotificationKind.Nudge, "Filter", "It's been three months", "filter", subject: $"loop:{filter}");
+        outbox.Add(NotificationKind.Interrupt, "Over budget", "By 40", "budget", subject: $"insight:{insights.Active()[0].Id}");
+        outbox.Add(NotificationKind.Interrupt, "Something", "It doesn't say", "other");
+        own.Poke();
+        int Told(APersonsDelta who) => who.Picture.RecordsFromOthers(RecordKinds.Insight, "").Count(r => (string?)r.Structure["kind"] == "notify");
+        await Until(() => Told(jordan) == 4 && Told(robin) == 2, ct);
+        await jordan.NotifiedAsync(day, ct);
+        await robin.NotifiedAsync(night, ct);
+        Assert.Equal(["Filter", "Gutters", "Over budget", "Something"], day.Shown.Keys.Order());
+        Assert.Equal(["Gutters"], night.Shown.Keys);  // the other waits for Robin's morning
+        Assert.Equal(["done", "later", "notAThing"], night.Shown["Gutters"]!.Select(a => a.Id));
+
+        // Robin does both. Jordan's phone lets go of the two it showed; Robin isn't told of the filter in the morning.
+        foreach (var id in new[] { gutters, filter })
+        {
+            Assert.True(robin.Commands.Send(ItemCommand.New(ItemId.Of("household", RecordKinds.Loop, id), "status", new JsonObject { ["status"] = "done" })).Queued);
+        }
+        int Settled(APersonsDelta who) => who.Picture.RecordsFromOthers(RecordKinds.Insight, "").Count(r => (bool?)r.Structure["settled"] == true);
+        await Until(() => Settled(jordan) == 2 && Settled(robin) == 2, ct);
+        var taken = await jordan.NotifiedAsync(day, ct);
+        Assert.All(taken, t => Assert.Equal((NotificationKind.Command, "clear"), (t.Kind, t.Title)));
+        Assert.Equal(["ws-household-filter", "ws-household-gutters"], taken.Select(t => (string?)JsonNode.Parse(t.Message)!["tag"]).Order());
+        night.Allow = true;
+        Assert.Equal("ws-household-gutters", (string?)JsonNode.Parse(Assert.Single(await robin.NotifiedAsync(night, ct)).Message)!["tag"]);
+        Assert.Equal(["Gutters"], night.Shown.Keys);
+        Assert.Empty(await jordan.NotifiedAsync(day, ct));  // once
+
         // Seen but not changed.
         jordan.Sign(instance, Settings(Areas.See));
+        await Until(() => !robin.Sharing.MayChange("household", Areas.Lists), ct);
+        // Told of it, without buttons the house would refuse.
+        var porch = loops.Add(Loops.Mine, LoopSource.Manual, "", "", null, "Fix the porch light", null, DateTimeOffset.Now, "manual:4")!.Value;
+        outbox.Add(NotificationKind.Interrupt, "Porch", "It's out", "porch", subject: $"loop:{porch}");
+        own.Poke();
+        await Until(() => Told(robin) == 3, ct);
+        await robin.NotifiedAsync(night, ct);
+        Assert.Null(night.Shown["Porch"]);
         await Until(() => !instance.Settings.AccessOf("robin").May(Areas.Lists, change: true), ct);
         var recycling = facts.All().Single(f => f.Text.Contains("recycling", StringComparison.Ordinal)).Id;
         Assert.Equal(200, (await robin.Forward.SendAsync("household", "GET", "/api/house-facts", null, ct)).Status);
@@ -405,7 +486,8 @@ public sealed class HouseholdMembersTests : IDisposable
         jordan.Sign(instance, Settings(Areas.Off));
         await Until(() => robin.Picture.Get(gid) is null, ct);
         Assert.NotNull(jordan.Picture.Get(gid));
-        await Until(() => robin.House.All().Count == 0, ct);
+        await Until(() => robin.House.All().Count == 0 && Told(robin) == 0, ct);
+        await Until(() => !jordan.Sharing.All()["household"].ContainsKey(Areas.Lists) && !robin.Sharing.All()["household"].ContainsKey(Areas.Lists), ct);
         Assert.Single(jordan.House.All());
         Assert.Equal(403, (await robin.Forward.SendAsync("household", "GET", "/api/house-facts", null, ct)).Status);
         Assert.Equal(403, (await robin.Forward.SendAsync("household", "POST", $"/api/loops/{bins}/snooze", new JsonObject(), ct)).Status);
@@ -424,6 +506,7 @@ public sealed class HouseholdMembersTests : IDisposable
         await share.PassAsync([], "", ct);
         Assert.Empty(instance.Config.Members);
         Assert.Null(secrets.Get(WorkspaceSecrets.HubTokenOf("robin")));
+        await Until(() => jordan.Sharing.All().Count == 0, ct);
         await Until(() => new WorkspaceStore(instance, WorkspaceInstance.MemberFolder("robin")).RecentAudit(1).Count == 0, ct);
         Assert.True(jordan.Hub.Online("household"));
         await members.StopAsync(CancellationToken.None);
@@ -447,6 +530,9 @@ public sealed class HouseholdMembersTests : IDisposable
     private static Dictionary<string, JsonElement> Input(object input) =>
         JsonSerializer.SerializeToElement(input).EnumerateObject().ToDictionary(p => p.Name, p => p.Value);
 
+    private static PictureRecord Notice(string[] areas) => new(ItemId.Of("household", RecordKinds.Insight, "notify-1"),
+        new JsonObject { ["kind"] = "notify", ["areas"] = new JsonArray([.. areas.Select(a => (JsonNode)a)]) }, null, Label.None, null);
+
     private static PictureRecord Finding(string kind) =>
         new(ItemId.Of("household", RecordKinds.Insight, 1), new JsonObject { ["kind"] = kind }, null, Label.None, null);
 
@@ -458,6 +544,26 @@ public sealed class HouseholdMembersTests : IDisposable
 
         public Task<IReadOnlyList<PictureRecord>?> ProjectAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<PictureRecord>?>(
             Ids is null ? null : [.. Ids.Select(i => new PictureRecord(ItemId.Of("household", kind, i), [], null, Label.None, null))]);
+    }
+
+    /// <summary>What someone was interrupted with, and its buttons; whether now is a time for what can wait.</summary>
+    private sealed class Hours : IInterrupter
+    {
+        public bool Allow { get; set; } = true;
+
+        public Dictionary<string, IReadOnlyList<NoticeAction>?> Shown { get; } = [];
+
+        public Task<bool> TryNudgeAsync(string title, string message, string tag, CancellationToken ct, string? kind = null, string subject = "",
+            IReadOnlyList<NoticeAction>? actions = null)
+        {
+            if (Allow)
+            {
+                Shown[title] = actions;
+            }
+            return Task.FromResult(Allow);
+        }
+
+        public void InterruptNow(string title, string message, string tag, string subject = "", IReadOnlyList<NoticeAction>? actions = null) => Shown[title] = actions;
     }
 
     /// <summary>What Robin's Delta was sent, and has.</summary>
@@ -505,6 +611,17 @@ public sealed class HouseholdMembersTests : IDisposable
 
         public PictureStore Picture => server.Get<PictureStore>();
 
+        public SharingView Sharing => server.Get<SharingView>();
+
+        /// <summary>One round of its notifications, now (none of its background work runs here). Its quiet hours are the test's.</summary>
+        public async Task<List<OutboxItem>> NotifiedAsync(IInterrupter interrupter, CancellationToken ct)
+        {
+            var outbox = server.Get<Outbox>();
+            var before = (await outbox.WaitAsync(-1, TimeSpan.Zero, ct)).LastId;
+            await new Attention(Options, Picture, outbox, interrupter, server.Get<Owners>(), NullLogger<Attention>.Instance, Sharing).PassAsync(DateTimeOffset.Now, ct);
+            return (await outbox.WaitAsync(before, TimeSpan.Zero, ct)).Items;
+        }
+
         public HouseFactsView House => server.Get<HouseFactsView>();
 
         public ThreadStore Thread => server.Get<ThreadStore>();
@@ -517,9 +634,9 @@ public sealed class HouseholdMembersTests : IDisposable
 
         public bool Waits(string command) => Commands.Has(command) && server.Get<IPendingCommands>().Pending().Count > 0;
 
-        public static async Task<APersonsDelta> StartAsync(string folder)
+        public static async Task<APersonsDelta> StartAsync(string folder, string person = "")
         {
-            var server = await SpokeServer.StartAsync(new DeltaOptions { DataDirectory = folder, Engine = false, HouseWorkspace = "household", OllamaUrl = "http://127.0.0.1:9" }, engineApi: true, map: (app, api) =>
+            var server = await SpokeServer.StartAsync(new DeltaOptions { DataDirectory = folder, Person = person, Engine = false, HouseWorkspace = "household", OllamaUrl = "http://127.0.0.1:9" }, engineApi: true, map: (app, api) =>
             {
                 HouseholdInvite.Map(app, api);
                 app.MapPost("/api/pair", (PairRequest r, Devices devices) => devices.Pair(r.Code!, r.Name!, r.Kind!) is { Token: { } token }

@@ -166,6 +166,9 @@ public enum AttentionHow
 
     /// <summary>It came too late to be worth it.</summary>
     TooOld,
+
+    /// <summary>Someone dealt with what it's about: not shown, or taken off the phone again.</summary>
+    Settled,
 }
 
 /// <summary>A workspace's notification Delta has handled: never again.</summary>

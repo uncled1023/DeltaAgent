@@ -59,6 +59,7 @@ public sealed class InsightsView(DeltaOptions options, Insights insights, Others
             ["when"] = InsightDays.Show(i.Insight.When, today),
             ["whenDate"] = InsightDays.Date(i.Insight.When)?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             ["person"] = i.Insight.Person, ["link"] = i.Insight.Link, ["created"] = i.Created.ToString("o"),
+            ["area"] = Delta.Workspaces.MemberAccess.AreaOf(i.Kind),  // which part of a shared workspace it's in: who else sees it
             ["card"] = i.Insight.Card,  // a Sealed workspace's side of it, opened on the device
             ["notified"] = i.NotifiedAt?.ToString("o"), ["reaction"] = i.Reaction?.Name(),
             ["quiet"] = scores.TryGetValue(i.Insight.Kind, out var s) && Insights.Demoted(s),

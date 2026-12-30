@@ -25,7 +25,7 @@ export function mount(section) {
     toolbar: h('div', { class: 'toolbar' }, h('div', { class: 'tabs', attrs: { role: 'tablist' } }), h('label', { class: 'search' }, icon('search', 18), search)),
     body: h('div', { class: 'notes' }),
     files: h('input', { type: 'file', attrs: { multiple: '', hidden: '' } }),
-    picker: workspacePicker(() => { if (currentId == null) showList(); else location.hash = '#notes'; }),
+    picker: workspacePicker(() => { if (currentId == null) showList(); else location.hash = '#notes'; }, false, 'lists'),
   };
   els.files.addEventListener('change', () => { const f = [...els.files.files]; els.files.value = ''; if (f.length) addDialog(f); });
   section.append(els.head, els.toolbar, els.body, els.files);

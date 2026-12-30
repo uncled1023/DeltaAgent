@@ -332,7 +332,7 @@ public sealed class OrchestratorGapsTests : IDisposable
         var outbox = new Outbox(board);
         outbox.Add(NotificationKind.Interrupt, "Talking with Pat", "• Ask about the trip", "delta-person-pat", subject: "loop:12,loop:13",
             actions: [new(Triage.Done, "Asked it", "loop:12,loop:13"), new(Triage.Drop, "Drop it", "loop:12,loop:13"), new("bogus", "Bogus", "x")]);
-        var projector = new OutboxProjector(new Owners(board), outbox, new RecordShape(board));
+        var projector = new OutboxProjector(board, new Owners(board), outbox, new RecordShape(board));
         Assert.Null(projector.About("loop:12,hgc:loop:3"));  // another's: not this one's to name
         var candidate = Assert.Single((await projector.ProjectAsync(CancellationToken.None))!);
         Assert.Equal("board:loop:12,board:loop:13", (string?)candidate.Structure["about"]);

@@ -145,16 +145,18 @@ public sealed class ChoiceField : ContentView
 /// <summary>
 /// Which workspace a page is for (the engine's pages: notes, money, habits, the message bridges): "In Personal", and with
 /// more than one that serves its pages, a choice, the same on every such page (<see cref="Assistant.DeltaClient.ChooseWorkspace"/>).
-/// <paramref name="changed"/> reloads the page it's on.
+/// <paramref name="changed"/> reloads the page it's on; <paramref name="area"/> is the part of a shared workspace it shows, to say who else sees it.
 /// </summary>
 public sealed class WorkspacePicker : ContentView
 {
     private readonly Assistant.DeltaClient _delta;
     private readonly Action? _changed;
+    private readonly string? _area;
     private bool _rendering;
 
-    public WorkspacePicker(Assistant.DeltaClient delta, Action? changed = null)
+    public WorkspacePicker(Assistant.DeltaClient delta, Action? changed = null, string? area = null)
     {
+        _area = area;
         _delta = delta;
         _changed = changed;
         Margin = new Thickness(6, 0, 0, 4);
@@ -177,9 +179,10 @@ public sealed class WorkspacePicker : ContentView
     {
         var places = _delta.Places;
         var chosen = _delta.ChosenWorkspace;
+        var shared = Assistant.Workspaces.SharedWith(chosen, _area);
         if (places is null || places.List.Count <= 1)
         {
-            Content = chosen is null ? null : DeltaTheme.Secondary($"In {Title(chosen)}");
+            Content = chosen is null ? null : DeltaTheme.Secondary($"In {Title(chosen)}{(shared is null ? "" : $" · {shared}")}");
             return;
         }
         var names = places.List.Select(p => p.Name).ToList();
@@ -198,7 +201,7 @@ public sealed class WorkspacePicker : ContentView
             }
         };
         _rendering = true;
-        Content = picker;
+        Content = shared is null ? picker : new VerticalStackLayout { Children = { picker, DeltaTheme.Secondary(shared) } };
         _rendering = false;
     }
 

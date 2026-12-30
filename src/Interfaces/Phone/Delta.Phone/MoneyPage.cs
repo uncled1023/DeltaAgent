@@ -24,7 +24,7 @@ public sealed class MoneyPage : ContentPage
         _content.Children.Add(new LoadingView());
         // The cash plan, cards and spending are a workspace's (its Monarch, its cards' emails): the chosen one's.
         var grid = new Grid { RowDefinitions = [new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star)] };
-        grid.Add(new WorkspacePicker(delta, () => _ = LoadAsync()) { Padding = new Thickness(16, 8, 16, 0) }, 0, 0);
+        grid.Add(new WorkspacePicker(delta, () => _ = LoadAsync(), "money") { Padding = new Thickness(16, 8, 16, 0) }, 0, 0);
         grid.Add(new ScrollView { Content = _content }, 0, 1);
         Content = grid;
     }
@@ -234,7 +234,7 @@ public sealed class MoneyPage : ContentPage
             var id = (long?)i["id"] ?? 0;
             var gid = (string?)i["gid"];
             var severity = (string?)i["severity"];
-            var when = string.Join(" · ", new[] { Workspaces.Of(i), severity switch { "urgent" => "Today", "soon" => "This week", _ => "FYI" }, (string?)i["when"],
+            var when = string.Join(" · ", new[] { Workspaces.Of(i, (string?)i["area"]), severity switch { "urgent" => "Today", "soon" => "This week", _ => "FYI" }, (string?)i["when"],
                 (bool?)i["pending"] == true ? "saving…" : null }.Where(x => !string.IsNullOrEmpty(x)));
             _content.Children.Add(Row((string?)i["title"] ?? "", (string?)i["detail"] ?? "", when, async () =>
             {

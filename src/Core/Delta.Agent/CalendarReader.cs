@@ -49,6 +49,13 @@ public sealed record CalendarEvent(string Title, DateTime Start, DateTime End, b
     public bool OnWorkspace(string workspace) => Calendar.Split(',').Contains($"workspace:{workspace}", StringComparer.Ordinal);
 
     /// <summary>
+    /// The one workspace an event is said to be in; null for one on this process's own calendar. One on several is in the
+    /// house's when that's one of them: what the others at home see too is what there is to say about it.
+    /// </summary>
+    public string? InWorkspace(string house) => !Calendar.StartsWith("workspace:", StringComparison.Ordinal) ? null
+        : OnWorkspace(house) ? house : Calendar.Split(',')[0]["workspace:".Length..];
+
+    /// <summary>
     /// This process's own events and another workspace's, the same thing once (docs/orchestrator.md, "The same thing twice"):
     /// an invite on two workspaces' calendars is merged as one on two calendars (<see cref="CalendarReader.Distinct"/>, the
     /// same title and start), and a Sealed one's copy of one of ours (the same start and end, and its title's token is our

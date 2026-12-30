@@ -22,7 +22,7 @@ export function mount(section) {
     side: h('aside', { class: 'shopping-side' }),
     stores: h('datalist', { id: 'shopping-stores' }),
     // Whose list: each workspace keeps its own.
-    picker: workspacePicker(() => { data = null; load(); }, true),
+    picker: workspacePicker(() => { data = null; load(); }, true, 'shopping'),
   };
   els.head.append(els.picker);  // there even when the list can't load, to choose another
   section.append(els.head, form, h('div', { class: 'shopping-layout' }, els.list, els.side), els.stores);

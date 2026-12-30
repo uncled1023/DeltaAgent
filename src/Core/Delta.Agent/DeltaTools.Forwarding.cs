@@ -455,12 +455,15 @@ public sealed partial class DeltaTools
         if (!_options.Engine && _options.HasHouse && links.Any(l => l.Name == _options.House))
         {
             var (house, own) = (_options.House, _options.DefaultWorkspace);
-            sb.Append($"{house} is the house's, and others at home may see what's in it. The shopping list and the home's devices work there without ")
+            var with = _sharing?.All().GetValueOrDefault(house) is { Count: > 0 } areas
+                ? $"shared with {string.Join("; ", areas.SelectMany(a => a.Value.Select(name => (name, a.Key))).GroupBy(p => p.name).Select(g => $"{g.Key} ({string.Join(", ", g.Select(p => p.Key).Order(StringComparer.Ordinal))})"))}"
+                : "others at home may see what's in it";
+            sb.Append($"{house} is the house's: {with}. The shopping list and the home's devices work there without ")
               .Append($"naming it. {user}'s own things stay out of it: ")
               .Append(links.Any(l => l.Name == own) ? $"to-dos, notes, reminders and events go in {own}" : $"{user} has no {own} workspace yet, so ask before putting a to-do, note or event anywhere")
               .Append($". Name {house} for one only when {user} says it's for everyone (\"our list\", \"remind both of us\") or it's about something already there. ")
               .Append($"What {user} asks you to remember about the house itself goes there with {HouseMemory}; about {user} or anyone else, with remember. ")
-              .Append($"When you can't tell, keep it private and offer to put it in {house}. Say so whenever you put something in {house}.\n");
+              .Append($"When you can't tell, keep it private and offer to put it in {house}. Say so, and who sees it, whenever you put something in {house}.\n");
         }
         if (links.Any(l => !_hub.SettingsOf(l.Name).Open))
         {

@@ -12,6 +12,22 @@ public static class Workspaces
     /// <summary>Short names (HGC) in capitals, others capitalized (Work).</summary>
     public static string Name(string w) => w.Length <= 4 ? w.ToUpperInvariant() : char.ToUpperInvariant(w[0]) + w[1..];
 
+    private static volatile IReadOnlyDictionary<string, IReadOnlyList<string>> s_shared = new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>Who else sees what's in each part of the shared workspaces, as Delta said (<c>{ "household": { "lists": ["Robin"] } }</c>).</summary>
+    public static void TakeSharing(JsonNode? shared) => s_shared = (shared as JsonObject ?? [])
+        .SelectMany(w => (w.Value as JsonObject ?? []).Select(a => (Key: $"{w.Key}:{a.Key}",
+            Names: (IReadOnlyList<string>)[.. (a.Value as JsonArray ?? []).Select(n => (string?)n).OfType<string>()])))
+        .Where(a => a.Names.Count > 0).ToDictionary(a => a.Key, a => a.Names);
+
+    /// <summary>"Shared with Robin", for one part (lists, shopping, calendars, money, home) of a workspace; null when it isn't shared.</summary>
+    public static string? SharedWith(string? workspace, string? area) =>
+        s_shared.GetValueOrDefault($"{workspace}:{area}") is not { } names ? null
+            : $"Shared with {(names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}")}";
+
+    /// <summary>Where an item is, as it's said on the item: who it's shared with, else its workspace's name; null as with <see cref="Of(JsonObject)"/>.</summary>
+    public static string? Of(JsonObject item, string? area) => Of(item) is { } name ? SharedWith((string?)item["workspace"], area) ?? name : null;
+
     /// <summary>An item's workspace's name ("HGC", "Work"); null for Delta's own (Personal) or when it doesn't say.</summary>
     public static string? Of(JsonObject item) => (string?)item["workspace"] is { Length: > 0 } w && w != "personal" ? Name(w) : null;
 }

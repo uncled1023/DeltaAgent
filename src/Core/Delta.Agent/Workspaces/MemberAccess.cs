@@ -95,15 +95,26 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
     };
 
     /// <summary>Whether <paramref name="record"/> may go to their Delta.</summary>
-    public bool Sees(PictureRecord record) => May(record.Kind == RecordKinds.Insight
-        ? EnumText.Parse<InsightKind>((string?)record.Structure["kind"]) is { } kind ? AreaOf(kind) : null
-        : AreaOf(record.Kind));
+    public bool Sees(PictureRecord record) => record.Kind switch
+    {
+        RecordKinds.Sharing => May(record.Id.Local),
+        RecordKinds.Insight when (string?)record.Structure["kind"] == OutboxProjector.Notify => IsFor(record.Structure["areas"]),
+        RecordKinds.Insight => May(EnumText.Parse<InsightKind>((string?)record.Structure["kind"]) is { } kind ? AreaOf(kind) : null),
+        _ => May(AreaOf(record.Kind)),
+    };
+
+    /// <summary>
+    /// Whether a notification is for them: everyone who may see all it's about. One that doesn't say what it's about, or is
+    /// about something that's no member's, is only for whoever runs the workspace.
+    /// </summary>
+    private bool IsFor(JsonNode? areas) => areas is JsonArray { Count: > 0 } about
+        && about.All(a => a is JsonValue v && v.TryGetValue<string>(out var area) && May(area));
 
     /// <summary>
     /// Whether any record of a kind could be theirs to see: what was sent of one that couldn't is taken back, even while its
     /// source can't be read.
     /// </summary>
-    public bool SeesKind(string recordKind) => recordKind == RecordKinds.Insight ? Any : May(AreaOf(recordKind));
+    public bool SeesKind(string recordKind) => recordKind is RecordKinds.Insight or RecordKinds.Sharing ? Any : May(AreaOf(recordKind));
 
     /// <summary>
     /// Why they may not do <paramref name="command"/>; null when they may. <paramref name="insight"/> says what kind of

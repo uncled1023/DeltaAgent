@@ -99,6 +99,10 @@ public sealed class ShoppingPage : ContentPage
             _content.Children.Add(TripUi.Note($"Delta can't be reached: this is the list from {saved.LocalDateTime:ddd h:mm tt}. " +
                 "What you change here syncs when it's back."));
         }
+        if (Workspaces.SharedWith(_delta.Places?.House, "shopping") is { } shared)
+        {
+            _content.Children.Add(DeltaTheme.Secondary(shared));
+        }
         var groups = (_data?["groups"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         if (groups.Count == 0)
         {

@@ -3,7 +3,7 @@
 // "Delta suggests" on About you and How I work, and is used only once it's kept. The desks (their briefs) are desks.js, and
 // who a person is related to and how they communicate person.js.
 // Memories are a list and an editor side by side on a wide screen, one after the other on a phone.
-import { api, engineApi, pageWorkspaces, workspacePicker, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, autogrow, day, placeholder, SignedOut } from './ui.js';
+import { api, engineApi, whereIs, sharedWith, pageWorkspaces, workspacePicker, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, autogrow, day, placeholder, SignedOut } from './ui.js';
 import { workspaceName } from './loops.js';
 import { cardsNode } from './chat.js';
 import * as seal from './seal.js';
@@ -743,7 +743,7 @@ function renderHouse(editing = null) {
   if (!house.facts.length) placeholder(list, 'Nothing yet.');
   els.house.replaceChildren(
     h('h2', { class: 'label', text: 'About the house' }),
-    h('p', { class: 'hint', text: `Kept in ${workspaceTitle(house.workspace)}. Everyone you share its lists with sees these, and their Delta knows them too.` }),
+    h('p', { class: 'hint', text: `Kept in ${workspaceTitle(house.workspace)}${sharedWith(house.workspace, 'lists').length ? `. ${whereIs(house.workspace, 'lists')}: everyone’s Delta knows these.` : ', for everyone you share its lists with.'}` }),
     house.away ? h('p', { class: 'hint tone-warn', text: `These may be out of date, and can’t be changed now: ${house.away}` }) : '',
     form, list,
     facts.length ? h('div', { class: 'editor-foot' }, button('Move facts here from About you…', { kind: 'soft', onclick: pickForHouse })) : '');
@@ -751,7 +751,7 @@ function renderHouse(editing = null) {
   function row(f) {
     return h('div', { class: `item fact${f.pinned ? ' pinned' : ''}` }, h('div', { class: 'item-row' },
       h('button', { class: 'item-main', type: 'button', onclick: () => renderHouse(f.id), attrs: { title: 'Change it' } },
-        h('span', { class: 'item-title normal', text: f.text }), h('span', { class: 'item-sub', text: `Shared · ${day(f.created)}` })),
+        h('span', { class: 'item-title normal', text: f.text }), h('span', { class: 'item-sub', text: `${whereIs(house.workspace, 'lists')} · ${day(f.created)}` })),
       button(f.pinned ? 'Unpin' : 'Pin: always keep in mind, for everyone', { icon: 'pin', iconOnly: true, kind: `ghost${f.pinned ? ' on' : ''}`,
         onclick: () => changeHouse("Couldn't change it", 'POST', `/${f.id}/pin`, { pinned: !f.pinned }) }),
       button('Change it', { icon: 'edit', iconOnly: true, kind: 'ghost', onclick: () => renderHouse(f.id) }),

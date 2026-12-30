@@ -28,6 +28,13 @@ public sealed class PhoneCommands(Outbox outbox, ILogger<PhoneCommands> log)
     private long _lastSent;
     private DateTimeOffset _lastPoll = DateTimeOffset.MinValue;
 
+    /// <summary>
+    /// Takes a notification off the phone, whenever the app next hears of it. Nothing waits for an answer, and an app from
+    /// before this ignores it.
+    /// </summary>
+    public static void Clear(Outbox outbox, string tag) =>
+        outbox.Add(Kind, "clear", new JsonObject { ["tag"] = tag }.ToJsonString(), $"cmd-{Guid.NewGuid():N}");
+
     /// <summary>The app asked for events just now (it long-polls every 50 seconds while connected).</summary>
     public void Polled() => _lastPoll = DateTimeOffset.Now;
 
