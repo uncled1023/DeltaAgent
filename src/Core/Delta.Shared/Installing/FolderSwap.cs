@@ -54,7 +54,8 @@ public static class FolderSwap
         }
     }
 
-    private static async Task RetryAsync(Action action, TimeSpan? patience)
+    /// <summary>Does it, trying again while Windows refuses because something still has the file or folder open.</summary>
+    public static async Task RetryAsync(Action action, TimeSpan? patience)
     {
         var until = DateTimeOffset.UtcNow + (patience ?? Patience);
         while (true)

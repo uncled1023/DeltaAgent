@@ -25,7 +25,7 @@ public sealed record PairResult(PairedDevice? Device, string? Token, string? Err
 /// </summary>
 public sealed class Devices
 {
-    public const string TokenPrefix = "dlt_";
+    public const string TokenPrefix = Door.PersonId.TokenPrefix;
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
 
     /// <summary>A browser signed in to Delta's website with the admin account.</summary>

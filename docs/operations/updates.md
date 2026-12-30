@@ -1,8 +1,26 @@
 # Updates
 
 Delta keeps its devices up to date: the desktop app (`Delta.exe`), the workspace for another computer (`DeltaWorkspace.exe`),
-and the phone app. Delta's server and the workspaces it hosts are still updated from here (`install-service.ps1`, then
-Settings → Overview → Delta Host).
+and the phone app. Delta's server is updated from a GitHub release by Delta Host (Settings → Overview) or Delta Setup, or
+from the repository by `install-service.ps1`.
+
+## The server
+
+Everyone's Delta on a server, the front door and Delta Host run from one app folder, so a new version goes in for all of
+them or for none:
+
+1. The new version is made ready beside the old one while Delta still runs.
+2. Host stops, and each Delta is asked whether it answers. Then the rest stop, and the folders are swapped.
+3. Everyone's Delta starts, then the front door. Each upgrades its own database first, keeping a copy in its
+   `database-backups\`.
+4. Whoever answered before has to answer again: within 60 seconds, or 3 minutes with Setup. One that was broken before
+   doesn't hold up the rest. (Host's own updates always need Delta itself to answer.)
+5. If one doesn't, all of them stop, the old version goes back, and so does every database upgraded since step 3, from
+   its copy. The upgraded one is kept beside it (`delta.db.undone-<time>`). Anything said to a Delta that had upgraded,
+   in the minutes before it was put back, is only in that file.
+
+The workspaces on the server are updated after that, and their databases aren't put back. `install-service.ps1` leaves
+them for Settings → Overview → Delta Host → Update them.
 
 ## The key
 

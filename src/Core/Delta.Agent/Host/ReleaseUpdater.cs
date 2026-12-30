@@ -5,7 +5,6 @@ using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
-using System.ServiceProcess;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -25,8 +24,8 @@ public sealed record ReleaseAssetChecksum(string Sha256, long Size);
 
 /// <summary>
 /// Checks GitHub Releases for Delta updates, verifies SHA-256 checksums, stages new builds, and runs the detached atomic
-/// <c>host-apply</c> swap (Delta + DeltaHost + hosted workspaces + signed Desktop/Workspace/Phone client publishing) with
-/// automatic rollback if the updated Delta service doesn't pass <c>/api/health</c>.
+/// <c>host-apply</c> swap (everyone's Delta, the front door, DeltaHost, hosted workspaces, and signed Desktop/Workspace/Phone
+/// client publishing), put back for everyone if one of them doesn't pass <c>/api/health</c> (<see cref="EveryDelta"/>).
 /// </summary>
 public sealed partial class ReleaseUpdater
 {
@@ -189,11 +188,6 @@ public sealed partial class ReleaseUpdater
     /// </summary>
     public async Task<bool> StageAndLaunchUpdateAsync(string requestId, string requestFile, CancellationToken ct)
     {
-        if (Door.DoorPlan.Load(_dataDirectory) is not null)
-        {
-            // Until the applier stops, checks and puts back everyone's Delta together (docs/architecture/household.md, H1).
-            throw new InvalidOperationException("Updating isn't possible yet while someone else has a Delta on this server.");
-        }
         var cfg = LoadConfig();
         var release = await FetchLatestReleaseAsync(cfg, ct)
             ?? throw new InvalidOperationException($"No releases found on github.com/{cfg.Repo}.");
@@ -288,8 +282,8 @@ public sealed partial class ReleaseUpdater
         string HealthUrl);
 
     /// <summary>
-    /// Detached applier (<c>Delta.Agent.exe host-apply &lt;plan.json&gt;</c>): stops DeltaHost &amp; Delta, swaps
-    /// <c>&lt;apps&gt;\app</c> atomically, verifies <c>/api/health</c> (rolling back to <c>app.old</c> on failure),
+    /// Detached applier (<c>Delta.Agent.exe host-apply &lt;plan.json&gt;</c>): stops DeltaHost and everyone's Delta, swaps
+    /// <c>&lt;apps&gt;\app</c>, checks each one's <c>/api/health</c> (all of them go back to <c>app.old</c> on failure),
     /// updates hosted workspaces, signs &amp; publishes Desktop/Workspace/Phone client updates, and restarts DeltaHost.
     /// </summary>
     [SupportedOSPlatform("windows")]
@@ -304,29 +298,19 @@ public sealed partial class ReleaseUpdater
         var workspaceApp = Path.Combine(appsParent, "workspace-app");
         var log = LoggerFactory.Create(b => b.AddConsole()).CreateLogger("DeltaHostApply");
 
+        var services = new WindowsServices(Path.Combine(plan.AppDir, "Delta.Agent.exe"));
+        const string healthPath = "/api/health";
+        var every = new EveryDelta(services, plan.DataDir,
+            plan.HealthUrl.EndsWith(healthPath, StringComparison.Ordinal) ? plan.HealthUrl[..^healthPath.Length] : plan.HealthUrl,
+            line => log.LogInformation("{Line}", line));
+
         string? error = null;
         try
         {
             // Give DeltaHost a moment to exit if it just launched us.
             await Task.Delay(TimeSpan.FromSeconds(1));
-            StopServiceIfRunning("DeltaHost");
-            StopServiceIfRunning("Delta");
-
-            await FolderSwap.SwapAsync(plan.AppDir, stagedApp, appOld);
-
-            ApplyAppPermissions(plan.AppDir);
-            StartService("Delta");
-
-            // Health-check rollback gate (60 seconds).
-            if (!await WaitForHealthyAsync(plan.HealthUrl, TimeSpan.FromSeconds(60)))
-            {
-                StopServiceIfRunning("Delta");
-                await FolderSwap.DeleteAsync(plan.AppDir);
-                await FolderSwap.MoveAsync(appOld, plan.AppDir);
-                ApplyAppPermissions(plan.AppDir);
-                StartService("Delta");
-                throw new InvalidOperationException($"Delta v{plan.Version} didn't answer healthy within 60 seconds; rolled back automatically.");
-            }
+            services.Stop(ServerServices.Host);  // before anyone is checked: it could be adding or removing somebody
+            await every.UpdateAsync(plan.AppDir, stagedApp, appOld, () => ApplyAppPermissions(plan.AppDir), deltaMust: true);
 
             // Update server-hosted workspaces to the new build.
             var hostActions = new WindowsHostActions(plan.AppDir, workspaceApp, Path.Combine(plan.DataDir, "workspaces"), log,
@@ -364,9 +348,9 @@ public sealed partial class ReleaseUpdater
             {
                 log.LogWarning(ex, "Couldn't write host result.");
             }
-            // Whatever went wrong, Delta isn't left stopped: it's what the user has to see what happened, and to try again from.
-            try { StartService("Delta"); } catch (Exception ex) { log.LogWarning(ex, "Couldn't restart Delta."); }
-            try { StartService("DeltaHost"); } catch (Exception ex) { log.LogWarning(ex, "Couldn't restart DeltaHost."); }
+            // Whatever went wrong, nobody's Delta is left stopped: it's what the user has to see what happened, and to try again from.
+            try { every.StartAll(); } catch (Exception ex) { log.LogWarning(ex, "Couldn't restart Delta."); }
+            try { services.Start(ServerServices.Host); } catch (Exception ex) { log.LogWarning(ex, "Couldn't restart DeltaHost."); }
         }
         return error is null ? 0 : 1;
     }
@@ -390,36 +374,6 @@ public sealed partial class ReleaseUpdater
     }
 
     [SupportedOSPlatform("windows")]
-    private static void StopServiceIfRunning(string name)
-    {
-        using var svc = ServiceController.GetServices().FirstOrDefault(s => s.ServiceName.Equals(name, StringComparison.OrdinalIgnoreCase));
-        if (svc is null || svc.Status == ServiceControllerStatus.Stopped)
-        {
-            return;
-        }
-        if (svc.Status != ServiceControllerStatus.StopPending)
-        {
-            svc.Stop();
-        }
-        svc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(45));
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static void StartService(string name)
-    {
-        using var svc = ServiceController.GetServices().FirstOrDefault(s => s.ServiceName.Equals(name, StringComparison.OrdinalIgnoreCase));
-        if (svc is null || svc.Status == ServiceControllerStatus.Running)
-        {
-            return;
-        }
-        if (svc.Status != ServiceControllerStatus.StartPending)
-        {
-            svc.Start();
-        }
-        svc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(45));
-    }
-
-    [SupportedOSPlatform("windows")]
     private static void ApplyAppPermissions(string dir)
     {
         var acl = new DirectorySecurity();
@@ -440,28 +394,8 @@ public sealed partial class ReleaseUpdater
         new DirectoryInfo(dir).SetAccessControl(acl);
     }
 
-    public static async Task<bool> WaitForHealthyAsync(string healthUrl, TimeSpan timeout, HttpMessageHandler? handler = null)
-    {
-        using var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
-        http.Timeout = TimeSpan.FromSeconds(5);
-        var until = DateTimeOffset.UtcNow + timeout;
-        while (DateTimeOffset.UtcNow < until)
-        {
-            try
-            {
-                using var resp = await http.GetAsync(healthUrl);
-                if (resp.IsSuccessStatusCode)
-                {
-                    return true;
-                }
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-            {
-            }
-            await Task.Delay(TimeSpan.FromSeconds(2));
-        }
-        return false;
-    }
+    public static Task<bool> WaitForHealthyAsync(string healthUrl, TimeSpan timeout, HttpMessageHandler? handler = null) =>
+        EveryDelta.WaitForHealthyAsync(healthUrl, timeout, handler);
 
     public static ReleaseChecksums ParseChecksums(string json)
     {

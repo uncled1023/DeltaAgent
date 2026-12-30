@@ -79,6 +79,9 @@ public static partial class PersonId
     /// <summary>Between the id and the secret: in neither an id nor base64url.</summary>
     private const char End = '.';
 
+    /// <summary>What every device's token starts with.</summary>
+    public const string TokenPrefix = "dlt_";
+
     [GeneratedRegex("^[a-z][a-z0-9]{0,19}\\z")]
     private static partial Regex Pattern();
 
@@ -91,7 +94,7 @@ public static partial class PersonId
     public static string Of(string? token)
     {
         var rest = token is null ? ""
-            : token.StartsWith(Agent.Devices.TokenPrefix, StringComparison.Ordinal) ? token[Agent.Devices.TokenPrefix.Length..] : token;
+            : token.StartsWith(TokenPrefix, StringComparison.Ordinal) ? token[TokenPrefix.Length..] : token;
         var end = rest.IndexOf(End);
         return end > 0 && IsValid(rest[..end]) ? rest[..end] : "";
     }

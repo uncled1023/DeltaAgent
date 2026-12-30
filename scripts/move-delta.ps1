@@ -9,7 +9,7 @@
   links dropped. A drive Defender doesn't scan avoids that.
 
   It finds where Delta is now from its service (the app folder it runs, and the DataDirectory in that app's appsettings.json),
-  stops every Delta service (Delta, Delta Host, the bridge, each workspace), copies both folders with their access as it is
+  stops every Delta service (everyone's Delta, the front door, Delta Host, the bridge, each workspace), copies both folders with their access as it is
   (each workspace's folder stays its own account's only), renames the old ones to <name>.moved (kept, so nothing's lost;
   nothing can quietly keep using them either), then installs this version in the new place with install-service.ps1 and
   install-bridge.ps1, gives the workspaces the same app, points each service there, and starts what was running.
@@ -39,7 +39,7 @@ foreach ($to in $AppsDir, $DataDir) {
 Write-Host "Moving Delta: $oldApps -> $AppsDir, $oldData -> $DataDir"
 
 # Everything that uses either folder, stopped (Host first: it starts and stops the workspaces).
-$services = @(@("DeltaHost", "Delta", "DeltaBridge") + @(Get-Service "DeltaWorkspace-*" -ErrorAction SilentlyContinue | ForEach-Object Name) |
+$services = @(@("DeltaHost", "DeltaDoor", "Delta", "DeltaBridge") + @(Get-Service "DeltaPerson-*", "DeltaWorkspace-*" -ErrorAction SilentlyContinue | ForEach-Object Name) |
     ForEach-Object { Get-Service $_ -ErrorAction SilentlyContinue } | Where-Object { $_ })
 $wasRunning = @($services | Where-Object Status -ne "Stopped" | ForEach-Object Name)
 foreach ($s in $services | Where-Object Status -ne "Stopped") { Stop-Service $s.Name -Force; $s.WaitForStatus("Stopped", "00:01:00") }

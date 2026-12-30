@@ -106,10 +106,6 @@ internal static class ServiceInstaller
         var appsRoot = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(installDir)) ?? installDir;
         var exe = Path.Combine(installDir, "Delta.Agent.exe");
 
-        log("Stopping DeltaHost and Delta services (if running)...");
-        StopServiceIfExists(HostService);
-        StopServiceIfExists(DeltaService);
-
         // Stage into app.new and swap atomically so upgrading (e.g. framework-dependent -> self-contained) leaves zero stale DLLs.
         var stagedNew = Path.Combine(appsRoot, "app.new");
         var appOld = Path.Combine(appsRoot, "app.old");
@@ -132,21 +128,65 @@ internal static class ServiceInstaller
         rootNode["Delta"] = deltaNode;
         await File.WriteAllTextAsync(stagedSettingsPath, rootNode.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), ct);
 
-        try
+        var port = DetectPort(deltaNode);
+        var services = new Services();
+        var every = new EveryDelta(services, dataDir, $"http://127.0.0.1:{port}", log, wait: TimeSpan.FromMinutes(3));
+        if (Directory.Exists(installDir))
         {
-            await FolderSwap.SwapAsync(installDir, stagedNew, appOld);
-        }
-        catch
-        {
-            // The version that was there is back: it runs again, rather than leaving Delta stopped.
-            foreach (var name in new[] { DeltaService, HostService })
+            log("Stopping Delta, putting the new version in, and starting it again (up to 3 minutes)...");
+            services.Stop(HostService);  // before anyone is checked: it could be adding or removing somebody
+            try
             {
-                try { StartService(name); } catch (Exception ex) when (ex is InvalidOperationException or System.ServiceProcess.TimeoutException) { }
+                await every.UpdateAsync(installDir, stagedNew, appOld, () => Configure(options, installDir, appsRoot, dataDir, exe, log));
             }
-            throw;
+            catch
+            {
+                // The version that was there is back: Host runs again too.
+                try { StartService(HostService); } catch (Exception ex) when (ex is InvalidOperationException or System.ServiceProcess.TimeoutException) { }
+                throw;
+            }
+        }
+        else
+        {
+            // Nothing to go back to: a service that's here without its app gets this one.
+            every.StopAll();
+            await FolderSwap.SwapAsync(installDir, stagedNew, appOld);
+            Configure(options, installDir, appsRoot, dataDir, exe, log);
+            log("Starting Delta...");
+            if (await every.StartAsync([DeltaService]) is { } problem)
+            {
+                log($"{problem} It may still be starting for the first time.");
+            }
         }
         try { if (Directory.Exists(appOld)) Directory.Delete(appOld, recursive: true); } catch (IOException) { }
 
+        // Seed client installers (Desktop, Workspace, Phone) into <data>\updates\ so devices can download immediately.
+        foreach (var (component, filePath) in clientFiles)
+        {
+            if (File.Exists(filePath))
+            {
+                log($"Signing & publishing {component} v{release.Version} to updates store...");
+                RunCommand(exe, ["updates", "publish", component, filePath, release.Version], installDir, throwOnError: false);
+            }
+        }
+
+        // Copy DeltaSetup.exe beside apps for Windows Add/Remove Programs uninstall.
+        var uninstallerPath = Path.Combine(appsRoot, "DeltaSetup.exe");
+        if (!string.IsNullOrWhiteSpace(setupExePath) && File.Exists(setupExePath)
+            && !string.Equals(Path.GetFullPath(setupExePath), Path.GetFullPath(uninstallerPath), StringComparison.OrdinalIgnoreCase))
+        {
+            try { File.Copy(setupExePath, uninstallerPath, overwrite: true); } catch (IOException) { }
+        }
+        RegisterMachineUninstall(release.Version, appsRoot, exe, uninstallerPath);
+
+        StartService(HostService);
+        log("Delta is installed and its services are running.");
+        return $"http://localhost:{port}";
+    }
+
+    /// <summary>What the new version needs before it starts: the services, who may use which folder, its keys and settings.</summary>
+    private static void Configure(SetupOptions options, string installDir, string appsRoot, string dataDir, string exe, Action<string> log)
+    {
         // Install / configure Windows Services.
         log("Configuring Windows services (Delta & DeltaHost)...");
         EnsureService(DeltaService, $"\"{exe}\"", "Delta personal assistant",
@@ -170,18 +210,8 @@ internal static class ServiceInstaller
             ["repo"] = options.Repo,
             ["token"] = string.IsNullOrWhiteSpace(options.Token) ? null : options.Token,
         };
-        await File.WriteAllTextAsync(Path.Combine(hostPrivate, "release-config.json"),
-            releaseCfg.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), ct);
-
-        // Seed client installers (Desktop, Workspace, Phone) into <data>\updates\ so devices can download immediately.
-        foreach (var (component, filePath) in clientFiles)
-        {
-            if (File.Exists(filePath))
-            {
-                log($"Signing & publishing {component} v{release.Version} to updates store...");
-                RunCommand(exe, ["updates", "publish", component, filePath, release.Version], installDir, throwOnError: false);
-            }
-        }
+        File.WriteAllText(Path.Combine(hostPrivate, "release-config.json"),
+            releaseCfg.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 
         // Optional Python venv setup for Garmin Connect & transcription.
         if (options.SetupPython)
@@ -200,34 +230,6 @@ internal static class ServiceInstaller
         catch (Exception ex) when (ex is System.Security.SecurityException or InvalidOperationException)
         {
         }
-
-        // Copy DeltaSetup.exe beside apps for Windows Add/Remove Programs uninstall.
-        var uninstallerPath = Path.Combine(appsRoot, "DeltaSetup.exe");
-        if (!string.IsNullOrWhiteSpace(setupExePath) && File.Exists(setupExePath)
-            && !string.Equals(Path.GetFullPath(setupExePath), Path.GetFullPath(uninstallerPath), StringComparison.OrdinalIgnoreCase))
-        {
-            try { File.Copy(setupExePath, uninstallerPath, overwrite: true); } catch (IOException) { }
-        }
-        RegisterMachineUninstall(release.Version, appsRoot, exe, uninstallerPath);
-
-        // Start services and verify /api/health.
-        log("Starting Delta and DeltaHost services...");
-        StartService(DeltaService);
-        StartService(HostService);
-
-        var port = DetectPort(deltaNode);
-        var healthUrl = $"http://127.0.0.1:{port}/api/health";
-        log($"Waiting for Delta to answer at {healthUrl}...");
-        var healthy = await WaitForHealthAsync(healthUrl, TimeSpan.FromSeconds(45), ct);
-        if (!healthy)
-        {
-            log("Delta service started, though /api/health didn't respond within 45s (it may still be running first-time migrations).");
-        }
-        else
-        {
-            log("Delta is online and healthy!");
-        }
-        return $"http://localhost:{port}";
     }
 
     public static void Uninstall(Action<string> log)
@@ -236,8 +238,8 @@ internal static class ServiceInstaller
         {
             throw new UnauthorizedAccessException("Uninstalling Delta Server requires Administrator privileges.");
         }
-        log("Stopping and removing DeltaHost and Delta services...");
-        foreach (var name in new[] { HostService, DeltaService })
+        log("Stopping and removing Delta's services (everyone's on this server)...");
+        foreach (var name in ServerServices.Here(new Services()))
         {
             StopServiceIfExists(name);
             if (ServiceExists(name))
@@ -247,7 +249,7 @@ internal static class ServiceInstaller
             }
         }
         Registry.LocalMachine.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
-        log("Delta services removed. Your data folder was preserved.");
+        log("Delta services removed. Your data folder, with everyone's data, was preserved.");
     }
 
     private static void SetupPythonVenv(string installDir, string dataDir, Action<string> log)
@@ -361,7 +363,9 @@ internal static class ServiceInstaller
         SetFolderAcl(Path.Combine(dataDir, "host-private"), []);
         SetFolderAcl(Path.Combine(dataDir, "backups"), []);
         SetFolderAcl(Path.Combine(dataDir, "updates-private"), []);
-        SetFolderAcl(Path.Combine(dataDir, "updates"), [Allow(delta, FileSystemRights.ReadAndExecute)]);
+        // Other people's Deltas on this server read the updates and take turns at the GPU too (Delta Host gives them their own folders).
+        var people = new Services().Named(ServerServices.PersonPrefix).Select(s => (IdentityReference)new NTAccount($"NT SERVICE\\{s}")).ToList();
+        SetFolderAcl(Path.Combine(dataDir, "updates"), people.Prepend(delta).Select(p => Allow(p, FileSystemRights.ReadAndExecute)));
         var bridgeDir = Path.Combine(dataDir, "bridge");
         SetFolderAcl(bridgeDir, []);
 
@@ -383,7 +387,7 @@ internal static class ServiceInstaller
 
         // Machine GPU queue: Delta + any existing workspace services.
         var machineRules = new List<FileSystemAccessRule> { Allow(delta, FileSystemRights.Modify) };
-        machineRules.AddRange(workspaceAccounts.Select(w => Allow(w, FileSystemRights.Modify)));
+        machineRules.AddRange(workspaceAccounts.Concat(people).Select(w => Allow(w, FileSystemRights.Modify)));
         SetFolderAcl(Path.Combine(dataDir, "machine"), machineRules);
 
         // Host queue: Delta can create files/dirs and modify inside, but cannot replace folders with links.
@@ -447,6 +451,30 @@ internal static class ServiceInstaller
     private static bool ServiceExists(string name) =>
         ServiceController.GetServices().Any(s => s.ServiceName.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>The services as <see cref="EveryDelta"/> uses them.</summary>
+    private sealed class Services : IServiceControl
+    {
+        public IReadOnlyList<string> Named(string prefix) =>
+            [.. ServiceController.GetServices().Select(s => s.ServiceName).Where(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))];
+
+        public string? State(string service)
+        {
+            using var svc = ServiceController.GetServices().FirstOrDefault(s => s.ServiceName.Equals(service, StringComparison.OrdinalIgnoreCase));
+            return svc?.Status switch
+            {
+                null => null,
+                ServiceControllerStatus.Running => "running",
+                ServiceControllerStatus.Stopped => "stopped",
+                ServiceControllerStatus.StartPending or ServiceControllerStatus.ContinuePending => "starting",
+                ServiceControllerStatus.StopPending or ServiceControllerStatus.PausePending => "stopping",
+                _ => "paused",
+            };
+        }
+
+        public void Start(string service) => StartService(service);
+        public void Stop(string service) => StopServiceIfExists(service);
+    }
+
     private static void StopServiceIfExists(string name)
     {
         using var svc = ServiceController.GetServices().FirstOrDefault(s => s.ServiceName.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -501,25 +529,6 @@ internal static class ServiceInstaller
         var urls = (string?)deltaNode["Urls"] ?? "http://0.0.0.0:5180";
         var m = System.Text.RegularExpressions.Regex.Match(urls, @":(\d+)");
         return m.Success && int.TryParse(m.Groups[1].Value, out var p) ? p : 5180;
-    }
-
-    private static async Task<bool> WaitForHealthAsync(string url, TimeSpan timeout, CancellationToken ct)
-    {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
-        var until = DateTimeOffset.UtcNow + timeout;
-        while (DateTimeOffset.UtcNow < until && !ct.IsCancellationRequested)
-        {
-            try
-            {
-                using var resp = await http.GetAsync(url, ct);
-                if (resp.IsSuccessStatusCode) return true;
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-            {
-            }
-            await Task.Delay(TimeSpan.FromSeconds(2), ct);
-        }
-        return false;
     }
 
     private static int RunCommand(string fileName, IEnumerable<string> args, string workingDir, bool throwOnError)

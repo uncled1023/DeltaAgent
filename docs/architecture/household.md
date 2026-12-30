@@ -314,8 +314,9 @@ would be nearly empty.
     (`Host/PeopleHost.cs`) and tested with processes in place of services;
     not yet tried with real Windows services.
   - [ ] Updates, Setup and `install-service.ps1` cover the door and every
-    Delta, and put them all back together when one fails. Until then Host
-    refuses to update an install that has a second person.
+    Delta, and put them all back together, with their databases, when one
+    fails. Built (`Installing/EveryDelta.cs`) and tested with processes in
+    place of services; Setup and the script not yet run.
   - [ ] Settings → People, the daily limits, and a setup guide without the
     steps that are for whoever runs the server.
 - [ ] **H2. Household has members.** One link, position and set of

@@ -6,18 +6,10 @@ using Microsoft.Extensions.Logging;
 namespace Delta.Host;
 
 /// <summary>The machine's services, as Host uses them for people (<see cref="WindowsServices"/>; the tests run processes).</summary>
-public interface IServices
+public interface IServices : IServiceControl
 {
-    /// <summary>The services whose name starts with this.</summary>
-    IReadOnlyList<string> Named(string prefix);
-
-    /// <summary>running, stopped, starting, stopping or paused; null when there's no such service.</summary>
-    string? State(string service);
-
     /// <summary>Delta's app with these arguments, as a service with an account of its own. Not started.</summary>
     void Install(string service, string arguments, string title, string description);
-    void Start(string service);
-    void Stop(string service);
 
     /// <summary>Stops it, and it's gone.</summary>
     void Delete(string service);
@@ -38,9 +30,9 @@ public sealed record HostedPerson(string Id, string Name, string State);
 /// <param name="healthy">Whether the Delta (or door) at this address answers, given a while.</param>
 public sealed class PeopleHost(string data, string publicUrls, string modelKey, IServices services, Func<string, Task<bool>> healthy, ILogger log)
 {
-    public const string Primary = "Delta";
+    public const string Primary = ServerServices.Delta;
     public const string Door = DoorProgram.Service;
-    public const string Prefix = "DeltaPerson-";
+    public const string Prefix = ServerServices.PersonPrefix;
 
     /// <summary>Where a removed person's folder is kept. Not an id anyone can have.</summary>
     private const string Removed = "_removed";

@@ -241,9 +241,9 @@ public static class HostProgram
         {
             var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("DeltaHost");
             var ver = ReleaseUpdater.NormalizeVersion(typeof(HostProgram).Assembly.GetName().Version?.ToString());
-            var healthUrl = HostEndpoints.LocalHub(options.Urls) + "/api/health";
-            var releases = new ReleaseUpdater(own, options.DataDirectory, AppContext.BaseDirectory, healthUrl, ver, log);
             var install = Delta.Agent.DeltaOptions.OnThisServer();  // with its setup, which may say where Delta listens
+            var healthUrl = HostEndpoints.LocalHub(install.Urls) + "/api/health";
+            var releases = new ReleaseUpdater(own, options.DataDirectory, AppContext.BaseDirectory, healthUrl, ver, log);
             var people = new PeopleHost(Path.GetFullPath(options.DataDirectory), install.Urls, options.DataPath(install.AnthropicKeyFile),
                 new WindowsServices(Path.Combine(AppContext.BaseDirectory, "Delta.Agent.exe")),
                 url => ReleaseUpdater.WaitForHealthyAsync(url, TimeSpan.FromSeconds(60)), log);

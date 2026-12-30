@@ -301,53 +301,54 @@ public sealed class PeopleHostTests : IDisposable
         }
     }
 
-    /// <summary>Services as plain processes of Delta's app, with nothing real to reach.</summary>
-    private sealed class ProcessServices(string data, string urls) : IServices, IDisposable
+}
+
+/// <summary>Services as plain processes of Delta's app (this build's, or <paramref name="app"/>), with nothing real to reach.</summary>
+internal sealed class ProcessServices(string data, string urls, string? app = null) : IServices, IDisposable
+{
+    private readonly Dictionary<string, (string Arguments, Process? Process)> _all = new() { ["Delta"] = ("", null) };
+
+    public IReadOnlyList<string> Named(string prefix) => [.. _all.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal))];
+    public string? State(string service) => _all.TryGetValue(service, out var s) ? s.Process is { HasExited: false } ? "running" : "stopped" : null;
+    public void Install(string service, string arguments, string title, string description) => _all.Add(service, (arguments, null));
+
+    public void Start(string service)
     {
-        private readonly Dictionary<string, (string Arguments, Process? Process)> _all = new() { ["Delta"] = ("", null) };
-
-        public IReadOnlyList<string> Named(string prefix) => [.. _all.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal))];
-        public string? State(string service) => _all.TryGetValue(service, out var s) ? s.Process is { HasExited: false } ? "running" : "stopped" : null;
-        public void Install(string service, string arguments, string title, string description) => _all.Add(service, (arguments, null));
-
-        public void Start(string service)
+        var info = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { app ?? typeof(DeltaOptions).Assembly.Location }.Concat(_all[service].Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Concat([$"--Delta:DataDirectory={data}", $"--Delta:Urls={urls}", $"--Delta:OllamaUrl={TestIsolation.Nowhere}",
+                $"--Delta:HomeAssistantUrl={TestIsolation.Nowhere}", $"--Delta:BridgeUrl={TestIsolation.Nowhere}/"]))
         {
-            var info = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var arg in new[] { typeof(DeltaOptions).Assembly.Location }.Concat(_all[service].Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                .Concat([$"--Delta:DataDirectory={data}", $"--Delta:Urls={urls}", $"--Delta:OllamaUrl={TestIsolation.Nowhere}",
-                    $"--Delta:HomeAssistantUrl={TestIsolation.Nowhere}", $"--Delta:BridgeUrl={TestIsolation.Nowhere}/"]))
-            {
-                info.ArgumentList.Add(arg);
-            }
-            var process = Process.Start(info)!;
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-            _all[service] = (_all[service].Arguments, process);
+            info.ArgumentList.Add(arg);
         }
+        var process = Process.Start(info)!;
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        _all[service] = (_all[service].Arguments, process);
+    }
 
-        public void Stop(string service)
+    public void Stop(string service)
+    {
+        if (_all.TryGetValue(service, out var s) && s.Process is { } process)
         {
-            if (_all.TryGetValue(service, out var s) && s.Process is { } process)
-            {
-                process.Kill(entireProcessTree: true);
-                process.WaitForExit();
-                process.Dispose();
-                _all[service] = (s.Arguments, null);
-            }
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+            process.Dispose();
+            _all[service] = (s.Arguments, null);
         }
+    }
 
-        public void Delete(string service)
+    public void Delete(string service)
+    {
+        Stop(service);
+        _all.Remove(service);
+    }
+
+    public void Dispose()
+    {
+        foreach (var service in _all.Keys.ToList())
         {
             Stop(service);
-            _all.Remove(service);
-        }
-
-        public void Dispose()
-        {
-            foreach (var service in _all.Keys.ToList())
-            {
-                Stop(service);
-            }
         }
     }
 }

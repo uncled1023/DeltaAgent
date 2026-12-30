@@ -24,6 +24,12 @@ if (args is ["door", ..])
     await DoorProgram.Build(args).RunAsync();
     return;
 }
+// `Delta.Agent.exe server ...`: starts and checks everyone's Delta, for install-service.ps1.
+if (args is ["server", ..])
+{
+    Environment.ExitCode = await Delta.Host.ServerProgram.RunAsync(args);
+    return;
+}
 // `Delta.Agent.exe host-apply <plan.json>`: detached self-updater launched by DeltaHost outside <apps>\app.
 if (args is ["host-apply", var planPath])
 {

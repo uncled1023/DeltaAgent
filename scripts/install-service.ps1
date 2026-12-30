@@ -4,7 +4,11 @@
   Administrator.
 
     ./install-service.ps1            # publish + install (or update) + start both
-    ./install-service.ps1 -Uninstall # stop and remove both services (workspace services stay: install-workspace.ps1 -Uninstall)
+    ./install-service.ps1 -Uninstall # stop and remove them, and everyone else's Delta and the front door (workspace services
+                                     # stay: install-workspace.ps1 -Uninstall; all data stays)
+
+  Everyone's Delta on this server runs from the same app (docs/architecture/household.md): the new version goes in for all of
+  them. When one that answered before doesn't after, the version before is put back for everyone, with their databases.
 
   Delta runs as its own account, NT SERVICE\Delta (a virtual account: no password, nothing to manage), with only the access
   it needs, so that Delta, even if something took it over, can't read the workspaces on this server or change what runs as
@@ -22,7 +26,9 @@
       host\                                                         Delta's requests to Host: Delta writes in it, can't replace it
       updates\                                                      the builds Delta hands its devices: Delta reads them only
       updates-private\                                              Delta's update key (made here, once): no Delta
-      machine\                                                      the GPU's turn: Delta and the workspaces
+      machine\                                                      the GPU's turn: everyone's Delta and the workspaces
+      people\  door\                                                other people's Deltas, and who has one: Delta Host sets
+                                                                    these when it adds someone
     the wake-word training's folder (Delta.WakeWordWork)          Delta writes it, except the Python it runs (.venv and the
                                                                     folders its packages are in): read only, to everyone but
                                                                     Administrators, since the workspaces run that Python too
@@ -60,29 +66,71 @@ $account = "NT SERVICE\$name"
 $existing = Get-Service $name -ErrorAction SilentlyContinue
 $existingHost = Get-Service $hostName -ErrorAction SilentlyContinue
 
-# Both run from the same app folder: stopped while it's replaced.
-foreach ($s in @($existingHost, $existing) | Where-Object { $_ }) {
-    if ($s.Status -ne "Stopped") { Stop-Service $s.Name -Force; $s.WaitForStatus("Stopped", "00:00:30") }
+# Everything that runs from the app folder, in the order it stops: Host first (it starts others), then the way in.
+function Get-AppServices {
+    @(@(Get-Service $hostName, "DeltaDoor" -ErrorAction SilentlyContinue) + @(Get-Service "DeltaPerson-*") + @(Get-Service $name -ErrorAction SilentlyContinue) |
+        Where-Object { $_ })
+}
+function Stop-AppServices {
+    foreach ($s in Get-AppServices) {
+        if ($s.Status -ne "Stopped") { Stop-Service $s.Name -Force; $s.WaitForStatus("Stopped", "00:00:45") }
+    }
 }
 if ($Uninstall) {
-    foreach ($s in @($existingHost, $existing) | Where-Object { $_ }) { sc.exe delete $s.Name | Out-Null; Write-Host "Removed the $($s.Name) service." }
+    Stop-AppServices
+    foreach ($s in Get-AppServices) { sc.exe delete $s.Name | Out-Null; Write-Host "Removed the $($s.Name) service." }
     return
 }
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "Run as Administrator." }
 
-dotnet publish (Join-Path $repoRoot "src\Core\Delta.Agent\Delta.Agent.csproj") -c Release -r win-x64 --self-contained false -o $InstallDir
-if ($LASTEXITCODE -ne 0) { throw "publish failed" }
+# Built beside the app there is, which runs until the new one is ready and is kept until the new one answers.
+$InstallDir = [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+$newApp = "$InstallDir.new"
+$oldApp = "$InstallDir.old"
+if (Test-Path $newApp) { Remove-Item -LiteralPath $newApp -Recurse -Force }
+dotnet publish (Join-Path $repoRoot "src\Core\Delta.Agent\Delta.Agent.csproj") -c Release -r win-x64 --self-contained false -o $newApp
+if ($LASTEXITCODE -ne 0) { throw "publish failed (nothing was changed)" }
 # Delta's folder, where the app (and the workspaces' copy of it, and the bridge) will look for it.
-$settingsFile = Join-Path $InstallDir "appsettings.json"
+$settingsFile = Join-Path $newApp "appsettings.json"
 $settings = [System.Text.Json.Nodes.JsonNode]::Parse((Get-Content $settingsFile -Raw))
 $settings["Delta"]["DataDirectory"] = [System.Text.Json.Nodes.JsonValue]::Create([string]$DataDir)
 $indented = New-Object System.Text.Json.JsonSerializerOptions
 $indented.WriteIndented = $true
 Set-Content -LiteralPath $settingsFile -Value $settings.ToJsonString($indented) -Encoding utf8NoBOM
 
+# A folder may be in use a moment after its service stopped (the process ending, an antivirus scan): tried for 30 seconds.
+function Move-App([string]$From, [string]$To) {
+    for ($i = 0; ; $i++) {
+        try { [IO.Directory]::Move($From, $To); return }
+        catch { if ($i -ge 60) { throw }; Start-Sleep -Milliseconds 500 }
+    }
+}
+
+# Who answers now has to answer after, or everything below is undone. Host stops first: it could be adding or removing someone.
+if ($existingHost -and $existingHost.Status -ne "Stopped") { Stop-Service $hostName -Force; $existingHost.WaitForStatus("Stopped", "00:00:45") }
+$must = @()
+if ($existing) {
+    $must = @(& (Join-Path $newApp "Delta.Agent.exe") server answering)
+    if ($LASTEXITCODE -ne 0) { if ($existingHost) { Start-Service $hostName }; throw "Couldn't tell which services answer (nothing was changed)." }
+}
+$hadApp = Test-Path $InstallDir
+try {
+    Stop-AppServices
+    if (Test-Path $oldApp) { Remove-Item -LiteralPath $oldApp -Recurse -Force }
+    if ($hadApp) { Move-App $InstallDir $oldApp }
+    Move-App $newApp $InstallDir
+} catch {
+    if ($hadApp -and -not (Test-Path $InstallDir)) { Move-App $oldApp $InstallDir }
+    foreach ($s in Get-AppServices) { Start-Service $s.Name -ErrorAction Continue }
+    throw
+}
+$since = [DateTime]::UtcNow.ToString("o")
+
 $exe = Join-Path $InstallDir "Delta.Agent.exe"
+$problem = $null
+try {
 if (-not $existing) {
     New-Service -Name $name -BinaryPathName "`"$exe`"" -DisplayName "Delta personal assistant" `
         -Description "Delta: personal assistant agent (Claude + Home Assistant). Listens on port 5180." -StartupType Automatic | Out-Null
@@ -100,7 +148,10 @@ if (-not $existingHost) {
     Write-Host "Installed the $hostName service."
 }
 # What each runs, every run: an install somewhere else before (C:\Delta) runs from this folder now.
-foreach ($s in @(@($name, "`"$exe`""), @($hostName, "`"$exe`" host"))) {
+$runs = @(@($name, "`"$exe`""), @($hostName, "`"$exe`" host"))
+if (Get-Service "DeltaDoor" -ErrorAction SilentlyContinue) { $runs += , @("DeltaDoor", "`"$exe`" door") }
+foreach ($s in Get-Service "DeltaPerson-*") { $runs += , @($s.Name, "`"$exe`" --Delta:Person=$($s.Name.Substring('DeltaPerson-'.Length))") }
+foreach ($s in $runs) {
     $svc = Get-CimInstance Win32_Service -Filter "Name='$($s[0])'"
     if ($svc.PathName -ne $s[1]) {
         $r = Invoke-CimMethod -InputObject $svc -MethodName Change -Arguments @{ PathName = $s[1] }
@@ -116,6 +167,7 @@ $admins = New-Object Security.Principal.SecurityIdentifier("S-1-5-32-544")
 $users = New-Object Security.Principal.SecurityIdentifier("S-1-5-32-545")
 $allServices = New-Object Security.Principal.SecurityIdentifier("S-1-5-80-0")  # NT SERVICE\ALL SERVICES
 $delta = New-Object Security.Principal.NTAccount($account)
+$peopleAccounts = @(Get-Service "DeltaPerson-*" | ForEach-Object { New-Object Security.Principal.NTAccount("NT SERVICE\$($_.Name)") })
 $workspaceAccounts = @(Get-Service "DeltaWorkspace-*" -ErrorAction SilentlyContinue | ForEach-Object { New-Object Security.Principal.NTAccount("NT SERVICE\$($_.Name)") })
 
 function Allow($Who, [string]$Rights, [string]$Applies = "All") {
@@ -192,12 +244,12 @@ foreach ($file in "owner.pin", "seen.json") {
 # Updates for Delta's devices (docs/updates.md): Delta hands out what's signed and published here, and can't change it; the key
 # that signs is made once by this install, and only Administrators (who publish) and SYSTEM can read it.
 Set-Folder (Join-Path $DataDir "updates-private") -Deep
-Set-Folder (Join-Path $DataDir "updates") @((Allow $delta ReadAndExecute)) -Deep
+Set-Folder (Join-Path $DataDir "updates") @(@($delta) + $peopleAccounts | ForEach-Object { Allow $_ ReadAndExecute }) -Deep
 & $exe updates init
 if ($LASTEXITCODE -ne 0) { throw "Couldn't make Delta's update key." }
 
-# The machine's GPU turn: Delta and every workspace here.
-Set-Folder (Join-Path $DataDir "machine") (@((Allow $delta Modify)) + @($workspaceAccounts | ForEach-Object { Allow $_ Modify })) -Deep
+# The machine's GPU turn: everyone's Delta and every workspace here.
+Set-Folder (Join-Path $DataDir "machine") (@((Allow $delta Modify)) + @($workspaceAccounts + $peopleAccounts | ForEach-Object { Allow $_ Modify })) -Deep
 # The message bridge's folder (its sessions and key store): its own (LocalSystem). Delta and the workspaces read its key.
 $bridge = Join-Path $DataDir "bridge"
 Set-Folder $bridge -Deep
@@ -290,8 +342,25 @@ if (-not [Diagnostics.EventLog]::SourceExists("Delta.Agent")) {
     [Diagnostics.EventLog]::CreateEventSource("Delta.Agent", "Application")
 }
 
-Start-Service $name
-(Get-Service $name).WaitForStatus("Running", "00:00:30")
+# Everyone's Delta, then the front door. When one that answered before doesn't, this stops them and puts back the databases
+# the new version upgraded; the app is put back below.
+& $exe server start --since $since --must ($must -join ",")
+if ($LASTEXITCODE -ne 0) { throw "The new version didn't answer for everyone (see above)." }
+
+} catch { $problem = $_ }
+if ($problem) {
+    if (-not $hadApp) { throw $problem }  # a first install: nothing to go back to
+    Write-Warning "$($problem.Exception.Message) Putting the version before back."
+    Stop-AppServices
+    # Before the start above got to it (a step before failed), nothing was upgraded and there's nothing to put back.
+    $failedApp = "$InstallDir.failed"
+    if (Test-Path $failedApp) { Remove-Item -LiteralPath $failedApp -Recurse -Force }
+    Move-App $InstallDir $failedApp
+    Move-App $oldApp $InstallDir
+    foreach ($s in @(Get-AppServices)[-1..-99] | Where-Object { $_ }) { Start-Service $s.Name -ErrorAction Continue }
+    throw "Not updated: $($problem.Exception.Message) The version before runs again. The new one is in $failedApp."
+}
+if (Test-Path $oldApp) { Remove-Item -LiteralPath $oldApp -Recurse -Force -ErrorAction Continue }
 Start-Service $hostName
 (Get-Service $hostName).WaitForStatus("Running", "00:00:30")
 Write-Host "$name (as $account) and $hostName are running."
