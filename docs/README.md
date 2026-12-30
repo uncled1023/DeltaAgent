@@ -15,6 +15,7 @@ New to Delta? Start with the [README](../README.md) for an overview and quick st
 - [Orchestrator](architecture/orchestrator.md) — Multi-workspace orchestrator architecture ([build plan](architecture/orchestrator-build.md))
 - [Workspaces](architecture/workspaces.md) — Siloed, end-to-end encrypted workspace agents (Delta-managed or run on another system)
 - [Sealing (E2E Encryption)](architecture/sealing.md) — Cryptographic envelope format, device key directory, and leak tripwire
+- [Passkeys](architecture/passkeys.md) — Design, not built: signing in to the website with a fingerprint, face or PIN
 - [Learning](architecture/learning.md) — Corrections, watchtower, patterns, reflection, and self-tuning
 - [Learning UI build plan](architecture/learning-ui-build.md) — Pages for goals, life profile, actions, playbooks, wellness and what Delta learns
 - [Presence](architecture/presence.md) — Multi-device presence, room mode, guest access, and desktop presence
