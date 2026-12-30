@@ -80,22 +80,60 @@ public sealed class PublishedFeed
 }
 
 /// <summary>
+/// Which Delta a link is to: the one whose workspace this is, or a member's. Each has its own address, token and pinned
+/// owner key, read from the workspace's files each time.
+/// </summary>
+public sealed class HubPairing(WorkspaceInstance instance, WorkspaceSecrets secrets, string? member = null)
+{
+    /// <summary>The member whose Delta it is; null: the workspace's own.</summary>
+    public string? Member => member;
+
+    private MemberLink? Theirs => instance.Config.Members.FirstOrDefault(m => m.Id == member);
+
+    public string? Hub => member is null ? instance.Config.Hub : Theirs?.Hub;
+
+    public string? Token => secrets.Get(WorkspaceSecrets.HubTokenOf(member));
+
+    public string? OwnerPub => member is null ? instance.Config.OwnerPub : Theirs?.OwnerPub;
+
+    public string? OwnerCheck => member is null ? instance.Config.OwnerCheck : Theirs?.OwnerCheck;
+
+    /// <summary>Trusts this owner key from now on (it matched the owner check).</summary>
+    public void Pin(string ownerPub) => instance.Update(c => member is null ? c with { OwnerPub = ownerPub }
+        : c with { Members = [.. c.Members.Select(m => m.Id == member ? m with { OwnerPub = ownerPub } : m)] });
+
+    /// <summary>
+    /// Paired with a code: the address and the owner check it came with. A key pinned before stays only if it's the one the
+    /// code was made from.
+    /// </summary>
+    public void Paired(string hub, string token, string check, string name)
+    {
+        secrets.Set(WorkspaceSecrets.HubTokenOf(member), token);
+        var pinned = OwnerPub is { } had && SealFormat.OwnerCheck(had, instance.Name) == check ? had : null;
+        hub = hub.TrimEnd('/');
+        instance.Update(c => member is null ? c with { Hub = hub, OwnerCheck = check, OwnerPub = pinned }
+            : c with { Members = [.. c.Members.Where(m => m.Id != member), new MemberLink(member, name, hub) { OwnerCheck = check, OwnerPub = pinned }] });
+    }
+}
+
+/// <summary>
 /// The workspace's one link to Delta, shared by everything in it (the agent's link and the engine's records), opened once
-/// it's paired: a WebSocket (<see cref="HubSocket"/>), unless told otherwise.
+/// it's paired: a WebSocket (<see cref="HubSocket"/>), unless told otherwise. A shared workspace has one more for each
+/// member's Delta (<see cref="MemberLinks"/>).
 /// </summary>
 public sealed class HubConnection : IDisposable
 {
     private readonly Lock _gate = new();
-    private readonly WorkspaceInstance instance;
-    private readonly WorkspaceSecrets secrets;
     private readonly Func<string, string, PublishedFeed, IWorkspaceLink> _open;
     private IWorkspaceLink? _link;
 
     /// <param name="open">Opens the link from Delta's address and the pairing's token; a WebSocket when not given.</param>
-    public HubConnection(WorkspaceInstance instance, WorkspaceSecrets secrets, Func<string, string, PublishedFeed, IWorkspaceLink>? open = null)
+    /// <param name="member">The member whose Delta it's to; null: the workspace's own.</param>
+    public HubConnection(WorkspaceInstance instance, WorkspaceSecrets secrets, Func<string, string, PublishedFeed, IWorkspaceLink>? open = null,
+        string? member = null)
     {
-        this.instance = instance;
-        this.secrets = secrets;
+        Pairing = new HubPairing(instance, secrets, member);
+        Takes = member is null;
         _open = open ?? ((url, token, feed) => new HubSocket(url, token, feed));
     }
 
@@ -107,12 +145,20 @@ public sealed class HubConnection : IDisposable
 
     public PublishedFeed Feed { get; } = new();
 
+    public HubPairing Pairing { get; }
+
+    /// <summary>
+    /// Whether records may go now. A member's Delta drops what comes from a workspace they haven't opened to it (and wouldn't
+    /// ask for it again), so nothing goes until they have, on a device of theirs (<see cref="HubLink"/> says).
+    /// </summary>
+    public bool Takes { get; set; }
+
     /// <summary>The link, or null when the workspace isn't paired yet.</summary>
     public IWorkspaceLink? Get()
     {
         lock (_gate)
         {
-            if (_link is null && instance.Config.Hub is { } url && secrets.Get(WorkspaceSecrets.HubToken) is { } token)
+            if (_link is null && Pairing.Hub is { } url && Pairing.Token is { } token)
             {
                 _link = _open(url, token, Feed);
             }

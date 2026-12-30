@@ -15,12 +15,23 @@ namespace Delta.Workspaces.Spoke;
 /// runs none of its tools for Delta and fetches nothing, and its gather answers with structure (kinds, times, scores) while the
 /// passages go sealed for the user's devices. For learning together (docs/orchestrator.md, "Learning"), an Open one also
 /// sends its corrections (<c>labels</c>) and judges a draft of the rules on them (<c>judge</c>), and serves its engine's pages
-/// to the user's devices through Delta (<c>page</c>). Each is written to its audit log.
+/// to the user's devices through Delta (<c>page</c>). Each is written to its audit log. For a member of a shared workspace
+/// (<paramref name="member"/>), each call is checked against what they may see and do (<see cref="MemberAccess"/>) first, and
+/// what's in its answer that isn't theirs is left out.
 /// </summary>
 public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity identity, WorkspaceStore store, DeltaTools tools, Captures? captures,
     MailTriage? mail, ILogger log, Corrections? corrections = null, SelfTuning? tuner = null, EnginePages? pages = null,
-    HomeAssistant? ha = null, Errands? errands = null, LiveRoutes? routes = null, HomeTools? homeTools = null)
+    HomeAssistant? ha = null, Errands? errands = null, LiveRoutes? routes = null, HomeTools? homeTools = null,
+    Member? member = null)
 {
+    /// <summary>With what the engine has; null when it isn't running.</summary>
+    public static WorkspaceCalls? From(IServiceProvider engine, WorkspaceInstance instance, WorkspaceIdentity identity, WorkspaceStore store, ILogger log,
+        Member? member = null) => engine.GetService<DeltaTools>() is { } tools
+        ? new WorkspaceCalls(instance, identity, store, tools, engine.GetService<Captures>(), engine.GetService<MailTriage>(), log,
+            engine.GetService<Corrections>(), engine.GetService<SelfTuning>(), engine.GetService<EnginePages>(), engine.GetService<HomeAssistant>(),
+            engine.GetService<Errands>(), engine.GetService<LiveRoutes>(), engine.GetService<HomeTools>(), member)
+        : null;
+
     /// <summary>The most corrections judged in one call, and the most guidance texts each is judged with.</summary>
     public const int MaxJudged = 60;
     public const int MaxGuidance = 3;
@@ -35,12 +46,17 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
         JsonNode? result = null;
         SealedEnvelope? envelope = null;
         string problem = "";
+        // Read once: one call is answered by one set of permissions.
+        var access = member?.Access();
         try
         {
             switch (call.Op)
             {
+                case var _ when access is not null && Refusal(call, access) is { } refusal:
+                    problem = refusal;
+                    break;
                 case "tools" when settings.Open:
-                    result = new JsonObject { ["tools"] = new JsonArray([.. Allowed(settings).Select(t => (JsonNode)new JsonObject
+                    result = new JsonObject { ["tools"] = new JsonArray([.. Allowed(settings).Where(t => access?.MayUse(t.Name) != false).Select(t => (JsonNode)new JsonObject
                     {
                         ["name"] = t.Name, ["description"] = t.Description, ["input_schema"] = JsonSerializer.SerializeToNode(t.InputSchema),
                     })]) };
@@ -53,16 +69,28 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
                             : $"It has no tool {name} it may use for Delta (it may only read{(settings.Actions == ToolAccess.Draft ? " and draft" : "")}).";
                         break;
                     }
-                    var input = (call.Input["input"] as JsonObject ?? []).Deserialize<Dictionary<string, JsonElement>>() ?? [];
+                    IReadOnlyDictionary<string, JsonElement> input = (call.Input["input"] as JsonObject ?? []).Deserialize<Dictionary<string, JsonElement>>() ?? [];
+                    Func<string, string>? shown = null;
+                    if (access is not null)
+                    {
+                        (input, shown, var no) = access.Tool(name, input);
+                        if (no is not null)
+                        {
+                            problem = no;
+                            break;
+                        }
+                    }
                     // The turn the tool runs in, as Delta has it: the user's own words (a correction to a desk keeps them) and
                     // what came with their message ("save this" keeps the photo). The cards the tool makes (a draft, packages) go
                     // back with what it says, for Delta to show under its reply.
-                    tools.Hear((string?)call.Input["said"]);
+                    // A member's words to their own Delta aren't the workspace's to learn from.
+                    tools.Hear(member is null ? (string?)call.Input["said"] : null);
                     tools.Attached(DeltaTools.AttachmentsFrom(call.Input["attachments"]));
                     var cards = tools.CollectCards();
-                    using (Delta.Agent.ChangeScope.From(call.Input["by"]))
+                    using (Delta.Agent.ChangeScope.From(By(call)))
                     {
                         var output = await tools.RunAsync(name, input, ct);
+                        output = shown?.Invoke(output) ?? output;
                         result = new JsonObject { ["output"] = output, ["cards"] = new JsonArray([.. cards.Select(c => (JsonNode)c.DeepClone())]) };
                     }
                     break;
@@ -103,7 +131,7 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
                 case "page" when settings.Open && pages is not null:
                     try
                     {
-                        result = await pages.SendAsync(call.Input, ct);
+                        result = access is null ? await pages.SendAsync(call.Input, ct) : await PageAsync(pages, call, access, ct);
                     }
                     catch (PageRefusedException ex)
                     {
@@ -136,11 +164,13 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
                     break;
                 // Someone Delta doesn't know, at a voice device: what of the house a guest may see and change, nothing else here.
                 case "guest" when settings.Open && homeTools is not null:
-                    (result, problem) = await GuestHouse.AnswerAsync(homeTools, call.Input, settings.Actions == ToolAccess.Act, ct);
+                    (result, problem) = await GuestHouse.AnswerAsync(homeTools, call.Input,
+                        settings.Actions == ToolAccess.Act && access?.May(Areas.Home, change: true) != false, ct);
                     break;
                 case "errands" when settings.Open && errands is not null:
                     var today = DateTime.TryParse((string?)call.Input["today"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : DateTime.Today;
-                    result = Errands.ToJson(await errands.HouseholdAsync(today.Date, ct));
+                    var could = await errands.HouseholdAsync(today.Date, ct);
+                    result = Errands.ToJson(access?.Errands(could) ?? could);
                     break;
                 case "home" or "errands" or "guest" when !settings.Open:
                     problem = $"The {instance.Name} workspace is Sealed: its house and lists are its own.";
@@ -187,6 +217,79 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
             identity.Sign(SealFormat.SpokeStatement(instance.Name, "answer", ask.Id, at, SpokeAnswer.Body(problem, envelope?.Ref, text))), text);
     }
 
+    private JsonNode? By(WorkspaceCall call) => member is null ? call.Input["by"] : member.Stamp(call.Input["by"]);
+
+    /// <summary>
+    /// Why a member may not make this call; null when they may, or when it's checked as it's done (a tool, a page). A call
+    /// that isn't here is nobody's but the workspace's own Delta's.
+    /// </summary>
+    private static string? Refusal(WorkspaceCall call, MemberAccess access)
+    {
+        var (area, change) = call.Op switch
+        {
+            "gather" => (Areas.Lists, false),
+            "fetch" when ItemId.TryParse((string?)call.Input["gid"], out var id) && id.Kind == RecordKinds.Note => (Areas.Lists, false),
+            "home" when (string?)call.Input["what"] is "zone" or "people" => (Areas.Home, false),
+            // A sentence to Home Assistant's own assistant can reach anything in the house.
+            "home" => (Areas.Locks, true),
+            "guest" => (Areas.Home, false),
+            _ => ((string?)null, false),
+        };
+        var may = call.Op switch
+        {
+            "tools" or "tool" or "page" or "route" or "directions" => access.Any,
+            "errands" => access.May(Areas.Shopping) || access.May(Areas.Lists),
+            _ => access.May(area, change),
+        };
+        return may ? null : access.NotYours(area, change);
+    }
+
+    /// <summary>
+    /// A page for a member: only one they may open, or the parts of it they may see. A refusal is the page's own answer, so
+    /// their device says why.
+    /// </summary>
+    private async Task<JsonObject> PageAsync(EnginePages from, WorkspaceCall call, MemberAccess access, CancellationToken ct)
+    {
+        var (method, path) = ((string?)call.Input["method"] ?? "GET", (string?)call.Input["path"] ?? "");
+        if (access.RefusesPage(method, path) is { } why)
+        {
+            return new JsonObject { ["status"] = StatusCodes.Status403Forbidden, ["body"] = new JsonObject { ["error"] = why } };
+        }
+        var input = (JsonObject)call.Input.DeepClone();
+        input["by"] = By(call)?.DeepClone();
+        switch (MemberAccess.Plain(path))
+        {
+            case MemberAccess.SyncPage:
+                return await SyncAsync(from, input, access, ct);
+            case MemberAccess.ListsPage:
+                var page = await from.SendAsync(input, ct);
+                page["body"] = page["body"] is JsonObject lists ? access.Lists(lists) : null;
+                return page;
+            default:
+                return await from.SendAsync(input, ct);
+        }
+    }
+
+    /// <summary>A device's offline changes: the ones they may make are made, each other one is answered with why not.</summary>
+    private static async Task<JsonObject> SyncAsync(EnginePages from, JsonObject input, MemberAccess access, CancellationToken ct)
+    {
+        // Read as the page reads it and written again, so what's checked is what's applied.
+        var batch = input["body"].Deserialize<SyncBatch>(JsonSerializerOptions.Web) ?? new SyncBatch(null, null, []);
+        var ops = (batch.Ops ?? []).OfType<SyncOp>().ToList();
+        var may = ops.ConvertAll(o => access.MaySync(o.Kind, o.Data));
+        input["body"] = JsonSerializer.SerializeToNode(batch with { Ops = [.. ops.Where((_, i) => may[i])] }, JsonSerializerOptions.Web);
+        var page = await from.SendAsync(input, ct);
+        if (page["body"] is JsonObject body && body["results"] is JsonArray done)
+        {
+            // In the order they were sent, as the page answers.
+            var made = new Queue<JsonNode?>(done.Select(d => d?.DeepClone()));
+            body["results"] = new JsonArray([.. ops.Select((o, i) => !may[i]
+                ? JsonSerializer.SerializeToNode(new SyncResult(o.Id, SyncStatus.Invalid, access.NotYours(null, change: true)), JsonSerializerOptions.Web)
+                : made.TryDequeue(out var result) ? result : null)]);
+        }
+        return page;
+    }
+
     /// <summary>
     /// The tools Delta may run here, by what it may do (<see cref="ToolAccess.Allowed"/>): read is every tool that only reads,
     /// draft adds the drafting tools, act is every tool.
@@ -225,7 +328,7 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
                 passages.AddRange((await captures.SearchAsync(query, max, null, null, ct)).Select(h =>
                     new Passage(ItemId.Of(instance.Name, RecordKinds.Note, h.CaptureId).ToString(), h.Kind.Name(), h.At, Math.Round(h.Score, 3), h.Title, Clip(h.Text, 900))));
             }
-            if (mail is not null)
+            if (mail is not null && member is null)
             {
                 // Matched by words, not meaning: ranked below a close match by meaning.
                 passages.AddRange(mail.Search(query, null).Take(max).Select((e, i) => new Passage(

@@ -299,6 +299,9 @@ public sealed class CommandApplier
             ? new CommandResult(a.Ok, a.Error, Missing: a.Error is not null && a.Error == CommandResult.NotFound.Error) : null;
     }
 
+    /// <summary>What kind of finding this is (which says whose it may be, <see cref="Delta.Workspaces.MemberAccess"/>); null: there's none.</summary>
+    public InsightKind? KindOf(long insight) => _insights.Get(insight)?.Insight.Kind;
+
     /// <summary>Whether a command with this id was applied here before.</summary>
     public bool Knows(string commandId) => Applied(commandId) is not null;
 

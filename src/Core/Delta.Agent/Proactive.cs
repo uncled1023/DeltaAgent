@@ -797,7 +797,7 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
         {
             sb.Append(remind).Append('\n');
         }
-        foreach (var group in found.GroupBy(e => e.Why).OrderBy(g => g.Key switch { Errands.ShoppingWhy => 0, Errands.AgainWhy => 1, "Gift" => 2, _ => 3 }))
+        foreach (var group in found.GroupBy(e => e.Why).OrderBy(g => g.Key switch { Errands.ShoppingWhy => 0, Errands.AgainWhy => 1, Errands.GiftWhy => 2, _ => 3 }))
         {
             sb.Append(group.Key).Append(": ").Append(string.Join(", ", group.Select(e => e.Text).Take(8))).Append('\n');
         }

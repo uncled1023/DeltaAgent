@@ -6,10 +6,11 @@ namespace Delta.Workspaces.Spoke;
 /// <summary>
 /// The workspace's connection to Delta, outward only: registers its identity, keeps the key directory and its settings up to
 /// date, long-polls for questions, answers each one (<see cref="WorkspaceAgent"/>) and sends the answers through the outbox
-/// until Delta takes them.
+/// until Delta takes them. A shared workspace has one for each member's Delta too (<see cref="Member"/>), which takes nothing
+/// from it but what they ask: the settings, the context and the setup are the workspace's own Delta's.
 /// </summary>
 public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets, WorkspaceIdentity identity, WorkspaceStore store,
-    Func<IWorkspaceModel?> model, IReadOnlyList<IWorkspaceSource> sources, ILogger<HubLink> log, HubConnection connection) : Delta.Agent.Job
+    Func<IWorkspaceModel?> model, IReadOnlyList<IWorkspaceSource> sources, ILogger log, HubConnection connection) : Delta.Agent.Job
 {
     private static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan DirectoryFreshFor = TimeSpan.FromMinutes(1);
@@ -109,7 +110,7 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
     /// </summary>
     private async Task ApplyAsync(IWorkspaceLink hub, IReadOnlyList<Delta.Agent.Picture.ItemCommand> commands, CancellationToken ct)
     {
-        var results = commands.Select(c => (Command: c, Result: Commands?.Apply(c)
+        var results = commands.Select(c => (Command: c, Result: Refused(c) ?? Commands?.Apply(Member is { } member ? c with { By = member.Stamp(c.By) } : c)
             ?? Delta.Agent.Picture.CommandResult.NotNow($"The {instance.Name} workspace's engine isn't running."))).ToList();
         long? seq = null;
         if (results.Any(r => r.Result.Ok) && connection.Feed.Publish is { } publish)
@@ -130,6 +131,10 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
         }
     }
 
+    /// <summary>A member's command they may not give, whatever their Delta lets them ask; null: go on.</summary>
+    private Delta.Agent.Picture.CommandResult? Refused(Delta.Agent.Picture.ItemCommand command) =>
+        Member?.Access().Refuses(command, id => Commands?.KindOf(id)) is { } why ? Delta.Agent.Picture.CommandResult.Refused(why) : null;
+
     private void Say(ref string? said, string message)
     {
         if (said != message)
@@ -140,6 +145,12 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
     }
 
     private IWorkspaceLink? Hub() => connection.Get();
+
+    /// <summary>Whose Delta this is a link to, and what they may see and do; null: the workspace's own Delta.</summary>
+    public Member? Member { get; init; }
+
+    /// <summary>The settings changed, or a member opened the workspace to their Delta: what goes to the members may have too.</summary>
+    public Action? Changed { get; init; }
 
     /// <summary>Applies the user's commands to this workspace's items (its engine); null when it has no engine yet.</summary>
     public Delta.Agent.Picture.CommandApplier? Commands { get; init; }
@@ -224,7 +235,11 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
             note = InboundNote.Parse(content);
             problem = note is null ? "its content isn't a note" : null;
         }
-        if (note is not null && Notes is null)
+        if (note is not null && Member is { } sender && !sender.Access().May(Areas.Lists, change: true))
+        {
+            problem = "they may not add notes here";
+        }
+        else if (note is not null && Notes is null)
         {
             if (!_saidNoNotes)
             {
@@ -336,6 +351,11 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
                 answer = Calls is { } calls
                     ? await calls.AnswerAsync(ask, ask.Call.Op == "gather" && !instance.Settings.Open ? await TrustAsync(hub, ct) : SealTrust.None("not needed"), ct)
                     : Sign(ask, "Its engine isn't running yet (its Connectors), so it has nothing to look in.");
+            }
+            else if (Member is not null)
+            {
+                // Its own model reads everything here to answer: a member's Delta asks for what they may see instead.
+                answer = Sign(ask, $"The {instance.Name} workspace answers you through its lists, pages and tools, not with a model of its own.");
             }
             else if (cloud is null && onHere is null)
             {
@@ -476,6 +496,20 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
     {
         await TrustAsync(hub, ct, force: true);
         var (json, signature) = await hub.SettingsAsync(ct);
+        if (Member is not null)
+        {
+            // Theirs say only whether they opened it to their Delta: what they may see and do here isn't theirs to set.
+            var takes = connection.Pairing.OwnerPub is { } theirs && SealFormat.SettingsSigned(instance.Name, json, signature, _valid, theirs)
+                && WorkspaceSettings.Parse(json)?.Open == true;
+            if (takes != connection.Takes)
+            {
+                connection.Takes = takes;
+                log.LogInformation("{Name} {Opened} this workspace to their Delta.", Member.Name, takes ? "opened" : "closed");
+                Changed?.Invoke();
+            }
+            _refreshed = DateTimeOffset.UtcNow;
+            return;
+        }
         // Kept settings that don't check out any more (changed on this disk, or kept before signatures were) are considered
         // again too: Delta's signed copy puts them right.
         var problem = instance.SettingsProblem;
@@ -501,6 +535,7 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
                         SettingsChain = SealFormat.ChainOf(signature.By, _valid), SettingsVersion = proposed.Version,
                     }
                     : c with { Settings = json, SettingsBy = WorkspaceInstance.UnsignedBy });
+                Changed?.Invoke();
                 if (Calls is not null && WorkspaceEngine.EngineChanges(before, proposed) && Restart is { } restartForSettings)
                 {
                     log.LogInformation("Restarting so the engine uses the new settings.");
@@ -600,7 +635,7 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
 
     private SealTrust Trust(HubDirectory directory)
     {
-        var pinned = instance.Config.OwnerPub;
+        var pinned = connection.Pairing.OwnerPub;
         if (directory.OwnerPub is null)
         {
             return SealTrust.None("encryption isn't set up yet");
@@ -608,7 +643,7 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
         if (pinned is null)
         {
             // Pinned only when it's the key the user's own device made the pairing code from: Delta can't put its own in.
-            if (!OwnerMatchesCheck(instance.Name, directory.OwnerPub, instance.Config.OwnerCheck, out var refusal))
+            if (!OwnerMatchesCheck(instance.Name, directory.OwnerPub, connection.Pairing.OwnerCheck, out var refusal))
             {
                 if (refusal != _saidOwner)
                 {
@@ -617,7 +652,7 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
                 _saidOwner = refusal;
                 return SealTrust.None(refusal);
             }
-            instance.Update(c => c with { OwnerPub = directory.OwnerPub });
+            connection.Pairing.Pin(directory.OwnerPub);
             pinned = directory.OwnerPub;
             log.LogInformation("Trusting the encryption ID {Id} from now on (it matches the owner check in the pairing code).",
                 SealFormat.OwnerFingerprint(pinned));

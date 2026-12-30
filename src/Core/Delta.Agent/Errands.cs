@@ -64,6 +64,7 @@ public sealed class Errands(DeltaOptions options, HomeAssistant ha, Home house, 
 
     public const string ShoppingWhy = "Shopping list";
     public const string AgainWhy = "Usually bought by now";
+    public const string GiftWhy = "Gift";
 
     /// <summary>
     /// Errands that could be done at a store of this kind (named <paramref name="place"/>): anything it sells, except shopping
@@ -122,7 +123,7 @@ public sealed class Errands(DeltaOptions options, HomeAssistant ha, Home house, 
                 continue;
             }
             var when = days switch { 0 => "today", 1 => "tomorrow", < 7 => next.ToString("dddd", CultureInfo.InvariantCulture), _ => next.ToString("MMM d", CultureInfo.InvariantCulture) };
-            errands.Add(new Errand($"a gift for {person.Name} ({relation}), birthday {when}", "Gift", GiftKinds));
+            errands.Add(new Errand($"a gift for {person.Name} ({relation}), birthday {when}", GiftWhy, GiftKinds));
         }
         return errands;
     }

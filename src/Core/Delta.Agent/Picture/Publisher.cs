@@ -148,8 +148,24 @@ public sealed class Publisher : Job
     private readonly Lazy<OpaqueIds> _ids;
     private int _resendAsked;
 
+    private readonly Func<Delta.Workspaces.MemberAccess>? _access;
+    private readonly string _folder;
+
     public Publisher(DeltaOptions options, Owners owners, IEnumerable<IProjector> projectors, IPictureSink sink, ILogger<Publisher> log)
+        : this(options, owners, projectors, sink, log, null, "")
     {
+    }
+
+    /// <summary>
+    /// To a member's Delta (docs/architecture/household.md): only the records they may see, and how far it got is kept in
+    /// their own folder, so each member's Delta catches up by itself.
+    /// </summary>
+    /// <param name="access">What they may see now, read each round: a record they may no longer see is taken away.</param>
+    /// <param name="folder">Their folder in the workspace's.</param>
+    public Publisher(DeltaOptions options, Owners owners, IEnumerable<IProjector> projectors, IPictureSink sink, ILogger<Publisher> log,
+        Func<Delta.Workspaces.MemberAccess>? access, string folder)
+    {
+        (_access, _folder) = (access, folder);
         _projectors = [.. projectors];
         _sink = sink;
         _feed = owners.Self;
@@ -182,9 +198,13 @@ public sealed class Publisher : Job
 
     private readonly SemaphoreSlim _poked = new(0, 1);
 
+    /// <summary>Something changed here: the members' publishers go now too.</summary>
+    public event Action? Poked;
+
     /// <summary>Something changed now (the user did something): the next round starts in a moment, not at the minute.</summary>
     public void Poke()
     {
+        Poked?.Invoke();
         try
         {
             _poked.Release();
@@ -209,6 +229,12 @@ public sealed class Publisher : Job
                 ResetUnlocked();
             }
             Scheme();
+            var access = _access?.Invoke();
+            // A batch numbered before they lost an area would still carry it: everything goes again instead, without it.
+            if (access is not null && Pending() is { } waiting && waiting.Records.Any(r => !r.Deleted && !access.Sees(r)))
+            {
+                ResetUnlocked();
+            }
             if (Pending() is { } pending && !await SendAsync(pending.Seq, pending.Records, pending.Reset, pending.From, ct))
             {
                 return 0;
@@ -234,7 +260,7 @@ public sealed class Publisher : Job
                 }
                 var own = new HashSet<string>(StringComparer.Ordinal);
                 var list = new List<PictureRecord>();
-                foreach (var record in records)
+                foreach (var record in records.Where(r => access?.Sees(r) != false))
                 {
                     var leaving = Sealed ? SealedShape.Seal(record, Ids) : record;
                     if (own.Add(leaving.Id.ToString()))
@@ -264,6 +290,14 @@ public sealed class Publisher : Job
             // A projector that's no longer here (a newer version dropped it): what it sent is taken away too.
             var here = _projectors.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
             changed.AddRange(PublishedBy(name => !here.Contains(name)).Where(id => !everywhere.Contains(id)).Select(Removal).OfType<PictureRecord>());
+
+            // A member lost an area whose source can't be read just now: what they had of it goes all the same.
+            if (access is not null)
+            {
+                var going = changed.Where(r => r.Deleted).Select(r => r.Id).ToHashSet();
+                changed.AddRange(PublishedBy(_ => true).Select(Removal).OfType<PictureRecord>()
+                    .Where(r => !access.SeesKind(r.Kind) && !going.Contains(r.Id)));
+            }
 
             // Everything, after a reset or the first time: its first batch says so, and replaces what Delta had from here
             // (an empty one when there's nothing at all now).
@@ -369,7 +403,7 @@ public sealed class Publisher : Job
         Poke();
     }
 
-    private PublishDb Db() => PublishDb.Open(_options);
+    private PublishDb Db() => PublishDb.Open(_options, _folder);
 
     private Dictionary<string, string> Published(string projector)
     {

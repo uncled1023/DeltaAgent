@@ -7,11 +7,12 @@ namespace Delta.Workspaces.Spoke;
 /// <summary>
 /// The workspace's own database (workspace.db in its folder): the audit log of everything that crossed to Delta, and the
 /// outbox of answers not delivered yet (sent again until Delta takes them, so a dropped connection loses nothing). The
-/// for-you part is never kept here: it exists only sealed.
+/// for-you part is never kept here: it exists only sealed. A member's link has its own (in <paramref name="folder"/>), so
+/// what one person's Delta asked is never in another's log.
 /// </summary>
-public sealed class WorkspaceStore(WorkspaceInstance instance)
+public sealed class WorkspaceStore(WorkspaceInstance instance, string folder = "")
 {
-    private WorkspaceDb Db() => WorkspaceDb.Open(instance);
+    private WorkspaceDb Db() => WorkspaceDb.Open(instance, folder);
 
     public void Audit(string askId, string question, string forDelta, AuditOutcome outcome, IReadOnlyList<string> reasons, string? @ref)
     {

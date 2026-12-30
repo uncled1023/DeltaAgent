@@ -252,9 +252,9 @@ public sealed class HubSink(HubConnection connection, ILogger<HubSink> log, Card
     public async Task<Delta.Agent.Picture.SinkResult> SendAsync(string feed, long seq, IReadOnlyList<Delta.Agent.Picture.PictureRecord> records,
         bool reset, CancellationToken ct)
     {
-        if (connection.Get() is not { } hub)
+        if (!connection.Takes || connection.Get() is not { } hub)
         {
-            return Delta.Agent.Picture.SinkResult.NotNow;  // not paired yet
+            return Delta.Agent.Picture.SinkResult.NotNow;  // not paired yet, or not opened to a member's Delta by them
         }
         try
         {

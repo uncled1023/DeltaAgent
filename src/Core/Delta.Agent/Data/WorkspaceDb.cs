@@ -19,7 +19,9 @@ public sealed class WorkspaceDb(string path) : DataContext(path)
     public DbSet<OutboxAnswer> Outbox => Set<OutboxAnswer>();
 
     /// <summary>The workspace's link database, migrated to the latest.</summary>
-    public static WorkspaceDb Open(WorkspaceInstance instance) => Ready(new WorkspaceDb(instance.PathOf("workspace.db")));
+    /// <param name="folder">A member's folder in the workspace's (<see cref="WorkspaceInstance.MemberFolder"/>), for their link's own.</param>
+    public static WorkspaceDb Open(WorkspaceInstance instance, string folder = "") =>
+        Ready(new WorkspaceDb(System.IO.Path.Combine(instance.DataDirectory, folder, "workspace.db")));
 }
 
 /// <summary>For <c>dotnet ef migrations</c>: a context on a scratch file, never one of Delta's.</summary>

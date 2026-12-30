@@ -1,6 +1,6 @@
 # Household: several people, one install
 
-Status: **design, 2026-12-29. H1 is partly built** (see [Build order](#build-order)). It replaces stage P6
+Status: **design, 2026-12-29. H1 and H2 are partly built** (see [Build order](#build-order)). It replaces stage P6
 and the "Not planned" note in [presence.md](presence.md), and builds on
 workspaces ([workspaces.md](workspaces.md)) and the picture
 ([orchestrator.md](orchestrator.md)).
@@ -334,6 +334,17 @@ would be nearly empty.
 - [ ] **H2. Household has members.** One link, position and set of
   permissions per member; the two default workspaces. *Try: both Deltas show
   the same list, and turning off an area removes it from one.*
+  - [x] A link, a position and a set of permissions per member, enforced by
+    the workspace (`MemberAccess`, `MemberLinks`; `HouseholdMembersTests` runs
+    two Deltas and the workspace they share). The permissions are in the
+    workspace's signed settings (`members`), so only a device of whoever runs
+    it can let a member into more. A member's Delta gets nothing until a
+    device of theirs has set the workspace to Open there too. For now a member
+    is connected with `workspace --name household pair --member <id> --hub
+    <their Delta>`; `members` lists them and `remove-member <id>` ends one.
+  - [ ] The two default workspaces: your own things, and the house.
+  - [ ] The permissions in Settings → People, and Household connected by
+    itself when someone is invited.
 - [ ] **H3. The home moves in.** Home Assistant, shopping, lists, shared
   calendars and house facts; "shared" shown on items; who a notification is
   for. *Try: Robin adds milk, and Jordan checks it off at the store with no

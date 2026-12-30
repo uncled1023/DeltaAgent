@@ -27,7 +27,9 @@ public sealed class PublishDb(string path) : DataContext(path)
     }
 
     /// <summary>This process's publishing database, migrated to the latest.</summary>
-    public static PublishDb Open(DeltaOptions options) => Ready(new PublishDb(options.DataPath("publish.db")));
+    /// <param name="folder">A member's folder in the workspace's, for what was sent to their Delta.</param>
+    public static PublishDb Open(DeltaOptions options, string folder = "") =>
+        Ready(new PublishDb(options.DataPath(System.IO.Path.Combine(folder, "publish.db"))));
 }
 
 /// <summary>For <c>dotnet ef migrations</c>: a context on a scratch file, never one of Delta's.</summary>

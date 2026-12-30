@@ -39,6 +39,17 @@ public sealed record WorkspaceSettings
     /// </summary>
     [JsonPropertyName("version")] public long Version { get; init; }
 
+    /// <summary>
+    /// The members of a shared workspace and what each may see and do there, by area (<see cref="Areas"/>:
+    /// <c>{ "robin": { "lists": "change", "calendars": "see" } }</c>). Here, so it's signed with the rest: only a device of
+    /// whoever runs the workspace can let a member into more. An area that isn't named is off.
+    /// </summary>
+    [JsonPropertyName("members")] public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? Members { get; init; }
+
+    /// <summary>What <paramref name="member"/> may see and do. Nothing in a workspace that isn't Open: its content is for its owner's devices.</summary>
+    public MemberAccess AccessOf(string member) =>
+        Open && Members is not null && Members.TryGetValue(member, out var levels) ? new MemberAccess(levels) : MemberAccess.None;
+
     /// <summary>When something sealed at <paramref name="now"/> expires: null, never (<see cref="KeepDays"/> unset).</summary>
     public DateTimeOffset? ExpiresFrom(DateTimeOffset now) => KeepDays is { } days ? now.AddDays(days) : null;
 
@@ -144,11 +155,15 @@ public sealed record WorkspaceSettings
         In = In?.Where(InParts.Contains).Distinct().ToList(),
         LocalIn = LocalIn?.Where(InParts.Contains).Distinct().ToList() is { Count: > 0 } local ? local : null,
         Version = Math.Max(0, Version),
+        Members = Members?.Where(m => WorkspaceHub.NamePattern().IsMatch(m.Key)).ToDictionary(m => m.Key,
+            m => (IReadOnlyDictionary<string, string>)(m.Value ?? new Dictionary<string, string>())
+                .Where(a => Areas.All.Contains(a.Key) && Areas.Rank(a.Value) > 0).ToDictionary(a => a.Key, a => a.Value, StringComparer.Ordinal),
+            StringComparer.Ordinal),
     };
 
     /// <summary>
     /// True when these settings let more cross than <paramref name="current"/>: more reaching Delta's model (more out, more
-    /// crossing, a name that wasn't allowed, more actions), or more of the others' coming in. Where things show and how long
+    /// crossing, a name that wasn't allowed, more actions), more of the others' coming in, or a member let into more. Where things show and how long
     /// they're kept don't count (Delta enforces those itself).
     /// </summary>
     public bool LooserThan(WorkspaceSettings current) =>
@@ -157,5 +172,7 @@ public sealed record WorkspaceSettings
         || Array.IndexOf(ActionLevels, Actions) > Array.IndexOf(ActionLevels, current.Actions)
         || Names.Any(n => !current.Names.Contains(n, StringComparer.OrdinalIgnoreCase))
         || Incoming.Any(p => !current.Incoming.Contains(p))
-        || Arriving.Any(p => !current.Arriving.Contains(p));
+        || Arriving.Any(p => !current.Arriving.Contains(p))
+        || (Members ?? new Dictionary<string, IReadOnlyDictionary<string, string>>()).Any(m => m.Value.Any(a =>
+            Areas.Rank(a.Value) > Areas.Rank(current.Members?.GetValueOrDefault(m.Key)?.GetValueOrDefault(a.Key))));
 }

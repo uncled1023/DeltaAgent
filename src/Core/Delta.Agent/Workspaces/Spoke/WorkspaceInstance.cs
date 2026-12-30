@@ -58,6 +58,12 @@ public sealed record WorkspaceConfig
     /// </summary>
     [JsonPropertyName("settingsVersion")] public long? SettingsVersion { get; init; }
 
+    /// <summary>
+    /// The others whose Deltas it connects to, when it's shared (docs/architecture/household.md): how each is reached. What
+    /// each may see and do is in the signed settings (<see cref="WorkspaceSettings.Members"/>): being here alone gives nothing.
+    /// </summary>
+    [JsonPropertyName("members")] public List<MemberLink> Members { get; init; } = [];
+
     /// <summary>Where its data comes from (its own connections: <c>connect-mail</c>, <c>connect-ha</c>).</summary>
     [JsonPropertyName("connectors")] public WorkspaceConnectors Connectors { get; init; } = new();
 
@@ -75,6 +81,18 @@ public sealed record WorkspaceConfig
 
     /// <summary>Its background reading's daily token budget on its own key (Settings → Workspaces → Model); null: Delta's.</summary>
     [JsonPropertyName("budget")] public long? Budget { get; init; }
+}
+
+/// <summary>
+/// A member's Delta: where it is, and whose encryption ID it must show, as <see cref="WorkspaceConfig.Hub"/>,
+/// <see cref="WorkspaceConfig.OwnerPub"/> and <see cref="WorkspaceConfig.OwnerCheck"/> are for the one whose workspace it is.
+/// The token is a secret (<see cref="WorkspaceSecrets.HubTokenOf"/>).
+/// </summary>
+public sealed record MemberLink([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("hub")] string Hub)
+{
+    [JsonPropertyName("ownerPub")] public string? OwnerPub { get; init; }
+    [JsonPropertyName("ownerCheck")] public string? OwnerCheck { get; init; }
 }
 
 /// <summary>A local model: Ollama's address and the model's name there.</summary>
@@ -264,6 +282,9 @@ public sealed class WorkspaceInstance
 
     public string PathOf(string file) => Path.Combine(DataDirectory, file);
 
+    /// <summary>Where a member's link keeps its own databases (what their Delta asked, what was sent to it), in the workspace's folder.</summary>
+    public static string MemberFolder(string member) => Path.Combine("members", member);
+
     public WorkspaceConfig Config => Read().Config;
 
     /// <summary>workspace.json as it is on disk now, and its text (what the settings were last checked against).</summary>
@@ -389,6 +410,10 @@ public sealed class WorkspaceInstance
 public sealed class WorkspaceSecrets(WorkspaceInstance instance)
 {
     public const string HubToken = "hub-token";
+
+    /// <summary>The token of the link to a member's Delta; to the workspace's own when null.</summary>
+    public static string HubTokenOf(string? member) => member is null ? HubToken : $"{HubToken}-{member}";
+
     public const string Anthropic = "anthropic";
     public const string Identity = "identity";
     public const string HomeAssistant = "ha-token";

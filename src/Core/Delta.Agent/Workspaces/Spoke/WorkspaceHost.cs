@@ -43,7 +43,7 @@ public static class WorkspaceHost
         {
             Console.Error.WriteLine("Usage: Delta.Agent.exe workspace --name <name> [pair --hub <url> | set-key [--from <file>] | set-model <model> [cleaner]"
                 + " | connect-mail <name> <address> [--imap host[:port]] [--password-from <file>] | connect-ha <url> <calendar>..."
-                + " | owner-check [letters]"
+                + " | owner-check [letters] | pair --member <id> [--member-name <name>] --hub <url> | members | remove-member <id>"
                 + " | status | audit [n]]");
             return 2;
         }
@@ -58,7 +58,7 @@ public static class WorkspaceHost
             return 2;
         }
         var rest = args.Skip(1).ToList();
-        foreach (var option in new[] { "--name", "--data", "--hub", "--from", "--imap", "--password-from" })
+        foreach (var option in new[] { "--name", "--data", "--hub", "--from", "--imap", "--password-from", "--member", "--member-name" })
         {
             var at = rest.IndexOf(option);
             if (at >= 0)
@@ -86,6 +86,24 @@ public static class WorkspaceHost
             case null or "run":
                 await RunInstanceAsync(instance, secrets, args);
                 return Environment.ExitCode;  // 1 when it stopped to be restarted (RestartSoon)
+            case "pair" when Option("--member") is { } member:
+                return await PairMemberAsync(instance, secrets, member, Option("--member-name"), Option("--hub"));
+            case "members":
+                foreach (var m in instance.Config.Members)
+                {
+                    Console.WriteLine($"{m.Id}  {m.Name}  {m.Hub}  {Describe(instance.Settings.AccessOf(m.Id))}");
+                }
+                return 0;
+            case "remove-member" when rest.Count > 1:
+                if (instance.Config.Members.All(m => m.Id != rest[1]))
+                {
+                    Console.Error.WriteLine($"{rest[1]} isn't a member.");
+                    return 1;
+                }
+                instance.Update(c => c with { Members = [.. c.Members.Where(m => m.Id != rest[1])] });
+                secrets.Delete(WorkspaceSecrets.HubTokenOf(rest[1]));
+                Console.WriteLine($"{rest[1]}'s Delta isn't connected any more.");
+                return 0;
             case "pair":
                 return await PairAsync(instance, secrets, Option("--hub") ?? instance.Config.Hub);
             case "set-key":
@@ -208,6 +226,9 @@ public static class WorkspaceHost
         builder.Services.AddSingleton(connection);
         var engine = WorkspaceEngine.Add(builder.Services, instance, secrets, received, cards, connection);
         builder.Services.AddSingleton(identity);
+        // The members' Deltas, when it's shared: a link each.
+        builder.Services.AddSingleton(sp => new MemberLinks(instance, secrets, identity, sp, sp.GetRequiredService<ILoggerFactory>()));
+        builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<MemberLinks>());
         builder.Services.AddHostedService(sp =>
         {
             var log = sp.GetRequiredService<ILogger<HubLink>>();
@@ -330,11 +351,8 @@ public static class WorkspaceHost
                     ? () => WorkspaceAgent.LearnedText(kept.Lessons().Select(l => l.Text), thread.ProfileFacts().Select(f => f.Text))
                     : null,
                 KnownNames = names is null ? null : names.Words,
-                Calls = engine && sp.GetService<DeltaTools>() is { } tools
-                    ? new WorkspaceCalls(instance, identity, store, tools, sp.GetService<Captures>(), sp.GetService<MailTriage>(), log,
-                        sp.GetService<Corrections>(), sp.GetService<SelfTuning>(), sp.GetService<EnginePages>(), sp.GetService<HomeAssistant>(),
-                        sp.GetService<Errands>(), sp.GetService<LiveRoutes>(), sp.GetService<HomeTools>())
-                    : null,
+                Calls = engine ? WorkspaceCalls.From(sp, instance, identity, store, log) : null,
+                Changed = sp.GetRequiredService<MemberLinks>().Poke,
                 Context = new ContextSink(received, engine ? sp.GetService<Contacts>() : null, () => instance.Config.LocalModel is not null,
                     engine ? sp.GetService<Tuning>() : null),
                 Setup = new WorkspaceSetup(instance, secrets, () => engine ? "running" : WorkspaceEngine.State(instance, secrets)) { Updates = updates },
@@ -383,8 +401,49 @@ public static class WorkspaceHost
         return 0;
     }
 
+    /// <summary>
+    /// <c>pair --member &lt;id&gt;</c>: connects a member's Delta, with a code made on a device of theirs. What they may see and do
+    /// is set (signed) by whoever runs the workspace: until then, nothing.
+    /// </summary>
+    private static async Task<int> PairMemberAsync(WorkspaceInstance instance, WorkspaceSecrets secrets, string member, string? name, string? hub)
+    {
+        if (!WorkspaceHub.NamePattern().IsMatch(member))
+        {
+            Console.Error.WriteLine("A member's id is lowercase letters, digits and dashes (up to 32).");
+            return 2;
+        }
+        if (instance.Config.Hub is null)
+        {
+            Console.Error.WriteLine($"Pair the {instance.Name} workspace with your own Delta first.");
+            return 2;
+        }
+        if (hub is not { Length: > 0 } || !Uri.TryCreate(hub, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
+        {
+            Console.Error.WriteLine("Say where their Delta is: pair --member robin --hub https://delta.example.com");
+            return 2;
+        }
+        name = name is { Length: > 0 } ? name : Delta.Agent.SettingsCheck.Title(member);
+        Console.WriteLine($"On {name}'s own website or phone: Settings → Add a workspace, named {instance.Name}. Type the code it shows, all of it.");
+        Console.Write("Pairing code: ");
+        if (await PairAsync(instance, secrets, hub, Console.ReadLine() ?? "", CancellationToken.None, member, name) is { } problem)
+        {
+            Console.Error.WriteLine($"Didn't pair: {problem}");
+            return 1;
+        }
+        using var identity = WorkspaceIdentity.Load(secrets);
+        Console.WriteLine($"Connected to {name}'s Delta. {name} approves it there (fingerprint {identity.Fingerprint(instance.Name)}) and sets it to Open.");
+        Console.WriteLine($"What they may see and do is set in {instance.Name}'s settings on your Delta: until then, nothing.");
+        return 0;
+    }
+
+    private static string Describe(MemberAccess access) => access.Any
+        ? string.Join(", ", Areas.All.Where(a => access.May(a)).Select(a => $"{a} {(access.May(a, change: true) ? Areas.Change : Areas.See)}"))
+        : "sees nothing";
+
     /// <summary>Pairs with Delta using the code as the user typed it. Null when it worked, else why not, for the user.</summary>
-    public static async Task<string?> PairAsync(WorkspaceInstance instance, WorkspaceSecrets secrets, string hub, string typed, CancellationToken ct)
+    /// <param name="member">The member whose Delta it is (and their name); null: the workspace's own.</param>
+    public static async Task<string?> PairAsync(WorkspaceInstance instance, WorkspaceSecrets secrets, string hub, string typed, CancellationToken ct,
+        string? member = null, string name = "")
     {
         var (code, check) = SealFormat.SplitPairingCode(typed.Trim());
         if (check is null)
@@ -396,10 +455,8 @@ public static class WorkspaceHost
         try
         {
             var token = await HubClient.PairAsync(hub, code, instance.Name, ct);
-            secrets.Set(WorkspaceSecrets.HubToken, token);
             // Paired again (a new code): the encryption ID is checked afresh against this code's check.
-            instance.Update(c => c with { Hub = hub.TrimEnd('/'), OwnerCheck = check, OwnerPub = c.OwnerPub is { } pinned
-                && SealFormat.OwnerCheck(pinned, instance.Name) == check ? pinned : null });
+            new HubPairing(instance, secrets, member).Paired(hub, token, check, name);
             using var client = new HubClient(hub, token);
             await client.RegisterAsync(instance.Name, identity, ct);
         }
