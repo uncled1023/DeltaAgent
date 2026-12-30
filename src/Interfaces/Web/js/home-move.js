@@ -43,7 +43,7 @@ export async function moveHome(from, to) {
   const left = await dialog({
     title: `Move the home to ${house}`,
     body: [
-      h('p', { class: 'hint', text: `Everyone ${house} is shared with sees what you move, as far as you let them (Settings → People). ${own} keeps the rest. Moving something back isn’t offered here.` }),
+      h('p', { class: 'hint', text: `Everyone ${house} is shared with sees what you move, as far as you let them (Settings → People). ${own} keeps the rest. Moving something back isn’t offered here. Facts about the house are picked in the Notebook, under About you.` }),
       ...group('The house', [
         offer.home ? pick('home', true, 'Home control', true, homeHint) : null,
         has ? pick('shopping', true, 'The shopping list', true,

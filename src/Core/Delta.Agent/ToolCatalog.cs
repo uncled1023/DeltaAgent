@@ -45,7 +45,7 @@ public static class ToolCatalog
              "target", "costco", "walmart", "home depot", "lowe's", "location", "when i'm out", "get home", "gets home", "get back home",
              "when i'm home", "when we're home", "arrive home", "back home"]),
         ("memory", "memory: facts, rules for how you work, suggestions, habits, and your details (names, email and postal addresses, post office)",
-            ["remember", "rememberRule", "searchMemory", "mySuggestions", "answerSuggestions", "myPatterns", "yourDetails", "proposeDetail"],
+            ["remember", DeltaTools.HouseMemory, "rememberRule", "searchMemory", "mySuggestions", "answerSuggestions", "myPatterns", "yourDetails", "proposeDetail"],
             ["remember", "rule", "from now on", "always", "never", "suggest", "pattern", "habit", "forgot", "usually", "address", "po box",
              "post office", "nickname", "go by", "call me", "my name", "email address", "time zone", "zip"]),
         ("people", "people: what you know about someone, birthdays, reminders for when you talk, drafting replies and saving Gmail drafts",

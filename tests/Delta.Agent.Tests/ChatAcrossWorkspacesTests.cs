@@ -149,7 +149,7 @@ public sealed class ChatAcrossWorkspacesTests : IDisposable
     {
         await using var delta = await Orchestrator.StartAsync(_dir);
         var act = new WorkspaceSettings { Out = "full", Actions = ToolAccess.Act };
-        string[] has = ["addTodo", "completeTodo", "addShopping", "saveNote", "homeControl", "createCalendarEvent"];
+        string[] has = ["addTodo", "completeTodo", "addShopping", "saveNote", "homeControl", "createCalendarEvent", "rememberForHouse"];
         var personal = delta.Workspace("personal", act, has);
         var household = delta.Workspace("household", act, has);
         await delta.OnlineAsync("personal", "household");
@@ -160,9 +160,15 @@ public sealed class ChatAcrossWorkspacesTests : IDisposable
         // Until a house is chosen, everything is the default's, as before.
         Assert.StartsWith("personal ran addShopping", await Run("addShopping", new { items = "milk" }));
         Assert.DoesNotContain("; the house)", tools.WorkspacesPrompt());
+        bool Offered(string tool) => tools.Definitions.Any(t => t.TryPickTool(out var one) && one.Name == tool);
+        Assert.False(Offered("rememberForHouse"));
 
         delta.Get<DeltaOptions>().HouseWorkspace = "household";
         Assert.StartsWith("household ran addShopping", await Run("addShopping", new { items = "milk" }));
+        // Only the house's workspace remembers for the house, even told otherwise.
+        Assert.True(Offered("rememberForHouse"));
+        Assert.StartsWith("household ran rememberForHouse", await Run("rememberForHouse", new { fact = "The shutoff is behind the stairs" }));
+        Assert.StartsWith("Failed", await Run("rememberForHouse", new { fact = "The shutoff is behind the stairs", workspace = "personal" }));
         Assert.StartsWith("household ran homeControl", await Run("homeControl", new { command = "turn off the lamp" }));
         Assert.StartsWith("household ran addTodo", await Run("addTodo", new { list = "Groceries", item = "eggs" }));
         foreach (var (tool, input) in new (string, object)[] { ("saveNote", new { text = "a gift idea for Robin" }), ("addTodo", new { item = "call the dentist" }),

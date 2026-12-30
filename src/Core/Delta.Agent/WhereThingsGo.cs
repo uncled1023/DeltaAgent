@@ -10,6 +10,8 @@ public static class WhereThingsGo
 {
     private static readonly HashSet<string> ShoppingTools = new(StringComparer.Ordinal) { "shoppingList", "addShopping", "gotShopping", "removeShopping" };
 
+    private static readonly string[] HousePages = ["/api/shopping", "/api/house-facts"];
+
     /// <summary>The names the shopping list goes by among to-do lists.</summary>
     public static bool IsShopping(string? list) => list?.Trim().ToLowerInvariant() is "shopping" or "grocery" or "groceries";
 
@@ -18,11 +20,11 @@ public static class WhereThingsGo
 
     /// <summary>The workspace a chat tool works in, by its name and the list it's given.</summary>
     public static string ForTool(DeltaOptions options, string tool, string? list = null) =>
-        IsHomeTool(tool) || ShoppingTools.Contains(tool) || tool is "addTodo" or "completeTodo" && IsShopping(list) ? options.House : options.DefaultWorkspace;
+        IsHomeTool(tool) || ShoppingTools.Contains(tool) || tool == DeltaTools.HouseMemory || tool is "addTodo" or "completeTodo" && IsShopping(list) ? options.House : options.DefaultWorkspace;
 
     /// <summary>The workspace one of the engine's pages is read in.</summary>
     public static string ForPage(DeltaOptions options, string? path) =>
-        path is not null && (path.Equals("/api/shopping", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/shopping/", StringComparison.OrdinalIgnoreCase))
+        path is not null && HousePages.Any(p => path.Equals(p, StringComparison.OrdinalIgnoreCase) || path.StartsWith(p + "/", StringComparison.OrdinalIgnoreCase))
             ? options.House : options.DefaultWorkspace;
 
     /// <summary>The workspace a device's offline change goes to (<see cref="Sync.EngineKinds"/>).</summary>

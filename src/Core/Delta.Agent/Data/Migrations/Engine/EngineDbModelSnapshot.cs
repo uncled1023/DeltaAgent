@@ -2253,6 +2253,34 @@ namespace Delta.Agent.Data.Migrations.Engine
                     b.ToTable("Emails");
                 });
 
+            modelBuilder.Entity("Delta.Agent.StoredHouseFact", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Created")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Pinned")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key");
+
+                    b.ToTable("HouseFacts");
+                });
+
             modelBuilder.Entity("Delta.Agent.StoredInsight", b =>
                 {
                     b.Property<long>("Id")

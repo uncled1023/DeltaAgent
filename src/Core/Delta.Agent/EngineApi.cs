@@ -555,6 +555,28 @@ public static class EngineApi
 
         // For the app's and the website's Shopping screen: the list in groups (a store it's pinned to, else the kind of store that
         // sells it), what's usually bought by now, what was bought lately (one tap puts it back), and stores used before.
+        // Facts about the house, for everyone it's shared with. Their Deltas read their own copy (HouseFactsView).
+        api.MapGet("/house-facts", (HouseFacts facts) => Results.Ok(new { facts = facts.All() }));
+
+        api.MapPost("/house-facts", (HouseFactRequest request, HouseFacts facts) =>
+        {
+            if (HouseFacts.Problem(request.Text) is { } problem)
+            {
+                return Results.BadRequest(new { error = problem });
+            }
+            var (fact, already) = facts.Add(request.Text!, request.Pinned == true);
+            return Results.Ok(new { fact.Id, already });
+        });
+
+        api.MapPut("/house-facts/{id:long}", (long id, HouseFactRequest request, HouseFacts facts) =>
+            HouseFacts.Problem(request.Text) is { } problem ? Results.BadRequest(new { error = problem })
+                : facts.Edit(id, request.Text!) ? Results.Ok(new { ok = true }) : Results.NotFound());
+
+        api.MapPost("/house-facts/{id:long}/pin", (long id, PinRequest request, HouseFacts facts) =>
+            facts.Pin(id, request.Pinned) ? Results.Ok(new { ok = true }) : Results.NotFound());
+
+        api.MapDelete("/house-facts/{id:long}", (long id, HouseFacts facts) => facts.Remove(id) ? Results.Ok(new { ok = true }) : Results.NotFound());
+
         api.MapGet("/shopping", async (Shopping shopping, Errands errands, HomeAssistant ha, DeltaOptions own, ILogger<Shopping> log, CancellationToken ct) =>
         {
             try

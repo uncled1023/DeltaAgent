@@ -67,8 +67,11 @@ public static class RecordKinds
     /// <summary>Daily personal health &amp; recovery summary projected from the Personal engine (<see cref="HealthStore"/>).</summary>
     public const string Wellness = "wellness";
 
+    /// <summary>A lasting fact about the house, for everyone it's shared with (<see cref="HouseFactProjector"/>).</summary>
+    public const string HouseFact = "house-fact";
+
     public static readonly IReadOnlySet<string> All =
-        new HashSet<string>([Event, Booking, Loop, Person, Message, Notice, Package, Note, Activity, Insight, Suggestion, Health, Usage, Pattern, Shared, Action, Wellness],
+        new HashSet<string>([Event, Booking, Loop, Person, Message, Notice, Package, Note, Activity, Insight, Suggestion, Health, Usage, Pattern, Shared, Action, Wellness, HouseFact],
             StringComparer.Ordinal);
 }
 

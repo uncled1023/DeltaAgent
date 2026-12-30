@@ -11,7 +11,7 @@ namespace Delta.Agent;
 public sealed class OfflineData(DeltaOptions options, Shopping shopping, ThreadStore thread, Suggestions suggestions, Loops loops, Contacts contacts, ScheduleView schedule,
     TripPlanner trips, HomeAssistant ha, ILogger<OfflineData> log, Delta.Agent.Picture.LoopsView? view = null,
     Delta.Agent.Picture.PeopleIndex? index = null, Delta.Workspaces.WorkspaceHub? hub = null, Delta.Workspaces.EngineForward? forward = null,
-    ListPlaces? places = null)
+    ListPlaces? places = null, Delta.Agent.Picture.HouseFactsView? houseFacts = null)
 {
     /// <summary>How long the snapshot waits for a workspace's lists.</summary>
     public static readonly TimeSpan ListsWait = TimeSpan.FromSeconds(20);
@@ -31,7 +31,9 @@ public sealed class OfflineData(DeltaOptions options, Shopping shopping, ThreadS
             ["timeZone"] = options.You.TimeZone,
             ["fahrenheit"] = options.Fahrenheit,
             ["facts"] = new JsonArray(thread.ProfileFacts()
-                .Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["text"] = f.Text, ["pinned"] = f.Pinned }).ToArray()),
+                .Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["text"] = f.Text, ["pinned"] = f.Pinned })
+                // The house's too, so answers given offline know them. Without an id: a phone's offline change to a fact is to the user's own.
+                .Concat((houseFacts?.All() ?? []).Select(f => (JsonNode)new JsonObject { ["text"] = f.Text, ["pinned"] = f.Pinned, ["house"] = true })).ToArray()),
             // The lessons the user kept (How I work), so answers given offline follow them too.
             ["lessons"] = new JsonArray(suggestions.Lessons().Select(l => (JsonNode)new JsonObject { ["id"] = l.Id, ["text"] = l.Text }).ToArray()),
             ["memories"] = new JsonArray(thread.RecentTopics(80).Where(t => t.Summary is not null)

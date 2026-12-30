@@ -20,7 +20,7 @@ public static class Areas
     /// <summary>The shopping list, and packages.</summary>
     public const string Shopping = "shopping";
 
-    /// <summary>Lists, to-dos and notes.</summary>
+    /// <summary>Lists, to-dos, notes and facts about the house.</summary>
     public const string Lists = "lists";
 
     /// <summary>Calendars, bookings and trips.</summary>
@@ -88,7 +88,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
     /// <summary>The area a kind of record is in; null: no member's, or (a finding) it depends on the record.</summary>
     public static string? AreaOf(string recordKind) => recordKind switch
     {
-        RecordKinds.Loop or RecordKinds.Note => Areas.Lists,
+        RecordKinds.Loop or RecordKinds.Note or RecordKinds.HouseFact => Areas.Lists,
         RecordKinds.Event or RecordKinds.Shared or RecordKinds.Booking => Areas.Calendars,
         RecordKinds.Package => Areas.Shopping,
         _ => null,
@@ -124,7 +124,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
 
     private static readonly IReadOnlyDictionary<string, string> ToolAreas = Table(
         (Areas.Shopping, ["shoppingList", "addShopping", "gotShopping", "removeShopping", "packages", "pickedUp"]),
-        (Areas.Lists, ["getTodos", "addTodo", "completeTodo", "openLoops", "trackLoop", "closeLoop", "searchNotes", "recentNotes", "readNote", "saveNote"]),
+        (Areas.Lists, ["getTodos", "addTodo", "completeTodo", "openLoops", "trackLoop", "closeLoop", "searchNotes", "recentNotes", "readNote", "saveNote", DeltaTools.HouseMemory]),
         (Areas.Calendars, ["getCalendarEvents", "createCalendarEvent", "updateCalendarEvent", "deleteCalendarEvent", "theirCalendar", "freeEvenings", "trips"]),
         (Areas.Money, ["spending", "finances", "cashPlan", "cardPayoff", "moneyHistory", "cardTerms", "monarch"]));
 
@@ -188,6 +188,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         ("/api/loops", Areas.Lists),
         ("/api/captures/events", Areas.Calendars),
         ("/api/captures", Areas.Lists),
+        ("/api/house-facts", Areas.Lists),
         ("/api/packages/scan", null),
         ("/api/packages", Areas.Shopping),
         ("/api/shopping", Areas.Shopping),

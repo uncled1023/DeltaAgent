@@ -46,6 +46,9 @@ public sealed partial class DeltaTools
         "travelTime",
     ];
 
+    /// <summary>Remembers something about the house (<see cref="HouseFacts"/>): done only in the house's workspace, and offered only when it has one.</summary>
+    public const string HouseMemory = "rememberForHouse";
+
     /// <summary>Tools that read what came with the user's message (pictures, PDFs, files): they're sent with the tool call.</summary>
     public static readonly IReadOnlySet<string> TakesAttachments = new HashSet<string>(StringComparer.Ordinal) { "saveNote" };
 
@@ -81,9 +84,12 @@ public sealed partial class DeltaTools
     /// The tools a workspace offers Delta: its own list, while it's for its current settings; until it has sent one, this
     /// program's (every engine is the same program) that its settings let Delta run there.
     /// </summary>
-    private IReadOnlyList<Tool> ToolsOf(string workspace, WorkspaceSettings settings) =>
-        _listed.TryGetValue(workspace, out var listed) && listed.Settings == ListKey(settings) ? listed.Tools
-        : [.. EngineTools.Where(t => ToolAccess.Allowed(settings.Actions, t.Name))];
+    private IReadOnlyList<Tool> ToolsOf(string workspace, WorkspaceSettings settings)
+    {
+        var tools = _listed.TryGetValue(workspace, out var listed) && listed.Settings == ListKey(settings) ? listed.Tools
+            : [.. EngineTools.Where(t => ToolAccess.Allowed(settings.Actions, t.Name))];
+        return _options.HasHouse && workspace == _options.House ? tools : [.. tools.Where(t => t.Name != HouseMemory)];
+    }
 
     /// <summary>This program's tools that run where the data is (an engine's), without Delta's own or the house's.</summary>
     public IReadOnlyList<Tool> EngineTools =>
@@ -453,6 +459,7 @@ public sealed partial class DeltaTools
               .Append($"naming it. {user}'s own things stay out of it: ")
               .Append(links.Any(l => l.Name == own) ? $"to-dos, notes, reminders and events go in {own}" : $"{user} has no {own} workspace yet, so ask before putting a to-do, note or event anywhere")
               .Append($". Name {house} for one only when {user} says it's for everyone (\"our list\", \"remind both of us\") or it's about something already there. ")
+              .Append($"What {user} asks you to remember about the house itself goes there with {HouseMemory}; about {user} or anyone else, with remember. ")
               .Append($"When you can't tell, keep it private and offer to put it in {house}. Say so whenever you put something in {house}.\n");
         }
         if (links.Any(l => !_hub.SettingsOf(l.Name).Open))

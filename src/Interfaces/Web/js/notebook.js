@@ -14,7 +14,7 @@ import { TIER_NAMES } from './tiers.js';
 
 const TABS = [['memories', 'Memories'], ['about', 'About you'], ['how', 'How I work'], ['desks', 'Desks'], ['people', 'People'], ['patterns', 'Patterns']];
 
-let els, tab = 'memories', topics = [], facts = [], selected = null, query = '', searchTimer = 0;
+let els, tab = 'memories', topics = [], facts = [], house = null, selected = null, query = '', searchTimer = 0;
 
 export function mount(section) {
   const search = h('input', { type: 'search', placeholder: 'Search memories', attrs: { 'aria-label': 'Search memories' } });
@@ -44,7 +44,7 @@ export function mount(section) {
   els.autoKept = h('div', { class: 'suggested', hidden: true });
   els.about = h('div', { class: 'about', hidden: true },
     h('p', { class: 'hint', text: 'Facts Delta keeps in mind in every conversation. Pinned ones are always there; the rest come up when they matter.' }),
-    els.suggestedFacts, els.autoKept, factForm, els.facts);
+    els.suggestedFacts, els.autoKept, factForm, els.facts, els.house = h('section', { hidden: true }));
 
   // How I work: standing instructions Delta follows in every conversation (kept from its suggestions, or added here).
   const lessonInput = h('input', { placeholder: 'Something Delta should always (or never) do', maxLength: 300, attrs: { 'aria-label': 'New rule' } });
@@ -704,13 +704,124 @@ function renderDetail(t) {
   els.detail.scrollTop = 0;
 }
 
+// ---- about the house: its workspace's facts, which everyone it's shared with reads -----------------------------
+
+/** The house's facts as its workspace has them now; Delta's own copy, shown until then, can be a moment behind. */
+async function loadHouse(quiet = false) {
+  if (!house) return;
+  const { workspace } = house;
+  try {
+    const { facts: now } = await engineApi('GET', '/house-facts', undefined, workspace);
+    if (house?.workspace !== workspace) return;
+    house = { workspace, facts: now };
+    if (!quiet || !els.house.querySelector('.editing')) renderHouse();  // not from under someone typing
+  } catch (e) {
+    if (e instanceof SignedOut || house?.workspace !== workspace) return;
+    house.away = e.message;
+    renderHouse();
+  }
+}
+
+const changeHouse = async (failed, method, path, body) => {
+  if (!await attempt(failed, () => engineApi(method, `/house-facts${path}`, body, house.workspace))) return false;
+  await loadHouse();
+  return true;
+};
+
+function renderHouse(editing = null) {
+  els.house.hidden = !house;
+  if (!house) return;
+  const typed = els.house.querySelector('.add-row input')?.value ?? '';
+  const input = h('input', { value: typed, placeholder: 'Something everyone’s Delta should know about the house', maxLength: 400, attrs: { 'aria-label': 'New fact about the house' } });
+  const form = h('form', { class: 'add-row' }, input, button('Add', { icon: 'add', kind: 'primary', type: 'submit' }));
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (text && await attempt("Couldn't add it", () => engineApi('POST', '/house-facts', { text }, house.workspace))) { input.value = ''; loadHouse(); }
+  });
+  const list = h('div', { class: 'list facts' }, ...house.facts.map(f => f.id === editing ? editor(f) : row(f)));
+  if (!house.facts.length) placeholder(list, 'Nothing yet.');
+  els.house.replaceChildren(
+    h('h2', { class: 'label', text: 'About the house' }),
+    h('p', { class: 'hint', text: `Kept in ${workspaceTitle(house.workspace)}. Everyone you share its lists with sees these, and their Delta knows them too.` }),
+    house.away ? h('p', { class: 'hint tone-warn', text: `These may be out of date, and can’t be changed now: ${house.away}` }) : '',
+    form, list,
+    facts.length ? h('div', { class: 'editor-foot' }, button('Move facts here from About you…', { kind: 'soft', onclick: pickForHouse })) : '');
+
+  function row(f) {
+    return h('div', { class: `item fact${f.pinned ? ' pinned' : ''}` }, h('div', { class: 'item-row' },
+      h('button', { class: 'item-main', type: 'button', onclick: () => renderHouse(f.id), attrs: { title: 'Change it' } },
+        h('span', { class: 'item-title normal', text: f.text }), h('span', { class: 'item-sub', text: `Shared · ${day(f.created)}` })),
+      button(f.pinned ? 'Unpin' : 'Pin: always keep in mind, for everyone', { icon: 'pin', iconOnly: true, kind: `ghost${f.pinned ? ' on' : ''}`,
+        onclick: () => changeHouse("Couldn't change it", 'POST', `/${f.id}/pin`, { pinned: !f.pinned }) }),
+      button('Change it', { icon: 'edit', iconOnly: true, kind: 'ghost', onclick: () => renderHouse(f.id) }),
+      button('Delete', { icon: 'delete', iconOnly: true, kind: 'ghost', onclick: async () => {
+        if (await confirmDialog('Delete this?', `Everyone’s Delta stops knowing "${f.text}".`, { ok: 'Delete', danger: true })) {
+          await changeHouse("Couldn't delete it", 'DELETE', `/${f.id}`);
+        }
+      } })));
+  }
+
+  function editor(f) {
+    const text = autogrow(h('textarea', { rows: 2, value: f.text, maxLength: 1000, attrs: { 'aria-label': 'Fact about the house' } }));
+    const edit = h('form', { class: 'item fact editing' }, text, h('div', { class: 'editor-foot' }, h('span', { class: 'grow' }),
+      button('Cancel', { kind: 'ghost', onclick: () => renderHouse() }), button('Save', { kind: 'primary', type: 'submit' })));
+    edit.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (text.value.trim()) await changeHouse("Couldn't save", 'PUT', `/${f.id}`, { text: text.value.trim() });
+    });
+    text.addEventListener('keydown', e => {
+      if (e.key === 'Escape') renderHouse();
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); edit.requestSubmit(); }
+    });
+    requestAnimationFrame(() => text.focus());
+    return edit;
+  }
+}
+
+/** Facts about you that are really the house's: you pick, and nothing is picked for you. */
+async function pickForHouse() {
+  const title = workspaceTitle(house.workspace);
+  const picks = facts.map(f => ({ id: f.id, box: h('input', { type: 'checkbox' }), text: f.text }));
+  const status = h('p', { class: 'secondary', attrs: { 'aria-live': 'polite' } });
+  let any = false;
+  await dialog({
+    title: 'Move facts to the house',
+    body: [
+      h('p', { class: 'hint', text: `Pick the ones about the house. They leave About you, and everyone you share ${title}’s lists with sees them.` }),
+      ...picks.map(p => h('label', { class: 'written-down' }, p.box, ` ${p.text}`)), status],
+    actions: [
+      { label: 'Cancel', kind: 'ghost', onclick: () => null },
+      { label: 'Move', kind: 'primary', onclick: async () => {
+        const ids = picks.filter(p => p.box.checked && !p.box.disabled).map(p => p.id);
+        if (!ids.length) { status.textContent = 'Choose a fact to move.'; return false; }
+        try {
+          const { moved, error } = await api('POST', '/delta/house-facts/move', { ids });
+          any ||= moved.length > 0;
+          for (const p of picks) if (moved.includes(p.id)) p.box.disabled = true;
+          if (!error) return true;
+          status.textContent = `${moved.length ? `Moved ${moved.length}. The rest stayed` : 'Nothing moved'}: ${error}`;
+        } catch (e) {
+          if (e instanceof SignedOut) return null;
+          status.textContent = `Couldn’t move them: ${e.message}`;
+        }
+        return false;
+      } },
+    ],
+  });
+  if (any) loadFacts();
+}
+
 // ---- about you (facts) ---------------------------------------------------------------------------------------
 
 async function loadFacts() {
   try {
     const notebook = await api('GET', '/notebook?q=');
     facts = notebook.profile;
+    house = notebook.house;
     renderFacts();
+    renderHouse();
+    loadHouse(true);
   } catch (e) {
     if (!(e instanceof SignedOut)) placeholder(els.facts, `Couldn't load: ${e.message}`, 'bad');
   }

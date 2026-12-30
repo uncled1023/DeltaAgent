@@ -13,7 +13,7 @@ const AREAS = [
   ['home', 'Home control', 'Lights, plugs, TVs, the thermostat, who’s home', 'change'],
   ['locks', 'Locks and doors', 'Locks, garage and covers, and whatever else a guest may not touch. Needs home control too', 'off'],
   ['shopping', 'Shopping', 'The shopping list, and packages', 'change'],
-  ['lists', 'Lists', 'Lists, to-dos and notes', 'change'],
+  ['lists', 'Lists', 'Lists, to-dos, notes and facts about the house', 'change'],
   ['calendars', 'Calendars', 'Calendars, bookings and trips', 'off'],
   ['money', 'Money', 'Spending, budgets and cards', 'off'],
 ];

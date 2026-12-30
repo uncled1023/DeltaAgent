@@ -102,6 +102,8 @@ public sealed class EngineDb(string path) : LocalDb(path)
 
     public DbSet<ShoppingDismissal> ShoppingDismissals => Set<ShoppingDismissal>();
 
+    public DbSet<StoredHouseFact> HouseFacts => Set<StoredHouseFact>();
+
     public DbSet<Delta.Workspaces.Spoke.MovedThing> Moved => Set<Delta.Workspaces.Spoke.MovedThing>();
 
     public DbSet<SendAllowlist> SendAllowlist => Set<SendAllowlist>();

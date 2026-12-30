@@ -381,6 +381,8 @@ a.reason { text-decoration: none; }
 .detail .back { display: none; }
 .detail .card.editor { padding: 18px 20px; }
 .about { max-width: 780px; }
+.about > section { margin-top: 32px; }
+.about > section .editor-foot { margin-top: 12px; }
 .fact.pinned { border-color: rgba(143, 157, 255, .35); }
 .fact.editing { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
 /* "Delta suggests": what Delta learned on its own, above the facts or rules it would join once kept. */

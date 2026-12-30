@@ -22,7 +22,7 @@ namespace Delta.Agent;
 public sealed class Reflection(DeltaOptions options, Suggestions suggestions, ThreadStore thread, Feedback feedback, Corrections corrections,
     Loops loops, Insights insights, Activity activity, Contacts contacts, MailNotices notices, Patterns patterns, CalendarReader calendar, Quarantine quarantine,
     MemoryIndex index, ILogger<Reflection> log, IOtherLoops? otherLoops = null, IOtherEvents? otherEvents = null,
-    Delta.Agent.Picture.PeopleIndex? people = null) : Job
+    Delta.Agent.Picture.PeopleIndex? people = null, Delta.Agent.Picture.HouseFactsView? houseFacts = null) : Job
 {
     /// <summary>The first reflection looks this far back.</summary>
     private const int FirstLookbackDays = 60;
@@ -190,7 +190,8 @@ public sealed class Reflection(DeltaOptions options, Suggestions suggestions, Th
     /// </summary>
     private async Task<(List<(Candidate, float[]?)> Keep, List<string> Duplicates)> NewOnlyAsync(List<Candidate> candidates, CancellationToken ct)
     {
-        var known = thread.ProfileFacts().Select(f => f.Text).Concat(suggestions.Lessons().Select(l => l.Text)).ToList();
+        var known = thread.ProfileFacts().Select(f => f.Text).Concat(houseFacts?.All().Select(f => f.Text) ?? [])
+            .Concat(suggestions.Lessons().Select(l => l.Text)).ToList();
         var previous = suggestions.AllWithVectors();
         List<float[]>? vectors = null;
         try

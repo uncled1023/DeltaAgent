@@ -1345,11 +1345,20 @@ api.MapPost("/delta/lists/moved", (ListsMoved moved, ListPlaces places, Workspac
 
 // ---- Notebook: what Delta knows ("About you" facts) and remembers (topics) ----
 
-api.MapGet("/notebook", (string? q, ThreadStore thread) =>
+api.MapGet("/notebook", (string? q, ThreadStore thread, DeltaOptions own, Delta.Agent.Picture.HouseFactsView house) =>
 {
     var topics = string.IsNullOrWhiteSpace(q) ? thread.RecentTopics(100) : thread.SearchTopics(q, 50);
-    return Results.Ok(new { profile = thread.ProfileFacts(), topics });
+    return Results.Ok(new
+    {
+        profile = thread.ProfileFacts(), topics,
+        // The house's, as Delta last heard them; changed at /house-facts, which its workspace serves.
+        house = own.HasHouse ? new { workspace = own.House, facts = house.All() } : null,
+    });
 });
+
+// Facts about the user they picked to be the house's instead, for everyone it's shared with.
+api.MapPost("/delta/house-facts/move", async (Delta.Agent.Picture.HouseFactsPicked picked, Delta.Agent.Picture.HouseFactsView house, ThreadStore thread, EngineForward forward,
+    CancellationToken ct) => Results.Ok(await house.MoveAsync(picked.Ids ?? [], thread, forward, ct)));
 
 // ---- Contacts (uploaded by the phone app from Android's contacts) ----
 

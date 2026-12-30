@@ -38,7 +38,7 @@ export async function api(method, path, body, extra = {}) {
  * house's: with a workspace of its own for the house, that's its default, and it has a choice of its own.
  */
 const CHOSEN = 'delta-workspace';
-const isHouse = path => /^\/shopping(\/|\?|$)/.test(path);
+const isHouse = path => /^\/(shopping|house-facts)(\/|\?|$)/.test(path);
 const choiceFor = house => house && places?.house && places.house !== places.default
   ? { key: 'delta-workspace-house', usual: places.house } : { key: CHOSEN, usual: places?.default ?? null };
 let places = null;

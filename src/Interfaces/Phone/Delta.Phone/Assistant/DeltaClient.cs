@@ -157,8 +157,9 @@ public sealed record UploadContact(string Id, string Name, List<string> Nickname
 /// An "About you" fact. Where it came from: the memory it was kept from (<paramref name="TopicId"/>), the suggestion the user
 /// kept (<paramref name="SuggestionId"/>) or the workspace that shared it (<paramref name="SharedFrom"/>); none, the user added it.
 /// </summary>
+/// <param name="House">For a fact about the house, the workspace that keeps it for everyone it's shared with; null for one about the user.</param>
 public sealed record NotebookFact(long Id, string Text, DateTimeOffset Created, bool Pinned, long? TopicId = null, long? SuggestionId = null,
-    string? SharedFrom = null);
+    string? SharedFrom = null, string? House = null);
 
 /// <summary>A finished topic Delta filed away as a memory.</summary>
 /// <param name="Category">What it was about (schedule, travel, weather…), for its icon.</param>
@@ -973,7 +974,8 @@ public sealed partial class DeltaClient
 
     // ---- Notebook ------------------------------------------------------------
 
-    public async Task<(IReadOnlyList<NotebookFact> Profile, IReadOnlyList<NotebookMemory> Memories)> GetNotebookAsync(
+    /// <summary>About you, the memories, and the facts about the house as Delta last heard them (its workspace; null without one).</summary>
+    public async Task<(IReadOnlyList<NotebookFact> Profile, IReadOnlyList<NotebookMemory> Memories, string? House, IReadOnlyList<NotebookFact> HouseFacts)> GetNotebookAsync(
         string? query = null, CancellationToken ct = default)
     {
         var path = "/api/notebook" + (string.IsNullOrWhiteSpace(query) ? "" : "?q=" + Uri.EscapeDataString(query));
@@ -987,7 +989,42 @@ public sealed partial class DeltaClient
             DateTimeOffset.TryParse((string?)t?["started"], out var s) ? s : DateTimeOffset.MinValue,
             (string?)t?["title"] ?? "Untitled", (string?)t?["summary"] ?? "",
             Strings(t?["facts"]), Strings(t?["openItems"]), (string?)t?["category"])).ToList();
-        return (profile, memories);
+        var house = (string?)json?["house"]?["workspace"];
+        return (profile, memories, house, house is null ? [] : HouseFacts(json?["house"], house));
+    }
+
+    private static List<NotebookFact> HouseFacts(JsonNode? json, string house) => [.. (json?["facts"] as JsonArray ?? []).Select(f => new NotebookFact(
+        (long?)f?["id"] ?? 0, (string?)f?["text"] ?? "",
+        DateTimeOffset.TryParse((string?)f?["created"], out var c) ? c : DateTimeOffset.MinValue, (bool?)f?["pinned"] ?? false, House: house))];
+
+    // The house's own, changed where they're kept: for everyone at once, so only while it can be reached.
+
+    /// <summary>The facts about the house as its workspace has them now.</summary>
+    public async Task<IReadOnlyList<NotebookFact>> GetHouseFactsAsync(string house, CancellationToken ct = default) =>
+        HouseFacts(await SendAsync(HttpMethod.Get, In("/api/house-facts", house), null, ct), house);
+
+    public Task AddHouseFactAsync(string house, string text, bool pinned, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, In("/api/house-facts", house), new JsonObject { ["text"] = text, ["pinned"] = pinned }, ct);
+
+    public Task UpdateHouseFactAsync(NotebookFact fact, string text, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Put, In($"/api/house-facts/{fact.Id}", fact.House), new JsonObject { ["text"] = text }, ct);
+
+    public Task PinHouseFactAsync(NotebookFact fact, bool pinned, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, In($"/api/house-facts/{fact.Id}/pin", fact.House), new JsonObject { ["pinned"] = pinned }, ct);
+
+    public Task DeleteHouseFactAsync(NotebookFact fact, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Delete, In($"/api/house-facts/{fact.Id}", fact.House), null, ct);
+
+    /// <summary>Makes a fact about the user the house's. Throws with why when it couldn't be.</summary>
+    public async Task MoveFactToHouseAsync(long id, CancellationToken ct = default)
+    {
+        // One added offline has only this phone's id until Delta has it.
+        var server = id > 0 ? id : Offline.ServerIdOf(id) ?? throw new InvalidOperationException("Delta doesn't have this one yet. Try again in a moment.");
+        var moved = await SendAsync(HttpMethod.Post, "/api/delta/house-facts/move", new JsonObject { ["ids"] = new JsonArray(server) }, ct);
+        if ((string?)moved?["error"] is { } error)
+        {
+            throw new InvalidOperationException(error);
+        }
     }
 
     /// <summary>Adds an "About you" fact; returns its id.</summary>

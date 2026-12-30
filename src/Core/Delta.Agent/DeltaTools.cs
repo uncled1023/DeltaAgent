@@ -436,7 +436,8 @@ public sealed partial class DeltaTools
         Func<Delta.Agent.Picture.InsightsView?>? insightsView = null, Func<Delta.Agent.Picture.IItemCommands?>? commands = null,
         Func<Delta.Workspaces.WorkspaceIngress?>? ingress = null, DeltaSettings? settings = null, YouStore? you = null,
         GoogleCalendar? googleCalendar = null, MailOutbox? mailOutbox = null, Playbooks? playbooks = null,
-        Goals? goals = null, HealthStore? health = null, Directions? directions = null, ListPlaces? listPlaces = null)
+        Goals? goals = null, HealthStore? health = null, Directions? directions = null, ListPlaces? listPlaces = null,
+        HouseFacts? houseFacts = null)
     {
         _listPlaces = listPlaces;
         _goals = goals;
@@ -812,6 +813,24 @@ public sealed partial class DeltaTools
                 _thread.AddProfileFact(fact, label: _thread.Withholding?.Everything());
                 return Task.FromResult($"Saved to the Notebook: {fact}");
             });
+
+        if (houseFacts is not null)
+        {
+            Add(HouseMemory, "Save a lasting fact about the house itself, for everyone who lives there: where something is, how something works, "
+                + "what days the trash goes out, whose number to call. Use only when the user explicitly asks you to remember something, and it's about the house. "
+                + "What's about a person, their plans or a gift is theirs (remember), and so is anything you're unsure of.",
+                [("fact", "string", "The fact, one sentence that reads right to anyone at home (no \"my\" or \"I\")", true)],
+                (i, ct) =>
+                {
+                    var fact = (Str(i, "fact") ?? "").Trim();
+                    if (HouseFacts.Problem(fact) is { } problem)
+                    {
+                        return Task.FromResult($"Failed: {problem}");
+                    }
+                    var (kept, already) = houseFacts.Add(fact);
+                    return Task.FromResult(already ? $"Already kept about the house: {kept.Text}" : $"Saved about the house, for everyone who shares it: {kept.Text}");
+                });
+        }
 
         if (settings is not null)
         {
@@ -1543,7 +1562,7 @@ public sealed partial class DeltaTools
                 // threshold is too strict (SelfTuning measures it).
                 _index.Log(RetrievalPhase.Search, found.Facts.Select(f => (MemoryKind.Fact, f.Fact.Id, f.Score, true))
                     .Concat(found.Topics.Select(t => (MemoryKind.Topic, t.Topic.Id, t.Score, true))));
-                if (found.Facts.Count == 0 && found.Topics.Count == 0)
+                if (found.Facts.Count == 0 && found.Topics.Count == 0 && found.House.Count == 0)
                 {
                     return "Nothing found in the Notebook.";
                 }
@@ -1551,6 +1570,10 @@ public sealed partial class DeltaTools
                 foreach (var (fact, _) in found.Facts)
                 {
                     sb.Append("- Fact: ").Append(fact.Text).Append('\n');
+                }
+                foreach (var (fact, _) in found.House)
+                {
+                    sb.Append("- About the house: ").Append(fact.Text).Append('\n');
                 }
                 foreach (var (topic, _) in found.Topics)
                 {

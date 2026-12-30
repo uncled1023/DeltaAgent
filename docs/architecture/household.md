@@ -315,6 +315,23 @@ the shopping list is Household's, something to buy that Delta finds in Jordan's
 texts becomes a to-do of Jordan's, because everyone sees the list. Moving back
 isn't built.
 
+### Facts about the house
+
+Household keeps them in a table of its own (`HouseFacts`), and they go to each
+member's Delta like its other records, so a Delta still knows them while
+Household can't be reached. They're in the *lists* area: whoever may see the
+lists sees them, and whoever may change the lists may change them. A pinned one
+is always in both Deltas' minds; the rest come up when they matter. They're in
+the briefs (pinned ones) and in what the phone knows offline, too.
+
+- What Delta knows about Jordan is in Jordan's own Delta, not in Personal, so
+  these aren't part of moving the home. Jordan picks them in the Notebook, under
+  About you. Each is let go of once Household has it.
+- In chat, "remember that the shutoff is behind the stairs" goes to Household
+  (`rememberForHouse`). What's about a person, or unclear, stays private.
+- Changing one needs Household to be connected. Offline changes are to your own
+  facts only.
+
 `DefaultWorkspace` becomes two settings: where a person's own things go, and
 where the house is. The home, weather and errands calls use the second.
 
@@ -385,7 +402,7 @@ would be nearly empty.
   signal.* **Then invite Robin.**
   - [x] Moving the home: Home Assistant, shopping, and the lists and calendars
     Jordan picks.
-  - [ ] House facts: Household keeps them, and both Deltas read them.
+  - [x] House facts: Household keeps them, and both Deltas read them.
   - [ ] "Shared" shown on items, and who a notification is for.
 - [ ] **H4. Sharing one thing.** Moving and mirroring to-dos and notes, note
   commands, who does it, private-when-unclear, "Hide from". *Try: share a

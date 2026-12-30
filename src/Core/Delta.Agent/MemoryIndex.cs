@@ -11,11 +11,32 @@ namespace Delta.Agent;
 /// ~0.2 s per query once loaded) and stored in SQLite; each question pulls in
 /// only what's relevant. Falls back to keyword search if Ollama is down.
 /// </summary>
-public sealed class MemoryIndex(IHttpClientFactory httpFactory, ThreadStore thread, DeltaOptions options, Store store, ILogger<MemoryIndex> log)
+public sealed class MemoryIndex(IHttpClientFactory httpFactory, ThreadStore thread, DeltaOptions options, Store store, ILogger<MemoryIndex> log,
+    Picture.HouseFactsView? house = null)
 {
     private readonly SemaphoreSlim _embedGate = new(1, 1);
 
-    public sealed record Relevant(List<(ProfileFact Fact, double Score)> Facts, List<(Topic Topic, double Score)> Topics);
+    /// <summary>The house's facts by their text: they're its workspace's, so what's worked out for them here isn't kept.</summary>
+    private Dictionary<string, float[]> _houseVectors = [];
+
+    /// <param name="House">The house's facts that matter, for everyone it's shared with.</param>
+    public sealed record Relevant(List<(ProfileFact Fact, double Score)> Facts, List<(Topic Topic, double Score)> Topics,
+        List<(HouseFact Fact, double Score)> House);
+
+    private async Task<Dictionary<string, float[]>> HouseVectorsAsync(IReadOnlyList<HouseFact> facts, CancellationToken ct)
+    {
+        var had = _houseVectors;
+        var missing = facts.Select(f => f.Text).Distinct().Where(t => !had.ContainsKey(t)).ToList();
+        var made = new Dictionary<string, float[]>(had.Where(v => facts.Any(f => f.Text == v.Key)));
+        foreach (var batch in missing.Chunk(32))
+        {
+            foreach (var (text, vector) in batch.Zip(await EmbedAsync([.. batch.Select(t => $"title: none | text: {t}")], ct)))
+            {
+                made[text] = vector;
+            }
+        }
+        return _houseVectors = made;
+    }
 
     /// <summary>
     /// Unpinned facts and topics relevant to <paramref name="query"/> (pinned facts are always in context anyway).
@@ -23,6 +44,7 @@ public sealed class MemoryIndex(IHttpClientFactory httpFactory, ThreadStore thre
     public async Task<Relevant> FindAsync(string query, int maxFacts, int maxTopics, IReadOnlyCollection<long> excludeTopics,
         double minScore, CancellationToken ct)
     {
+        var ofHouse = house?.All().Where(f => !f.Pinned).ToList() ?? [];
         try
         {
             await EnsureEmbeddedAsync(ct);
@@ -43,7 +65,11 @@ public sealed class MemoryIndex(IHttpClientFactory httpFactory, ThreadStore thre
             var topics = thread.TopicsByIds(topicScores.Select(t => t.Id)).ToDictionary(t => t.Id);
             var topicHits = topicScores.Where(t => topics.ContainsKey(t.Id)).Select(t => (topics[t.Id], t.Score)).ToList();
 
-            return new Relevant(factHits, topicHits);
+            var vectors = await HouseVectorsAsync(ofHouse, ct);
+            var houseHits = ofHouse.Select(f => (Fact: f, Score: Dot(q, vectors[f.Text]))).Where(x => x.Score >= minScore)
+                .OrderByDescending(x => x.Score).Take(maxFacts).ToList();
+
+            return new Relevant(factHits, topicHits, houseHits);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -53,7 +79,8 @@ public sealed class MemoryIndex(IHttpClientFactory httpFactory, ThreadStore thre
                 .Where(f => !f.Pinned && words.Any(w => f.Text.Contains(w, StringComparison.OrdinalIgnoreCase)))
                 .Take(maxFacts).Select(f => (f, 0.0)).ToList();
             var topics = thread.SearchTopics(query, maxTopics).Where(t => !excludeTopics.Contains(t.Id)).Select(t => (t, 0.0)).ToList();
-            return new Relevant(facts, topics);
+            return new Relevant(facts, topics,
+                [.. ofHouse.Where(f => words.Any(w => f.Text.Contains(w, StringComparison.OrdinalIgnoreCase))).Take(maxFacts).Select(f => (f, 0.0))]);
         }
     }
 

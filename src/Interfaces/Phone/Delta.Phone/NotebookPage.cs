@@ -37,6 +37,8 @@ public sealed class NotebookPage : ContentPage
     private readonly Entry _search;
     private readonly VerticalStackLayout _list = new() { Spacing = 10, Padding = new Thickness(16, 4, 16, 110) };
     private List<NotebookFact> _facts = [];
+    private List<NotebookFact> _houseFacts = [];
+    private string? _house;
     private List<NotebookMemory> _memories = [];
     private string _view = "about";
     private string? _error;
@@ -119,10 +121,22 @@ public sealed class NotebookPage : ContentPage
     {
         try
         {
-            var (facts, memories) = await _delta.GetNotebookAsync(Query.Length > 0 ? Query : null);
+            var (facts, memories, house, houseFacts) = await _delta.GetNotebookAsync(Query.Length > 0 ? Query : null);
             _facts = facts.ToList();
+            (_house, _houseFacts) = (house, [.. houseFacts]);
             _memories = memories.ToList();
             _error = null;
+            if (house is not null)
+            {
+                try
+                {
+                    _houseFacts = [.. await _delta.GetHouseFactsAsync(house)];
+                }
+                catch (Exception)
+                {
+                    // Its workspace can't be reached: Delta's own copy stays.
+                }
+            }
             try
             {
                 _patterns = (await _delta.GetPatternsAsync()).ToList();
@@ -236,6 +250,7 @@ public sealed class NotebookPage : ContentPage
             if (facts.Count == 0)
             {
                 _list.Children.Add(Note(Query.Length > 0 ? "No facts match." : "Nothing yet. Tap + to add something Delta should know about you."));
+                AddHouse();
                 return;
             }
             _list.Children.Add(DeltaTheme.SectionLabel("Favorites · always in mind"));
@@ -255,6 +270,7 @@ public sealed class NotebookPage : ContentPage
                     _list.Children.Add(FactCard(fact));
                 }
             }
+            AddHouse();
             return;
         }
         if (_memories.Count == 0)
@@ -815,12 +831,37 @@ public sealed class NotebookPage : ContentPage
 
     // ---- About you ---------------------------------------------------------------------
 
+    /// <summary>The facts about the house, which everyone it's shared with sees.</summary>
+    private void AddHouse()
+    {
+        if (_house is null)
+        {
+            return;
+        }
+        var facts = _houseFacts.Where(f => Query.Length == 0 || f.Text.Contains(Query, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (facts.Count == 0 && Query.Length > 0)
+        {
+            return;
+        }
+        _list.Children.Add(DeltaTheme.SectionLabel("About the house · shared"));
+        if (facts.Count == 0)
+        {
+            _list.Children.Add(Note("Nothing yet. Tap + to add something, or open a fact of yours to move it here."));
+        }
+        foreach (var fact in facts)
+        {
+            _list.Children.Add(FactCard(fact));
+        }
+    }
+
+    private Task PinAsync(NotebookFact fact) => fact.House is null ? _delta.SetPinnedAsync(fact.Id, !fact.Pinned) : _delta.PinHouseFactAsync(fact, !fact.Pinned);
+
     private View FactCard(NotebookFact fact)
     {
         var star = Star(fact.Pinned, 22);
         var starHost = new ContentView { WidthRequest = 36, HeightRequest = 36, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(-6, -6, 0, -6), Content = star };
         var starTap = new TapGestureRecognizer();
-        starTap.Tapped += async (_, _) => await RunAsync(() => _delta.SetPinnedAsync(fact.Id, !fact.Pinned));
+        starTap.Tapped += async (_, _) => await RunAsync(() => PinAsync(fact));
         starHost.GestureRecognizers.Add(starTap);
 
         var text = new VerticalStackLayout
@@ -858,14 +899,15 @@ public sealed class NotebookPage : ContentPage
     private static string SourceLine(NotebookFact fact)
     {
         var when = fact.Created == DateTimeOffset.MinValue ? "" : $" · {fact.Created.LocalDateTime:MMM d}";
-        return (fact.TopicId is not null ? "Kept from a memory"
+        return (fact.House is not null ? "Shared"
+            : fact.TopicId is not null ? "Kept from a memory"
             : fact.SuggestionId is not null ? "You kept this from Delta"
             : fact.SharedFrom is not null ? "Delta noted" : "You added") + when;
     }
 
     private void FactSheet(NotebookFact fact)
     {
-        var editor = TextBox(fact.Text, "Something Delta should know about you");
+        var editor = TextBox(fact.Text, fact.House is null ? "Something Delta should know about you" : "Something about the house");
         DeltaSheet.ShowContent(close =>
         {
             var actions = new Grid
@@ -881,7 +923,7 @@ public sealed class NotebookPage : ContentPage
                 close();
                 if (text.Length > 0 && text != fact.Text)
                 {
-                    await RunAsync(() => _delta.UpdateFactAsync(fact.Id, text));
+                    await RunAsync(() => fact.House is null ? _delta.UpdateFactAsync(fact.Id, text) : _delta.UpdateHouseFactAsync(fact, text));
                 }
             });
             actions.Add(save, 0, 0);
@@ -889,29 +931,44 @@ public sealed class NotebookPage : ContentPage
             actions.Add(DeltaTheme.SheetButton(Icons.Star, fact.Pinned ? "Unfavorite" : "Favorite", false, async () =>
             {
                 close();
-                await RunAsync(() => _delta.SetPinnedAsync(fact.Id, !fact.Pinned));
+                await RunAsync(() => PinAsync(fact));
             }), 0, 1);
             actions.Add(DeltaTheme.SheetButton(Icons.Delete, "Forget", false, async () =>
             {
                 close();
-                if (await DeltaSheet.ConfirmAsync("Forget this?", fact.Text, "Forget", Icons.Delete))
+                if (await DeltaSheet.ConfirmAsync(fact.House is null ? "Forget this?" : "Forget this for everyone?", fact.Text, "Forget", Icons.Delete))
                 {
-                    await RunAsync(() => _delta.DeleteFactAsync(fact.Id));
+                    await RunAsync(() => fact.House is null ? _delta.DeleteFactAsync(fact.Id) : _delta.DeleteHouseFactAsync(fact));
                 }
             }), 1, 1);
-            return new VerticalStackLayout
+            var sheet = new VerticalStackLayout
             {
                 Spacing = 12,
                 Children =
                 {
-                    DeltaSheet.Title(fact.Pinned ? "Favorite fact" : "Fact"),
+                    DeltaSheet.Title(fact.House is not null ? "About the house" : fact.Pinned ? "Favorite fact" : "Fact"),
                     DeltaTheme.Field(editor),
                     new Label { Text = SourceLine(fact) + (fact.Pinned ? " · always in Delta's mind" : " · recalled when relevant"), FontSize = 12, Margin = new Thickness(4, 0) }
                         .Themed(Label.TextColorProperty, DeltaTheme.TextMuted),
                     actions,
-                    HistoryPage.Button(this, _delta, "fact", $"{fact.Id}", fact.Text, close: close),
                 },
             };
+            if (fact.House is null)
+            {
+                if (_house is not null)
+                {
+                    sheet.Children.Add(DeltaTheme.SheetButton(Icons.Home, "Make it the house's", false, async () =>
+                    {
+                        close();
+                        if (await DeltaSheet.ConfirmAsync("Share this with the house?", $"{fact.Text}\n\nIt leaves About you, and everyone the house's lists are shared with sees it.", "Share", Icons.Home))
+                        {
+                            await RunAsync(() => _delta.MoveFactToHouseAsync(fact.Id));
+                        }
+                    }));
+                }
+                sheet.Children.Add(HistoryPage.Button(this, _delta, "fact", $"{fact.Id}", fact.Text, close: close));
+            }
+            return sheet;
         });
     }
 
@@ -929,14 +986,31 @@ public sealed class NotebookPage : ContentPage
         favTab = DeltaTheme.SegmentTab(favLabel, () => { favorite = true; Style(); });
         otherTab = DeltaTheme.SegmentTab(otherLabel, () => { favorite = false; Style(); });
         Style();
-        var entry = TextBox("", "Something Delta should know about you");
+        var entry = TextBox("", _house is null ? "Something Delta should know about you" : "Something Delta should know");
+        // About you unless the user says it's the house's: that one others see.
+        var forHouse = false;
+        var youLabel = DeltaTheme.SegmentLabel("About you");
+        var houseLabel = DeltaTheme.SegmentLabel("The house · shared");
+        Border? youTab = null, houseTab = null;
+        void Whose(bool house)
+        {
+            forHouse = house;
+            DeltaTheme.SetSegment(youTab!, youLabel, !house);
+            DeltaTheme.SetSegment(houseTab!, houseLabel, house);
+        }
+        youTab = DeltaTheme.SegmentTab(youLabel, () => Whose(false));
+        houseTab = DeltaTheme.SegmentTab(houseLabel, () => Whose(true));
+        Whose(false);
+        var whose = DeltaTheme.Segment(youTab, houseTab);
+        whose.IsVisible = _house is not null;
         DeltaSheet.ShowContent(close => new VerticalStackLayout
         {
             Spacing = 12,
             Children =
             {
-                DeltaSheet.Title("Add to About you"),
+                DeltaSheet.Title(_house is null ? "Add to About you" : "Add a fact"),
                 DeltaTheme.Field(entry),
+                whose,
                 DeltaTheme.Segment(favTab!, otherTab!),
                 DeltaTheme.SheetButton(Icons.Add, "Add", true, async () =>
                 {
@@ -949,6 +1023,11 @@ public sealed class NotebookPage : ContentPage
                     close();
                     await RunAsync(async () =>
                     {
+                        if (forHouse)
+                        {
+                            await _delta.AddHouseFactAsync(_house!, text, favorite);
+                            return;
+                        }
                         var id = await _delta.AddFactAsync(text);
                         if (favorite && id is { } newId)
                         {
@@ -1091,7 +1170,7 @@ public sealed class NotebookPage : ContentPage
                 try
                 {
                     await _delta.AddFactAsync(fact, memory.Id);
-                    var (facts, _) = await _delta.GetNotebookAsync(Query.Length > 0 ? Query : null);
+                    var (facts, _, _, _) = await _delta.GetNotebookAsync(Query.Length > 0 ? Query : null);
                     _facts = facts.ToList();
                     Render();
                 }

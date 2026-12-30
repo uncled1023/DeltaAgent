@@ -343,10 +343,71 @@ public sealed class HouseholdMembersTests : IDisposable
         var synced = await robin.Forward.SendAsync("household", "POST", MemberAccess.SyncPage, new JsonObject { ["ops"] = ops }, ct);
         Assert.Equal(["applied", "invalid"], ((JsonArray)synced.Body!["results"]!).Select(r => (string?)r!["status"]));
 
+        // Facts about the house: Jordan picks which of their own become it, and both Deltas know them. The rest stays Jordan's.
+        var stairs = jordan.Thread.AddProfileFact("The water shutoff is behind the stairs");
+        jordan.Thread.SetFactPinned(stairs.Id, true);
+        var gift = jordan.Thread.AddProfileFact("Jordan is planning a surprise for Robin");
+        var picked = await jordan.House.MoveAsync([stairs.Id], jordan.Thread, jordan.Forward, ct);
+        Assert.Equal((null, stairs.Id), (picked.Error, Assert.Single(picked.Moved)));
+        Assert.Equal(gift.Id, Assert.Single(jordan.Thread.ProfileFacts()).Id);
+        await Until(() => jordan.House.All().Count == 1 && robin.House.All().Count == 1, ct);
+        Assert.Equal(("The water shutoff is behind the stairs", true), (robin.House.All()[0].Text, robin.House.All()[0].Pinned));
+        // Moved again (it was still in both), nothing is doubled.
+        var again2 = jordan.Thread.AddProfileFact("the water shutoff is behind the stairs");
+        Assert.Null((await jordan.House.MoveAsync([again2.Id], jordan.Thread, jordan.Forward, ct)).Error);
+        var facts = household.Services.GetRequiredService<HouseFacts>();
+        Assert.Single(facts.All());
+        // Robin's Delta remembers one from chat; it comes up for Jordan when it matters, and only then.
+        Assert.Contains("rememberForHouse", tools);
+        var said = await robin.Hub.CallAsync("household", "tool", new JsonObject
+        {
+            ["tool"] = "rememberForHouse", ["input"] = new JsonObject { ["fact"] = "The recycling goes out on alternate Thursdays" },
+        }, ct);
+        Assert.Contains("for everyone who shares it", (string?)said.Result!["output"]);
+        await Until(() => jordan.House.All().Count == 2, ct);
+        Assert.Contains("recycling", Assert.Single((await jordan.Memory.FindAsync("when does the recycling go", 5, 5, [], 0.3, ct)).House).Fact.Text);
+        Assert.Empty((await jordan.Memory.FindAsync("what's on tonight", 5, 5, [], 0.3, ct)).House);
+        // By meaning too, with an embedding model: none of the fact's words are in the question.
+        await using (var model = WebApplication.CreateSlimBuilder().Build())
+        {
+            model.Urls.Add("http://127.0.0.1:0");
+            model.MapPost("/api/embed", (JsonObject asked) => new
+            {
+                embeddings = asked["input"]!.AsArray().Select(t => ((string)t!).Contains("recycling") || ((string)t!).Contains("bottles") ? new[] { 1f, 0f } : [0f, 1f]),
+            });
+            await model.StartAsync(ct);
+            jordan.Options.OllamaUrl = model.Urls.First();
+            var hit = Assert.Single((await jordan.Memory.FindAsync("where do empty bottles go", 5, 5, [], 0.5, ct)).House);
+            Assert.Equal((true, 1.0), (hit.Fact.Text.Contains("recycling", StringComparison.Ordinal), hit.Score));
+            jordan.Options.OllamaUrl = "http://127.0.0.1:9";
+        }
+        Assert.DoesNotContain(robin.House.All(), f => f.Text.Contains("surprise", StringComparison.Ordinal));
+        Assert.Equal(400, (await robin.Forward.SendAsync("household", "POST", "/api/house-facts", new JsonObject { ["text"] = " " }, ct)).Status);
+
+        // Seen but not changed.
+        jordan.Sign(instance, Settings(Areas.See));
+        await Until(() => !instance.Settings.AccessOf("robin").May(Areas.Lists, change: true), ct);
+        var recycling = facts.All().Single(f => f.Text.Contains("recycling", StringComparison.Ordinal)).Id;
+        Assert.Equal(200, (await robin.Forward.SendAsync("household", "GET", "/api/house-facts", null, ct)).Status);
+        Assert.Equal(403, (await robin.Forward.SendAsync("household", "DELETE", $"/api/house-facts/{recycling}", null, ct)).Status);
+        // What the house refuses stays where it was.
+        var theirs = robin.Thread.AddProfileFact("The spare key is with Pat");
+        var no = await robin.House.MoveAsync([theirs.Id], robin.Thread, robin.Forward, ct);
+        Assert.Contains("not change it", no.Error);
+        Assert.Empty(no.Moved);
+        Assert.Single(robin.Thread.ProfileFacts());
+
+        // Forgotten by one, forgotten by both.
+        Assert.Equal(200, (await jordan.Forward.SendAsync("household", "DELETE", $"/api/house-facts/{recycling}", null, ct)).Status);
+        await Until(() => jordan.House.All().Count == 1 && robin.House.All().Count == 1, ct);
+
         // Turned off for Robin: gone from Robin's Delta, still on Jordan's, and there's no way round.
         jordan.Sign(instance, Settings(Areas.Off));
         await Until(() => robin.Picture.Get(gid) is null, ct);
         Assert.NotNull(jordan.Picture.Get(gid));
+        await Until(() => robin.House.All().Count == 0, ct);
+        Assert.Single(jordan.House.All());
+        Assert.Equal(403, (await robin.Forward.SendAsync("household", "GET", "/api/house-facts", null, ct)).Status);
         Assert.Equal(403, (await robin.Forward.SendAsync("household", "POST", $"/api/loops/{bins}/snooze", new JsonObject(), ct)).Status);
         Assert.Null((await robin.Hub.CallAsync("household", "gather", new JsonObject { ["query"] = "bins" }, ct)).Result);
         var refused = ItemCommand.New(gid, "delete");
@@ -444,6 +505,12 @@ public sealed class HouseholdMembersTests : IDisposable
 
         public PictureStore Picture => server.Get<PictureStore>();
 
+        public HouseFactsView House => server.Get<HouseFactsView>();
+
+        public ThreadStore Thread => server.Get<ThreadStore>();
+
+        public MemoryIndex Memory => server.Get<MemoryIndex>();
+
         public EngineForward Forward => server.Get<EngineForward>();
 
         public IItemCommands Commands => server.Get<IItemCommands>();
@@ -452,7 +519,7 @@ public sealed class HouseholdMembersTests : IDisposable
 
         public static async Task<APersonsDelta> StartAsync(string folder)
         {
-            var server = await SpokeServer.StartAsync(new DeltaOptions { DataDirectory = folder, Engine = false, HouseWorkspace = "household" }, engineApi: true, map: (app, api) =>
+            var server = await SpokeServer.StartAsync(new DeltaOptions { DataDirectory = folder, Engine = false, HouseWorkspace = "household", OllamaUrl = "http://127.0.0.1:9" }, engineApi: true, map: (app, api) =>
             {
                 HouseholdInvite.Map(app, api);
                 app.MapPost("/api/pair", (PairRequest r, Devices devices) => devices.Pair(r.Code!, r.Name!, r.Kind!) is { Token: { } token }
