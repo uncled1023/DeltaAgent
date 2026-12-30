@@ -78,6 +78,7 @@ public sealed class ScheduleView(CalendarReader calendar, Itineraries itinerarie
                 ["link"] = e.Calendar.StartsWith("workspace:", StringComparison.Ordinal) ? null : SourceLinks.Calendar(start, e.Title),
                 ["workspace"] = e.InWorkspace(options.House),
                 ["gid"] = e.Gid,
+                ["hidden"] = e.Hidden?.DeepClone(),
                 ["card"] = e.Card,  // a Sealed workspace's: the device opens it for the title
                 ["past"] = !e.AllDay && (e.End > e.Start ? e.End : e.Start) < now,
             };

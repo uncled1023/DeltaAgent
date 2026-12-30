@@ -103,10 +103,10 @@ public sealed class OutboxProjector(DeltaOptions options, Owners owners, Outbox 
         if (options.Engine && Ids(RecordKinds.Loop) is { Count: > 0 } loops)
         {
             using var db = EngineDb.Open(options);
-            var people = doers?.Doers() ?? [];
+            var people = doers?.Each();
             foreach (var l in db.Loops.AsNoTracking().Where(l => loops.Contains(l.Id)).Select(l => new { l.Id, l.Status, l.Doing, l.Doer, l.Did }).ToList())
             {
-                known[(RecordKinds.Loop, l.Id)] = (MemberAccess.AreaOf(RecordKinds.Loop), l.Status != LoopStatus.Open, Doing.Left(l.Doing, l.Doer, l.Did, people));
+                known[(RecordKinds.Loop, l.Id)] = (MemberAccess.AreaOf(RecordKinds.Loop), l.Status != LoopStatus.Open, Doing.Left(l.Doing, l.Doer, l.Did, people?.Invoke(l.Id) ?? []));
             }
         }
         return known;

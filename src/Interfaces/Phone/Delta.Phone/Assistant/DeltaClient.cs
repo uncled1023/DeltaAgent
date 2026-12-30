@@ -86,6 +86,9 @@ public sealed record LoopItem(long Id, string Direction, string Source, string A
 
     public bool MyPartDone { get; init; }
 
+    /// <summary>From whom at home it's hidden, when it is (<see cref="Workspaces.SharedWith"/>).</summary>
+    public JsonNode? Hidden { get; init; }
+
     /// <summary>The user shared it, so they can take it back.</summary>
     public bool ByMe { get; init; }
 
@@ -906,6 +909,7 @@ public sealed partial class DeltaClient
             DoingText = (string?)l?["doingText"],
             ForMe = (bool?)l?["forMe"] ?? true,
             MyPartDone = (bool?)l?["myPartDone"] ?? false,
+            Hidden = l?["hidden"],
             ByMe = (bool?)l?["byMe"] ?? false,
             Original = (string?)l?["original"],
         }).ToList();

@@ -190,11 +190,12 @@ public sealed partial class DeltaTools
 
     private void AddShareTool(Func<Picture.Shares?> shares) =>
         Add(ShareTool,
-            "Share one of the user's own to-dos or notes that's already there with everyone at home, or stop sharing one they shared. Only when the " +
+            "Share one of the user's own to-dos or notes that's already there with everyone at home, or only some of them, or stop sharing one they shared. Only when the " +
             "user asks for that one: others see it at once. A to-do that came from an email or a meeting is shared as the task and its days alone; " +
             "what it came from stays the user's. To add something new for everyone, use trackLoop or saveNote in the house's workspace instead.",
             [("item", "string", "Words from the to-do or the note's title, or its id (workspace:kind:id)", true),
              ("who", "string", "For a to-do, who does it: either (the default), both, me, or a name", false),
+             ("with", "string", "Who to share it with, by name, when it isn't for everyone at home (several: \"Robin, Sam\"); leave out for everyone", false),
              ("said", "string", "To share it: the user's own words, exactly as they said them, that ask for it, or their yes to your offer", false),
              ("stop", "boolean", "true to stop sharing it: it's only the user's again", false)],
             async (i, ct) =>
@@ -220,37 +221,60 @@ public sealed partial class DeltaTools
                 }
                 var (id, what) = found[0];
                 Picture.ShareResult result;
+                List<HousePerson> without = [];
                 if (stop)
                 {
                     result = await s.TakeBackAsync(id.ToString(), ct);
                 }
                 else
                 {
-                    var does = id.Kind != Picture.RecordKinds.Loop ? default : Doing.Said(s.With, Str(i, "who") is { Length: > 0 } who ? who : "either");
+                    if (Str(i, "with") is { Length: > 0 } with)
+                    {
+                        if (Named(with, s.Audience(id.Kind)) is not { } chosen)
+                        {
+                            return $"Failed: \"{with}\" isn't who's at home. Who is: {Doing.And([.. s.Audience(id.Kind).Select(p => p.Said)])}.";
+                        }
+                        without = [.. s.Audience(id.Kind).Where(p => !chosen.Contains(p))];
+                    }
+                    var doers = s.With.Where(d => without.All(p => p.Id != d.Id)).ToList();
+                    var does = id.Kind != Picture.RecordKinds.Loop || !doers.Shared() ? default : Doing.Said(doers, Str(i, "who") is { Length: > 0 } who ? who : "either");
                     if (does.Problem is { } problem)
                     {
                         return problem;
                     }
-                    result = await s.ShareAsync(new Picture.ShareRequest(id.ToString(), does.Is?.Doing.Name(), does.Is?.Doer), ct);
+                    result = await s.ShareAsync(new Picture.ShareRequest(id.ToString(), does.Is?.Doing.Name(), does.Is?.Doer, [.. without.Select(p => p.Id)]), ct);
                 }
                 return result.Error is { } error ? $"Failed: {error}"
                     : result.Moving ? $"\"{what}\" is on its way; that goes on by itself."
                     : stop ? $"\"{what}\" is only the user's again."
+                    : without.Count > 0 ? $"\"{what}\" is shared with {Doing.And([.. s.Audience(id.Kind).Except(without).Select(p => p.Said)])}. {Doing.And([.. without.Select(p => p.Said)])} can't see it."
                     : $"\"{what}\" is shared with everyone at home ({string.Join(", ", s.With.Select(d => d.Said))}).";
             });
 
-    /// <summary>Hides a delivery or a plan at home from someone else there (<see cref="Picture.Hides"/>).</summary>
+    /// <summary>The people named in "Robin", "Robin, Sam" or "Robin and Sam"; null when one of them isn't one person among <paramref name="people"/>.</summary>
+    private static List<HousePerson>? Named(string said, IReadOnlyList<HousePerson> people)
+    {
+        var found = said.Split([',', '&'], StringSplitOptions.RemoveEmptyEntries).SelectMany(s => s.Split(" and ", StringSplitOptions.RemoveEmptyEntries)).Select(s => s.Trim())
+            .Where(s => s.Length > 0 && s != "and").Select(s => s.StartsWith("and ", StringComparison.OrdinalIgnoreCase) ? s[4..].Trim() : s)
+            .Select(s => people.Where(p => p.Name.Equals(s, StringComparison.OrdinalIgnoreCase)).ToList() is { Count: 1 } exact ? exact
+                : people.Where(p => p.Name.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList()).ToList();
+        return found.Count > 0 && found.All(f => f.Count == 1) ? [.. found.Select(f => f[0]).Distinct()] : null;
+    }
+
+    /// <summary>Hides something at home from someone else there (<see cref="Picture.Hides"/>).</summary>
     public const string HideTool = "hideAtHome";
 
     private void AddHideTool(Func<Picture.Hides?> hides) =>
         Add(HideTool,
-            "Hide a package, calendar event or booking that's shared at home from someone else there (a gift, a surprise), or show it to them again. " +
+            "Hide something that's shared at home from someone else there (a gift, a surprise), or show it to them again: a package, event, booking, to-do, note or something on the shopping list. " +
             "Their Delta doesn't get it while it's hidden. It can't hide it outside Delta (an email, the calendar's own app, the store's): say so. " +
-            "For a to-do or note the user shared, stop sharing it instead.",
-            [("item", "string", "Words from it (what's in the package and the store, or the event's title), or its id (workspace:kind:id)", true),
-             ("from", "string", "Who to hide it from, by name; leave out for everyone else at home", false),
+            "It can be hidden from one of them, several, or everyone else; asked again, it's hidden from those named then. " +
+            "A to-do, note or shopping item hidden from everyone else becomes only the user's. What someone added can't be hidden from them. " +
+            "Something new that others shouldn't see goes in the user's own workspace from the start.",
+            [("item", "string", "Words from it (what's in the package and the store, the event's, to-do's or note's title), or its id (workspace:kind:id)", true),
+             ("from", "string", "Who to hide it from, by name (several: \"Robin, Sam\"); leave out for everyone else at home", false),
              ("until", "string", "The day they may see it again, YYYY-MM-DD; leave out to keep it hidden", false),
-             ("show", "boolean", "true to show it to them again", false),
+             ("show", "boolean", "true to show it to everyone at home again", false),
              ("said", "string", "To show it again: the user's own words, exactly as they said them, that ask for it", false)],
             async (i, ct) =>
             {
@@ -263,29 +287,31 @@ public sealed partial class DeltaTools
                 {
                     return "Failed: still hidden. Others see it at once, so it takes the user's own words: ask them, then give what they answer in said.";
                 }
-                var found = h.Find(Str(i, "item") ?? "");
+                var found = await h.FindAsync(Str(i, "item") ?? "", show, ct);
                 foreach (var f in found.Take(10))
                 {
                     Carried(Label.Of(f.Id.Owner));
                 }
                 if (found.Count != 1)
                 {
-                    return found.Count == 0 ? "Nothing at home that could be hidden says that. What's only the user's is seen by nobody else already."
+                    return found.Count == 0 ? show ? "The user hid nothing like that." : "Nothing at home that could be hidden says that. What's only the user's is seen by nobody else already."
                         : "Which one? Ask the user, then give its id:\n" + string.Join("\n", found.Take(10).Select(f => $"- {f.Id}: {f.What}"));
                 }
                 var (id, what) = found[0];
                 List<string>? from = null;
                 if (!show && Str(i, "from") is { Length: > 0 } name)
                 {
-                    var people = h.Of(id.ToString())?.Others.Where(p => p.Name.Contains(name.Trim(), StringComparison.OrdinalIgnoreCase)).ToList() ?? [];
-                    if (people is not [var one])
+                    var others = (await h.OfAsync(id.ToString(), ct))?.Others ?? [];
+                    if (Named(name, others) is not { } people)
                     {
-                        return $"Failed: \"{name}\" isn't one person who sees it at home. Ask who they mean.";
+                        return $"Failed: \"{name}\" isn't who sees it at home. Who does: {Doing.And([.. others.Select(p => p.Said)])}. Ask who they mean.";
                     }
-                    from = [one.Id];
+                    from = [.. people.Select(p => p.Id)];
                 }
-                return await h.AskAsync(id.ToString(), new Picture.HideAsk(from, Str(i, "until"), show), ct) is { } problem ? $"Failed: {problem}"
-                    : show ? $"\"{what}\" is shown to them again." : $"\"{what}\": {h.Of(id.ToString())?.Text ?? "hidden"}. Only in Delta.";
+                var done = await h.AskAsync(id.ToString(), new Picture.HideAsk(from, Str(i, "until"), show), ct);
+                return done.Error is { } problem ? $"Failed: {problem}"
+                    : done.Moving ? $"\"{what}\" is on its way; that goes on by itself."
+                    : show ? $"\"{what}\" is shown to them again." : $"\"{what}\": {(await h.OfAsync(done.Now ?? id.ToString(), ct))?.Text ?? "only the user's now"}. Only in Delta.";
             });
 
     /// <summary>Why a call has no result (the workspace's own words, or why it couldn't be asked), or null.</summary>

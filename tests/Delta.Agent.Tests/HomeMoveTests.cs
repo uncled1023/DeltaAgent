@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Delta.Agent;
 using Delta.Agent.Data;
+using Delta.Agent.Picture;
 using Delta.Sealing;
 using Delta.Workspaces;
 using Delta.Workspaces.Spoke;
@@ -202,6 +203,34 @@ public sealed class HomeMoveTests : IDisposable
     }
 
     [Fact]
+    public async Task WhatsHiddenFromSomeoneIsStillHiddenFromThemWhereItGoes()
+    {
+        var (first, second) = (Personal(), Make("household"));
+        var candles = first.Shopping.Add("candles", null, null, null, ShoppingSource.App).Item;
+        using (var db = EngineDb.Open(first.Options))
+        {
+            Hiding.Place(db, RecordKinds.Shopping, candles.Id, candles.Name, new HiddenFrom(["sam"]));
+        }
+        second.Shopping.Add("candles", null, null, null, ShoppingSource.App);  // its own, which everyone sees
+        // Asked for twice: hidden once.
+        await Take(second, first, await Pack(first, second, All()));
+        await Done(first, second, await Take(second, first, await Pack(first, second, All())));
+        Assert.Equal(2, second.Shopping.OpenItems().Count);
+        using (Viewer.As("sam"))
+        {
+            Assert.Single(second.Shopping.OpenItems());
+        }
+        using (var db = EngineDb.Open(second.Options))
+        {
+            Assert.Equal(["sam"], Assert.Single(db.Hidden).From!);
+        }
+        using (var db = EngineDb.Open(first.Options))
+        {
+            Assert.Empty(db.Hidden);
+        }
+    }
+
+    [Fact]
     public async Task WithNothingLeftThereItKeepsNoKeyToTheHouse()
     {
         var (own, house) = (Personal(), Make("household"));
@@ -395,11 +424,20 @@ public sealed class HomeMoveTests : IDisposable
         }
     }
 
+    /// <summary>What's in a file; nothing in one that's gone (SQLite removes a database's -wal and -shm with its last connection,
+    /// which another test may close).</summary>
     private static string Read(string file)
     {
-        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(stream, Encoding.Latin1);
-        return reader.ReadToEnd();
+        try
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, Encoding.Latin1);
+            return reader.ReadToEnd();
+        }
+        catch (FileNotFoundException)
+        {
+            return "";
+        }
     }
 
     /// <summary>Home Assistant and a calendar's secret address.</summary>

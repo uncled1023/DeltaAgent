@@ -186,6 +186,25 @@ public sealed class OfflineTests : IDisposable
     }
 
     [Fact]
+    public void WhatsChangedOnOneShoppingListDoesntShowOnTheOther()
+    {
+        JsonObject List(string of, string what) => new()
+        {
+            ["in"] = of,
+            ["groups"] = new JsonArray(new JsonObject { ["key"] = "other", ["items"] = new JsonArray(new JsonObject { ["id"] = 1, ["name"] = what }) }),
+        };
+        var pending = new List<PendingOp>
+        {
+            new("a", DateTimeOffset.UtcNow, "shopping.status", new JsonObject { ["id"] = 1, ["status"] = "bought", ["in"] = "household" }),
+            new("b", DateTimeOffset.UtcNow, "shopping.add", new JsonObject { ["name"] = "Beans" }),
+        };
+        var house = Overlay.Apply("/api/shopping", List("household", "Milk"), pending, _store.LocalIdOf);
+        Assert.Equal("Beans", (string?)Assert.Single(house["groups"]!.AsArray())!["items"]![0]!["name"]);
+        var own = Overlay.Apply("/api/shopping?in=personal", List("personal", "Candles"), pending, _store.LocalIdOf);
+        Assert.Equal("Candles", (string?)Assert.Single(own["groups"]!.AsArray())!["items"]![0]!["name"]);
+    }
+
+    [Fact]
     public async Task GotThemOfflineChecksOffByName()
     {
         await _tools.RunAsync("addToList", new JsonObject { ["list"] = "shopping", ["item"] = "Cheese and crackers" });

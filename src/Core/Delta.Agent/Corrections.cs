@@ -198,7 +198,7 @@ public sealed class Corrections
         {
             return false;
         }
-        var doers = _doers?.Doers() ?? [];
+        var doers = _doers.For(loopId);
         var both = Doing.Now(before.Doing, before.Doer, doers) == LoopDoing.Both;
         if (both && status == LoopStatus.Open && before.Did.Count > 0)
         {

@@ -54,6 +54,21 @@ public sealed class StoredShare
     public string? SeenTo { get; set; }
 
     public DateTimeOffset Created { get; set; }
+
+    /// <summary>
+    /// For something the user hid from the others at home by making it only theirs: the day it's shared again, with
+    /// <see cref="Doing"/> as it was. Null: when they share it themselves.
+    /// </summary>
+    public DateOnly? Until { get; set; }
+
+    /// <summary>Who at home shouldn't see it there, by id; null: it's for everyone. Something made only the user's keeps who that was, for when it's shared again.</summary>
+    public List<string>? Without { get; set; }
+
+    /// <summary>The day they see it too; null: not until the user says so.</summary>
+    public DateOnly? WithoutUntil { get; set; }
+
+    /// <summary>The same as the house takes it, as of today; null: nobody.</summary>
+    public HiddenFrom? Hide() => Without is { Count: > 0 } && !(WithoutUntil <= Days.Today) ? new HiddenFrom(Without, WithoutUntil.Iso()) : null;
 }
 
 /// <summary>What the user shared, one thing at a time. In a workspace's process there's none: this is their Delta's.</summary>
@@ -94,6 +109,10 @@ public sealed class ShareStore(DeltaOptions options)
         }
         return id;
     }
+
+    /// <summary>What's to be shared again on a day: the share that says so, by where the item is now.</summary>
+    public Dictionary<string, StoredShare> Hidden() => All().Where(s => s is { Done: true, To: not null, Until: not null })
+        .Select(s => (Now: ItemId.TryParse(s.To, out var to) ? Now(to).ToString() : "", Share: s)).DistinctBy(s => s.Now).ToDictionary(s => s.Now, s => s.Share, StringComparer.Ordinal);
 
     /// <summary>The house's copies of the user's own to-dos: which one each is a copy of.</summary>
     public Dictionary<string, string> Copies() => All().Where(s => s is { Kind: ShareKind.Mirror, Done: true, To: not null })

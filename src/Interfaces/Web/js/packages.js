@@ -59,7 +59,7 @@ function renderList() {
 const chip = p => h('span', { class: `chip tone-${p.tone}`, text: p.chip });
 
 // Where it lives and whether a change is on its way to it ("HGC · saving…"); nothing for Delta's own.
-const where = p => [p.workspace && p.workspace !== 'personal' ? whereIs(p.workspace, 'shopping') : null, p.pending ? 'saving…' : null].filter(Boolean).join(' · ');
+const where = p => [p.workspace && p.workspace !== 'personal' ? whereIs(p.workspace, 'shopping', p.hidden) : null, p.pending ? 'saving…' : null].filter(Boolean).join(' · ');
 
 export function summary(p) {
   const sub = [where(p), p.subtitle].filter(Boolean).join(' · ');
@@ -94,7 +94,7 @@ async function showPackage(id, quiet = false) {
     tile('Expected', date(c.expected)),
     c.waiting ? tile('Pick up by', date(c.pickupBy)) : tile('Where', c.where || '—'),
     tile('Carrier', c.carrierName === 'carrier' ? '—' : c.carrierName, c.tracking));
-  const notes = [...c.notes, ...(hidden?.text ? [{ kind: 'info', text: `${hidden.text}.` }] : []), ...(c.id == null ? [{ kind: 'info', text: `${sharedWith(c.workspace, 'shopping').length ? `${whereIs(c.workspace, 'shopping')}, in` : 'In'} ${workspaceName(c.workspace)}${c.pending ? ' · saving…' : ''}. Its updates stay there.` }] : [])].map(n => h('div', { class: `note ${n.kind === 'bad' ? 'warn' : n.kind}` }, icon(n.kind === 'info' ? 'info' : 'warning', 18), h('span', { text: n.text })));
+  const notes = [...c.notes, ...(hidden?.text ? [{ kind: 'info', text: `${hidden.text}.` }] : []), ...(c.id == null ? [{ kind: 'info', text: `${sharedWith(c.workspace, 'shopping').length ? `${whereIs(c.workspace, 'shopping', c.hidden)}, in` : 'In'} ${workspaceName(c.workspace)}${c.pending ? ' · saving…' : ''}. Its updates stay there.` }] : [])].map(n => h('div', { class: `note ${n.kind === 'bad' ? 'warn' : n.kind}` }, icon(n.kind === 'info' ? 'info' : 'warning', 18), h('span', { text: n.text })));
 
   const actions = [];
   if (c.waiting) {

@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Delta.Agent;
 using Delta.Agent.Data;
+using Delta.Agent.Picture;
 using Delta.Sealing;
 using Microsoft.EntityFrameworkCore;
 
@@ -89,11 +90,19 @@ public sealed class HomeMove(WorkspaceInstance instance, WorkspaceSecrets secret
     private sealed record Item(long Id, string Name, string Key, string Quantity, string Note, string Store, DateTimeOffset Added, ShoppingSource Source,
         ShoppingStatus Status, DateTimeOffset? DoneAt, string? Ref, List<string> Refs)
     {
+        /// <summary>Who added it, by id.</summary>
+        public string? AddedBy { get; init; }
+
+        /// <summary>From whom it's hidden there: it's hidden from them here too.</summary>
+        public List<Hide> Hidden { get; init; } = [];
+
         /// <summary>What it says, as a hash: whether it changed while it was being moved.</summary>
         [JsonIgnore]
         public string Stamp => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             JsonSerializer.Serialize(new { Name, Quantity, Note, Store, Status, Done = DoneAt?.UtcDateTime }, Json))))[..16];
     }
+
+    private sealed record Hide(string By, List<string>? From, DateOnly? Until);
 
     private sealed record Later(string Key, DateTimeOffset Until);
 
@@ -202,9 +211,10 @@ public sealed class HomeMove(WorkspaceInstance instance, WorkspaceSecrets secret
         }
         using var db = EngineDb.Open(engine());
         var refs = db.SyncRefs.AsNoTracking().Where(r => r.Entity == SyncEntity.Shopping).ToLookup(r => r.ServerId, r => r.Ref);
+        var hidden = Hiding.Now(db).Where(h => h.Kind == RecordKinds.Shopping).ToLookup(h => h.Local, h => new Hide(h.By, h.From, h.Until));
         var package = new Package(instance.Name, there ? c.HomeAssistantUrl : null, there ? secrets.Get(WorkspaceSecrets.HomeAssistant) : null,
             home, home ? c.People : [], inbox, lists, calendars, feeds, shopping,
-            shopping ? [.. db.ShoppingItems.AsNoTracking().OrderBy(i => i.Id).AsEnumerable().Select(i => ToItem(i, [.. refs[i.Id]]))] : [],
+            shopping ? [.. db.ShoppingItems.AsNoTracking().OrderBy(i => i.Id).AsEnumerable().Select(i => ToItem(i, [.. refs[i.Id]]) with { Hidden = [.. hidden[Text(i.Id)]] })] : [],
             shopping ? [.. db.ShoppingDismissals.AsNoTracking().AsEnumerable().Select(d => new Later(d.Key, d.Until))] : [],
             home ? [.. HousePlaybooks(db).Move.Select(p => new Play(p.Id, p.Name, p.Description, p.Enabled, p.TriggerKind, p.TriggerConfigJson, p.ConditionsJson,
                 p.StepsJson, p.Tier, p.CooldownMinutes))] : []);
@@ -216,7 +226,7 @@ public sealed class HomeMove(WorkspaceInstance instance, WorkspaceSecrets secret
     private static HashSet<string> Texts(JsonNode? node) => [.. (node as JsonArray ?? []).Select(n => (string?)n).OfType<string>()];
 
     private static Item ToItem(StoredShoppingItem i, List<string> refs) =>
-        new(i.Id, i.Name, i.Key, i.Quantity, i.Note, i.Store, i.Added, i.Source, i.Status, i.DoneAt, i.Ref, refs);
+        new(i.Id, i.Name, i.Key, i.Quantity, i.Note, i.Store, i.Added, i.Source, i.Status, i.DoneAt, i.Ref, refs) { AddedBy = i.AddedBy };
 
     // ---- 3. taken ----------------------------------------------------------------------------------------------------------
 
@@ -373,10 +383,15 @@ public sealed class HomeMove(WorkspaceInstance instance, WorkspaceSecrets secret
             }
             else
             {
-                row = db.ShoppingItems.Add(new StoredShoppingItem { Name = i.Name, Key = i.Key, Added = i.Added, Source = i.Source, Ref = i.Ref }).Entity;
+                row = db.ShoppingItems.Add(new StoredShoppingItem { Name = i.Name, Key = i.Key, Added = i.Added, Source = i.Source, Ref = i.Ref, AddedBy = i.AddedBy }).Entity;
                 Fill(row, i);
             }
             db.SaveChanges();
+            var local = Text(row.Id);
+            foreach (var h in i.Hidden.Where(h => !db.Hidden.Any(x => x.Kind == RecordKinds.Shopping && x.Local == local && x.By == h.By)).ToList())
+            {
+                db.Hidden.Add(new HiddenThing { Kind = RecordKinds.Shopping, Local = local, By = h.By, From = h.From, Until = h.Until, Title = row.Name, Created = now });
+            }
             Came(db, before, MovedKind.Shopping, row.Id, p.From, Text(i.Id), i.Stamp, now);
             // What a phone called it offline still means it.
             foreach (var r in i.Refs.Where(r => db.SyncRefs.Find(r) is null))
@@ -422,10 +437,21 @@ public sealed class HomeMove(WorkspaceInstance instance, WorkspaceSecrets secret
         static string Or(string own, string other) => own.Length > 0 ? own : other;
     }
 
-    /// <summary>The item here that's the same thing: the one a phone sent to both, or one still to buy under the same name.</summary>
-    private static StoredShoppingItem? Same(EngineDb db, Item i) =>
-        (i.Ref is null ? null : db.ShoppingItems.FirstOrDefault(x => x.Ref == i.Ref))
-        ?? (i.Status == ShoppingStatus.Open ? db.ShoppingItems.FirstOrDefault(x => x.Status == ShoppingStatus.Open && x.Key == i.Key) : null);
+    /// <summary>The item here that's the same thing: the one a phone sent to both, or one still to buy under the same name.
+    /// One that's hidden from someone is never another by its name: joined, it would show or go.</summary>
+    private static StoredShoppingItem? Same(EngineDb db, Item i)
+    {
+        if (i.Ref is not null && db.ShoppingItems.FirstOrDefault(x => x.Ref == i.Ref) is { } sent)
+        {
+            return sent;
+        }
+        if (i.Status != ShoppingStatus.Open || i.Hidden.Count > 0)
+        {
+            return null;
+        }
+        var hidden = Hiding.Marks(db, RecordKinds.Shopping);
+        return db.ShoppingItems.Where(x => x.Status == ShoppingStatus.Open && x.Key == i.Key).AsEnumerable().FirstOrDefault(x => !hidden.ContainsKey(x.Id));
+    }
 
     private static void Fill(StoredShoppingItem row, Item i) => (row.Name, row.Key, row.Quantity, row.Note, row.Store, row.Status, row.DoneAt)
         = (i.Name, i.Key, i.Quantity, i.Note, i.Store, i.Status, i.DoneAt);
@@ -475,6 +501,7 @@ public sealed class HomeMove(WorkspaceInstance instance, WorkspaceSecrets secret
                     continue;
                 }
                 db.ShoppingItems.Remove(row);
+                Hiding.Forget(db, RecordKinds.Shopping, row.Id);
                 Went(db, MovedKind.Shopping, t.From, to, t.To);
             }
             foreach (var t in r.Playbooks)

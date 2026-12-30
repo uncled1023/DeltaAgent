@@ -16,10 +16,17 @@ public interface IHouseDoers
 {
     /// <summary>Whoever runs it, and each member who may change its lists.</summary>
     IReadOnlyList<HousePerson> Doers();
+
+    /// <summary>The same for each to-do, by its number, as things are now: whoever it's hidden from can't do it.</summary>
+    Func<long, IReadOnlyList<HousePerson>> Each()
+    {
+        var all = Doers();
+        return _ => all;
+    }
 }
 
 /// <summary>A shared workspace's, from its members and its signed settings, read each time.</summary>
-public sealed class HouseDoers(WorkspaceInstance instance, Loops loops) : IHouseDoers
+public sealed class HouseDoers(WorkspaceInstance instance, Loops loops, DeltaOptions options) : IHouseDoers
 {
     public IReadOnlyList<HousePerson> Doers()
     {
@@ -29,8 +36,19 @@ public sealed class HouseDoers(WorkspaceInstance instance, Loops loops) : IHouse
             .Where(m => settings.AccessOf(m.Id).May(Areas.Lists, change: true)).Select(m => new HousePerson(m.Id, m.Name))];
     }
 
-    /// <summary>Who there is may have changed: nothing waits for the part of someone who's gone.</summary>
-    public void Settle() => loops.SettleParts([.. Doers().Select(d => d.Id)]);
+    public Func<long, IReadOnlyList<HousePerson>> Each()
+    {
+        var all = Doers();
+        var hidden = all.Shared() ? all.Select(d => (Person: d, From: HiddenSet.Of(options, d.Id))).ToList() : [];
+        return hidden.Any(d => d.From.Any) ? loop => [.. hidden.Where(d => d.From.Sees(loop)).Select(d => d.Person)] : _ => all;
+    }
+
+    /// <summary>Who there is, or who sees what, may have changed: nothing waits for the part of someone who's gone.</summary>
+    public void Settle()
+    {
+        var each = Each();
+        loops.SettleParts(loop => [.. each(loop).Select(d => d.Id)]);
+    }
 }
 
 /// <summary>Who does what, read and said the same everywhere.</summary>
@@ -38,6 +56,9 @@ public static class Doing
 {
     /// <summary>Whether there's anyone to share a to-do between.</summary>
     public static bool Shared(this IReadOnlyList<HousePerson> doers) => doers.Count > 1;
+
+    /// <summary>Who may do one to-do.</summary>
+    public static IReadOnlyList<HousePerson> For(this IHouseDoers? doers, long loop) => doers?.Each()(loop) ?? [];
 
     /// <summary>The person whose change this is.</summary>
     public static string Me => ChangeScope.Current?.Person ?? "";
@@ -114,8 +135,9 @@ public static class Doing
         return string.Join(" \u00b7 ", [all, .. l.Did.Where(id => doers.Any(d => d.Id == id)).Select(id => id == me ? "Your part is done" : $"{Name(id)}'s part is done")]);
     }
 
-    private static string And(IReadOnlyList<string> names) =>
-        names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
+    /// <summary>"Robin", "Robin and Sam", "Robin, Sam and Pat"; nothing for nobody.</summary>
+    public static string And(IReadOnlyList<string> names) =>
+        names.Count < 2 ? string.Concat(names) : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
 
     private static string Capital(string s) => char.ToUpperInvariant(s[0]) + s[1..];
 }

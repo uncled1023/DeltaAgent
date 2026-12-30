@@ -277,7 +277,7 @@ function weatherCard(w) {
 // ---- up next and the next two weeks ----------------------------------------------------------------------
 
 function eventRow(e, day) {
-  const sub = [e.workspace ? whereIs(e.workspace, 'calendars') : '', e.end ? `until ${e.end}` : '', e.location ?? ''].filter(Boolean).join(' · ');
+  const sub = [e.workspace ? whereIs(e.workspace, 'calendars', e.hidden) : '', e.end ? `until ${e.end}` : '', e.location ?? ''].filter(Boolean).join(' · ');
   return linked(e.link, 'today-event',
     h('span', { class: 'today-event-time' }, h('span', { class: 'item-title', text: e.time }), day ? h('span', { class: 'hint', text: day }) : null),
     h('span', { class: 'today-event-bar' }),

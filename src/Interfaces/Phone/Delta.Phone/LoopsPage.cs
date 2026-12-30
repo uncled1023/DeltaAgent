@@ -397,24 +397,41 @@ public sealed class LoopsPage : ContentPage
     private void Share(LoopItem item) => DeltaSheet.ShowContent(close =>
     {
         var home = Workspaces.DoersPlace;
+        var picker = new PeoplePicker(Workspaces.People(home, "lists"), all: true);
+        var choices = new VerticalStackLayout { Spacing = 10 };
+        var with = DeltaTheme.Secondary("", 14);
+        void Draw()
+        {
+            var without = picker.Without;
+            with.Text = $"{Workspaces.SharedWith(home, "lists", new System.Text.Json.Nodes.JsonObject { ["from"] = new System.Text.Json.Nodes.JsonArray([.. without.Select(w => (System.Text.Json.Nodes.JsonNode)w)]) }) ?? "Shared at home"}. Whoever sees it can change it too." +
+                (HasSource(item.Source) || item.Origins is { Count: > 1 } ? " They get the task and its days, not what it came from." : "");
+            choices.Children.Clear();
+            if (!picker.Any)
+            {
+                with.Text = "Pick someone to share it with.";
+                return;
+            }
+            // Only those who see it can do it.
+            foreach (var c in Workspaces.DoingChoices(home, without) is { Count: > 0 } some ? some : [new DoingChoice("Share it", "either", null)])
+            {
+                choices.Children.Add(DeltaTheme.Row(Icons.People, c.Text, onTap: () =>
+                {
+                    close();
+                    return ShareChangeAsync(() => _delta.ShareAsync(item.Gid!, c, without), "Couldn't share it");
+                }));
+            }
+        }
+        picker.Changed = Draw;
+        Draw();
         var content = new VerticalStackLayout
         {
             Spacing = 10,
             Children =
             {
                 DeltaTheme.Heading("Share it: who does it?", 20),
-                DeltaTheme.Secondary($"{Workspaces.SharedWith(home, "lists") ?? "Shared at home"}, who can change it too." +
-                    (HasSource(item.Source) || item.Origins is { Count: > 1 } ? " They get the task and its days, not what it came from." : ""), 14),
+                picker.View, with, choices,
             },
         };
-        foreach (var c in Workspaces.DoingChoices(home))
-        {
-            content.Children.Add(DeltaTheme.Row(Icons.People, c.Text, onTap: () =>
-            {
-                close();
-                return ShareChangeAsync(() => _delta.ShareAsync(item.Gid!, c), "Couldn't share it");
-            }));
-        }
         return content;
     });
 
@@ -628,7 +645,15 @@ public sealed class LoopsPage : ContentPage
             }
             else if (!item.Sealed && Workspaces.CanShare(item.Gid))
             {
-                content.Children.Add(DeltaTheme.Row(Icons.People, "Share", "With everyone at home", onTap: () => { close(); Share(item); return Task.CompletedTask; }));
+                content.Children.Add(DeltaTheme.Row(Icons.People, "Share", Workspaces.People(Workspaces.DoersPlace, "lists").Count > 1 ? "With everyone at home, or some of them" : "With everyone at home", onTap: () => { close(); Share(item); return Task.CompletedTask; }));
+            }
+            if (!item.Sealed && item.Gid is { } hides && Workspaces.DoersPlace is not null)
+            {
+                content.Children.Add(DeltaTheme.Row(Icons.Hide, "Hide", "From someone at home, or show it to them again", onTap: () =>
+                {
+                    close();
+                    return HideUi.OpenAsync(_delta, hides, item.What, LoadAsync);
+                }));
             }
             var doneButton = item.MyPartDone
                 ? DeltaTheme.SheetButton(Icons.Undo, "My part isn't done", true, async () => { close(); await SetPartAsync(item, "open"); })
@@ -1085,7 +1110,7 @@ public sealed class LoopsPage : ContentPage
             {
                 meta.Children.Add(PillView(pill, current.PillKind));
             }
-            meta.Children.Add(new Label { Text = current.Item.Workspace == "personal" ? current.Age : $"{Workspaces.SharedWith(current.Item.Workspace, "lists") ?? Workspaces.Name(current.Item.Workspace)} · {(current.Item.DoingText is { } does ? $"{does} · " : "")}{current.Age}", FontSize = 12, VerticalOptions = LayoutOptions.Center }.Themed(Label.TextColorProperty, DeltaTheme.TextMuted));
+            meta.Children.Add(new Label { Text = current.Item.Workspace == "personal" ? current.Age : $"{Workspaces.SharedWith(current.Item.Workspace, "lists", current.Item.Hidden) ?? Workspaces.Name(current.Item.Workspace)} · {(current.Item.DoingText is { } does ? $"{does} · " : "")}{current.Age}", FontSize = 12, VerticalOptions = LayoutOptions.Center }.Themed(Label.TextColorProperty, DeltaTheme.TextMuted));
         };
         return host;
     }

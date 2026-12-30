@@ -84,7 +84,7 @@ function bookingRow(b) {
       h('span', { class: 'kind-icon' }, kindIcon(b.kind)),
       h('button', { class: 'item-main', type: 'button', disabled: !!b.sealed, onclick: () => editBooking(bookingKey(b)) },
         h('span', { class: 'item-title', text: b.title }),
-        h('span', { class: 'item-sub', text: [b.workspace ? whereIs(b.workspace, 'calendars') : '', b.start, b.sub].filter(Boolean).join(' · ') })),
+        h('span', { class: 'item-sub', text: [b.workspace ? whereIs(b.workspace, 'calendars', b.hidden) : '', b.start, b.sub].filter(Boolean).join(' · ') })),
       cancelled ? h('span', { class: 'pill bad', text: 'Cancelled' }) : null,
       b.link ? h('a', { class: 'btn ghost icon-only', href: b.link, target: '_blank', rel: 'noopener noreferrer', attrs: { 'aria-label': 'Open where it came from', title: 'Open where it came from' } }, icon('open', 18)) : null,
       b.sealed ? null : button('Edit', { icon: 'edit', iconOnly: true, kind: 'ghost', onclick: () => editBooking(bookingKey(b)) })));
@@ -142,7 +142,7 @@ async function showTrip(tripKey) {
         h('span', { class: 'kind-icon' }, kindIcon(item.kind)),
         h('button', { class: 'item-main', type: 'button', disabled: !!item.sealed, onclick: () => editBooking(bookingKey(item)) },
           h('span', { class: 'item-title', text: item.title }),
-          item.sub || item.workspace ? h('span', { class: 'item-sub', text: [item.workspace ? whereIs(item.workspace, 'calendars') : '', item.sub].filter(Boolean).join(' · ') }) : null),
+          item.sub || item.workspace ? h('span', { class: 'item-sub', text: [item.workspace ? whereIs(item.workspace, 'calendars', item.hidden) : '', item.sub].filter(Boolean).join(' · ') }) : null),
         item.sealed ? null : button('Edit', { icon: 'edit', iconOnly: true, kind: 'ghost', onclick: () => editBooking(bookingKey(item)) }))))));
   }
   // Open-dated tickets and passes aren't on a day.

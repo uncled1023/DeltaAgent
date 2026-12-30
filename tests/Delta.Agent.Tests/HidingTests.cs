@@ -63,8 +63,8 @@ public sealed partial class HouseholdMembersTests
         // Jordan hides both from Robin: gone from Robin's, still on Jordan's, which says so.
         var hides = jordan.Get<Hides>();
         Assert.Equal(["Robin"], hides.Of(secret[0].ToString())!.Others.Select(p => p.Name));
-        Assert.Null(await hides.AskAsync(secret[0].ToString(), new HideAsk(Until: DateTime.Today.AddDays(5).ToString("yyyy-MM-dd")), ct));
-        Assert.Null(await hides.AskAsync(Id(RecordKinds.Booking, dinner).ToString(), new HideAsk(["robin"]), ct));
+        Assert.Null((await hides.AskAsync(secret[0].ToString(), new HideAsk(Until: DateTime.Today.AddDays(5).ToString("yyyy-MM-dd")), ct)).Error);
+        Assert.Null((await hides.AskAsync(Id(RecordKinds.Booking, dinner).ToString(), new HideAsk(["robin"]), ct)).Error);
         await Until(() => secret.All(i => !Has(robin, i)) && !Has(robin, Id(RecordKinds.Booking, dinner)), ct);
         Assert.All(secret, i => Assert.True(Has(jordan, i)));
         Assert.True(Has(robin, Id(RecordKinds.Package, hose)) && Has(robin, Id(RecordKinds.Booking, show)));
@@ -97,7 +97,7 @@ public sealed partial class HouseholdMembersTests
 
         // Robin hides something from Jordan, who runs it all: gone from Jordan's too.
         var theirs = robin.Get<Hides>();
-        Assert.Null(await theirs.AskAsync(Id(RecordKinds.Package, hose).ToString(), new HideAsk(), ct));
+        Assert.Null((await theirs.AskAsync(Id(RecordKinds.Package, hose).ToString(), new HideAsk(), ct)).Error);
         await Until(() => !Has(jordan, Id(RecordKinds.Package, hose)), ct);
         Assert.True(Has(robin, Id(RecordKinds.Package, hose)));
         Assert.DoesNotContain("hose", await Tool(jordan, "packages"));
@@ -107,7 +107,7 @@ public sealed partial class HouseholdMembersTests
         {
             db.Hidden.Where(h => h.Title.Contains("ring")).ExecuteUpdate(s => s.SetProperty(h => h.Until, DateOnly.FromDateTime(DateTime.Today)));
         }
-        Assert.Null(await hides.AskAsync(Id(RecordKinds.Booking, dinner).ToString(), new HideAsk(Show: true), ct));
+        Assert.Null((await hides.AskAsync(Id(RecordKinds.Booking, dinner).ToString(), new HideAsk(Show: true), ct)).Error);
         await Until(() => Has(robin, secret[0]) && Has(robin, Id(RecordKinds.Booking, dinner)), ct);
     }
 

@@ -9,6 +9,9 @@ namespace Delta.Phone.Assistant;
 /// <summary>Someone who may do a shared workspace's to-dos; <paramref name="Id"/> is as Delta names them ("" for whoever runs it).</summary>
 public sealed record LoopDoer(string Id, string Name, bool Me);
 
+/// <summary>Someone else at home; <paramref name="Id"/> is as Delta names them ("" for whoever runs it).</summary>
+public sealed record HomePerson(string Id, string Name);
+
 /// <summary>Who does a to-do, to pick: as it's shown, and as Delta takes it.</summary>
 public sealed record DoingChoice(string Text, string Doing, string? Person);
 
@@ -26,6 +29,20 @@ public static class Workspaces
             Names: (IReadOnlyList<string>)[.. (a.Value as JsonArray ?? []).Select(n => (string?)n).OfType<string>()])))
         .Where(a => a.Names.Count > 0).ToDictionary(a => a.Key, a => a.Names);
 
+    private static volatile IReadOnlyDictionary<string, IReadOnlyList<HomePerson>> s_people = new Dictionary<string, IReadOnlyList<HomePerson>>();
+
+    /// <summary>The same by id and name: an item hidden from some of them names those by id. None from an older Delta.</summary>
+    public static void TakePeople(JsonNode? people) => s_people = (people as JsonObject ?? [])
+        .SelectMany(w => (w.Value as JsonObject ?? []).Select(a => (Key: $"{w.Key}:{a.Key}",
+            People: (IReadOnlyList<HomePerson>)[.. (a.Value as JsonArray ?? []).Select(p => new HomePerson((string?)p?["id"] ?? "", (string?)p?["name"] ?? ""))])))
+        .ToDictionary(a => a.Key, a => a.People);
+
+    /// <summary>Who else sees one part of a shared workspace.</summary>
+    public static IReadOnlyList<HomePerson> People(string? workspace, string? area) => s_people.GetValueOrDefault($"{workspace}:{area}") ?? [];
+
+    /// <summary>"Robin", "Robin and Sam", "Robin, Sam and Pat".</summary>
+    public static string And(IReadOnlyList<string> names) => names.Count < 2 ? string.Concat(names) : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
+
     private static volatile IReadOnlyDictionary<string, IReadOnlyList<LoopDoer>> s_doers = new Dictionary<string, IReadOnlyList<LoopDoer>>();
 
     /// <summary>Who may do each shared workspace's to-dos, as Delta said (<c>{ "household": [{ "id": "robin", "name": "Robin", "me": false }] }</c>).</summary>
@@ -39,9 +56,11 @@ public static class Workspaces
     public static bool CanShare(string? gid) => DoersPlace is { } home && gid?.Split(':') is { Length: 3 } id && id[0] != home;
 
     /// <summary>Who may do one there, as choices: either (or anyone), each person with the user first, both (or everyone).</summary>
-    public static IReadOnlyList<DoingChoice> DoingChoices(string? workspace)
+    /// <param name="without">Who won't see it, by id: they can't do it.</param>
+    public static IReadOnlyList<DoingChoice> DoingChoices(string? workspace, IReadOnlyCollection<string>? without = null)
     {
-        if (workspace is null || s_doers.GetValueOrDefault(workspace) is not { Count: > 1 } doers)
+        var doers = (s_doers.GetValueOrDefault(workspace ?? "") ?? []).Where(d => without?.Contains(d.Id) != true).ToList();
+        if (doers.Count < 2)
         {
             return [];
         }
@@ -52,12 +71,21 @@ public static class Workspaces
     }
 
     /// <summary>"Shared with Robin", for one part (lists, shopping, calendars, money, home) of a workspace; null when it isn't shared.</summary>
-    public static string? SharedWith(string? workspace, string? area) =>
-        s_shared.GetValueOrDefault($"{workspace}:{area}") is not { } names ? null
-            : $"Shared with {(names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}")}";
+    /// <param name="hidden">From whom of them it's hidden (<c>by</c>, <c>from</c>; no from is everyone else): "Shared with Robin, not Sam".</param>
+    public static string? SharedWith(string? workspace, string? area, JsonNode? hidden = null)
+    {
+        if (s_shared.GetValueOrDefault($"{workspace}:{area}") is not { } all)
+        {
+            return null;
+        }
+        List<string> not = hidden is JsonObject h ? [.. People(workspace, area)
+            .Where(p => h["from"] is JsonArray from ? from.Any(f => (string?)f == p.Id) : p.Id != (string?)h["by"]).Select(p => p.Name)] : [];
+        List<string> names = [.. all.Where(n => !not.Contains(n))];
+        return names.Count == 0 ? $"Hidden from {And(not)}" : $"Shared with {And(names)}{(not.Count > 0 ? $", not {And(not)}" : "")}";
+    }
 
     /// <summary>Where an item is, as it's said on the item: who it's shared with, else its workspace's name; null as with <see cref="Of(JsonObject)"/>.</summary>
-    public static string? Of(JsonObject item, string? area) => Of(item) is { } name ? SharedWith((string?)item["workspace"], area) ?? name : null;
+    public static string? Of(JsonObject item, string? area) => Of(item) is { } name ? SharedWith((string?)item["workspace"], area, item["hidden"]) ?? name : null;
 
     /// <summary>An item's workspace's name ("HGC", "Work"); null for Delta's own (Personal) or when it doesn't say.</summary>
     public static string? Of(JsonObject item) => (string?)item["workspace"] is { Length: > 0 } w && w != "personal" ? Name(w) : null;

@@ -21,6 +21,9 @@ public sealed class ShoppingPage : ContentPage
     private Func<Task>? _undo;
     private CancellationTokenSource? _undoTimer;
     private JsonObject? _data;
+    private JsonObject? _mine;  // the user's own list beside the house's: only they see it
+    private Dictionary<string, string> _until = [];
+    private DateTimeOffset? _saved;
 
     public ShoppingPage(DeltaClient delta)
     {
@@ -81,6 +84,10 @@ public sealed class ShoppingPage : ContentPage
         try
         {
             _data = await _delta.GetShoppingAsync();
+            var saved = _delta.LastSavedAt;
+            _mine = await _delta.GetOwnShoppingAsync();
+            _until = _mine is null ? [] : await _delta.HiddenUntilAsync();
+            _saved = saved;
         }
         catch (Exception ex)
         {
@@ -94,7 +101,7 @@ public sealed class ShoppingPage : ContentPage
     private void Render()
     {
         _content.Children.Clear();
-        if (_delta.LastSavedAt is { } saved)
+        if (_saved is { } saved)
         {
             _content.Children.Add(TripUi.Note($"Delta can't be reached: this is the list from {saved.LocalDateTime:ddd h:mm tt}. " +
                 "What you change here syncs when it's back."));
@@ -116,19 +123,12 @@ public sealed class ShoppingPage : ContentPage
             {
                 continue;
             }
-            _content.Children.Add(DeltaTheme.SectionLabel((string?)group["title"] ?? ""));
-            var stack = new VerticalStackLayout { Spacing = 0 };
-            for (var i = 0; i < items.Count; i++)
-            {
-                if (i > 0)
-                {
-                    stack.Children.Add(DeltaTheme.Divider());
-                }
-                stack.Children.Add(ItemRow(items[i]));
-            }
-            var card = DeltaTheme.Card(stack);
-            card.Padding = new Thickness(8, 4, 12, 4);
-            _content.Children.Add(card);
+            AddItems((string?)group["title"] ?? "", items, (string?)_data?["in"]);
+        }
+        var mine = (_mine?["groups"] as JsonArray ?? []).OfType<JsonObject>().SelectMany(g => (g["items"] as JsonArray ?? []).OfType<JsonObject>()).ToList();
+        if (mine.Count > 0)
+        {
+            AddItems("Only you see these", mine, (string?)_mine?["in"]);
         }
 
         var again = (_data?["buyAgain"] as JsonArray ?? []).OfType<JsonObject>().ToList();
@@ -167,13 +167,31 @@ public sealed class ShoppingPage : ContentPage
         }
     }
 
+    private void AddItems(string title, List<JsonObject> items, string? of)
+    {
+        _content.Children.Add(DeltaTheme.SectionLabel(title));
+        var stack = new VerticalStackLayout { Spacing = 0 };
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (i > 0)
+            {
+                stack.Children.Add(DeltaTheme.Divider());
+            }
+            stack.Children.Add(ItemRow(items[i], of));
+        }
+        var card = DeltaTheme.Card(stack);
+        card.Padding = new Thickness(8, 4, 12, 4);
+        _content.Children.Add(card);
+    }
+
     // ---- rows ---------------------------------------------------------------------------
 
-    private View ItemRow(JsonObject item)
+    private View ItemRow(JsonObject item, string? of)
     {
         var id = (long?)item["id"] ?? 0;
         var name = (string?)item["name"] ?? "";
-        var sub = string.Join(" · ", new[] { (string?)item["quantity"], (string?)item["note"] }.Where(s => !string.IsNullOrEmpty(s)));
+        var sub = string.Join(" · ", new[] { (string?)item["quantity"], (string?)item["note"], _until.GetValueOrDefault($"{of}:shopping:{id}"),
+            item["hidden"] is { } from ? Workspaces.SharedWith(of, "shopping", from) : null }.Where(s => !string.IsNullOrEmpty(s)));
         var store = (string?)item["store"] ?? "";
 
         var check = new Label
@@ -186,7 +204,7 @@ public sealed class ShoppingPage : ContentPage
         {
             check.Text = Icons.Check;
             check.TextColor = DeltaTheme.Success.Dark;
-            await SetStatusAsync(id, name, "bought");
+            await SetStatusAsync(id, name, "bought", of);
         };
         check.GestureRecognizers.Add(checkTap);
 
@@ -209,7 +227,7 @@ public sealed class ShoppingPage : ContentPage
             grid.Add(DeltaTheme.Chip(store, DeltaTheme.ChipFill, DeltaTheme.ChipInk), 2, 0);
         }
         var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => OpenSheet(item);
+        tap.Tapped += (_, _) => OpenSheet(item, of);
         text.GestureRecognizers.Add(tap);
         return grid;
     }
@@ -241,7 +259,7 @@ public sealed class ShoppingPage : ContentPage
 
     // ---- the item's sheet -------------------------------------------------------------------
 
-    private void OpenSheet(JsonObject item)
+    private void OpenSheet(JsonObject item, string? of)
     {
         var id = (long?)item["id"] ?? 0;
         Entry Input(string? value, string placeholder) => new Entry { Text = value ?? "", Placeholder = placeholder, FontSize = 16 };
@@ -279,22 +297,46 @@ public sealed class ShoppingPage : ContentPage
                     return;
                 }
                 close();
-                await RunAsync(() => _delta.EditShoppingAsync(id, name.Text, quantity.Text ?? "", note.Text ?? "", store.Text ?? ""));
+                await RunAsync(() => _delta.EditShoppingAsync(id, name.Text, quantity.Text ?? "", note.Text ?? "", store.Text ?? "", of));
             });
             buttons.Add(save, 0, 0);
             Grid.SetColumnSpan(save, 2);
             buttons.Add(DeltaTheme.SheetButton(Icons.Check, "Got it", false, async () =>
             {
                 close();
-                await SetStatusAsync(id, (string?)item["name"] ?? "", "bought");
+                await SetStatusAsync(id, (string?)item["name"] ?? "", "bought", of);
             }), 0, 1);
             buttons.Add(DeltaTheme.SheetButton(Icons.Delete, "Take it off", false, async () =>
             {
                 close();
-                await SetStatusAsync(id, (string?)item["name"] ?? "", "removed");
+                await SetStatusAsync(id, (string?)item["name"] ?? "", "removed", of);
             }), 1, 1);
             stack.Children.Add(buttons);
-            if (id > 0 && _delta.ChosenWorkspace is { } where)
+            if (id > 0 && of is not null && _mine is not null)
+            {
+                var gid = $"{of}:shopping:{id}";
+                var called = (string?)item["name"] ?? "";
+                stack.Children.Add(of == (string?)_mine["in"]
+                    ? DeltaTheme.SheetButton(Icons.People, "Put it on the shared list", false, async () =>
+                    {
+                        close();
+                        try
+                        {
+                            await _delta.HideAsync(gid, null, null, true);
+                            await LoadAsync();
+                        }
+                        catch (Exception ex)
+                        {
+                            await DisplayAlert("Couldn't share it", ex.Message, "OK");
+                        }
+                    })
+                    : DeltaTheme.SheetButton(Icons.Hide, item["hidden"] is null ? "Hide from someone" : "Change who sees it", false, () =>
+                    {
+                        close();
+                        return HideUi.OpenAsync(_delta, gid, called, LoadAsync);
+                    }));
+            }
+            if (id > 0 && (of ?? _delta.ChosenWorkspace) is { } where)
             {
                 stack.Children.Add(HistoryPage.Button(this, _delta, "shopping", $"{id}", (string?)item["name"] ?? "", where, close));
             }
@@ -317,10 +359,10 @@ public sealed class ShoppingPage : ContentPage
         _add.Focus();
     }
 
-    private async Task SetStatusAsync(long id, string name, string status)
+    private async Task SetStatusAsync(long id, string name, string status, string? of)
     {
-        await RunAsync(() => _delta.SetShoppingStatusAsync(id, status));
-        ShowUndo(status == "bought" ? $"Got {name}" : $"Took {name} off", () => RunAsync(() => _delta.SetShoppingStatusAsync(id, "open")));
+        await RunAsync(() => _delta.SetShoppingStatusAsync(id, status, of));
+        ShowUndo(status == "bought" ? $"Got {name}" : $"Took {name} off", () => RunAsync(() => _delta.SetShoppingStatusAsync(id, "open", of)));
     }
 
     /// <summary>A change (through the journal: it's kept on the phone if Delta can't be reached), then the list again.</summary>

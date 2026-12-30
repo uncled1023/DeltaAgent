@@ -50,6 +50,12 @@ public sealed class EnginePages(IServer server)
         }
         using var changing = Delta.Agent.ChangeScope.From(http.Request.Headers[ByHeader].ToString() is { Length: > 0 } by ? JsonNode.Parse(by) : null);
         using var viewing = Delta.Agent.Viewer.As(http.Request.Headers.TryGetValue(ViewerHeader, out var who) ? who.ToString().TrimStart('@') : null);
+        // A to-do by its number, whichever of its pages.
+        if (http.Request.RouteValues["id"] is string id && long.TryParse(id, out var loop) && http.Request.Path.StartsWithSegments("/api/loops")
+            && !Delta.Agent.HiddenSet.Of(http.RequestServices.GetRequiredService<Delta.Agent.DeltaOptions>()).Sees(loop))
+        {
+            return Results.NotFound();
+        }
         return await next(context);
     });
 

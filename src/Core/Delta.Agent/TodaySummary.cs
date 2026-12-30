@@ -120,6 +120,7 @@ public sealed class TodaySummary(DeltaOptions options, Geo geo, Loops loops, Mai
                 if (elsewhere)
                 {
                     item["workspace"] = e.InWorkspace(options.House);
+                    item["hidden"] = e.Hidden?.DeepClone();
                     item["card"] = e.Card;  // a Sealed workspace's: the device opens it for the title
                 }
                 events.Add((e.Start, item));

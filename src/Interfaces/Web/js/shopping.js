@@ -1,10 +1,12 @@
 // Shopping: Delta's shopping list, grouped by where you'd get each thing (a store you pinned it to, else the kind of store
 // that sells it), with what you usually buy by now and what you bought lately (one click puts it back). The groups are worked
 // out by Delta, so this page, the app and chat say the same thing. Type "2 lbs ground beef": the amount is read from it.
-import { engineApi, chosenWorkspace, workspacePicker, h, icon, button, toast, attempt, placeholder, age, SignedOut } from './ui.js';
+import { api, engineApi, chosenWorkspace, sharedWith, whereIs, ownPlace, workspacePicker, h, icon, button, toast, attempt, placeholder, age, SignedOut } from './ui.js';
 import { historyButton } from './history.js';
+import { hideState, hideItem, hideFrom } from './hide.js';
 
-let els, data = null, editing = null;
+// mine: with the shared list, what's on the user's own, which only they see; until: what's shared again on a day, by its global id.
+let els, data = null, mine = null, until = {}, editing = null;
 
 const KIND_ICON = {
   store: 'place', grocery: 'shopping', general: 'shopping', hardware: 'home', pharmacy: 'good', pet: 'person', electronics: 'phone',
@@ -36,6 +38,10 @@ async function load() {
   if (!data) placeholder(els.list, 'Loading…');
   try {
     data = await engineApi('GET', '/shopping');
+    const own = sharedWith(data.in, 'shopping').length ? ownPlace() : null;
+    [mine, until] = own && own !== data.in ? await Promise.all([
+      engineApi('GET', '/shopping', undefined, own).catch(() => null),
+      api('GET', '/hidden').then(all => Object.fromEntries(all.map(x => [x.gid, x.text])), () => ({}))]) : [null, {}];
     render();
   } catch (e) {
     if (!(e instanceof SignedOut)) placeholder(els.list, `Couldn't load: ${e.message}`, 'bad');
@@ -47,7 +53,10 @@ function render() {
   els.stores.replaceChildren(...data.stores.map(s => h('option', { attrs: { value: s } })));
 
   els.list.replaceChildren(...(data.groups.length ? data.groups.map(group) : [h('p', { class: 'empty', text:
-    'Nothing on the list. Add things here, in the app, or by telling Delta ("put milk on the list"). When you\'re at a store that sells something on it, Delta reminds you.' })]));
+    'Nothing on the list. Add things here, in the app, or by telling Delta ("put milk on the list"). When you\'re at a store that sells something on it, Delta reminds you.' })]),
+  ...(mine?.count ? [h('div', { class: 'shopping-group' },
+    h('h2', { class: 'section-title' }, icon('person', 16), h('span', { text: 'Only you see these' })),
+    h('div', { class: 'list' }, ...mine.groups.flatMap(g => g.items).map(i => row(i, mine.in))))] : []));
 
   const side = [];
   if (data.buyAgain.length) {
@@ -76,23 +85,28 @@ function render() {
 function group(g) {
   return h('div', { class: 'shopping-group' },
     h('h2', { class: 'section-title' }, icon(KIND_ICON[g.kind] ?? 'shopping', 16), h('span', { text: g.title })),
-    h('div', { class: 'list' }, ...g.items.map(row)));
+    h('div', { class: 'list' }, ...g.items.map(i => row(i, data.in))));
 }
 
-function row(i) {
-  const open = editing === i.id;
-  const sub = [i.quantity, i.note].filter(Boolean).join(' · ');
+const gidOf = (i, place) => `${place}:shopping:${i.id}`;
+
+function row(i, place) {
+  const open = editing === gidOf(i, place);
+  const sub = [i.quantity, i.note, until[gidOf(i, place)], i.hidden ? whereIs(place, 'shopping', i.hidden) : null].filter(Boolean).join(' · ');
   return h('div', { class: `item${open ? ' open' : ''}` },
     h('div', { class: 'item-row' },
-      h('button', { class: 'check', type: 'button', attrs: { 'aria-label': `Got ${i.name}`, title: 'Got it' }, onclick: () => setStatus(i, 'bought') }, icon('check', 16)),
-      h('button', { class: 'item-main', type: 'button', attrs: { 'aria-expanded': String(open) }, onclick: () => { editing = open ? null : i.id; render(); } },
+      h('button', { class: 'check', type: 'button', attrs: { 'aria-label': `Got ${i.name}`, title: 'Got it' }, onclick: () => setStatus(i, 'bought', place) }, icon('check', 16)),
+      h('button', { class: 'item-main', type: 'button', attrs: { 'aria-expanded': String(open) }, onclick: () => { editing = open ? null : gidOf(i, place); render(); } },
         h('span', { class: 'item-title', text: i.name }),
         sub ? h('span', { class: 'item-sub', text: sub }) : null),
       i.store ? h('span', { class: 'chip', text: i.store }) : null),
-    open ? editor(i) : null);
+    open ? editor(i, place) : null);
 }
 
-function editor(i) {
+function editor(i, place) {
+  const item = { gid: gidOf(i, place), name: i.name };
+  const others = sharedWith(data.in, 'shopping');
+  const moved = () => { editing = null; return load(); };
   const input = (value, label, extra = {}) => h('input', { value, attrs: { 'aria-label': label, maxlength: '200', ...extra } });
   const name = input(i.name, 'Name');
   const quantity = input(i.quantity, 'How much', { placeholder: '2 lbs, a dozen…' });
@@ -104,13 +118,23 @@ function editor(i) {
     if (!name.value.trim()) { toast('It needs a name.'); return; }
     if (await attempt("Couldn't save it", () => engineApi('PUT', `/shopping/${i.id}`, {
       name: name.value.trim(), quantity: quantity.value.trim(), note: note.value.trim(), store: store.value.trim(),
-    }))) { editing = null; load(); }
+    }, place))) { editing = null; load(); }
   } },
   h('div', { class: 'shopping-fields' }, labelled('Name', name), labelled('How much', quantity), labelled('Note', note), labelled('Only from', store)),
   h('div', { class: 'editor-foot' },
     button('Save', { icon: 'check', kind: 'primary', type: 'submit' }),
-    chosenWorkspace(true) ? historyButton({ kind: 'shopping', item: i.id, name: i.name, place: chosenWorkspace(true), onchange: load }) : null,
-    button('Take it off', { icon: 'delete', kind: 'ghost', onclick: () => setStatus(i, 'removed') })));
+    chosenWorkspace(true) ? historyButton({ kind: 'shopping', item: i.id, name: i.name, place, onchange: load }) : null,
+    !others.length ? null : place === data.in
+      ? button(i.hidden ? 'Change who sees it…' : hideFrom(others), { icon: i.hidden ? 'people' : 'close', kind: 'ghost', onclick: async () => {
+        const state = await hideState(item.gid);
+        if (!state) toast('You can’t hide this one.');
+        else if (state.text && !state.mine) toast(`${state.text}. Only whoever hid it can change that.`);
+        else hideItem(state, item, moved);
+      } })
+      : button('Put it on the shared list', { icon: 'people', kind: 'ghost', onclick: async () => {
+        if (await attempt("Couldn't share it", () => api('POST', `/hidden/${encodeURIComponent(item.gid)}`, { show: true }))) { toast('Everyone at home sees it now.'); await moved(); }
+      } }),
+    button('Take it off', { icon: 'delete', kind: 'ghost', onclick: () => setStatus(i, 'removed', place) })));
 }
 
 async function add(input) {
@@ -124,11 +148,11 @@ async function add(input) {
   }
 }
 
-async function setStatus(i, status) {
-  if (await attempt("Couldn't save that", () => engineApi('POST', `/shopping/${i.id}/status`, { status }))) {
+async function setStatus(i, status, place) {
+  if (await attempt("Couldn't save that", () => engineApi('POST', `/shopping/${i.id}/status`, { status }, place))) {
     editing = null;
     toast(status === 'bought' ? `Got ${i.name}.` : `Took ${i.name} off.`, {
-      action: 'Undo', onAction: async () => { if (await attempt("Couldn't undo", () => engineApi('POST', `/shopping/${i.id}/status`, { status: 'open' }))) load(); },
+      action: 'Undo', onAction: async () => { if (await attempt("Couldn't undo", () => engineApi('POST', `/shopping/${i.id}/status`, { status: 'open' }, place))) load(); },
     });
     load();
   }

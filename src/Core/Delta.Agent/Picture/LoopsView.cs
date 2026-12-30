@@ -51,7 +51,8 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
         var byMe = shares?.All().Where(s => s.Done && s.Into == options?.House).Select(s => s.To).ToHashSet() ?? [];
         foreach (var (l, gid, isSealed) in Others(direction, includeClosed, fold: false, everyones: true))
         {
-            var row = OtherRow(l, gid, isSealed, pending, people);
+            var hidden = picture.Get(gid)?.Structure["hidden"] as JsonObject;
+            var row = OtherRow(l, gid, isSealed, pending, people, hidden);
             row["byMe"] = byMe.Contains(gid.ToString());  // the user shared it, and may take it back
             if (copies.GetValueOrDefault(gid.ToString()) is { } original && ItemId.TryParse(original, out var from))
             {
@@ -144,7 +145,7 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
     /// it came from (its email, its note: <c>delta://notes/</c>, opened in that workspace) unless it's Sealed.
     /// </summary>
     private JsonObject OtherRow(Loop l, ItemId gid, bool isSealed, HashSet<string> pending,
-        IReadOnlyDictionary<string, IReadOnlyList<HousePerson>>? people = null) => new()
+        IReadOnlyDictionary<string, IReadOnlyList<HousePerson>>? people = null, JsonObject? hidden = null) => new()
     {
         ["id"] = null,
         ["gid"] = gid.ToString(),
@@ -171,8 +172,12 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
         ["doer"] = l.Doer,
         ["forMe"] = l.IsFor(_me),
         ["myPartDone"] = l.Did.Contains(_me),
-        ["doingText"] = people?.GetValueOrDefault(gid.Owner) is { } doers ? Doing.Text(l, doers, _me) : null,
+        ["doingText"] = people?.GetValueOrDefault(gid.Owner) is { } doers ? Doing.Text(l, [.. doers.Where(d => !IsHiddenFrom(hidden, d.Id))], _me) : null,
+        ["hidden"] = hidden?.DeepClone(),  // from whom, when it isn't everyone's there (Hiding.Mark)
     };
+
+    private static bool IsHiddenFrom(JsonObject? hidden, string person) => hidden is not null
+        && ((hidden["from"] as JsonArray)?.Any(p => (string?)p == person) ?? person != (string?)hidden["by"]);
 
     /// <summary>A loop of Delta's own engine's, by its global id.</summary>
     public ItemId Gid(Loop l) => ItemId.Of(owners.OfSource(l.Source, l.Account), RecordKinds.Loop, l.Id);

@@ -13,76 +13,191 @@ public sealed record HideAsk(IReadOnlyList<string>? From = null, string? Until =
 /// <param name="Mine">The user hid it, so they can show it again.</param>
 /// <param name="Text">"Hidden from Robin until Jan 5"; null when it's hidden from nobody.</param>
 /// <param name="Others">Who it could be hidden from.</param>
-public sealed record HideState(bool Mine, string? Text, IReadOnlyList<HousePerson> Others);
+/// <param name="Leaves">Hidden from all of them, it's only the user's.</param>
+/// <param name="From">Who of them it's hidden from now, by id.</param>
+/// <param name="Until">The day they see it again (YYYY-MM-DD).</param>
+public sealed record HideState(bool Mine, string? Text, IReadOnlyList<HousePerson> Others, bool Leaves = false, IReadOnlyList<string>? From = null, string? Until = null);
+
+/// <param name="Now">Where it is now, by global id.</param>
+/// <param name="Moving">It's still on its way (a long recording): it goes on by itself.</param>
+public sealed record HideDone(string? Error, string? Now = null, bool Moving = false);
 
 /// <summary>
-/// Hiding a package or a plan the house reads itself from someone else at home (docs/architecture/household.md, "Surprises").
-/// The house's workspace does it (<see cref="Hiding"/>), before anything goes to their Delta; this is the user's side: what
-/// can be hidden, from whom, and asking for it.
+/// Hiding something at home from someone else there (docs/architecture/household.md, "Surprises"): one of them, several or all.
+/// The house's workspace does it (<see cref="Hiding"/>), before anything goes to their Delta; a to-do, a note or something to
+/// buy that's hidden from all of them leaves the house instead (<see cref="Shares.HideAsync"/>). This is the user's side:
+/// what can be hidden, from whom, and asking for it.
 /// </summary>
-public sealed class Hides(DeltaOptions options, PictureStore picture, SharingView sharing, EngineForward forward)
+public sealed class Hides(DeltaOptions options, PictureStore picture, SharingView sharing, EngineForward forward, Shares shares, ShareStore store)
 {
     public static void Map(RouteGroupBuilder api)
     {
-        api.MapGet("/hidden/{gid}", (string gid, Hides hides) => hides.Of(Uri.UnescapeDataString(gid)) is { } state ? Results.Ok(state) : Results.NotFound());
+        api.MapGet("/hidden/{gid}", async (string gid, Hides hides, CancellationToken ct) => await hides.OfAsync(Uri.UnescapeDataString(gid), ct) is { } state ? Results.Ok(state) : Results.NotFound());
         api.MapPost("/hidden/{gid}", async (string gid, HideAsk ask, Hides hides, CancellationToken ct) =>
-            await hides.AskAsync(Uri.UnescapeDataString(gid), ask, ct) is { } problem ? Results.BadRequest(new { error = problem }) : Results.Ok(new { ok = true }));
+        {
+            var done = await hides.AskAsync(Uri.UnescapeDataString(gid), ask, ct);
+            return done.Error is { } problem ? Results.BadRequest(new { error = problem }) : Results.Ok(new { ok = true, now = done.Now, moving = done.Moving });
+        });
+        // What's the user's alone until a day, by where it is now.
+        api.MapGet("/hidden", (Hides hides, ShareStore store) => Results.Ok(store.Hidden().Select(h => new { gid = h.Key, text = hides.Until(h.Key, h.Value) })));
     }
 
-    private static string? AreaOf(string kind) => kind is RecordKinds.Package or RecordKinds.Event or RecordKinds.Booking ? MemberAccess.AreaOf(kind) : null;
+    /// <summary>What someone added there leaves the house when it's hidden from everyone else in it.</summary>
+    private static bool Leaves(string kind) => kind is RecordKinds.Loop or RecordKinds.Note or RecordKinds.Shopping;
+
+    private static string? AreaOf(string kind) => Leaves(kind) ? Shares.AreaOf(kind) : kind is RecordKinds.Package or RecordKinds.Event or RecordKinds.Booking ? MemberAccess.AreaOf(kind) : null;
 
     /// <summary>Who else sees something of the house's, by its kind; none when it can't be hidden, or the user may only look at it.</summary>
     private List<HousePerson> Others(ItemId id) => id.Owner == options.House && options.HasHouse && AreaOf(id.Kind) is { } area && sharing.MayChange(id.Owner, area)
         ? sharing.Among(id.Owner, area) : [];
 
     /// <summary>Whether anything at home could be hidden from someone now.</summary>
-    public bool Possible => options.HasHouse && (sharing.Among(options.House, Areas.Shopping).Count > 0 || sharing.Among(options.House, Areas.Calendars).Count > 0);
+    public bool Possible => options.HasHouse && (sharing.Among(options.House, Areas.Shopping).Count > 0 || sharing.Among(options.House, Areas.Calendars).Count > 0
+        || sharing.Among(options.House, Areas.Lists).Count > 0);
 
     /// <summary>Whether it's hidden, and from whom it could be; null when that's nobody.</summary>
-    public HideState? Of(string gid) => ItemId.TryParse(gid, out var id) && Others(id) is { Count: > 0 } others && picture.Get(id) is { Deleted: false } r
-        ? new HideState(r.Structure["hidden"] is JsonObject h && (string?)h["by"] == options.Person, Text(r, others), others) : null;
+    public HideState? Of(string gid) => !ItemId.TryParse(gid, out var id) ? null
+        : store.Hidden().GetValueOrDefault(id.ToString()) is { } share && id.Owner != options.House && sharing.Among(options.House, Shares.AreaOf(id.Kind)) is var all
+            ? new HideState(true, Until(gid, share), all, true, [.. all.Select(p => p.Id)], share.Until.Iso())
+        : Others(id) is { Count: > 0 } others && picture.Get(id) is { Deleted: false } r ? State(id, r.Structure["hidden"] as JsonObject, others) : null;
 
-    private string? Text(PictureRecord r, List<HousePerson> others)
+    /// <summary>The same, for something to buy too: there's no record of it, so the house is asked.</summary>
+    public async Task<HideState?> OfAsync(string gid, CancellationToken ct)
     {
-        if (r.Structure["hidden"] is not JsonObject h)
+        if (!ItemId.TryParse(gid, out var id) || id.Kind != RecordKinds.Shopping || id.Owner != options.House)
         {
-            return null;
+            return Of(gid);
         }
-        var from = (h["from"] as JsonArray)?.Select(p => (string?)p).ToHashSet();
-        var names = others.Where(p => from is null ? p.Id != (string?)h["by"] : from.Contains(p.Id)).Select(p => p.Name).ToList();
-        var until = DateOnly.TryParseExact((string?)h["until"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
-            ? string.Create(CultureInfo.InvariantCulture, $" until {day:MMM d}") : "";
-        return $"Hidden from {(names.Count == 0 ? "the others" : string.Join(" and ", names))}{until}";
+        return Others(id) is { Count: > 0 } others && await forward.SendAsync(id.Owner, "GET", $"/api/shopping/{id.Local}/whole", null, ct) is (200, JsonObject whole, null)
+            ? State(id, whole["hidden"] as JsonObject, others) : null;
+    }
+
+    private HideState State(ItemId id, JsonObject? hidden, List<HousePerson> others) => hidden is null ? new HideState(false, null, others, Leaves(id.Kind))
+        : From(hidden, others) is var from ? new HideState((string?)hidden["by"] == options.Person, Say(from.Select(p => p.Name), Days.Parse((string?)hidden["until"])), others,
+            Leaves(id.Kind), [.. from.Select(p => p.Id)], (string?)hidden["until"]) : null!;
+
+    /// <summary>Who of the others it's hidden from, as the house says it (<see cref="Hiding.Mark"/>).</summary>
+    private static List<HousePerson> From(JsonObject hidden, List<HousePerson> others) => (hidden["from"] as JsonArray)?.Select(p => (string?)p).ToHashSet() is { } from
+        ? [.. others.Where(p => from.Contains(p.Id))] : [.. others.Where(p => p.Id != (string?)hidden["by"])];
+
+    private string Until(string gid, StoredShare share) => Say(sharing.Among(options.House, Shares.AreaOf(ItemId.TryParse(gid, out var id) ? id.Kind : "")).Select(p => p.Name), share.Until);
+
+    private static string Say(IEnumerable<string> names, DateOnly? until) => string.Create(CultureInfo.InvariantCulture,
+        $"Hidden from {(Doing.And([.. names]) is { Length: > 0 } who ? who : "the others")}{(until is { } day ? $" until {day:MMM d}" : "")}");
+
+    /// <summary>
+    /// Hides it from those it's asked for, whoever it was hidden from before, or shows it to everyone again. Something someone
+    /// added there moves out of the house when that's all of them, and back when it isn't any more; else it's hidden where it is.
+    /// </summary>
+    public async Task<HideDone> AskAsync(string gid, HideAsk ask, CancellationToken ct)
+    {
+        if (ItemId.TryParse(gid, out var id) && Leaves(id.Kind))
+        {
+            id = store.Now(id);
+            gid = id.ToString();
+            if (ask.Show && id.Owner != options.House)
+            {
+                var shown = store.Hidden().GetValueOrDefault(gid) is { } share ? await shares.ShowAsync(id, share, ct) : await shares.ShareAsync(new ShareRequest(gid), ct);
+                return new HideDone(shown.Error, shown.Now, shown.Moving);
+            }
+            var all = sharing.Among(options.House, Shares.AreaOf(id.Kind));
+            var until = Days.Parse(ask.Until);
+            if (!ask.Show && ask.Until is { Length: > 0 } && (until is null || until <= Days.Today))
+            {
+                return new HideDone("Give a day after today (YYYY-MM-DD).");
+            }
+            var everyone = ask.From is not { Count: > 0 } some || all.All(p => some.Contains(p.Id));
+            if (!ask.Show && id.Owner != options.House)
+            {
+                if (store.Hidden().GetValueOrDefault(gid) is not { } away)
+                {
+                    return new HideDone("It's only yours already: nobody else sees it.");
+                }
+                if (everyone && until is not null)
+                {
+                    away.Until = until;
+                    store.Save(away);
+                    return new HideDone(null, gid);
+                }
+                if (everyone)
+                {
+                    away.Until = null;  // nothing brings it back but the user
+                    store.Save(away);
+                    return new HideDone(null, gid);
+                }
+                var shown = await shares.ShowAsync(id, away, ct, without: new HiddenFrom(ask.From, ask.Until));
+                return new HideDone(shown.Error, shown.Now, shown.Moving);
+            }
+            if (!ask.Show && everyone)
+            {
+                var (result, found) = await shares.HideAsync(id, until, ct);
+                if (!found)
+                {
+                    return new HideDone(result.Error, result.Now, result.Moving);
+                }
+                ask = ask with { From = null };
+            }
+        }
+        return new HideDone(await InPlaceAsync(gid, ask, ct), gid);
     }
 
     /// <summary>Asks the house to hide it, or to show it again. Why not, for the user; null when it's done.</summary>
-    public async Task<string?> AskAsync(string gid, HideAsk ask, CancellationToken ct)
+    private async Task<string?> InPlaceAsync(string gid, HideAsk ask, CancellationToken ct)
     {
         if (!ItemId.TryParse(gid, out var id) || Others(id).Count == 0)
         {
-            return "Only a delivery or a plan that's shared at home can be hidden from someone there.";
+            return "Only something that's shared at home, and that you may change, can be hidden from someone there.";
         }
-        if (picture.Get(id) is not { Deleted: false } r)
+        var r = picture.Get(id);
+        if (id.Kind != RecordKinds.Shopping && r is not { Deleted: false })
         {
             return "It isn't there any more.";
         }
-        var start = r.Structure["startUtc"] is { } ms ? DateTimeOffset.FromUnixTimeMilliseconds((long)ms).ToString("O", CultureInfo.InvariantCulture) : null;
-        var (status, answer, problem) = await forward.SendAsync(id.Owner, "POST", id.Kind == RecordKinds.Package ? Hiding.PackagesPage : Hiding.PlansPage,
-            JsonSerializer.SerializeToNode(new HideRequest(id.Kind, id.Local, (string?)r.Content?["title"], start, ask.From, ask.Until, ask.Show), JsonSerializerOptions.Web), ct);
+        var start = r?.Structure["startUtc"] is { } ms ? DateTimeOffset.FromUnixTimeMilliseconds((long)ms).ToString("O", CultureInfo.InvariantCulture) : null;
+        var (status, answer, problem) = await forward.SendAsync(id.Owner, "POST",
+            id.Kind switch { RecordKinds.Package or RecordKinds.Shopping => Hiding.PackagesPage, RecordKinds.Loop or RecordKinds.Note => Hiding.ListsPage, _ => Hiding.PlansPage },
+            JsonSerializer.SerializeToNode(new HideRequest(id.Kind, id.Local, (string?)r?.Content?[id.Kind == RecordKinds.Loop ? "what" : "title"], start, ask.From, ask.Until, ask.Show), JsonSerializerOptions.Web), ct);
         if (problem is not null || status != 200)
         {
             return problem ?? (string?)(answer as JsonObject)?["error"] ?? (status == 404 ? "The workspace doesn't know how to do this yet: update it first." : $"It couldn't be done (HTTP {status}).");
         }
         // The pages say so as it is now, not a moment later.
-        for (var until = DateTimeOffset.UtcNow.AddSeconds(8); picture.Get(id)?.Structure["hidden"] is null != ask.Show && DateTimeOffset.UtcNow < until;)
+        bool Shown() => picture.Get(id)?.Structure["hidden"] is not JsonObject h ? ask.Show
+            : !ask.Show && Days.Parse((string?)h["until"]) == Days.Parse(ask.Until)
+                && From(h, Others(id)).Select(p => p.Id).ToHashSet().SetEquals(ask.From is { Count: > 0 } from ? from : Others(id).Select(p => p.Id));
+        for (var until = DateTimeOffset.UtcNow.AddSeconds(8); id.Kind != RecordKinds.Shopping && !Shown() && DateTimeOffset.UtcNow < until;)
         {
             await Task.Delay(150, ct);
         }
         return null;
     }
 
-    /// <summary>What <paramref name="said"/> could mean, by global id or by words in it: deliveries and plans at home from today on.</summary>
-    public List<(ItemId Id, string What)> Find(string said)
+    /// <summary>
+    /// What <paramref name="said"/> could mean, by global id or by words in it: at home, deliveries, plans from today on, open
+    /// to-dos, notes and what's on the shopping list; with <paramref name="show"/>, what the user hid.
+    /// </summary>
+    public async Task<List<(ItemId Id, string What)>> FindAsync(string said, bool show, CancellationToken ct)
+    {
+        var hidden = store.Hidden();
+        var found = Find(said).Where(f => !show || Of(f.Id.ToString()) is { Mine: true }).ToList();
+        var words = said.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool Fits(ItemId id, string what) => id.ToString() == said.Trim() || words.Length > 0 && words.All(w => what.Contains(w, StringComparison.OrdinalIgnoreCase));
+        found.AddRange(picture.Records(RecordKinds.Loop).Concat(picture.Records(RecordKinds.Note))
+            .Where(r => !r.Deleted && r.Content is not null && (r.Id.Kind == RecordKinds.Note || r.IsOpen()))
+            .Where(r => show ? hidden.ContainsKey(r.Id.ToString()) || Of(r.Id.ToString()) is { Mine: true } : Others(r.Id).Count > 0)
+            .Select(r => (r.Id, What: (string?)r.Content![r.Id.Kind == RecordKinds.Loop ? "what" : "title"] ?? "")).Where(r => Fits(r.Id, r.What)));
+        string[] house = shares.MayHide(RecordKinds.Shopping) ? [options.House] : [];
+        foreach (var place in show ? hidden.Keys.Select(k => ItemId.TryParse(k, out var id) && id.Kind == RecordKinds.Shopping ? id.Owner : null).OfType<string>().Concat(house).Distinct() : house)
+        {
+            var (_, list, _) = await forward.SendAsync(place, "GET", "/api/shopping", null, ct);
+            found.AddRange((list?["groups"] as JsonArray ?? []).SelectMany(g => g?["items"] as JsonArray ?? []).OfType<JsonObject>()
+                .Select(i => (Id: ItemId.Of(place, RecordKinds.Shopping, (long?)i["id"] ?? 0), What: (string?)i["text"] ?? "", Mine: i["hidden"] is JsonObject h && (string?)h["by"] == options.Person))
+                .Where(i => Fits(i.Id, i.What) && (!show || i.Mine || hidden.ContainsKey(i.Id.ToString()))).Select(i => (i.Id, i.What)));
+        }
+        return found;
+    }
+
+    private List<(ItemId Id, string What)> Find(string said)
     {
         var words = said.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var now = DateTimeOffset.UtcNow.AddDays(-1);

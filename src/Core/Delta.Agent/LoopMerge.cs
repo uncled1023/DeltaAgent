@@ -186,12 +186,13 @@ public sealed class LoopMerge : Job
         var vectors = await VectorsAsync(open, ct);
         var judged = Judged();
         var candidates = new List<(Loop A, Loop B)>();
+        var apart = Apart();
         foreach (var n in fresh)
         {
             foreach (var o in open.Where(o => o.Id != n.Id && o.Direction == n.Direction))
             {
                 var key = (Math.Min(n.Id, o.Id), Math.Max(n.Id, o.Id));
-                if (!judged.Contains(key) && !candidates.Any(c => (c.A.Id, c.B.Id) == key)
+                if (!apart(n, o) && !judged.Contains(key) && !candidates.Any(c => (c.A.Id, c.B.Id) == key)
                     && MemoryIndex.Similarity(vectors[n.Id], vectors[o.Id]) >= _options.LoopMergeScore)
                 {
                     candidates.Add(n.Id < o.Id ? (n, o) : (o, n));
@@ -280,6 +281,18 @@ public sealed class LoopMerge : Job
     // ---- what was judged --------------------------------------------------------------------------------------------
 
     /// <summary>
+    /// Whether two may not become one: someone added one of them, and one is hidden from someone at home, whose own to-do would
+    /// go with it (<see cref="Hiding"/>).
+    /// </summary>
+    private Func<Loop, Loop, bool> Apart()
+    {
+        using var db = EngineDb.Open(_options);
+        var hidden = Hiding.Now(db).Where(h => h.Kind == Picture.RecordKinds.Loop).ToList();
+        bool Hidden(Loop l) => hidden.Any(h => h.Is(l.Id, l.What, l.Source != LoopSource.Manual));
+        return (a, b) => (a.Source == LoopSource.Manual || b.Source == LoopSource.Manual) && (Hidden(a) || Hidden(b));
+    }
+
+    /// <summary>
     /// Two loops judged the same that are both open again (a re-read of one source took the loop away and its origins came
     /// back on their own): they join again, without asking. Returns how many.
     /// </summary>
@@ -292,7 +305,8 @@ public sealed class LoopMerge : Job
             pairs = [.. db.LoopMerges.Where(p => p.Same && p.By == JudgedBy.Model).Select(p => new { p.A, p.B }).AsEnumerable()
                 .Where(p => openIds.Contains(p.A) && openIds.Contains(p.B)).Select(p => (p.A, p.B))];
         }
-        return pairs.Count(p => _loops.Merge(p.B, p.A));
+        var (apart, loops) = (Apart(), open.ToDictionary(l => l.Id));
+        return pairs.Count(p => !apart(loops[p.A], loops[p.B]) && _loops.Merge(p.B, p.A));
     }
 
     /// <summary>

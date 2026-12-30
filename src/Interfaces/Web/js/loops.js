@@ -1,9 +1,10 @@
 // Loops: what you owe people and what you're waiting on, from every source. Each one opens in place to be
 // rewritten (what, who, which way), given a due date, snoozed, closed or deleted.
-import { api, engineApi, askSharing, whereIs, workspaceTitle, doersOf, doersPlace, doingChoices, doingOf, ownerOf, localOf, noteHref, h, icon, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, confirmDialog, field, autogrow, calendarDay, today, age, placeholder, whileSaving, SignedOut, pageWorkspaces } from './ui.js';
+import { api, engineApi, askSharing, whereIs, workspaceTitle, doersOf, doersPlace, doingChoices, doingOf, ownerOf, localOf, sharedWith, noteHref, h, icon, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, confirmDialog, field, autogrow, calendarDay, today, age, placeholder, whileSaving, SignedOut, pageWorkspaces } from './ui.js';
 import * as seal from './seal.js';
 import { historyButton } from './history.js';
 import { canShare, shareItem, stopSharing } from './share.js';
+import { hideState, hideButton } from './hide.js';
 
 const TABS = [
   { key: 'mine', label: 'You owe' },
@@ -196,7 +197,7 @@ function row(l) {
   const expanded = openId === l.gid;
   const toggle = () => { openId = expanded ? null : l.gid; render(); };
   const from = [...new Set((l.origins?.length ? l.origins : [l]).map(o => SOURCES[o.source] ?? 'You noted'))].join(' + ');
-  const sub = [l.workspace && l.workspace !== 'personal' ? whereIs(l.workspace, 'lists') : null, l.doingText, l.pending ? 'saving…' : null,
+  const sub = [l.workspace && l.workspace !== 'personal' ? whereIs(l.workspace, 'lists', l.hidden) : null, l.doingText, l.pending ? 'saving…' : null,
     l.person && l.person !== 'someone' ? l.person : null, from, closed && l.resolvedAt ? `closed ${age(l.resolvedAt)} ago` : `${age(l.since)}`, l.context !== l.person ? l.context : null]
     .filter(Boolean).join(' · ');
   const node = h('article', { class: `item loop${expanded ? ' open' : ''}${closed ? ' closed' : ''}` },
@@ -272,6 +273,8 @@ function editor(l) {
     }
   };
 
+  const share = l.byMe || l.status !== 'open' || l.sealed || !canShare(l.gid) ? null
+    : button('Share', { icon: 'people', kind: 'ghost', onclick: () => shareItem({ gid: l.gid, name: l.what, found: l.source !== 'manual' || l.origins?.length > 1, source: SOURCE_SAID[l.source] ?? 'what' }, reshared) });
   const form = h('form', { class: 'editor' },
     quote.childElementCount ? quote : null,
     h('div', { class: 'grid' },
@@ -288,15 +291,22 @@ function editor(l) {
     h('div', { class: 'editor-foot' },
       button('Delete', { icon: 'delete', kind: 'ghost danger-text', onclick: () => remove(l) }),
       historyOf(l),
-      l.byMe ? button('Stop sharing', { icon: 'person', kind: 'ghost', onclick: () => stopSharing({ gid: l.gid, name: l.what }, reshared) })
-        : l.status === 'open' && !l.sealed && canShare(l.gid)
-          ? button('Share', { icon: 'people', kind: 'ghost', onclick: () => shareItem({ gid: l.gid, name: l.what, found: l.source !== 'manual' || l.origins?.length > 1, source: SOURCE_SAID[l.source] ?? 'what' }, reshared) }) : null,
+      l.byMe ? button('Stop sharing', { icon: 'person', kind: 'ghost', onclick: () => stopSharing({ gid: l.gid, name: l.what }, reshared) }) : share,
       h('span', { class: 'grow' }),
       doing && l.doing === 'either' ? button('I’ve got it', { icon: 'person', kind: 'soft', onclick: () => take(l, mine) }) : null,
       l.status === 'open' && madeByDelta(l) ? button('Not for me', { icon: 'close', kind: 'soft', onclick: () => notForMe(l) }) : null,
       l.status === 'open' ? button("Won't do", { icon: 'block', kind: 'soft', onclick: () => setStatus(l, 'wontDo') }) : null,
       l.status === 'open' ? button('Done', { icon: 'check', kind: 'soft', onclick: () => setStatus(l, 'done') }) : null,
       button('Save', { kind: 'primary', type: 'submit' })));
+  // Something at home may be hidden from the others, and what's hidden until a day says so.
+  if (l.status === 'open' && !l.sealed && (canShare(l.gid) || sharedWith(ownerOf(l.gid), 'lists').length)) {
+    hideState(l.gid).then(state => {
+      const hide = hideButton(state, { gid: l.gid, name: l.what }, reshared);
+      if (state?.text) share?.remove();  // showing it again is the same, and says so
+      if (state?.text) form.prepend(h('p', { class: 'hint', text: `${state.text}.` }));
+      if (hide) form.querySelector('.editor-foot .grow').before(hide);
+    }).catch(() => {});
+  }
   form.addEventListener('submit', e => { e.preventDefault(); save(); });
   form.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } });
   requestAnimationFrame(() => what.focus({ preventScroll: true }));

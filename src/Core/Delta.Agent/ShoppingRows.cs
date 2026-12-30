@@ -42,7 +42,7 @@ public enum ShoppingSource
 /// <summary>A shopping list item as kept (<see cref="Shopping"/>, an engine's); <see cref="ShoppingItem"/> is what's shown of it.</summary>
 [Index(nameof(Status), nameof(Key))]
 [EntityTypeConfiguration(typeof(StoredShoppingItemConfiguration))]
-[Logged("shopping", "Shopping item", nameof(Name))]
+[Logged("shopping", "Shopping item", nameof(Name), Quiet = [nameof(AddedBy)])]
 public sealed class StoredShoppingItem
 {
     public long Id { get; set; }
@@ -70,6 +70,9 @@ public sealed class StoredShoppingItem
 
     /// <summary>A ref the phone made offline, or Home Assistant's item: the same add sent twice makes one item.</summary>
     public string? Ref { get; set; }
+
+    /// <summary>Who added it: a member's id, "" for whoever runs the workspace; null: not known (Home Assistant's list).</summary>
+    public string? AddedBy { get; set; }
 
     public ShoppingItem ToItem() => new(Id, Name, Key, Quantity, Note, Store, Added, Source, Status, DoneAt);
 }

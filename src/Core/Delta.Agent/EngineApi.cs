@@ -740,7 +740,7 @@ public static class EngineApi
     internal static object CaptureView(Capture c) => new
     {
         c.Id, c.Kind, c.Title, c.Source, c.Created, c.At, c.Status, c.Progress, c.Error, c.Summary, c.Decisions, c.Questions, c.People,
-        c.Speakers, c.Me, c.EventTitle, c.EventStart, c.FileName, c.MediaType, c.FileSize, c.Note, c.Chars, c.Duration, c.ReadAt,
+        c.Speakers, c.Me, c.EventTitle, c.EventStart, c.FileName, c.MediaType, c.FileSize, c.Note, c.Chars, c.Duration, c.ReadAt, c.Hidden,
         link = $"delta://notes/{c.Id}",
     };
 
@@ -781,7 +781,7 @@ public static class EngineApi
 
     internal static object ShoppingItemJson(ShoppingItem i) => new
     {
-        i.Id, i.Name, i.Key, i.Quantity, i.Note, i.Store, i.Text, i.Added, i.Source, i.Status, i.DoneAt,
+        i.Id, i.Name, i.Key, i.Quantity, i.Note, i.Store, i.Text, i.Added, i.Source, i.Status, i.DoneAt, i.Hidden,
     };
 
     /// <summary>One of this engine's packages as a card (by its number here; its global id names this engine's compartment).</summary>

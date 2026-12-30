@@ -276,6 +276,10 @@ public sealed class Sync
         if (op.Kind.StartsWith("loop.", StringComparison.Ordinal))
         {
             _mail?.EnsureReady();  // loops read the mail tables (a workspace may have no mailbox)
+            if (d["id"] is JsonValue v && v.TryGetValue<long>(out var loop) && !HiddenSet.Of(_options).Sees(loop))
+            {
+                return new SyncResult(op.Id, SyncStatus.Gone);
+            }
         }
         return WentTo(op, d) ?? await ApplyKindAsync(op, at, d, ct);
     }

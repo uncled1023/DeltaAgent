@@ -16,6 +16,7 @@ public sealed partial class DeltaClient
     private const string ChosenKey = "deltaWorkspace";
     private const string SharedKey = "deltaShared";
     private const string DoersKey = "deltaDoers";
+    private const string PeopleKey = "deltaPeople";
     private PagePlaces? _places;
 
     /// <summary>Who things are shared with, as Delta last said: there from the start, also offline.</summary>
@@ -24,6 +25,7 @@ public sealed partial class DeltaClient
         try
         {
             Workspaces.TakeSharing(JsonNode.Parse(Preferences.Get(SharedKey, "{}")));
+            Workspaces.TakePeople(JsonNode.Parse(Preferences.Get(PeopleKey, "{}")));
             Workspaces.TakeDoers(JsonNode.Parse(Preferences.Get(DoersKey, "{}")));
         }
         catch (System.Text.Json.JsonException)
@@ -53,6 +55,8 @@ public sealed partial class DeltaClient
                     [.. (o["list"] as JsonArray ?? []).Select(p => ((string?)p?["name"] ?? "", (bool?)p?["online"] ?? false)).Where(p => p.Item1.Length > 0)], (string?)o["house"]);
                 Workspaces.TakeSharing(o["shared"]);
                 Preferences.Set(SharedKey, o["shared"]?.ToJsonString() ?? "{}");
+                Workspaces.TakePeople(o["people"]);
+                Preferences.Set(PeopleKey, o["people"]?.ToJsonString() ?? "{}");
                 Workspaces.TakeDoers(o["doers"]);
                 Preferences.Set(DoersKey, o["doers"]?.ToJsonString() ?? "{}");
             }

@@ -5,6 +5,7 @@
 // its loop). The list is the chosen workspace's (each keeps its own notes).
 import { api, engineApi, workspacePicker, withIn, chosenWorkspace, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, autogrow, placeholder, SignedOut, askSharing, sharePlace, sharedWith, whereIs, ownerOf } from './ui.js';
 import { canShare, shareItem, stopSharing, sharedByMe, notePage } from './share.js';
+import { hideState, hideButton } from './hide.js';
 
 const KINDS = { meeting: 'Meeting', conversation: 'Conversation', note: 'Note', document: 'Document', photo: 'Photo' };
 const KIND_ICON = { meeting: 'people', conversation: 'sms', note: 'edit', document: 'notebook', photo: 'camera' };
@@ -106,7 +107,7 @@ function card(c) {
     h('span', { class: 'package-icon' }, icon(KIND_ICON[c.kind] ?? 'edit', 20)),
     h('span', { class: 'note-card-text' },
       h('span', { class: 'item-title', text: c.title || (busy(c) ? 'Reading…' : 'Untitled') }),
-      h('span', { class: 'hint', text: [KINDS[c.kind], when(c.at), c.shared ? whereIs(c.shared, 'lists') : null, c.eventTitle].filter(Boolean).join(' · ') }),
+      h('span', { class: 'hint', text: [KINDS[c.kind], when(c.at), c.shared ? whereIs(c.shared, 'lists', c.hidden) : null, c.eventTitle].filter(Boolean).join(' · ') }),
       c.summary ? h('span', { class: 'item-sub clamp', text: c.summary }) : null,
       status(c)));
 }
@@ -121,7 +122,7 @@ function renderHits(hits) {
   if (hits.length === 0) { placeholder(els.body, `Nothing matching “${query}”.`); return; }
   els.body.replaceChildren(h('div', { class: 'list' }, ...hits.map(x => h('a', { class: 'item hit', href: hrefOf(x.captureId, x.shared) },
     h('div', { class: 'hit-head' }, icon(KIND_ICON[x.kind] ?? 'edit', 16), h('span', { class: 'item-title normal', text: x.title || 'Untitled' }),
-      h('span', { class: 'hint', text: [when(x.at), x.start != null ? clock(x.start) : null, x.shared ? whereIs(x.shared, 'lists') : null].filter(Boolean).join(' · ') })),
+      h('span', { class: 'hint', text: [when(x.at), x.start != null ? clock(x.start) : null, x.shared ? whereIs(x.shared, 'lists', x.hidden) : null].filter(Boolean).join(' · ') })),
     h('p', { class: 'hit-text' }, ...marked(x.text.length > 600 ? `${x.text.slice(0, 600)}…` : x.text))))));
 }
 
@@ -268,7 +269,7 @@ async function showNote(id) {
   els.head.replaceChildren(h('a', { class: 'btn ghost small back-link', href: '#notes' }, icon('back', 18), h('span', { text: 'Notes' })));
   if (currentId !== id) { placeholder(els.body, 'Loading…'); releaseUrls(); }
   currentId = id;
-  let data, byMe = new Set();
+  let data, byMe = new Set(), hidden = null;
   try {
     await askSharing();
     if (sharePlace()) {
@@ -278,6 +279,7 @@ async function showNote(id) {
       if (currentId !== id) return;
       if (at?.now && at.now !== asked) { location.replace(notePage(at.now)); return; }
       byMe = mine;
+      hidden = await hideState(asked);
     }
     data = await call('GET', `/captures/${id}`);
   } catch (e) {
@@ -285,20 +287,20 @@ async function showNote(id) {
     return;
   }
   if (currentId !== id) return;
-  renderNote(data, byMe);
+  renderNote(data, byMe, hidden);
   if (busy(data.capture)) poll = setTimeout(() => { if (currentId === id) showNote(id); }, 3000);
 }
 
-function renderNote({ capture: c, text, items }, byMe) {
+function renderNote({ capture: c, text, items }, byMe, hidden) {
   const gid = `${here ?? chosenWorkspace()}:note:${c.id}`;
-  const place = whereIs(ownerOf(gid), 'lists');
+  const place = whereIs(ownerOf(gid), 'lists', c.hidden);
   const parts = [];
   const title = h('h1', { class: 'note-title', text: c.title || (busy(c) ? 'Reading…' : 'Untitled') });
   parts.push(h('div', { class: 'card note-main' },
     h('div', { class: 'note-title-row' }, title,
       button('Rename', { icon: 'edit', iconOnly: true, kind: 'ghost small', onclick: () => rename(c) })),
     h('p', { class: 'hint', text: [KINDS[c.kind], whenLong(c.at), c.duration ? `${Math.round(c.duration / 60)} min` : null,
-      c.source === 'chat' ? 'from Chat' : c.source === 'phone' ? 'from the phone' : null, place.startsWith('Shared') ? place : null].filter(Boolean).join(' · ') }),
+      c.source === 'chat' ? 'from Chat' : c.source === 'phone' ? 'from the phone' : null, place.startsWith('Shared') ? place : null, c.hidden && !hidden?.until ? null : hidden?.text].filter(Boolean).join(' · ') }),
     c.status === 'failed' ? h('div', { class: 'note warn' }, icon('warning', 18), h('span', { text: `Delta couldn't read it: ${c.error ?? 'unknown error'}` })) : null,
     busy(c) ? h('div', { class: 'note' }, icon('hourglass', 18), h('span', { text: c.progress || 'Waiting to be read…' })) : null,
     c.summary ? h('p', { class: 'note-summary', text: c.summary }) : null,
@@ -320,7 +322,8 @@ function renderNote({ capture: c, text, items }, byMe) {
   parts.push(h('div', { class: 'package-actions' },
     button('Read it again', { icon: 'refresh', onclick: async () => { if (await attempt("Couldn't", () => call('POST', `/captures/${c.id}/reread`))) showNote(c.id); } }),
     byMe.has(gid) ? button('Stop sharing', { icon: 'person', onclick: () => stopSharing({ gid, name: c.title || 'This note' }, now => { location.hash = now ? notePage(now) : '#notes'; }) })
-      : !busy(c) && canShare(gid) ? button('Share', { icon: 'people', onclick: () => shareItem({ gid, name: c.title || 'This note', note: true }, now => { location.hash = now ? notePage(now) : '#notes'; }) }) : null,
+      : !busy(c) && canShare(gid) && !hidden?.text ? button('Share', { icon: 'people', onclick: () => shareItem({ gid, name: c.title || 'This note', note: true }, now => { location.hash = now ? notePage(now) : '#notes'; }) }) : null,
+    busy(c) ? null : hideButton(hidden, { gid, name: c.title || 'This note' }, now => { location.hash = now ? notePage(now) : '#notes'; }),
     button('Delete', { icon: 'delete', kind: 'danger-text', onclick: async () => {
       if (!await confirmDialog('Delete this note?', 'Its text, its file and the open items it made in Loops go too. Items you already acted on stay.', { ok: 'Delete', danger: true })) return;
       if (await attempt("Couldn't delete it", () => call('DELETE', `/captures/${c.id}`))) { toast('Deleted.'); location.hash = '#notes'; }

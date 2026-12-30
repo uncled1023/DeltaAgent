@@ -22,6 +22,9 @@ public sealed record Capture(long Id, CaptureKind Kind, string Title, CaptureSou
     string? Note, int Chars, double? Duration, DateTimeOffset? ReadAt)
 {
     public bool HasFile => FileName is { Length: > 0 };
+
+    /// <summary>From whom it's hidden at home, for those who do see it (<see cref="Hiding.Mark"/>).</summary>
+    public System.Text.Json.Nodes.JsonObject? Hidden { get; init; }
 }
 
 /// <summary>What a client sends to save something (POST /api/captures, the saveNote tool).</summary>
@@ -40,7 +43,11 @@ public sealed record CaptureEdit(string? Title = null, string? Kind = null, stri
 
 /// <summary>A passage found by search, with where it's from.</summary>
 public sealed record CaptureHit(long CaptureId, CaptureKind Kind, string Title, DateTimeOffset At, int Passage, string Speakers, double? Start, string Text,
-    double Score);
+    double Score)
+{
+    /// <summary>As <see cref="Capture.Hidden"/>.</summary>
+    public System.Text.Json.Nodes.JsonObject? Hidden { get; init; }
+}
 
 /// <summary>
 /// Everything the user hands Delta to keep and find again (<see cref="StoredCapture"/>, an engine's): meeting transcripts (a Zoom .vtt, or a
@@ -116,6 +123,9 @@ public sealed class Captures : Job
         using var db = Db();
         return read(db);
     }
+
+    /// <summary>Whether whoever is asking may see one (<see cref="HiddenSet"/>).</summary>
+    private bool Sees(long id) => !HiddenSet.Of(_options).Notes.Contains(id);
 
     /// <summary>Changes one; false if it's gone.</summary>
     private bool Change(long id, Action<StoredCapture> change)
@@ -256,7 +266,7 @@ public sealed class Captures : Job
                 Transcript = segments is { Count: > 0 }, Speakers = [.. speakers], Me = me,
                 EventTitle = input.EventTitle is { Length: > 0 } et ? Quarantine.Clip(et, 200) : null, EventStart = input.EventStart,
                 EventChosen = input.EventTitle is { Length: > 0 }, FileName = fileName, MediaType = mediaType, FileSize = size,
-                Note = input.Note is { Length: > 0 } n2 ? Quarantine.Clip(n2, 2000) : null, Hash = hash,
+                Note = input.Note is { Length: > 0 } n2 ? Quarantine.Clip(n2, 2000) : null, Hash = hash, AddedBy = Viewer.Current,
             }).Entity;
             db.SaveChanges();
             id = row.Id;
@@ -758,7 +768,8 @@ public sealed class Captures : Job
 
     private List<(CaptureHit Hit, float[]? Vector)> PassageRows(string? person, string? kind) => Read(db =>
     {
-        var captures = db.Captures.AsQueryable();
+        var hidden = HiddenSet.Of(_options).Notes;
+        var captures = db.Captures.Where(c => !hidden.Contains(c.Id));
         if (EnumText.Parse<CaptureKind>(kind) is { } k)
         {
             captures = captures.Where(c => c.Kind == k);
@@ -769,8 +780,9 @@ public sealed class Captures : Job
             var like = $"%{person}%";
             rows = rows.Where(x => EF.Functions.Like(x.p.Speakers, like) || EF.Functions.Like(x.p.Text, like) || x.People.Any(n => EF.Functions.Like(n, like)));
         }
+        var marks = Hiding.Marks(db, Picture.RecordKinds.Note);
         return rows.Select(x => new { x.p.CaptureId, x.Kind, x.Title, x.At, x.p.Index, x.p.Speakers, x.p.Start, x.p.Text, x.p.Embedding }).AsEnumerable()
-            .Select(x => (new CaptureHit(x.CaptureId, x.Kind, x.Title, x.At, x.Index, x.Speakers, x.Start, x.Text, 0),
+            .Select(x => (new CaptureHit(x.CaptureId, x.Kind, x.Title, x.At, x.Index, x.Speakers, x.Start, x.Text, 0) { Hidden = marks.GetValueOrDefault(x.CaptureId) },
                 x.Embedding is { } e ? MemoryIndex.FromBytes(e) : null)).ToList();
     }, []);
 
@@ -835,10 +847,10 @@ public sealed class Captures : Job
     }
 
     /// <summary>The whole text (a transcript as "[0:01:23] Name: text" lines).</summary>
-    public string? TextOf(long id) => Read(db => db.Captures.Where(c => c.Id == id).Select(c => c.Text).FirstOrDefault(), null);
+    public string? TextOf(long id) => !Sees(id) ? null : Read(db => db.Captures.Where(c => c.Id == id).Select(c => c.Text).FirstOrDefault(), null);
 
     /// <summary>The stored file, if it has one and it's still there.</summary>
-    public string? FilePath(long id) =>
+    public string? FilePath(long id) => Sees(id) &&
         Read(db => db.Captures.Where(c => c.Id == id).Select(c => c.File).FirstOrDefault(), null) is { } f
             && Path.Combine(FilesDir, f) is var path && File.Exists(path) ? path : null;
 
@@ -907,6 +919,10 @@ public sealed class Captures : Job
     /// <summary>Reads it again (after a failure, or a change). Returns false if it's gone.</summary>
     public bool Reread(long id)
     {
+        if (!Sees(id))
+        {
+            return false;
+        }
         using var db = Db();
         var changed = db.Captures.Where(c => c.Id == id && c.Status != CaptureStatus.Transcribing && c.Status != CaptureStatus.Reading)
             .ExecuteUpdate(u => u.SetProperty(c => c.Status, CaptureStatus.Pending).SetProperty(c => c.Progress, (string?)null)
@@ -923,7 +939,7 @@ public sealed class Captures : Job
     {
         var file = FilePath(id);
         using var db = Db();
-        if (db.Captures.Where(c => c.Id == id).ExecuteDelete() == 0)  // its passages go with it
+        if (!Sees(id) || db.Captures.Where(c => c.Id == id).ExecuteDelete() == 0)  // its passages go with it
         {
             return false;
         }
@@ -941,11 +957,11 @@ public sealed class Captures : Job
     /// <summary>The note as it goes to another workspace: everything the user gave it and Delta read in it, but not what only means something here.</summary>
     public StoredCapture? Whole(long id)
     {
-        if (Read(db => db.Captures.AsNoTracking().FirstOrDefault(c => c.Id == id), null) is not { } note)
+        if (!Sees(id) || Read(db => db.Captures.AsNoTracking().FirstOrDefault(c => c.Id == id), null) is not { } note)
         {
             return null;
         }
-        (note.Id, note.File, note.Progress, note.ShareKey) = (0, null, null, null);
+        (note.Id, note.File, note.Progress, note.ShareKey, note.AddedBy) = (0, null, null, null, null);
         return note;
     }
 
@@ -953,7 +969,8 @@ public sealed class Captures : Job
     /// Takes in a note from another workspace, by its uploads. It's kept as it was read there: reading it again would find the
     /// same to-dos a second time. The same key again changes the one already here.
     /// </summary>
-    public long TakeIn(string key, string? noteUpload, string? fileUpload)
+    /// <param name="hide">Who shouldn't see it there: they're never given it.</param>
+    public long TakeIn(string key, string? noteUpload, string? fileUpload, HiddenFrom? hide = null)
     {
         string Upload(string? id) => Guid.TryParseExact(id, "N", out _) && File.Exists(UploadPath(id!)) ? UploadPath(id!)
             : throw new ArgumentException("That upload isn't here (it expires after a day).");
@@ -968,10 +985,11 @@ public sealed class Captures : Job
         note.Title = Quarantine.Clip(note.Title, 120);
         note.FileName = note.FileName is { Length: > 0 } name ? SafeName(name) : null;
         note.FileSize = file is null ? 0 : new FileInfo(file).Length;
-        (note.File, note.Progress, note.ShareKey) = (null, null, key);
+        (note.File, note.Progress, note.ShareKey, note.AddedBy) = (null, null, key, Viewer.Current);
 
         long id;
         using (var db = Db())
+        using (var tx = db.Database.BeginTransaction())
         {
             var before = db.Captures.FirstOrDefault(c => c.ShareKey == key);
             note.Id = before?.Id ?? 0;
@@ -993,11 +1011,16 @@ public sealed class Captures : Job
                 before.File = Path.GetFileName(stored);
                 db.SaveChanges();
             }
+            Hiding.Place(db, Picture.RecordKinds.Note, id, note.Title, hide);
+            tx.Commit();
         }
         File.Delete(sent);
         SavePassages(id, CaptureText.Passages(note.Text, note.Transcript ? CaptureText.Parse(note.Text) : null));
         return id;
     }
+
+    /// <summary>Who added it, when that's known (<see cref="StoredCapture.AddedBy"/>).</summary>
+    public string? AddedBy(long id) => Read(db => db.Captures.Where(c => c.Id == id).Select(c => c.AddedBy).FirstOrDefault(), null);
 
     /// <summary>It's in another workspace now. What Delta found in it (to-dos, about people) stays: only the note went.</summary>
     public void LetGo(long id)
@@ -1008,6 +1031,7 @@ public sealed class Captures : Job
         {
             File.Delete(file);
         }
+        Hiding.Forget(db, Picture.RecordKinds.Note, id);
     }
 
     // ---- helpers -----------------------------------------------------------------------------------------------------
@@ -1139,12 +1163,16 @@ public sealed class Captures : Job
             .Distinct(StringComparer.OrdinalIgnoreCase).Take(max)];
 
     /// <summary>Captures as shown, without loading their text (its length is all that's shown).</summary>
-    private List<Capture> Query(Func<IQueryable<StoredCapture>, IQueryable<StoredCapture>> which) => Read(db => which(db.Captures.AsNoTracking())
+    private List<Capture> Query(Func<IQueryable<StoredCapture>, IQueryable<StoredCapture>> which) => Read(db =>
+    {
+        var (hidden, marks) = (HiddenSet.Of(_options).Notes, Hiding.Marks(db, Picture.RecordKinds.Note));
+        return which(db.Captures.AsNoTracking().Where(c => !hidden.Contains(c.Id)))
         .Select(c => new
         {
             c.Id, c.Kind, c.Title, c.Source, c.Created, c.At, c.Status, c.Progress, c.Error, c.Summary, c.Decisions, c.Questions, c.People,
             c.Speakers, c.Me, c.EventTitle, c.EventStart, c.FileName, c.MediaType, c.FileSize, c.Note, Chars = c.Text.Length, c.Duration, c.ReadAt,
         }).AsEnumerable()
         .Select(c => new Capture(c.Id, c.Kind, c.Title, c.Source, c.Created, c.At, c.Status, c.Progress, c.Error, c.Summary, c.Decisions, c.Questions,
-            c.People, c.Speakers, c.Me, c.EventTitle, c.EventStart, c.FileName, c.MediaType, c.FileSize, c.Note, c.Chars, c.Duration, c.ReadAt)).ToList(), []);
+            c.People, c.Speakers, c.Me, c.EventTitle, c.EventStart, c.FileName, c.MediaType, c.FileSize, c.Note, c.Chars, c.Duration, c.ReadAt) { Hidden = marks.GetValueOrDefault(c.Id) }).ToList();
+    }, []);
 }

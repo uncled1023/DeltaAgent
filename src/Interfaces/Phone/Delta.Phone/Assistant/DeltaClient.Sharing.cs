@@ -8,23 +8,39 @@ namespace Delta.Phone.Assistant;
 /// </summary>
 public sealed partial class DeltaClient
 {
-    public Task<string?> ShareAsync(string gid, DoingChoice? who = null, CancellationToken ct = default) =>
-        NowAsync(HttpMethod.Post, "/api/shares", new JsonObject { ["gid"] = gid, ["doing"] = who?.Doing, ["doer"] = who?.Person }, ct);
+    /// <param name="without">Who at home shouldn't see it, by id.</param>
+    public Task<string?> ShareAsync(string gid, DoingChoice? who = null, IReadOnlyCollection<string>? without = null, CancellationToken ct = default) =>
+        NowAsync(HttpMethod.Post, "/api/shares", new JsonObject { ["gid"] = gid, ["doing"] = who?.Doing, ["doer"] = who?.Person,
+            ["without"] = without is { Count: > 0 } ? new JsonArray([.. without.Select(w => (JsonNode)w)]) : null }, ct);
 
     public Task<string?> StopSharingAsync(string gid, CancellationToken ct = default) =>
         NowAsync(HttpMethod.Delete, $"/api/shares/{Uri.EscapeDataString(gid)}", null, ct);
 
-    /// <summary>Whether something at home is hidden from someone, and from whom it could be (<c>mine</c>, <c>text</c>, <c>others</c>).</summary>
+    /// <summary>Whether something at home is hidden from someone, and from whom it could be (<c>mine</c>, <c>text</c>, <c>others</c>, <c>from</c>, <c>until</c>).</summary>
     public async Task<JsonObject?> HiddenAsync(string gid, CancellationToken ct = default) =>
         await SendLiveAsync(HttpMethod.Get, $"/api/hidden/{Uri.EscapeDataString(gid)}", null, ct) as JsonObject;
 
-    /// <summary>Hides it from them (no one named: everyone else at home), until a day or until it's shown again; or shows it again.</summary>
-    public Task HideAsync(string gid, IReadOnlyList<string>? from, DateTime? until, bool show, CancellationToken ct = default) =>
-        SendLiveAsync(HttpMethod.Post, $"/api/hidden/{Uri.EscapeDataString(gid)}", new JsonObject
+    /// <summary>Hides it from them (no one named: everyone else at home), until a day or until it's shown again; or shows it again. Answers where it is now.</summary>
+    public Task<string?> HideAsync(string gid, IReadOnlyList<string>? from, DateTime? until, bool show, CancellationToken ct = default) =>
+        NowAsync(HttpMethod.Post, $"/api/hidden/{Uri.EscapeDataString(gid)}", new JsonObject
         {
             ["from"] = from is null ? null : new JsonArray([.. from.Select(f => (JsonNode)f)]),
             ["until"] = until?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), ["show"] = show,
         }, ct);
+
+    /// <summary>What's only the user's until a day: "Hidden from … until …", by global id.</summary>
+    public async Task<Dictionary<string, string>> HiddenUntilAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return (await SendLiveAsync(HttpMethod.Get, "/api/hidden", null, ct) as JsonArray ?? []).OfType<JsonObject>()
+                .ToDictionary(h => (string?)h["gid"] ?? "", h => (string?)h["text"] ?? "");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return [];  // offline, or an older Delta
+        }
+    }
 
     private async Task<string?> NowAsync(HttpMethod method, string path, JsonObject? body, CancellationToken ct) =>
         (string?)(await SendLiveAsync(method, path, body, ct))?["now"];

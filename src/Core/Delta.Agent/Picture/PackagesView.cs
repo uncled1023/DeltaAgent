@@ -31,8 +31,12 @@ public sealed class PackagesView(DeltaOptions options, Packages packages, Owners
     /// for Delta's own, else the global id), <c>workspace</c>, <c>sealed</c> and <c>pending</c>. Another workspace's has no
     /// number (id null).
     /// </summary>
-    public JsonObject Card((Package Package, ItemId Gid, bool Sealed) x, DateOnly today, HashSet<string>? pending = null) =>
-        Plain(x.Package, x.Gid, x.Sealed, today, options.You.PostOfficeName, (pending ?? commands.Pending()).Contains(x.Gid.ToString()));
+    public JsonObject Card((Package Package, ItemId Gid, bool Sealed) x, DateOnly today, HashSet<string>? pending = null)
+    {
+        var card = Plain(x.Package, x.Gid, x.Sealed, today, options.You.PostOfficeName, (pending ?? commands.Pending()).Contains(x.Gid.ToString()));
+        card["hidden"] = others.HiddenFrom(x.Gid);
+        return card;
+    }
 
     /// <summary>The card from the package alone (an engine's page: its own package, by its number).</summary>
     public static JsonObject Plain(Package package, ItemId gid, bool @sealed, DateOnly today, string? postOffice, bool pending = false)

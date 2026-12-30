@@ -20,7 +20,7 @@ public readonly record struct ItemId(string Owner, string Kind, string Local)
     {
         id = default;
         var parts = (text ?? "").Split(':', 3);
-        if (parts.Length != 3 || parts.Any(p => p.Length == 0) || !RecordKinds.All.Contains(parts[1]))
+        if (parts.Length != 3 || parts.Any(p => p.Length == 0) || !(RecordKinds.All.Contains(parts[1]) || parts[1] == RecordKinds.Shopping))
         {
             return false;
         }
@@ -35,6 +35,10 @@ public static class RecordKinds
     public const string Event = "event";
     public const string Booking = "booking";
     public const string Loop = "loop";
+
+    /// <summary>Something on a shopping list. It's named this way when it's moved, but it's no record: the list is read from its workspace.</summary>
+    public const string Shopping = "shopping";
+
     public const string Person = "person";
     public const string Message = "message";
     public const string Notice = "notice";

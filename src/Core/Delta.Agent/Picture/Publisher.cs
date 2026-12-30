@@ -354,7 +354,7 @@ public sealed class Publisher : Job
             return [];
         }
         using var db = EngineDb.Open(_options);
-        return Hiding.Now(db);
+        return [.. Hiding.Now(db).OrderByDescending(h => h.By == _person)];  // what they hid themselves first: they can change it
     }
 
     /// <summary>What's hidden from someone else says so to those who do see it.</summary>
@@ -364,6 +364,8 @@ public sealed class Publisher : Job
         var mark = r.Kind switch
         {
             RecordKinds.Package when long.TryParse(r.Id.Local, out var id) => hidden.FirstOrDefault(h => h.Is(id, Text("tracking"), Text("store"), Text("order"), Text("items"))),
+            RecordKinds.Loop when long.TryParse(r.Id.Local, out var loop) => hidden.FirstOrDefault(h => h.Is(loop, Text("what"), r.Source() != LoopSource.Manual)),
+            RecordKinds.Note when long.TryParse(r.Id.Local, out var note) => hidden.FirstOrDefault(h => h.Is(RecordKinds.Note, note)),
             RecordKinds.Event => hidden.FirstOrDefault(h => h.Is(Text("title"), r.Structure["startUtc"] is { } at ? DateTimeOffset.FromUnixTimeMilliseconds((long)at) : null)),
             RecordKinds.Booking => hidden.FirstOrDefault(h => h.Kind == RecordKinds.Booking && h.Local == r.Id.Local
                 || h.Is(Text("title"), DateTimeOffset.TryParse((string?)r.Structure["startsAt"], out var at) ? at : null)),

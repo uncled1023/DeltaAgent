@@ -16,7 +16,10 @@ public sealed class HiddenThing
 {
     public long Id { get; set; }
 
-    /// <summary><see cref="RecordKinds.Package"/>, <see cref="RecordKinds.Event"/> or <see cref="RecordKinds.Booking"/>.</summary>
+    /// <summary>
+    /// <see cref="RecordKinds.Package"/>, <see cref="RecordKinds.Event"/>, <see cref="RecordKinds.Booking"/>, <see cref="RecordKinds.Loop"/>,
+    /// <see cref="RecordKinds.Note"/> or <see cref="RecordKinds.Shopping"/>.
+    /// </summary>
     public string Kind { get; set; } = "";
 
     /// <summary>Its own id there when it was hidden.</summary>
@@ -65,8 +68,15 @@ public sealed class HiddenThing
     /// The same plan, told by the calendar or an email: the same title, on any day (it was moved, or it repeats), or about the
     /// same time with a word of its own in common.
     /// </summary>
-    public bool Is(string title, DateTimeOffset? start) => Kind != RecordKinds.Package && (Watchtower.Norm(title) == Watchtower.Norm(Title)
+    public bool Is(string title, DateTimeOffset? start) => Kind is RecordKinds.Event or RecordKinds.Booking && (Watchtower.Norm(title) == Watchtower.Norm(Title)
         || start is { } a && Start is { } b && (a - b).Duration() <= TimeSpan.FromHours(4) && Itineraries.Words(title).Overlaps(Itineraries.Words(Title)));
+
+    /// <summary>The same to-do: itself, or one <paramref name="found"/> again that says the same. What someone adds in the same words is their own.</summary>
+    public bool Is(long loop, string what, bool found) => Is(RecordKinds.Loop, loop)
+        || Kind == RecordKinds.Loop && found && Watchtower.Norm(what) == Watchtower.Norm(Title);
+
+    /// <summary>The very one, by its number: a to-do, a note or something to buy keeps it.</summary>
+    public bool Is(string kind, long id) => Kind == kind && Local == id.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>
@@ -101,6 +111,9 @@ public sealed class HiddenSet
     private readonly HashSet<string> _mail;
     private readonly HashSet<long> _packages = [];
     private readonly HashSet<long> _bookings = [];
+    private readonly HashSet<long> _loops = [];
+    private readonly HashSet<long> _notes = [];
+    private readonly HashSet<long> _shopping = [];
 
     private HiddenSet(List<HiddenThing> things, HashSet<string> mail) => (_things, _mail) = (things, mail);
 
@@ -136,12 +149,37 @@ public sealed class HiddenSet
                 set._mail.Add(b.MessageId);
             }
         }
+        // These by number, deleted ones too: the change log still names them.
+        foreach (var (kind, ids) in new[] { (RecordKinds.Loop, set._loops), (RecordKinds.Note, set._notes), (RecordKinds.Shopping, set._shopping) })
+        {
+            ids.UnionWith(things.Where(h => h.Kind == kind).Select(h => long.TryParse(h.Local, CultureInfo.InvariantCulture, out var id) ? id : 0));
+        }
+        // A to-do found in an email or a note about one of them would tell of it just as well.
+        foreach (var l in db.Loops.AsNoTracking().Select(l => new { l.Id, l.What, l.SourceRef, l.Source }).AsEnumerable()
+            .Where(l => l.SourceRef is { } from && (set._mail.Contains(from) || Captures.IdOf(from) is { } note && set._notes.Contains(note))
+                || things.Any(h => h.Is(l.Id, l.What, l.Source != LoopSource.Manual))))
+        {
+            set._loops.Add(l.Id);
+        }
         return set;
     }
 
     public bool Hides(Package p) => _packages.Contains(p.Id) || _things.Any(h => h.Is(p));
 
     public bool Hides(Booking b) => _bookings.Contains(b.Id) || _things.Any(h => h.Is(b.Title, b.StartsAt));
+
+    /// <summary>Whether they may see a to-do.</summary>
+    public bool Sees(long loop) => !_loops.Contains(loop);
+
+    /// <summary>The notes they may not see, by number.</summary>
+    public IReadOnlyCollection<long> Notes => _notes;
+
+    /// <summary>What's on the shopping list, or was, that they may not see, by number.</summary>
+    public IReadOnlyCollection<long> Shopping => _shopping;
+
+    /// <summary>What's hidden, by what the change log calls it and its number there.</summary>
+    public IEnumerable<(string Kind, List<string> Ids)> Logged() => new[] { ("package", _packages), ("booking", _bookings), ("loop", _loops), ("capture", _notes), ("shopping", _shopping) }
+        .Where(k => k.Item2.Count > 0).Select(k => (k.Item1, k.Item2.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToList()));
 
     public bool HidesPlan(string title, DateTimeOffset? start) => _things.Any(h => h.Is(title, start));
 
@@ -188,12 +226,27 @@ public sealed class HiddenSet
                 return long.TryParse(record.Id.Local, out var b) && _bookings.Contains(b) || HidesPlan(Text("title"), At("startsAt"));
             case RecordKinds.Event or RecordKinds.Shared:
                 return HidesPlan(Text("title"), At("startUtc"));
+            case RecordKinds.Loop:
+                return long.TryParse(record.Id.Local, out var l) && _loops.Contains(l);
+            case RecordKinds.Note:
+                return long.TryParse(record.Id.Local, out var note) && _notes.Contains(note);
+            // What the house usually does: something bought is by its number, the rest by what it says.
+            case RecordKinds.Activity:
+                return Text("ref").Split(':') is ["shopping", var bought, ..] && long.TryParse(bought, out var item) ? _shopping.Contains(item)
+                    : Tells(Text("entity")) || _mail.Any(m => Text("ref").Contains(m, StringComparison.Ordinal));
             case RecordKinds.Message or RecordKinds.Notice:
                 return _mail.Contains(Text("messageId")) || _mail.Contains(record.Id.Local);
             case RecordKinds.Insight:
                 return HidesFinding((string?)record.Structure["key"] ?? "", Text("title"), Text("detail"))
-                    || ((string?)record.Structure["about"] ?? "").Split(',').Any(part => ItemId.TryParse(part, out var id) && id.Kind == RecordKinds.Insight
-                        && long.TryParse(id.Local, out var n) && finding(n) is { } i && HidesFinding(i.Key, i.Title, i.Detail));
+                    || ((string?)record.Structure["about"] ?? "").Split(',').Any(part => ItemId.TryParse(part, out var id) && long.TryParse(id.Local, out var n) && id.Kind switch
+                    {
+                        RecordKinds.Insight => finding(n) is { } i && HidesFinding(i.Key, i.Title, i.Detail),
+                        RecordKinds.Loop => _loops.Contains(n),
+                        RecordKinds.Package => _packages.Contains(n),
+                        RecordKinds.Booking => _bookings.Contains(n),
+                        RecordKinds.Note => _notes.Contains(n),
+                        _ => false,
+                    });
             default:
                 return false;
         }
@@ -206,11 +259,14 @@ public sealed class HiddenSet
 /// <param name="Show">Show it to them again.</param>
 public sealed record HideRequest(string Kind, string Id, string? Title = null, string? Start = null, IReadOnlyList<string>? From = null, string? Until = null, bool Show = false);
 
-/// <summary>The workspace's part of hiding something it reads itself: it stays there, and those it's hidden from aren't given it.</summary>
+/// <summary>Who shouldn't see something that's put in a shared workspace, by id, and until which day (YYYY-MM-DD).</summary>
+public sealed record HiddenFrom(IReadOnlyList<string>? From, string? Until = null);
+
+/// <summary>The workspace's part of hiding something that stays there: those it's hidden from aren't given it.</summary>
 public static class Hiding
 {
     /// <summary>The pages, one for each area: who may change what's in it may hide something in it.</summary>
-    public const string PackagesPage = "/api/hidden/packages", PlansPage = "/api/hidden/plans";
+    public const string PackagesPage = "/api/hidden/packages", PlansPage = "/api/hidden/plans", ListsPage = "/api/hidden/lists";
 
     /// <summary>What's hidden today; what was hidden until a day that's come is shown again.</summary>
     public static List<HiddenThing> Now(EngineDb db)
@@ -218,6 +274,36 @@ public static class Hiding
         var today = Days.Today;
         return [.. db.Hidden.AsNoTracking().Where(h => h.Until == null || h.Until > today)];
     }
+
+    /// <summary>
+    /// Hides something from some of them as it's put here by whoever the workspace is answering, in the same transaction: they're
+    /// never given it. Put here again, it's as it's asked now.
+    /// </summary>
+    public static void Place(EngineDb db, string kind, long id, string title, HiddenFrom? hide)
+    {
+        var (by, local) = (Viewer.Current ?? "", id.ToString(CultureInfo.InvariantCulture));
+        db.Hidden.RemoveRange(db.Hidden.Where(h => h.Kind == kind && h.Local == local && h.By == by));
+        if (hide?.From?.Where(p => p != by).Distinct().ToList() is { Count: > 0 } from && Days.Parse(hide.Until) is var until && !(until <= Days.Today))
+        {
+            db.Hidden.Add(new HiddenThing { Kind = kind, Local = local, By = by, From = from, Until = until, Title = title, Created = DateTimeOffset.Now });
+        }
+        db.SaveChanges();
+    }
+
+    /// <summary>It isn't here any more: neither is what was hidden of it.</summary>
+    public static void Forget(EngineDb db, string kind, long id)
+    {
+        var local = id.ToString(CultureInfo.InvariantCulture);
+        db.Hidden.Where(h => h.Kind == kind && h.Local == local).ExecuteDelete();
+    }
+
+    /// <summary>From whom something is hidden, as <see cref="Mark"/> says it: what whoever asks hid first. Null: from nobody.</summary>
+    public static JsonObject? MarkOf(EngineDb db, string kind, long id) =>
+        Now(db).Where(h => h.Is(kind, id)).OrderByDescending(h => h.By == (Viewer.Current ?? "")).FirstOrDefault() is { } h ? Mark(h) : null;
+
+    /// <summary>The same for all of a kind, by number.</summary>
+    public static Dictionary<long, JsonObject> Marks(EngineDb db, string kind) => Now(db).Where(h => h.Kind == kind)
+        .OrderByDescending(h => h.By == (Viewer.Current ?? "")).DistinctBy(h => h.Local).ToDictionary(h => long.Parse(h.Local, CultureInfo.InvariantCulture), Mark);
 
     /// <summary>For those who do see it: who doesn't, as a record says it.</summary>
     public static JsonObject Mark(HiddenThing h) => new()
@@ -227,28 +313,32 @@ public static class Hiding
 
     public static void Map(RouteGroupBuilder api)
     {
-        foreach (var (page, kinds) in new[] { (PackagesPage, new[] { RecordKinds.Package }), (PlansPage, new[] { RecordKinds.Event, RecordKinds.Booking }) })
+        foreach (var (page, kinds) in new[] { (PackagesPage, new[] { RecordKinds.Package, RecordKinds.Shopping }), (PlansPage, new[] { RecordKinds.Event, RecordKinds.Booking }), (ListsPage, new[] { RecordKinds.Loop, RecordKinds.Note }) })
         {
-            api.MapPost(page["/api".Length..], (HideRequest request, DeltaOptions options, Packages packages, Itineraries itineraries, IServiceProvider services) =>
+            api.MapPost(page["/api".Length..], (HideRequest request, DeltaOptions options, Packages packages, Itineraries itineraries, Loops loops, Captures captures, Shopping shopping, IServiceProvider services) =>
             {
                 if (!kinds.Contains(request.Kind))
                 {
                     return Results.BadRequest(new { error = "That can't be hidden here." });
                 }
-                var problem = Hide(request, options, packages, itineraries, services.GetService<Delta.Workspaces.Spoke.WorkspaceInstance>()?.Config.Members.Select(m => m.Id).ToList());
+                var problem = Hide(request, options, packages, itineraries, loops, captures, shopping, services.GetService<Delta.Workspaces.Spoke.WorkspaceInstance>()?.Config.Members.Select(m => m.Id).ToList());
                 if (problem is not null)
                 {
                     return Results.BadRequest(new { error = problem });
                 }
+                services.GetService<HouseDoers>()?.Settle();  // nothing waits for the part of someone who can't see it
                 services.GetService<Publisher>()?.Poke();
                 return Results.Ok(new { ok = true });
             });
         }
     }
 
-    private static string? Hide(HideRequest r, DeltaOptions options, Packages packages, Itineraries itineraries, IReadOnlyList<string>? members)
+    private static string? Hide(HideRequest r, DeltaOptions options, Packages packages, Itineraries itineraries, Loops loops, Captures captures, Shopping shopping, IReadOnlyList<string>? members)
     {
         var by = Viewer.Current ?? "";
+        string? addedBy = null;
+        var found = false;
+        using var db = EngineDb.Open(options);
         var thing = new HiddenThing { Kind = r.Kind, Local = r.Id, By = by, Created = DateTimeOffset.Now, Title = r.Title?.Trim() ?? "" };
         switch (r.Kind)
         {
@@ -259,15 +349,31 @@ public static class Hiding
             case RecordKinds.Booking when long.TryParse(r.Id, out var id) && itineraries.Get(id) is { } b:
                 (thing.Title, thing.Start) = (b.Title, b.StartsAt?.ToUniversalTime());
                 break;
+            case RecordKinds.Loop when long.TryParse(r.Id, out var id) && loops.Source(id) is { } l:
+                (thing.Title, found) = (l.Loop.What, l.Loop.Source != LoopSource.Manual);
+                addedBy = db.Loops.Where(x => x.Id == id).Select(x => x.AddedBy).FirstOrDefault();
+                break;
+            case RecordKinds.Note when long.TryParse(r.Id, out var id) && captures.Get(id) is { } note:
+                (thing.Title, addedBy) = (note.Title, captures.AddedBy(id));
+                break;
+            case RecordKinds.Shopping when long.TryParse(r.Id, out var id) && shopping.Get(id) is { Status: ShoppingStatus.Open } item:
+                thing.Title = item.Name;
+                addedBy = db.ShoppingItems.Where(x => x.Id == id).Select(x => x.AddedBy).FirstOrDefault();
+                break;
             case RecordKinds.Event when thing.Title.Length > 0 && r.Id.EndsWith("-" + Watchtower.Norm(thing.Title), StringComparison.Ordinal):
                 thing.Start = DateTimeOffset.TryParse(r.Start, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at.ToUniversalTime() : null;
                 break;
             default:
                 return "It isn't there any more.";
         }
-        using var db = EngineDb.Open(options);
-        var same = db.Hidden.ToList().Where(h => r.Kind == RecordKinds.Package
-            ? h.Is(long.Parse(r.Id, CultureInfo.InvariantCulture), thing.Tracking, thing.Store, thing.OrderRef, thing.Items) : h.Is(thing.Title, thing.Start)).ToList();
+        var number = long.TryParse(r.Id, CultureInfo.InvariantCulture, out var n) ? n : 0;
+        var same = db.Hidden.ToList().Where(h => r.Kind switch
+        {
+            RecordKinds.Package => h.Is(number, thing.Tracking, thing.Store, thing.OrderRef, thing.Items),
+            RecordKinds.Loop => h.Is(number, thing.Title, found),
+            RecordKinds.Note or RecordKinds.Shopping => h.Is(r.Kind, number),
+            _ => h.Is(thing.Title, thing.Start),
+        }).ToList();
         // An event is found by its title alone: hidden from the one who asks, it isn't there, and nothing says why.
         if (same.Any(h => h.HidesFrom(by) && !(h.Until <= Days.Today)))
         {
@@ -302,6 +408,10 @@ public static class Hiding
             {
                 return "That isn't someone here.";
             }
+        }
+        if (addedBy is not null && addedBy != by && thing.HidesFrom(addedBy))
+        {
+            return "They added it themselves, so it can't be hidden from them.";
         }
         db.Hidden.RemoveRange(same.Where(h => h.By == by));  // asked again: as it's asked now
         db.Hidden.Add(thing);

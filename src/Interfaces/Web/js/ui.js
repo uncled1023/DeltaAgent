@@ -56,6 +56,9 @@ export function chosenWorkspace(house = false) {
   return places && chosen && places.list.some(p => p.name === chosen) ? chosen : usual;
 }
 
+/** The user's own workspace, where what only they see is. */
+export const ownPlace = () => places?.default ?? null;
+
 /** A path with the workspace it's for (?in=); none leaves it to Delta's default. */
 export function withIn(path, workspace) {
   if (!workspace) return path;
@@ -82,10 +85,28 @@ export const workspaceTitle = w => !w ? '' : w.length <= 4 ? w.toUpperCase() : w
 /** Who else sees what's in one part (area) of a workspace: names, as Delta last said. None when it isn't shared. */
 export const sharedWith = (workspace, area) => places?.shared?.[workspace]?.[area] ?? [];
 
-/** Where an item is, as it's said on the item: who it's shared with ("Shared with Robin"), else its workspace's name. */
-export function whereIs(workspace, area) {
-  const names = sharedWith(workspace, area);
-  return names.length ? `Shared with ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`}` : workspaceTitle(workspace);
+/** The same as { id, name }: an item hidden from some of them names those by id. None from an older Delta. */
+export const peopleOf = (workspace, area) => places?.people?.[workspace]?.[area] ?? [];
+
+/** "Robin", "Robin and Sam", "Robin, Sam and Pat". */
+export const and = names => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+
+/**
+ * Where an item is, as it's said on the item: who it's shared with ("Shared with Robin"), else its workspace's name. hidden:
+ * from whom of them it's hidden ({ by, from }; no from is everyone else), so it names only those who see it.
+ */
+export function whereIs(workspace, area, hidden = null) {
+  const out = hidden ? peopleOf(workspace, area).filter(p => hidden.from ? hidden.from.includes(p.id) : p.id !== hidden.by).map(p => p.name) : [];
+  const names = sharedWith(workspace, area).filter(n => !out.includes(n));
+  if (!names.length) return out.length ? `Hidden from ${and(out)}` : workspaceTitle(workspace);
+  return `Shared with ${and(names)}${out.length ? `, not ${and(out)}` : ''}`;
+}
+
+/** A box for each person, to pick some of them: { node, ids() }. picked: the ids already on. */
+export function peoplePicker(people, picked, onchange = null) {
+  const boxes = people.map(p => ({ id: p.id, box: h('input', { type: 'checkbox', checked: picked.includes(p.id), onchange }), name: p.name }));
+  return { node: h('div', { class: 'people-picker', attrs: { role: 'group' } }, ...boxes.map(b => h('label', { class: 'check-line' }, b.box, h('span', { text: b.name })))),
+    ids: () => boxes.filter(b => b.box.checked).map(b => b.id) };
 }
 
 /** Who may do a shared workspace's to-dos ({ id, name, me }), the user among them; none when it isn't shared, or only to look at. */

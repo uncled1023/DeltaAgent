@@ -100,6 +100,7 @@ public sealed partial class TripPlanner(DeltaOptions options, Itineraries itiner
                     ["bookingId"] = stop.Booking.Id == 0 ? null : stop.Booking.Id,
                     ["bookingKey"] = stop.Booking.Key,
                     ["workspace"] = Workspace(stop.Booking),
+                    ["hidden"] = stop.Booking.Hidden?.DeepClone(),
                     ["sealed"] = stop.Booking.Source == BookingSource.Workspace,
                     ["kind"] = stop.Booking.Kind.Name(),
                     ["title"] = stop.Label,
@@ -572,6 +573,7 @@ public sealed partial class TripPlanner(DeltaOptions options, Itineraries itiner
         ["id"] = b.Id == 0 ? null : b.Id,
         ["key"] = b.Key,
         ["workspace"] = Workspace(b),
+        ["hidden"] = b.Hidden?.DeepClone(),
         ["sealed"] = b.Source == BookingSource.Workspace,
         ["card"] = b.Card,  // a Sealed workspace's: the device opens it for the title
         ["kind"] = b.Kind.Name(),

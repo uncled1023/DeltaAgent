@@ -31,6 +31,9 @@ public sealed record Booking(long Id, BookingKind Kind, BookingStatus Status, st
     /// <summary>Another workspace's booking (from Delta's picture): its global id. Null for this engine's own.</summary>
     public string? Gid { get; init; }
 
+    /// <summary>Another workspace's: from whom it's hidden there (<see cref="Hiding.Mark"/>).</summary>
+    public System.Text.Json.Nodes.JsonObject? Hidden { get; init; }
+
     /// <summary>A Sealed workspace's: its sealed card's ref, which the user's devices open to show what it is (stage E).</summary>
     public string? Card { get; init; }
 

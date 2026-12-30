@@ -964,6 +964,15 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.Property<string>("To")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateOnly?>("Until")
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("Without")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("WithoutUntil")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Key");
 
                     b.HasIndex("From");

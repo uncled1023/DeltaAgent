@@ -428,6 +428,14 @@ public sealed partial class DeltaTools
             return $"Failed: {ran.Problem}";
         }
         Took(ran);
+        // What's hidden from the others at home is on the user's own list, not the house's.
+        if (name is "gotShopping" or "removeShopping" && _options.HasHouse && workspace == _options.House && Str(input, WorkspaceInput) is not { Length: > 0 }
+            && text.Contains(NotOnTheList, StringComparison.Ordinal) && able.Contains(_options.DefaultWorkspace)
+            && await CallToolAsync(_options.DefaultWorkspace, ToolCall(name, input), ct) is { Output: { } mine } theirs && !mine.StartsWith("Failed", StringComparison.Ordinal))
+        {
+            Took(theirs);
+            text = $"On the shared list: {(text.StartsWith("Failed: ", StringComparison.Ordinal) ? text["Failed: ".Length..] : text)} On the list only {_options.You.Name} sees: {mine}";
+        }
         if (record && !text.StartsWith("Failed", StringComparison.Ordinal))
         {
             RecordAction(name, input);

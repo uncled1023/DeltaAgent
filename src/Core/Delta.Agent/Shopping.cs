@@ -12,6 +12,9 @@ public sealed record ShoppingItem(long Id, string Name, string Key, string Quant
 {
     /// <summary>"Ground beef (2 lbs)".</summary>
     public string Text => ShoppingText.Display(Name, Quantity);
+
+    /// <summary>From whom it's hidden at home, for those who do see it (<see cref="Hiding.Mark"/>).</summary>
+    public JsonObject? Hidden { get; init; }
 }
 
 /// <summary>Something bought often enough that it's about due again ("milk, about every 9 days").</summary>
@@ -56,9 +59,9 @@ public sealed class Shopping(DeltaOptions options, Activity activity, ILogger<Sh
     }
 
     /// <summary>Stores items have been pinned to before, most used first (for the store picker).</summary>
-    public List<string> Stores() => Read(db => db.ShoppingItems.Where(i => i.Store != "").GroupBy(i => i.Store.ToLower())
+    public List<string> Stores() => Read(db => HiddenSet.Of(options).Shopping is var hidden ? db.ShoppingItems.Where(i => i.Store != "" && !hidden.Contains(i.Id)).GroupBy(i => i.Store.ToLower())
         .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(i => i.Added)).Take(20)
-        .Select(g => g.OrderByDescending(i => i.Id).Select(i => i.Store).First()).ToList(), []);
+        .Select(g => g.OrderByDescending(i => i.Id).Select(i => i.Store).First()).ToList() : [], []);
 
     /// <summary>The open item the user means by what they said ("the cheese" → "Cheese and crackers"), if exactly one fits.</summary>
     public ShoppingItem? Find(string said)
@@ -92,7 +95,7 @@ public sealed class Shopping(DeltaOptions options, Activity activity, ILogger<Sh
         {
             return (already.ToItem(), true);
         }
-        if (db.ShoppingItems.Where(i => i.Status == ShoppingStatus.Open && i.Key == key).OrderBy(i => i.Id).FirstOrDefault() is { } existing)
+        if (Same(db, key) is { } existing)
         {
             Update(existing, null, parsed.Length > 0 ? parsed : null, note, store);
             db.SaveChanges();
@@ -101,7 +104,7 @@ public sealed class Shopping(DeltaOptions options, Activity activity, ILogger<Sh
         var row = db.ShoppingItems.Add(new StoredShoppingItem
         {
             Name = name, Key = key, Quantity = parsed, Note = note ?? "", Store = store ?? "", Added = when, Source = source,
-            Status = ShoppingStatus.Open, Ref = reference,
+            Status = ShoppingStatus.Open, Ref = reference, AddedBy = source == ShoppingSource.HomeAssistant ? null : Viewer.Current,
         }).Entity;
         db.SaveChanges();
         var id = row.Id;
@@ -113,7 +116,7 @@ public sealed class Shopping(DeltaOptions options, Activity activity, ILogger<Sh
     public bool Edit(long id, string? name, string? quantity, string? note, string? store)
     {
         using var db = Db();
-        if (db.ShoppingItems.Find(id) is not { } item)
+        if (HiddenSet.Of(options).Shopping.Contains(id) || db.ShoppingItems.Find(id) is not { } item)
         {
             return false;
         }
@@ -126,7 +129,7 @@ public sealed class Shopping(DeltaOptions options, Activity activity, ILogger<Sh
     public bool SetStatus(long id, ShoppingStatus status, DateTimeOffset? at = null)
     {
         using var db = Db();
-        if (db.ShoppingItems.Find(id) is not { } item)
+        if (HiddenSet.Of(options).Shopping.Contains(id) || db.ShoppingItems.Find(id) is not { } item)
         {
             return false;
         }
@@ -135,7 +138,7 @@ public sealed class Shopping(DeltaOptions options, Activity activity, ILogger<Sh
             return true;
         }
         var when = at ?? DateTimeOffset.Now;
-        if (status == ShoppingStatus.Open && db.ShoppingItems.Any(i => i.Status == ShoppingStatus.Open && i.Key == item.Key && i.Id != id))
+        if (status == ShoppingStatus.Open && Same(db, item.Key, id) is not null)
         {
             return true;  // it's back on the list already (added again since)
         }
@@ -164,6 +167,42 @@ public sealed class Shopping(DeltaOptions options, Activity activity, ILogger<Sh
         var dismissal = db.ShoppingDismissals.Find(normal) ?? db.ShoppingDismissals.Add(new ShoppingDismissal { Key = normal }).Entity;
         dismissal.Until = now.AddDays(Math.Max(7, days));
         db.SaveChanges();
+    }
+
+    // ---- between workspaces (Handover) ---------------------------------------------------
+
+    /// <summary>
+    /// Takes in an item from another workspace. The same key again changes the one already here; one that's on the list by that
+    /// name already gets what it lacks. It isn't a habit of anyone's: nothing goes in the activity log.
+    /// </summary>
+    /// <param name="hide">Who shouldn't see it here: it's an item of its own then, and they're never given it.</param>
+    public long TakeIn(string key, HandedItem item, HiddenFrom? hide = null)
+    {
+        var (reference, name) = ($"share:{key}", Cap(item.Name.Trim()));
+        var normal = TodoMatch.Normalize(name);
+        using var db = Db();
+        using var tx = db.Database.BeginTransaction();
+        if (db.ShoppingItems.FirstOrDefault(i => i.Ref == reference) is { } sent)
+        {
+            Update(sent, name, item.Quantity ?? "", item.Note ?? "", item.Store ?? "");
+        }
+        else if ((sent = hide?.From is { Count: > 0 } ? null : Same(db, normal)) is not null)
+        {
+            Update(sent, null, sent.Quantity.Length > 0 ? null : item.Quantity, sent.Note.Length > 0 ? null : item.Note, sent.Store.Length > 0 ? null : item.Store);
+            sent.Ref ??= reference;
+        }
+        else
+        {
+            sent = db.ShoppingItems.Add(new StoredShoppingItem
+            {
+                Name = name, Key = normal, Quantity = item.Quantity?.Trim() ?? "", Note = item.Note?.Trim() ?? "", Store = item.Store?.Trim() ?? "",
+                Added = item.Added, Source = ShoppingSource.Web, Status = ShoppingStatus.Open, Ref = reference, AddedBy = Viewer.Current,
+            }).Entity;
+        }
+        db.SaveChanges();
+        Hiding.Place(db, Picture.RecordKinds.Shopping, sent.Id, sent.Name, hide);
+        tx.Commit();
+        return sent.Id;
     }
 
     // ---- buy again ---------------------------------------------------------------------
@@ -250,6 +289,16 @@ public sealed class Shopping(DeltaOptions options, Activity activity, ILogger<Sh
 
     // ---- helpers ------------------------------------------------------------------------------
 
+    /// <summary>
+    /// The open item by that name everyone sees, which another by it is added to. One that's hidden from anyone at home stays
+    /// apart: they'd be told it's there, or not see what was added.
+    /// </summary>
+    private static StoredShoppingItem? Same(EngineDb db, string key, long but = 0)
+    {
+        var hidden = Hiding.Marks(db, Picture.RecordKinds.Shopping).Keys.ToList();
+        return db.ShoppingItems.Where(i => i.Status == ShoppingStatus.Open && i.Key == key && i.Id != but && !hidden.Contains(i.Id)).OrderBy(i => i.Id).FirstOrDefault();
+    }
+
     /// <summary>Changes what's given (null leaves it; "" clears quantity, note or store).</summary>
     private static void Update(StoredShoppingItem item, string? name, string? quantity, string? note, string? store)
     {
@@ -265,5 +314,9 @@ public sealed class Shopping(DeltaOptions options, Activity activity, ILogger<Sh
     private static string Cap(string s) => s.Length > 0 ? char.ToUpperInvariant(s[0]) + s[1..] : s;
 
     private List<ShoppingItem> Query(Func<IQueryable<StoredShoppingItem>, IQueryable<StoredShoppingItem>> which) =>
-        Read(db => which(db.ShoppingItems.AsNoTracking()).AsEnumerable().Select(i => i.ToItem()).ToList(), []);
+        Read(db =>
+        {
+            var (hidden, marks) = (HiddenSet.Of(options).Shopping, Hiding.Marks(db, Picture.RecordKinds.Shopping));
+            return which(db.ShoppingItems.AsNoTracking().Where(i => !hidden.Contains(i.Id))).AsEnumerable().Select(i => i.ToItem() with { Hidden = marks.GetValueOrDefault(i.Id) }).ToList();
+        }, []);
 }

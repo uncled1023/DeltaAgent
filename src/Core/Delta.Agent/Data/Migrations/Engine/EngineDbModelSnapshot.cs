@@ -1953,6 +1953,9 @@ namespace Delta.Agent.Data.Migrations.Engine
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("AddedBy")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("At")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -2455,6 +2458,9 @@ namespace Delta.Agent.Data.Migrations.Engine
 
                     b.Property<string>("Account")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AddedBy")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Address")
@@ -3210,6 +3216,9 @@ namespace Delta.Agent.Data.Migrations.Engine
 
                     b.Property<string>("Added")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AddedBy")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("DoneAt")

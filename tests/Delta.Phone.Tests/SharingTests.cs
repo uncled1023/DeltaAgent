@@ -18,6 +18,14 @@ public class SharingTests
         Assert.Equal("Household", Workspaces.Of(In("household"), null));
         Assert.Null(Workspaces.Of(In("personal"), "lists"));
         Assert.Null(Workspaces.SharedWith(null, "shopping"));
+        // Hidden from some of them: only those who see it are named. By id, "" for whoever runs it.
+        Workspaces.TakePeople(JsonNode.Parse("""{ "household": { "home": [{ "id": "", "name": "Robin" }, { "id": "pat", "name": "Pat" }, { "id": "sam", "name": "Sam" }] } }"""));
+        static JsonObject Hidden(string mark) => new() { ["workspace"] = "household", ["hidden"] = JsonNode.Parse(mark) };
+        Assert.Equal("Shared with Robin and Pat, not Sam", Workspaces.Of(Hidden("""{ "by": "kim", "from": ["sam"] }"""), "home"));
+        Assert.Equal("Shared with Pat, not Robin and Sam", Workspaces.Of(Hidden("""{ "by": "kim", "from": ["", "sam"] }"""), "home"));
+        Assert.Equal("Shared with Pat, not Robin and Sam", Workspaces.Of(Hidden("""{ "by": "pat", "from": null }"""), "home"));
+        Assert.Equal("Hidden from Robin, Pat and Sam", Workspaces.Of(Hidden("""{ "by": "kim", "from": null }"""), "home"));
+        Workspaces.TakePeople(null);
         // No longer shared, or a Delta that doesn't say.
         Workspaces.TakeSharing(null);
         Assert.Equal("Household", Workspaces.Of(In("household"), "lists"));
@@ -31,6 +39,7 @@ public class SharingTests
         Assert.Equal([new("Either of you", "either", null), new("You", "one", "robin"), new("Jordan", "one", ""), new("Both of you", "both", null)],
             Workspaces.DoingChoices("household"));
         Assert.Empty(Workspaces.DoingChoices("personal"));
+        Assert.Empty(Workspaces.DoingChoices("household", [""]));  // who doesn't see it can't do it
         // Only the user's own can be shared, and only with someone there.
         Assert.True(Workspaces.CanShare("personal:loop:4"));
         Assert.False(Workspaces.CanShare("household:loop:4"));

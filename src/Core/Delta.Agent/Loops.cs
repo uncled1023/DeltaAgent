@@ -186,7 +186,7 @@ public interface IOtherLoops
 /// <summary>A loop as an engine keeps it (<see cref="Loops"/>).</summary>
 [EntityTypeConfiguration(typeof(StoredLoopConfiguration))]
 [Syncs(SyncEntity.Loop, nameof(Status), nameof(Due), nameof(Deadline), nameof(SnoozedUntil), nameof(What), nameof(Person))]
-[Logged("loop", "Open item", nameof(What), Quiet = [nameof(SourceRef), nameof(ThreadId), nameof(SubjectNorm), nameof(Context), nameof(SentUid), nameof(SentValidity), nameof(Labeled), nameof(Quote), nameof(QuoteChecked), nameof(QuoteVersion), nameof(Reviewed), nameof(ResolvedAt), nameof(Edited), nameof(DatesSet), nameof(ShareKey)],
+[Logged("loop", "Open item", nameof(What), Quiet = [nameof(SourceRef), nameof(ThreadId), nameof(SubjectNorm), nameof(Context), nameof(SentUid), nameof(SentValidity), nameof(Labeled), nameof(Quote), nameof(QuoteChecked), nameof(QuoteVersion), nameof(Reviewed), nameof(ResolvedAt), nameof(Edited), nameof(DatesSet), nameof(ShareKey), nameof(AddedBy)],
     NotRestored = "The item comes back, but not what Delta worked out to check it.")]
 public sealed class StoredLoop
 {
@@ -279,6 +279,9 @@ public sealed class StoredLoop
 
     /// <summary>What it's known by to the Delta that brought it here from another workspace (<see cref="Handover"/>); null: it wasn't.</summary>
     public string? ShareKey { get; set; }
+
+    /// <summary>Who added it by hand (<see cref="Viewer"/>): a member's id, "" for whoever runs the workspace; null: not known, or nobody did.</summary>
+    public string? AddedBy { get; set; }
 }
 
 internal sealed class StoredLoopConfiguration : IEntityTypeConfiguration<StoredLoop>
@@ -371,7 +374,9 @@ public sealed class Loops
         using var db = Db();
         // The same meeting notes often arrive in both accounts (or twice): skip a near-identical item for the same person from
         // the same day. One you deleted still counts against a source (it isn't made again) but not against adding it yourself.
-        if (SameDay(db, direction, person, what, since).Any(l => source != LoopSource.Manual || l.Status != LoopStatus.Deleted)
+        // One that's hidden from whoever adds this isn't there for them: theirs is another.
+        var hidden = Hidden();
+        if (SameDay(db, direction, person, what, since).Where(l => hidden.Sees(l.Id)).Any(l => source != LoopSource.Manual || l.Status != LoopStatus.Deleted)
             || (sourceRef is not null && db.Loops.Any(l => l.Source == source && l.SourceRef == sourceRef && l.Direction == direction && l.What == what)))
         {
             return null;
@@ -380,6 +385,7 @@ public sealed class Loops
         {
             Direction = direction, Source = source, Account = account, Person = person, Address = address, What = what, Due = due, Deadline = deadline,
             Created = since, SourceRef = sourceRef, ThreadId = threadId ?? "", SubjectNorm = subjectNorm ?? "", Context = context ?? "", Status = status,
+            AddedBy = source == LoopSource.Manual ? Viewer.Current : null,
             ResolvedAt = status == LoopStatus.Open ? null : since, SentUid = sent?.Uid, SentValidity = sent?.Validity,
         };
         db.Loops.Add(loop);
@@ -414,8 +420,9 @@ public sealed class Loops
     public long? Like(LoopDirection direction, string person, string what) => Read(db =>
     {
         var lower = person.ToLower(CultureInfo.InvariantCulture);
+        var hidden = Hidden();
         return db.Loops.Where(l => l.Direction == direction && l.Person.ToLower() == lower).OrderByDescending(l => l.Id)
-            .Select(l => new { l.Id, l.What }).AsEnumerable().FirstOrDefault(l => Start(l.What) == Start(what))?.Id;
+            .Select(l => new { l.Id, l.What }).AsEnumerable().FirstOrDefault(l => Start(l.What) == Start(what) && hidden.Sees(l.Id))?.Id;
     }, null);
 
     /// <summary>A loop was added (from any source).</summary>
@@ -698,11 +705,12 @@ public sealed class Loops
     }
 
     /// <summary>Those that waited only for someone who's gone, or may no longer change them, are done.</summary>
-    public int SettleParts(IReadOnlyCollection<string> doers)
+    /// <param name="doers">Who may do one, by its number.</param>
+    public int SettleParts(Func<long, IReadOnlyCollection<string>> doers)
     {
         using var db = Db();
         var done = db.Loops.Where(l => l.Status == LoopStatus.Open && l.Doing == LoopDoing.Both).ToList()
-            .Where(l => l.Did.Count > 0 && doers.All(l.Did.Contains)).ToList();
+            .Where(l => l.Did.Count > 0 && doers(l.Id).All(l.Did.Contains)).ToList();
         foreach (var l in done)
         {
             (l.Status, l.ResolvedAt, l.ClosedBy) = (LoopStatus.Done, DateTimeOffset.Now, LoopCloser.User);
@@ -798,8 +806,11 @@ public sealed class Loops
         var like = $"%{match}%";
         return db.Loops.Where(l => l.Status == LoopStatus.Open && (direction == null || l.Direction == direction)
                 && (EF.Functions.Like(l.Person, like) || EF.Functions.Like(l.What, like) || EF.Functions.Like(l.Context, like)))
-            .Select(l => l.Id).ToList();
+            .Select(l => l.Id).ToList().Where(Hidden().Sees).ToList();
     }, []);
+
+    /// <summary>What's hidden from whoever the workspace is answering now; nothing while it's at work itself.</summary>
+    private HiddenSet Hidden() => HiddenSet.Of(_options);
 
     /// <summary>
     /// The emails (account, message id) the user settled through their loops: they have "you owe" loops and none is still
@@ -856,7 +867,8 @@ public sealed class Loops
         var now = WallTime.Of(DateTime.Now);  // a snoozed day comes back at its start, a time at that time
         var loops = query.OrderBy(l => l.Created).ToList().Where(l => includeClosed || l.SnoozedUntil is not { } u || u.CompareTo(now) <= 0).ToList();
         var threads = Threads(db, loops);
-        return loops.Select(l => AsLoop(l, threads)).ToList();
+        var hidden = Hidden();
+        return loops.Where(l => hidden.Sees(l.Id)).Select(l => AsLoop(l, threads)).ToList();
     }, []);
 
     /// <summary>The email thread of each of these loops that has none of its own, from its email (by message id).</summary>
@@ -874,14 +886,14 @@ public sealed class Loops
             l.Quote, l.SnoozedUntil, l.Deadline) { Doing = l.Doing, Doer = l.Doer, Did = l.Did };
 
     /// <summary>Every loop one source item made (deleted ones aside), oldest first: a capture's to-dos (<see cref="Captures"/>).</summary>
-    public List<Loop> FromSource(string sourceRef) => Read(db =>
+    public List<Loop> FromSource(string sourceRef) => Read(db => Hidden() is var hidden ?
         db.Loops.AsNoTracking().Where(l => l.SourceRef == sourceRef && l.Status != LoopStatus.Deleted).OrderBy(l => l.Id).AsEnumerable()
-            .Select(l => AsLoop(l)).ToList(), []);
+            .Where(l => hidden.Sees(l.Id)).Select(l => AsLoop(l)).ToList() : [], []);
 
     /// <summary>One loop with what's needed to find its source again.</summary>
     public LoopSourceInfo? Source(long id) => Read(db =>
     {
-        if (db.Loops.AsNoTracking().FirstOrDefault(l => l.Id == id) is not { } loop)
+        if (db.Loops.AsNoTracking().FirstOrDefault(l => l.Id == id) is not { } loop || !Hidden().Sees(id))
         {
             return null;
         }

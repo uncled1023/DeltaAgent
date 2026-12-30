@@ -31,7 +31,9 @@ public static class Overlay
                 Thread(thread, pending);
                 break;
             case "/api/shopping" when copy is JsonObject shopping:
-                Shopping(shopping, pending, localIdOf);
+                // The user's own list beside the house's: only what was changed on it. Both number their items by themselves.
+                Shopping(shopping, [.. pending.Where(o => Str(o.Data, "in") is { } of ? Str(shopping, "in") is not { } shown || of == shown
+                    : !path.Contains("in=", StringComparison.Ordinal))], localIdOf);
                 break;
         }
         return copy;

@@ -42,6 +42,9 @@ public sealed record CalendarEvent(string Title, DateTime Start, DateTime End, b
     /// <summary>Another workspace's: its global id.</summary>
     public string? Gid { get; init; }
 
+    /// <summary>Another workspace's: from whom it's hidden there (<see cref="Hiding.Mark"/>).</summary>
+    public System.Text.Json.Nodes.JsonObject? Hidden { get; init; }
+
     /// <summary>A Sealed workspace's: only its times are known here ("Busy (Work)").</summary>
     public bool Sealed { get; init; }
 

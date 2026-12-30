@@ -8,7 +8,9 @@ using Delta.Workspaces.Spoke;
 namespace Delta.Agent.Picture;
 
 /// <summary>A to-do or note to share, by global id, and who does it (a to-do: either, both, or one with their id).</summary>
-public sealed record ShareRequest(string Gid, string? Doing = null, string? Doer = null);
+/// <param name="Without">Who at home shouldn't see it, by id; none: everyone there does.</param>
+/// <param name="WithoutUntil">The day they see it too (YYYY-MM-DD); none: not until the user says so.</param>
+public sealed record ShareRequest(string Gid, string? Doing = null, string? Doer = null, IReadOnlyList<string>? Without = null, string? WithoutUntil = null);
 
 /// <param name="Now">Where it is now, by global id; null while it's on its way, or when it couldn't be done.</param>
 /// <param name="Error">Why not, for the user.</param>
@@ -70,28 +72,47 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
 
     public async Task<ShareResult> ShareAsync(ShareRequest request, CancellationToken ct)
     {
-        if (!ItemId.TryParse(request.Gid, out var id) || id.Kind is not (RecordKinds.Loop or RecordKinds.Note))
+        if (!ItemId.TryParse(request.Gid, out var id) || id.Kind is not (RecordKinds.Loop or RecordKinds.Note or RecordKinds.Shopping))
         {
-            return new ShareResult(null, "Only a to-do or a note can be shared this way.");
+            return new ShareResult(null, "Only a to-do, a note or something to buy can be shared this way.");
         }
         id = store.Now(id);
-        if (!Possible)
+        if (id.Kind == RecordKinds.Shopping ? !MayHide(id.Kind) : !Possible)
         {
-            return new ShareResult(null, "There's nobody to share it with yet: the house needs a workspace, and someone else who may change its lists.");
+            return new ShareResult(null, "There's nobody to share it with yet: the house needs a workspace, and someone else who may change " + (id.Kind == RecordKinds.Shopping ? "what's bought." : "its lists."));
         }
         if (id.Owner == options.House || store.All().Any(s => s.From == id.ToString()))
         {
             return new ShareResult(null, "It's shared already.");
         }
-        if (picture.Get(id) is not { Deleted: false } record)
+        var record = picture.Get(id);
+        if (id.Kind != RecordKinds.Shopping && record is not { Deleted: false })
         {
             return new ShareResult(null, "It isn't there any more.");
         }
-        if (record.Content is null)
+        if (record is { Content: null })
         {
             return new ShareResult(null, $"What's in {Others.Name(id.Owner)} stays there: Delta can't read it, so it can't share it.");
         }
-        var doing = id.Kind == RecordKinds.Loop ? Doing.Read(With, request.Doing ?? LoopDoing.Either.Name(), request.Doer ?? options.Person) : default;
+        var without = request.Without?.Distinct().ToList() ?? [];
+        if (without.Count > 0)
+        {
+            var others = sharing.Among(options.House, AreaOf(id.Kind));
+            if (without.Any(w => others.All(p => p.Id != w)))
+            {
+                return new ShareResult(null, "That isn't someone it would be shared with.");
+            }
+            if (others.All(p => without.Contains(p.Id)))
+            {
+                return new ShareResult(null, "Pick someone to share it with.");
+            }
+        }
+        var doers = With.Where(d => !without.Contains(d.Id)).ToList();
+        if (!doers.Shared() && request.Doer is { } doer && doer != options.Person)
+        {
+            return new ShareResult(null, "Someone who doesn't see it can't do it.");
+        }
+        var doing = id.Kind == RecordKinds.Loop && doers.Shared() ? Doing.Read(doers, request.Doing ?? LoopDoing.Either.Name(), request.Doer ?? options.Person) : default;
         if (doing.Problem is { } problem)
         {
             return new ShareResult(null, problem);
@@ -99,12 +120,14 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
         return await StartAsync(new StoredShare
         {
             Key = Guid.NewGuid().ToString("N"), From = id.ToString(), Into = options.House, Doing = doing.Is?.Doing.Name(), Doer = doing.Is?.Doer,
-            Created = DateTimeOffset.Now,
+            Created = DateTimeOffset.Now, Without = without.Count > 0 ? without : null, WithoutUntil = without.Count > 0 ? Days.Parse(request.WithoutUntil) : null,
         }, ct);
     }
 
     /// <summary>Takes back what the user shared: what moved comes back to where it was, and a mirror's copy goes.</summary>
-    public async Task<ShareResult> TakeBackAsync(string gid, CancellationToken ct)
+    /// <param name="until">The day it's shared again.</param>
+    /// <param name="without">Who doesn't see it there now, as the house says it: they don't then either.</param>
+    public async Task<ShareResult> TakeBackAsync(string gid, CancellationToken ct, DateOnly? until = null, JsonObject? without = null)
     {
         if (!ItemId.TryParse(gid, out var id) || store.ByMe(store.Now(id)) is not { } share || !ItemId.TryParse(share.From, out var from) || !ItemId.TryParse(share.To, out var to))
         {
@@ -113,8 +136,9 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
         if (share.Kind == ShareKind.Moved)
         {
             return store.All().Any(s => s.From == share.To) ? new ShareResult(null, "It's on its way back already.")
-                : await StartAsync(new StoredShare { Key = Guid.NewGuid().ToString("N"), From = share.To!, Into = from.Owner, Created = DateTimeOffset.Now }, ct);
+                : await StartAsync(Back(to, from.Owner, until, without), ct);
         }
+        var again = Back(to, from.Owner, until, without);
         // What was changed there lately comes along first.
         Follow(share, toCopies: false);
         var (status, answer, problem) = await forward.SendAsync(to.Owner, "POST", $"{Page(to)}/let-go", new JsonObject { ["key"] = share.Key }, ct);
@@ -123,8 +147,66 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
             return new ShareResult(null, problem ?? (string?)(answer as JsonObject)?["error"] ?? $"The {to.Owner} workspace wouldn't let go of it.");
         }
         store.Remove(share.Key);
+        if (until is not null)
+        {
+            (again.To, again.Done) = (share.From, true);
+            store.Save(again);
+        }
         await SeenAsync(() => picture.Get(to) is not { Deleted: false }, ct);
         return new ShareResult(share.From);
+    }
+
+    /// <summary>The house's item made only the user's, remembering who did it for when it's shared again.</summary>
+    private StoredShare Back(ItemId id, string into, DateOnly? until, JsonObject? without)
+    {
+        var loop = id.Kind == RecordKinds.Loop && picture.Get(id) is { Deleted: false, Content: not null } r ? LoopsView.Shape(r).Loop : null;
+        return new StoredShare
+        {
+            Key = Guid.NewGuid().ToString("N"), From = id.ToString(), Into = into, Created = DateTimeOffset.Now, Until = until,
+            Doing = loop?.Doing.Name(), Doer = loop?.Doer,
+            Without = (string?)without?["by"] == options.Person ? (without?["from"] as JsonArray)?.Select(p => (string?)p ?? "").ToList() : null,
+            WithoutUntil = Days.Parse((string?)without?["until"]),
+        };
+    }
+
+    /// <summary>Whether something of this kind in the house could be made only the user's: there's someone else who sees it, and the user may change it.</summary>
+    public bool MayHide(string kind) => options.HasHouse && kind is RecordKinds.Loop or RecordKinds.Note or RecordKinds.Shopping
+        && AreaOf(kind) is var area && sharing.MayChange(options.House, area) && sharing.Among(options.House, area).Count > 0;
+
+    public static string AreaOf(string kind) => kind == RecordKinds.Shopping ? Areas.Shopping : Areas.Lists;
+
+    /// <summary>
+    /// Makes something in the house only the user's: what they shared is taken back, what was made there moves to their own
+    /// workspace, and nothing of it stays. <c>Found</c>: the house found it itself (in its email), so it can't leave; it's
+    /// hidden where it is instead (<see cref="Hiding"/>).
+    /// </summary>
+    public async Task<(ShareResult Result, bool Found)> HideAsync(ItemId id, DateOnly? until, CancellationToken ct)
+    {
+        id = store.Now(id);
+        if (id.Owner != options.House || !MayHide(id.Kind))
+        {
+            return (new ShareResult(null, "Only something that's shared at home, and that you may change, can be hidden."), false);
+        }
+        if (store.All().Any(s => s.From == id.ToString() && !s.Done))
+        {
+            return (new ShareResult(null, "It's on its way already."), false);
+        }
+        var (status, whole, problem) = await forward.SendAsync(id.Owner, "GET", $"{Page(id)}/whole", null, ct);
+        if (problem is not null || status != 200 || whole is not JsonObject sent)
+        {
+            return (new ShareResult(null, problem ?? (string?)(whole as JsonObject)?["error"] ?? $"It couldn't be done (HTTP {status})."), false);
+        }
+        var without = sent["hidden"] as JsonObject;
+        if (store.ByMe(id) is not null)
+        {
+            return (await TakeBackAsync(id.ToString(), ct, until, without), false);
+        }
+        if ((bool?)sent["found"] == true)
+        {
+            return (new ShareResult(null), true);
+        }
+        return (bool?)sent["theirs"] == true ? (new ShareResult(null, "Someone else added it, so it can't be hidden from them."), false)
+            : (await StartAsync(Back(id, options.DefaultWorkspace, until, without), ct), false);
     }
 
     private async Task<ShareResult> StartAsync(StoredShare share, CancellationToken ct)
@@ -179,14 +261,17 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
     /// <summary>Whether there's anyone to share with now.</summary>
     public bool Possible => options.HasHouse && sharing.Doers().TryGetValue(options.House, out var doers) && doers.Shared() && doers.Any(d => d.Id == options.Person);
 
-    /// <summary>Who it would be shared with, by name.</summary>
+    /// <summary>Who else at home would see something of this kind.</summary>
+    public IReadOnlyList<HousePerson> Audience(string kind) => sharing.Among(options.House, AreaOf(kind));
+
+    /// <summary>Who may do what's shared, by name, the user among them.</summary>
     public IReadOnlyList<HousePerson> With => sharing.Doers().GetValueOrDefault(options.House) ?? [];
 
     // ---- moving --------------------------------------------------------------------------------------------------------------
 
     private static bool Gone(int status, JsonNode? body) => status == 404 && body is JsonObject o && (bool?)o["gone"] == true;
 
-    private static string Page(ItemId id) => $"/api/{(id.Kind == RecordKinds.Note ? "captures" : "loops")}/{id.Local}";
+    private static string Page(ItemId id) => $"/api/{(id.Kind switch { RecordKinds.Note => "captures", RecordKinds.Shopping => "shopping", _ => "loops" })}/{id.Local}";
 
     private async Task<ShareResult> MoveAsync(StoredShare share, CancellationToken ct)
     {
@@ -210,7 +295,17 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
             }
             share.Kind = from.Kind == RecordKinds.Loop && share.Into == options.House && (bool?)sent["found"] == true ? ShareKind.Mirror : ShareKind.Moved;
 
-            var made = from.Kind == RecordKinds.Note ? await CopyNoteAsync(share, from, sent, ct) : await CopyLoopAsync(share, sent, ct);
+            if (share.Kind == ShareKind.Moved && (bool?)sent["found"] == true)
+            {
+                return Stopped(share, null, new JsonObject { ["error"] = "Delta found it there, so it stays there." }, 409);
+            }
+
+            var made = from.Kind switch
+            {
+                RecordKinds.Note => await CopyNoteAsync(share, from, sent, ct),
+                RecordKinds.Shopping => await forward.SendAsync(share.Into, "POST", "/api/shopping/whole", new JsonObject { ["key"] = share.Key, ["item"] = sent["item"]?.DeepClone(), ["hide"] = Hide(share) }, ct),
+                _ => await CopyLoopAsync(share, sent, ct),
+            };
             if (made.Problem is not null || made.Status != 200 || made.Body?["id"] is not { } newId)
             {
                 return Stopped(share, made.Problem, made.Body, made.Status);
@@ -226,7 +321,10 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
                 await SeenAsync(() => picture.Get(from) is { Deleted: false } r && MirrorState.Of(r) == state, ct);
                 return await FinishedAsync(share, ct);
             }
-            var (let, answer, why) = await forward.SendAsync(from.Owner, "POST", $"{Page(from)}/let-go", new JsonObject { ["stamp"] = (string?)sent["stamp"] }, ct);
+            var (let, answer, why) = await forward.SendAsync(from.Owner, "POST", $"{Page(from)}/let-go", new JsonObject
+            {
+                ["stamp"] = (string?)sent["stamp"], ["forget"] = from.Owner == options.House,  // the others may read what the house logs
+            }, ct);
             if (let == 200 || Gone(let, answer))
             {
                 return await FinishedAsync(share, ct);
@@ -240,6 +338,9 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
         return new ShareResult(null, Moving: true);
     }
 
+    /// <summary>Who shouldn't see it in the house, said as it's made there, so it never goes to them.</summary>
+    private JsonNode? Hide(StoredShare share) => share.Into == options.House && share.Hide() is { } hide ? JsonSerializer.SerializeToNode(hide, JsonSerializerOptions.Web) : null;
+
     private Task<(int Status, JsonNode? Body, string? Problem)> CopyLoopAsync(StoredShare share, JsonObject sent, CancellationToken ct)
     {
         var item = (JsonObject)sent["item"]!.DeepClone();
@@ -248,7 +349,11 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
             item["person"] = null;  // whose email it was, or who was in the meeting, stays the user's
         }
         return forward.SendAsync(share.Into, "POST", "/api/loops/whole",
-            new JsonObject { ["key"] = share.Key, ["item"] = item, ["doing"] = share.Doing, ["doer"] = share.Doer }, ct);
+            new JsonObject
+            {
+                ["key"] = share.Key, ["item"] = item,
+                ["doing"] = share.Into == options.House ? share.Doing : null, ["doer"] = share.Into == options.House ? share.Doer : null, ["hide"] = Hide(share),
+            }, ct);
     }
 
     /// <summary>A note goes as a file of its own, in pieces, whatever its length; then what's attached to it; then it's made.</summary>
@@ -279,7 +384,7 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
             }
             file = copied.Id;
         }
-        return await forward.SendAsync(share.Into, "POST", "/api/captures/whole", new JsonObject { ["key"] = share.Key, ["note"] = note.Id, ["file"] = file }, ct);
+        return await forward.SendAsync(share.Into, "POST", "/api/captures/whole", new JsonObject { ["key"] = share.Key, ["note"] = note.Id, ["file"] = file, ["hide"] = Hide(share) }, ct);
     }
 
     private async Task<(string? Id, string? Problem)> UploadAsync(string workspace, Func<long, CancellationToken, Task<(byte[]? Part, long Length, string? Problem)>> read,
@@ -332,6 +437,18 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
         store.Save(share);
         // The lists show it as it is now, not in both places or in neither.
         var (from, to) = (ItemId.TryParse(share.From, out var f) ? f : default, ItemId.TryParse(share.To, out var t) ? t : default);
+        if (share.Into == options.House)
+        {
+            foreach (var waiting in store.Hidden().Where(h => h.Key == share.From || h.Key == share.To).Select(h => h.Value))
+            {
+                waiting.Until = null;  // it's shared again, by hand or because its day came
+                store.Save(waiting);
+            }
+        }
+        if (from.Kind == RecordKinds.Shopping)
+        {
+            return new ShareResult(share.To);  // no record of it: the list is read as it is
+        }
         await SeenAsync(() => picture.Get(to) is { Deleted: false } && (share.Kind == ShareKind.Mirror || picture.Get(from) is not { Deleted: false }), ct);
         if (share.Kind == ShareKind.Mirror)
         {
@@ -368,6 +485,52 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
                 await EndAsync(share, ct);
             }
         }
+        foreach (var (now, share) in store.Hidden().Where(h => h.Value.Until <= Days.Today))
+        {
+            if (_tries.GetValueOrDefault(share.Key) <= DateTimeOffset.UtcNow && ItemId.TryParse(now, out var id))
+            {
+                _tries[share.Key] = DateTimeOffset.UtcNow.AddMinutes(1);
+                await AgainAsync(id, share, ct);
+            }
+        }
+    }
+
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _tries = new();
+
+    /// <summary>Its day has come: it's shared again as it was, unless it's done or gone meanwhile. What can't be done now is tried again.</summary>
+    private async Task AgainAsync(ItemId id, StoredShare share, CancellationToken ct)
+    {
+        if (!hub.Online(id.Owner) || !hub.Online(options.House))
+        {
+            return;
+        }
+        var (status, whole, _) = await forward.SendAsync(id.Owner, "GET", $"{Page(id)}/whole", null, ct);
+        if (Gone(status, whole) || id.Kind == RecordKinds.Loop && (string?)whole?["item"]?["status"] is { } was && was != LoopStatus.Open.Name())
+        {
+            share.Until = null;
+            store.Save(share);
+            return;
+        }
+        var result = await ShowAsync(id, share, ct, asBefore: true);
+        if (result.Error is { } why)
+        {
+            log.LogInformation("Something hidden until today isn't shared again yet: {Why}", why);
+        }
+    }
+
+    /// <summary>Shares something that was hidden again, for whoever did it before, if they're still there.</summary>
+    /// <param name="asBefore">Only with those who saw it before; else with everyone but <paramref name="without"/>.</param>
+    public Task<ShareResult> ShowAsync(ItemId id, StoredShare share, CancellationToken ct, bool asBefore = false, HiddenFrom? without = null)
+    {
+        var hide = asBefore ? share.Hide() : without;
+        if (hide is not null)
+        {
+            var others = sharing.Among(options.House, AreaOf(id.Kind)).Select(p => p.Id).ToHashSet();
+            hide = hide with { From = [.. hide.From!.Where(others.Contains)] };  // who's gone since isn't kept out of anything
+        }
+        var doers = With.Where(d => hide?.From?.Contains(d.Id) != true).ToList();
+        var same = id.Kind == RecordKinds.Loop && doers.Shared() && Doing.Read(doers, share.Doing ?? LoopDoing.Either.Name(), share.Doer).Problem is null;
+        return ShareAsync(new ShareRequest(id.ToString(), same ? share.Doing : null, same ? share.Doer : null, hide?.From, hide?.Until), ct);
     }
 
     /// <summary>

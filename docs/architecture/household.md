@@ -259,8 +259,37 @@ How it works now (H4, deliveries and plans):
   runs Household can still search its email in chat. Desks' own reviews are
   checked for the thing's name only. Someone who may see Money still sees
   the charge.
-- Not yet: to-dos, notes and shopping items made in Household (what someone
-  shared can be taken back), and money, which comes with H5.
+- Not yet: money, which comes with H5.
+
+How it works now (H4, to-dos, notes and shopping):
+
+- Anything can be hidden from one person, several, or everyone else at home,
+  and changed later: the people picked are who doesn't see it now.
+- **From some of them**, it stays in Household and is kept from only those
+  (`HiddenThing`, `Hiding`). They can't find it in their pages, search, chat or
+  change log. They can't be given it to do, and "both" doesn't wait for them.
+  Adding the same thing makes their own item, which says nothing of the other.
+- **From everyone else**, it becomes only the user's: it moves to their own
+  workspace, or is taken back if they had shared it. It's shared again on the
+  day they gave, with whoever saw it before, unless it's done by then
+  (`Shares.HideAsync`, `StoredShare.Until`). Household forgets it: its row, its
+  changes and its activity go.
+- **Sharing with some of them** works the same: "Share" has everyone ticked, and
+  whoever isn't never gets it, not even for a moment (`StoredShare.Without`).
+- Nobody can hide something from the person who added it (`AddedBy`). What was
+  there before this was kept can be hidden by anyone who may change it.
+- Hiding a note also hides the to-dos found in it.
+- Each item names who sees it: "Shared with Robin, not Sam". Whoever sees it
+  sees that.
+- A to-do Household found itself, in its email, stays there and is hidden like
+  a delivery. So is one found in the email of a hidden package or booking.
+- Shopping has a part for what's only the user's: "Only you see these". "Got
+  the candles" in chat checks it off there when the shared list hasn't got it.
+- **Limits:** who had done their part of a to-do for both starts over when it
+  moves. What Household learned about someone from a note before it was hidden
+  stays visible to whoever runs it. What
+  the others' Deltas already said in a chat or a brief stays said. A phone
+  that's offline shows what it last had.
 
 ## Who does what
 
@@ -510,7 +539,8 @@ would be nearly empty.
   - [x] Moving and mirroring to-dos and notes.
   - [x] Private when it's unclear whose something is.
   - [x] "Hide from" for deliveries and plans.
-  - [ ] "Hide from" for to-dos, notes and shopping made in Household.
+  - [x] "Hide from" for to-dos, notes and shopping made in Household.
+  - [x] Hide from, and share with, some of the people at home.
 - [ ] **H5. Robin's own sources.** Their mail and calendars; shared trips,
   deliveries, people, goals and money.
 - [ ] **H6. Room devices know who's asking.**

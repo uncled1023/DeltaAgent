@@ -76,12 +76,18 @@ public sealed class ChangeLog(DeltaOptions options, Feedback feedback, ILogger<C
     public IReadOnlyList<ChangeGroup> List(ChangeQuery q)
     {
         using var db = LocalDb.Open(options);
+        // What others hid from whoever asks isn't in it, nor is what tells of it.
+        var hidden = HiddenSet.Of(options);
         var rows = db.Changes.AsNoTracking();
-        if (q.Kind is { Length: > 0 } kind)
+        foreach (var (kind, ids) in hidden.Logged())
+        {
+            rows = rows.Where(c => !(c.Kind == kind && ids.Contains(c.ItemId)) && !(c.ParentKind == kind && c.ParentId != null && ids.Contains(c.ParentId)));
+        }
+        if (q.Kind is { Length: > 0 } only)
         {
             rows = q.Item is { Length: > 0 } item
-                ? rows.Where(c => (c.Kind == kind && c.ItemId == item) || (c.ParentKind == kind && c.ParentId == item))
-                : rows.Where(c => c.Kind == kind);
+                ? rows.Where(c => (c.Kind == only && c.ItemId == item) || (c.ParentKind == only && c.ParentId == item))
+                : rows.Where(c => c.Kind == only);
         }
         if (q.By is { } by)
         {
@@ -105,11 +111,17 @@ public sealed class ChangeLog(DeltaOptions options, Feedback feedback, ILogger<C
         foreach (var g in groups)
         {
             var changes = rows.Where(c => c.Group == g.Key).OrderByDescending(c => c.Id).Take(MaxInGroup).ToList();
+            var more = g.Count - changes.Count;
+            changes.RemoveAll(c => hidden.Tells(c.Name));
+            if (changes.Count == 0)
+            {
+                continue;
+            }
             var ids = changes.Select(c => c.Id).ToList();
             var undone = Undone(db, ids);
             var first = changes[0];
             answer.Add(new ChangeGroup(g.Key, first.At, first.By, first.Via, first.Device, first.Why,
-                [.. changes.Select(c => View(db, c, undone.Contains(c.Id)))], g.Count - changes.Count));
+                [.. changes.Select(c => View(db, c, undone.Contains(c.Id)))], more));
         }
         return answer;
     }
@@ -238,6 +250,10 @@ public sealed class ChangeLog(DeltaOptions options, Feedback feedback, ILogger<C
         {
             using var db = LocalDb.Open(options);
             var changes = db.Changes.AsNoTracking().Where(which).OrderByDescending(c => c.Id).ToList();
+            var hidden = HiddenSet.Of(options);
+            var kept = hidden.Logged().ToDictionary(k => k.Kind, k => k.Ids);
+            changes.RemoveAll(c => kept.GetValueOrDefault(c.Kind)?.Contains(c.ItemId) == true || c.ParentId is { } parent && kept.GetValueOrDefault(c.ParentKind ?? "")?.Contains(parent) == true
+                || hidden.Tells(c.Name));  // hidden from whoever asks: it isn't there
             if (changes.Count == 0)
             {
                 return new RevertResult(false, "There's no such change any more.", Missing: true);

@@ -36,7 +36,7 @@ public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, Device
     /// machine); and the one a page without a choice is for, and shopping without one.
     /// </summary>
     public PagePlaces Places() => new(options.DefaultWorkspace,
-        [.. hub.Linked().Where(w => w.Open).OrderBy(w => w.Name, StringComparer.Ordinal).Select(w => new PagePlace(w.Name, hub.Online(w.Name)))], options.House) { Shared = sharing.All(), Doers = Doers() };
+        [.. hub.Linked().Where(w => w.Open).OrderBy(w => w.Name, StringComparer.Ordinal).Select(w => new PagePlace(w.Name, hub.Online(w.Name)))], options.House) { Shared = sharing.All(), People = sharing.People(), Doers = Doers() };
 
     /// <summary>Whether <paramref name="workspace"/> is one paired with Delta.</summary>
     public bool Has(string workspace) => hub.Link(workspace) is not null;
@@ -391,6 +391,10 @@ public sealed record PagePlaces(string Default, IReadOnlyList<PagePlace> List, s
     /// <summary>Who else sees what's in each, by area (<see cref="Delta.Agent.Picture.SharingView.All"/>): said on their items.</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> Shared { get; init; } =
         new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>();
+
+    /// <summary>The same by id and name: an item that's hidden from some of them names those by id.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<Delta.Agent.HousePerson>>> People { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<Delta.Agent.HousePerson>>>();
 
     /// <summary>Who may do the to-dos of each shared workspace, the user among them; one they may only look at isn't here.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<PageDoer>> Doers { get; init; } = new Dictionary<string, IReadOnlyList<PageDoer>>();

@@ -17,7 +17,8 @@ public sealed class SharingProjector(WorkspaceInstance instance, Owners owners, 
     public Task<IReadOnlyList<PictureRecord>?> ProjectAsync(CancellationToken ct)
     {
         var settings = instance.Settings;
-        var members = settings.Open ? instance.Config.Members.Select(m => (m.Id, m.Name, Access: settings.AccessOf(m.Id))).ToList() : [];
+        var members = settings.Open ? instance.Config.Members.Select(m => (m.Id, m.Name, Access: settings.AccessOf(m.Id)))
+            .OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList() : [];  // the same order everywhere, whoever connected first
         var list = new List<PictureRecord>();
         foreach (var area in Areas.All)
         {
@@ -45,6 +46,10 @@ public sealed class SharingView(DeltaOptions options, PictureStore picture, Owne
         .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<string, IReadOnlyList<string>>)g
             .Select(r => (r.Id.Local, Names: People(r).Where(p => p.Id != options.Person && p.Name.Length > 0).Select(p => p.Name).ToList()))
             .Where(a => a.Names.Count > 0).ToDictionary(a => a.Local, a => (IReadOnlyList<string>)a.Names, StringComparer.Ordinal), StringComparer.Ordinal);
+
+    /// <summary>The same by id and name, for what's said of one item: an item can be hidden from some of them.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<HousePerson>>> People() => All().ToDictionary(w => w.Key,
+        w => (IReadOnlyDictionary<string, IReadOnlyList<HousePerson>>)w.Value.Keys.ToDictionary(a => a, a => (IReadOnlyList<HousePerson>)Among(w.Key, a)));
 
     /// <summary>Who else sees an area of a shared workspace, by id and name.</summary>
     public List<HousePerson> Among(string workspace, string area) => picture.Get(ItemId.Of(workspace, RecordKinds.Sharing, area)) is { Deleted: false } r

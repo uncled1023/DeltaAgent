@@ -66,6 +66,9 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
         return list;
     }
 
+    /// <summary>From whom something of another workspace's is hidden there (<see cref="Hiding.Mark"/>); null: from nobody.</summary>
+    public JsonObject? HiddenFrom(ItemId id) => picture.Get(id)?.Structure["hidden"]?.DeepClone() as JsonObject;
+
     /// <summary>Other workspaces' calendar events overlapping [from, to), in Delta's time zone.</summary>
     public List<CalendarEvent> Events(DateTime from, DateTime to)
     {
@@ -79,7 +82,7 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
             var allDay = (bool?)r.Structure["allDay"] == true;
             var title = (string?)r.Content?["title"] is { Length: > 0 } t ? t : $"Busy ({Name(r.Owner)})";
             list.Add(new CalendarEvent(title, start, end, allDay, (string?)r.Content?["location"] ?? "", "", Calendar: $"workspace:{r.Owner}",
-                Match: (string?)r.Structure["title"]) { Card = r.Content is null ? r.Card : null, Gid = r.Id.ToString(), Sealed = r.Content is null });
+                Match: (string?)r.Structure["title"]) { Card = r.Content is null ? r.Card : null, Gid = r.Id.ToString(), Sealed = r.Content is null, Hidden = r.Structure["hidden"] as JsonObject });
         }
         return list;
     }
@@ -160,6 +163,7 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
             {
                 Source = source,
                 Gid = r.Id.ToString(),
+                Hidden = s["hidden"] as JsonObject,
                 Card = c is null ? r.Card : null,
                 Flight = s["flightStatus"] is JsonObject f && At(f["updated"]) is { } updated
                     ? new FlightState(EnumText.Parse<FlightStage>((string?)f["status"]) ?? FlightStage.Unknown, (string?)f["gate"] ?? "",

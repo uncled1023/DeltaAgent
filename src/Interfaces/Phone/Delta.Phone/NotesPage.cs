@@ -130,7 +130,7 @@ public sealed class NotesPage : ContentPage
         {
             var text = (string?)x["text"] ?? "";
             var head = string.Join(" · ", new[] { (string?)x["title"], NoteUi.When((string?)x["at"]),
-                x["start"] is { } s ? NoteUi.Clock((double)s) : null, Workspaces.SharedWith((string?)x["workspace"], "lists") }.Where(t => !string.IsNullOrEmpty(t)));
+                x["start"] is { } s ? NoteUi.Clock((double)s) : null, Workspaces.SharedWith((string?)x["workspace"], "lists", x["hidden"]) }.Where(t => !string.IsNullOrEmpty(t)));
             var body = new VerticalStackLayout
             {
                 Spacing = 6,

@@ -128,7 +128,7 @@ public sealed class NotePage : ContentPage
         main.Children.Add(DeltaTheme.Eyebrow(NoteUi.KindIcon(kind), string.Join(" · ", new[]
         {
             NoteUi.KindName(kind), NoteUi.When((string?)c["at"]), c["duration"] is { } d && (double)d > 0 ? $"{Math.Round((double)d / 60)} min" : null,
-            Workspaces.SharedWith(_workspace, "lists"),
+            Workspaces.SharedWith(_workspace, "lists", c["hidden"]),
         }.Where(s => !string.IsNullOrEmpty(s)))));
         main.Children.Add(DeltaTheme.Heading(title, 22));
         if ((string?)c["eventTitle"] is { Length: > 0 } ev)
@@ -256,12 +256,26 @@ public sealed class NotePage : ContentPage
         {
             _content.Children.Add(DeltaTheme.SheetButton(Icons.People, "Share", false, async () =>
             {
-                if (await DeltaSheet.ConfirmAsync("Share this note?", $"{Workspaces.SharedWith(Workspaces.DoersPlace, "lists") ?? "Shared at home"}, who can change it too. " +
+                if (Workspaces.People(Workspaces.DoersPlace, "lists") is { Count: > 1 } people)
+                {
+                    if (await PeoplePicker.AskAsync("Share this note?", "Whoever sees it can change it too. Its text and its file go with it. To-dos Delta found in it stay yours.",
+                        people, all: true, "Share", Icons.People, "Pick someone to share it with.") is { } picked)
+                    {
+                        await MoveAsync(() => _delta.ShareAsync(own, without: [.. people.Select(p => p.Id).Except(picked)]), "Couldn't share it");
+                    }
+                }
+                else if (await DeltaSheet.ConfirmAsync("Share this note?", $"{Workspaces.SharedWith(Workspaces.DoersPlace, "lists") ?? "Shared at home"}, who can change it too. " +
                     "Its text and its file go with it. To-dos Delta found in it stay yours.", "Share", Icons.People))
                 {
                     await MoveAsync(() => _delta.ShareAsync(own), "Couldn't share it");
                 }
             }));
+        }
+        if (!NoteUi.Busy(c) && Workspaces.DoersPlace is not null)
+        {
+            var hide = new VerticalStackLayout { Spacing = 8 };
+            _content.Children.Add(hide);
+            _ = HideUi.AddToAsync(hide, _delta, Gid, title, now => MoveAsync(() => Task.FromResult(now), "Couldn't open it"));
         }
         _content.Children.Add(DeltaTheme.SheetButton(Icons.Delete, "Delete", false, async () =>
         {
@@ -378,7 +392,7 @@ public static class NoteUi
         var text = new VerticalStackLayout { Spacing = 3 };
         text.Children.Add(DeltaTheme.Body((string?)c["title"] is { Length: > 0 } t ? t : Busy(c) ? "Reading…" : "Untitled", 15)
             .Apply(l => l.FontAttributes = FontAttributes.Bold));
-        text.Children.Add(DeltaTheme.Secondary(string.Join(" · ", new[] { KindName(kind), When((string?)c["at"]), (string?)c["eventTitle"], Workspaces.SharedWith((string?)c["workspace"], "lists") }
+        text.Children.Add(DeltaTheme.Secondary(string.Join(" · ", new[] { KindName(kind), When((string?)c["at"]), (string?)c["eventTitle"], Workspaces.SharedWith((string?)c["workspace"], "lists", c["hidden"]) }
             .Where(s => !string.IsNullOrEmpty(s))), 12));
         if ((string?)c["summary"] is { Length: > 0 } summary)
         {

@@ -179,6 +179,10 @@ public sealed class CommandApplier
         {
             return CommandResult.Refused($"{c.Verb} can't be done to a {target.Kind}.");
         }
+        if (target.Kind == RecordKinds.Loop && !HiddenSet.Of(_options).Sees(id) || target.Kind == RecordKinds.Note && HiddenSet.Of(_options).Notes.Contains(id))
+        {
+            return Result(false);  // hidden from whoever asks: it isn't there
+        }
         string? Arg(string name) => (string?)c.Args[name];
         bool BadDate(string name) => Arg(name) is { Length: > 0 } d && Quarantine.DateOrNull(d) is null;
         DateTime? UntilTime() => DateTime.TryParse(Arg("until"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var t)
@@ -205,7 +209,7 @@ public sealed class CommandApplier
             (RecordKinds.Insight, "note") => Note(id, Arg("text"), Arg("said")),
             (RecordKinds.Loop, "edit") => Edit(id, Arg("what"), Arg("person"), Arg("direction"), Arg("via") ?? "web"),
             // Who does it, where several people share it: either, both, or one (person: their id; none is whoever asks).
-            (RecordKinds.Loop, "doing") => Doing.Read(_doers?.Doers() ?? [], Arg("doing"), Arg("person")) switch
+            (RecordKinds.Loop, "doing") => Doing.Read(_doers.For(id), Arg("doing"), Arg("person")) switch
             {
                 ({ } does, _) => Result(_loops.SetDoing(id, does.Doing, does.Doer)),
                 (_, var problem) => CommandResult.Refused(problem ?? "It can't be given to them."),

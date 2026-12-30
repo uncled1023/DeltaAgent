@@ -43,10 +43,11 @@ public sealed class LoopProjector(DeltaOptions options, Owners owners, MatchToke
         // Its loops' links to yours (a Sealed workspace's, LoopLinks): to Delta only where its settings let them cross.
         var links = options.LinksOut?.Invoke() == true ? LoopLinks.Links(db) : [];
         var list = new List<PictureRecord>();
-        var people = doers?.Doers() ?? [];
+        var each = doers?.Each();
         foreach (var l in loops)
         {
             var owner = owners.OfSource(l.Source, l.Account);
+            var people = each?.Invoke(l.Id) ?? [];
             var id = ItemId.Of(owner, RecordKinds.Loop, l.Id);
             var structure = new JsonObject
             {
