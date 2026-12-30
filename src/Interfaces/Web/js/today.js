@@ -3,10 +3,11 @@
 // you owe / wait on / have to answer, who needs you, what Delta noticed (each can be rated, dismissed or corrected), the
 // next trip, packages that matter today, plans coming up, and "when you talk to" reminders. Rows open where they came
 // from: a Delta page, the email in Gmail, the day in Google Calendar.
-import { api, askSharing, whereIs, h, icon, button, toast, attempt, calendarDay, when, today as dayHere, dialog, correctInsight, talkAbout, reactToInsight, placeholder, SignedOut } from './ui.js';
+import { api, askSharing, whereIs, sharedWith, h, icon, button, toast, attempt, calendarDay, when, today as dayHere, dialog, correctInsight, talkAbout, reactToInsight, placeholder, SignedOut } from './ui.js';
 import { summary as packageCard } from './packages.js';
 import { waitingEverywhere, approve, kindIcon as actionIcon, placeName } from './actions.js';
 import { presenceChip } from './presence.js';
+import { hideState, hideItem } from './hide.js';
 import * as seal from './seal.js';
 import { cardsNode } from './chat.js';
 
@@ -292,6 +293,17 @@ function upNext(events) {
     : [h('p', { class: 'secondary', text: 'Nothing on the calendar today or tomorrow.' })], all);
 }
 
+/** An event others at home see: with a button to hide it from them, or show it again. A booking has it in its editor (Trips). */
+function hideable(e, row) {
+  if (!e.gid || !sharedWith(e.workspace, 'calendars').length) return row;
+  return h('div', { class: 'today-hideable' }, row, button(`Who sees ${e.title}`, { icon: 'person', iconOnly: true, kind: 'ghost', onclick: async () => {
+    const state = await hideState(e.gid);
+    if (!state) toast('You can’t hide this one.');
+    else if (state.text && !state.mine) toast(`${state.text}.`);
+    else hideItem(state, { gid: e.gid, name: e.title }, () => {});
+  } }));
+}
+
 /** Everything over the next two weeks, from every source (the app's Schedule page). */
 async function openSchedule() {
   const body = h('div', { class: 'today-schedule' }, h('p', { class: 'secondary', text: 'Loading…' }));
@@ -301,7 +313,7 @@ async function openSchedule() {
     const days = (s.days ?? []).filter(d => d.items?.length);
     const draw = () => body.replaceChildren(...(days.length ? days.map(d => h('div', { class: 'today-schedule-day' },
       h('h3', { class: 'section-title', text: d.label }),
-      ...d.items.map(e => eventRow(e)).map((row, i) => { if (d.items[i].past) row.classList.add('past'); return row; })))
+      ...d.items.map(e => eventRow(e)).map((row, i) => { if (d.items[i].past) row.classList.add('past'); return hideable(d.items[i], row); })))
       : [h('p', { class: 'secondary', text: 'Nothing planned for the next two weeks.' })]));
     draw();
     seal.openCards(days, draw);

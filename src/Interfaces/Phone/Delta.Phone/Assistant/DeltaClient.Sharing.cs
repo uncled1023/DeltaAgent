@@ -14,6 +14,18 @@ public sealed partial class DeltaClient
     public Task<string?> StopSharingAsync(string gid, CancellationToken ct = default) =>
         NowAsync(HttpMethod.Delete, $"/api/shares/{Uri.EscapeDataString(gid)}", null, ct);
 
+    /// <summary>Whether something at home is hidden from someone, and from whom it could be (<c>mine</c>, <c>text</c>, <c>others</c>).</summary>
+    public async Task<JsonObject?> HiddenAsync(string gid, CancellationToken ct = default) =>
+        await SendLiveAsync(HttpMethod.Get, $"/api/hidden/{Uri.EscapeDataString(gid)}", null, ct) as JsonObject;
+
+    /// <summary>Hides it from them (no one named: everyone else at home), until a day or until it's shown again; or shows it again.</summary>
+    public Task HideAsync(string gid, IReadOnlyList<string>? from, DateTime? until, bool show, CancellationToken ct = default) =>
+        SendLiveAsync(HttpMethod.Post, $"/api/hidden/{Uri.EscapeDataString(gid)}", new JsonObject
+        {
+            ["from"] = from is null ? null : new JsonArray([.. from.Select(f => (JsonNode)f)]),
+            ["until"] = until?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), ["show"] = show,
+        }, ct);
+
     private async Task<string?> NowAsync(HttpMethod method, string path, JsonObject? body, CancellationToken ct) =>
         (string?)(await SendLiveAsync(method, path, body, ct))?["now"];
 

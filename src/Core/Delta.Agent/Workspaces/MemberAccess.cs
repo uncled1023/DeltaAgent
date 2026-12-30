@@ -203,6 +203,8 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         ("/api/packages/scan", null),
         ("/api/packages", Areas.Shopping),
         ("/api/shopping", Areas.Shopping),
+        (Hiding.PackagesPage, Areas.Shopping),
+        (Hiding.PlansPage, Areas.Calendars),
         ("/api/bookings", Areas.Calendars),
         ("/api/spending", Areas.Money),
         ("/api/cashplan", Areas.Money),

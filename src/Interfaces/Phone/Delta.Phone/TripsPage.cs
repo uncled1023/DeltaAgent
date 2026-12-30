@@ -312,6 +312,7 @@ public sealed class BookingPage : ContentPage
             return;
         }
         Render(b);
+        await HideUi.AddToAsync(_content, _delta, _id, (string?)b["title"] ?? "", LoadAsync);
     }
 
     private void Render(JsonObject b)

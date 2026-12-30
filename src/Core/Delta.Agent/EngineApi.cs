@@ -399,6 +399,7 @@ public static class EngineApi
         });
 
         Handover.Map(api);
+        Hiding.Map(api);
 
         // Something the user adds by hand from the app.
         api.MapPost("/loops", (LoopAddRequest request, Loops loops, Contacts contacts, IServiceProvider services) =>

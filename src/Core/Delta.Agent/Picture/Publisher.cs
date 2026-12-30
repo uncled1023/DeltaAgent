@@ -150,6 +150,7 @@ public sealed class Publisher : Job
 
     private readonly Func<Delta.Workspaces.MemberAccess>? _access;
     private readonly string _folder;
+    private readonly string _person;
 
     public Publisher(DeltaOptions options, Owners owners, IEnumerable<IProjector> projectors, IPictureSink sink, ILogger<Publisher> log)
         : this(options, owners, projectors, sink, log, null, "")
@@ -162,10 +163,11 @@ public sealed class Publisher : Job
     /// </summary>
     /// <param name="access">What they may see now, read each round: a record they may no longer see is taken away.</param>
     /// <param name="folder">Their folder in the workspace's.</param>
+    /// <param name="person">Who they are: what others hid from them doesn't go (<see cref="HiddenSet"/>). "": whoever runs the workspace.</param>
     public Publisher(DeltaOptions options, Owners owners, IEnumerable<IProjector> projectors, IPictureSink sink, ILogger<Publisher> log,
-        Func<Delta.Workspaces.MemberAccess>? access, string folder)
+        Func<Delta.Workspaces.MemberAccess>? access, string folder, string person = "")
     {
-        (_access, _folder) = (access, folder);
+        (_access, _folder, _person) = (access, folder, person);
         _projectors = [.. projectors];
         _sink = sink;
         _feed = owners.Self;
@@ -230,8 +232,17 @@ public sealed class Publisher : Job
             }
             Scheme();
             var access = _access?.Invoke();
-            // A batch numbered before they lost an area would still carry it: everything goes again instead, without it.
-            if (access is not null && Pending() is { } waiting && waiting.Records.Any(r => !r.Deleted && !access.Sees(r)))
+            var hidden = HiddenSet.Of(_options, _person);
+            var marks = Marks();
+            StoredInsight? Finding(long id)
+            {
+                using var db = LocalDb.Open(_options);
+                return db.Insights.AsNoTracking().FirstOrDefault(i => i.Id == id);
+            }
+            bool Theirs(PictureRecord r) => access?.Sees(r) != false && !hidden.Hides(r, Finding);
+            // A batch numbered before they lost an area, or before something was hidden from them, would still carry it: everything
+            // goes again instead, without it.
+            if (Pending() is { } waiting && waiting.Records.Any(r => !r.Deleted && !Theirs(r)))
             {
                 ResetUnlocked();
             }
@@ -260,8 +271,9 @@ public sealed class Publisher : Job
                 }
                 var own = new HashSet<string>(StringComparer.Ordinal);
                 var list = new List<PictureRecord>();
-                foreach (var record in records.Where(r => access?.Sees(r) != false))
+                foreach (var each in records.Where(Theirs))
                 {
+                    var record = marks.Count > 0 ? Marked(each, marks) : each;
                     var leaving = Sealed ? SealedShape.Seal(record, Ids) : record;
                     if (own.Add(leaving.Id.ToString()))
                     {
@@ -333,6 +345,37 @@ public sealed class Publisher : Job
     {
         await PassAsync(ct);
         return Volatile.Read(ref _resendAsked) == 0 && !Progress().ResetPending && Pending() is null;
+    }
+
+    private List<HiddenThing> Marks()
+    {
+        if (!_options.Engine)
+        {
+            return [];
+        }
+        using var db = EngineDb.Open(_options);
+        return Hiding.Now(db);
+    }
+
+    /// <summary>What's hidden from someone else says so to those who do see it.</summary>
+    private static PictureRecord Marked(PictureRecord r, List<HiddenThing> hidden)
+    {
+        string Text(string name) => (string?)r.Content?[name] ?? "";
+        var mark = r.Kind switch
+        {
+            RecordKinds.Package when long.TryParse(r.Id.Local, out var id) => hidden.FirstOrDefault(h => h.Is(id, Text("tracking"), Text("store"), Text("order"), Text("items"))),
+            RecordKinds.Event => hidden.FirstOrDefault(h => h.Is(Text("title"), r.Structure["startUtc"] is { } at ? DateTimeOffset.FromUnixTimeMilliseconds((long)at) : null)),
+            RecordKinds.Booking => hidden.FirstOrDefault(h => h.Kind == RecordKinds.Booking && h.Local == r.Id.Local
+                || h.Is(Text("title"), DateTimeOffset.TryParse((string?)r.Structure["startsAt"], out var at) ? at : null)),
+            _ => null,
+        };
+        if (mark is null)
+        {
+            return r;
+        }
+        var structure = (System.Text.Json.Nodes.JsonObject)r.Structure.DeepClone();
+        structure["hidden"] = Hiding.Mark(mark);
+        return r with { Structure = structure };
     }
 
     private static PictureRecord? Removal(string id) => ItemId.TryParse(id, out var gone) ? PictureRecord.Removed(gone) : null;

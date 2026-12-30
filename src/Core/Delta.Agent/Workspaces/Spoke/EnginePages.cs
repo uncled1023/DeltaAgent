@@ -20,6 +20,9 @@ public sealed class EnginePages(IServer server)
     /// <summary>Who asked Delta for the page (<see cref="Delta.Agent.ChangeScope.ToJson"/>), for the change log.</summary>
     public const string ByHeader = "X-Engine-By";
 
+    /// <summary>Whom the page is for (<see cref="Delta.Agent.Viewer"/>); without it, the workspace itself.</summary>
+    public const string ViewerHeader = "X-Engine-Viewer";
+
     /// <summary>The most bytes of a file one page call carries; a longer one is read in ranges.</summary>
     public const int MaxChunk = 256 * 1024;
 
@@ -46,6 +49,7 @@ public sealed class EnginePages(IServer server)
             return Results.Unauthorized();
         }
         using var changing = Delta.Agent.ChangeScope.From(http.Request.Headers[ByHeader].ToString() is { Length: > 0 } by ? JsonNode.Parse(by) : null);
+        using var viewing = Delta.Agent.Viewer.As(http.Request.Headers.TryGetValue(ViewerHeader, out var who) ? who.ToString().TrimStart('@') : null);
         return await next(context);
     });
 
@@ -79,6 +83,10 @@ public sealed class EnginePages(IServer server)
         if (input["by"] is JsonObject by)
         {
             request.Headers.Add(ByHeader, by.ToJsonString());  // its JSON is plain ASCII, whatever a device is called
+        }
+        if (Delta.Agent.Viewer.Current is { } viewer)
+        {
+            request.Headers.Add(ViewerHeader, "@" + viewer);  // whoever runs it is "", which a header can't say
         }
         if ((string?)input["range"] is { Length: > 0 and < 100 } range)
         {

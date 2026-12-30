@@ -5,6 +5,7 @@ import { workspaceName } from './loops.js';
 import * as seal from './seal.js';
 import { cardsNode } from './chat.js';
 import { openHistory } from './history.js';
+import { hideState, hideLabel, hideItem } from './hide.js';
 
 const KINDS = {
   flight: 'Flight', hotel: 'Hotel', car: 'Car rental', train: 'Train', bus: 'Bus', restaurant: 'Restaurant', event: 'Event',
@@ -253,6 +254,8 @@ async function editBooking(id) {
     } else toast('Deleted.');
   };
 
+  const hidden = adding ? null : await hideState(b.gid);
+  if (hidden?.text) body.unshift(h('p', { class: 'hint', text: `${hidden.text}.` }));
   dialog({
     title: adding ? 'Add a plan' : 'Change booking',
     wide: true,
@@ -260,7 +263,8 @@ async function editBooking(id) {
     left: adding ? [] : [{ label: 'Remove', icon: 'delete', kind: 'ghost danger-text', onclick: remove },
       ...(b.key?.split(':').length === 3 ? [{ label: 'History', icon: 'history', kind: 'ghost', onclick: () => {
         openHistory({ kind: 'booking', item: b.key.split(':')[2], name: b.title, place: b.key.split(':')[0], onchange: refresh });
-      } }] : [])],
+      } }] : []),
+      ...(hidden && (!hidden.text || hidden.mine) ? [{ label: hideLabel(hidden), icon: 'close', kind: 'ghost', onclick: () => { hideItem(hidden, { gid: b.gid, name: b.title }, refresh); } }] : [])],
     actions: [{ label: 'Cancel', kind: 'ghost', onclick: close => close() }, { label: adding ? 'Add' : 'Save', kind: 'primary', onclick: save }],
   });
 }

@@ -106,6 +106,8 @@ public sealed class EngineDb(string path) : LocalDb(path)
 
     public DbSet<Delta.Workspaces.Spoke.MovedThing> Moved => Set<Delta.Workspaces.Spoke.MovedThing>();
 
+    public DbSet<HiddenThing> Hidden => Set<HiddenThing>();
+
     public DbSet<SendAllowlist> SendAllowlist => Set<SendAllowlist>();
 
     public DbSet<OutboundMessageLog> OutboundMessages => Set<OutboundMessageLog>();

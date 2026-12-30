@@ -239,6 +239,55 @@ public sealed partial class DeltaTools
                     : $"\"{what}\" is shared with everyone at home ({string.Join(", ", s.With.Select(d => d.Said))}).";
             });
 
+    /// <summary>Hides a delivery or a plan at home from someone else there (<see cref="Picture.Hides"/>).</summary>
+    public const string HideTool = "hideAtHome";
+
+    private void AddHideTool(Func<Picture.Hides?> hides) =>
+        Add(HideTool,
+            "Hide a package, calendar event or booking that's shared at home from someone else there (a gift, a surprise), or show it to them again. " +
+            "Their Delta doesn't get it while it's hidden. It can't hide it outside Delta (an email, the calendar's own app, the store's): say so. " +
+            "For a to-do or note the user shared, stop sharing it instead.",
+            [("item", "string", "Words from it (what's in the package and the store, or the event's title), or its id (workspace:kind:id)", true),
+             ("from", "string", "Who to hide it from, by name; leave out for everyone else at home", false),
+             ("until", "string", "The day they may see it again, YYYY-MM-DD; leave out to keep it hidden", false),
+             ("show", "boolean", "true to show it to them again", false),
+             ("said", "string", "To show it again: the user's own words, exactly as they said them, that ask for it", false)],
+            async (i, ct) =>
+            {
+                if (hides() is not { } h)
+                {
+                    return "There's nobody at home to hide it from.";
+                }
+                var show = i.TryGetValue("show", out var asked) && asked.ValueKind == JsonValueKind.True;
+                if (show && !UserSaid(Str(i, "said")))
+                {
+                    return "Failed: still hidden. Others see it at once, so it takes the user's own words: ask them, then give what they answer in said.";
+                }
+                var found = h.Find(Str(i, "item") ?? "");
+                foreach (var f in found.Take(10))
+                {
+                    Carried(Label.Of(f.Id.Owner));
+                }
+                if (found.Count != 1)
+                {
+                    return found.Count == 0 ? "Nothing at home that could be hidden says that. What's only the user's is seen by nobody else already."
+                        : "Which one? Ask the user, then give its id:\n" + string.Join("\n", found.Take(10).Select(f => $"- {f.Id}: {f.What}"));
+                }
+                var (id, what) = found[0];
+                List<string>? from = null;
+                if (!show && Str(i, "from") is { Length: > 0 } name)
+                {
+                    var people = h.Of(id.ToString())?.Others.Where(p => p.Name.Contains(name.Trim(), StringComparison.OrdinalIgnoreCase)).ToList() ?? [];
+                    if (people is not [var one])
+                    {
+                        return $"Failed: \"{name}\" isn't one person who sees it at home. Ask who they mean.";
+                    }
+                    from = [one.Id];
+                }
+                return await h.AskAsync(id.ToString(), new Picture.HideAsk(from, Str(i, "until"), show), ct) is { } problem ? $"Failed: {problem}"
+                    : show ? $"\"{what}\" is shown to them again." : $"\"{what}\": {h.Of(id.ToString())?.Text ?? "hidden"}. Only in Delta.";
+            });
+
     /// <summary>Why a call has no result (the workspace's own words, or why it couldn't be asked), or null.</summary>
     private static string? Failed(WorkspaceAnswer answer) =>
         answer.Problem ?? (answer.Result is null ? (answer.ForDelta.Length > 0 ? answer.ForDelta : "It didn't say.") : null);

@@ -268,6 +268,7 @@ public sealed class PackagePage : ContentPage
         {
             _content.Children.Add(buttons);
         }
+        await HideUi.AddToAsync(_content, _delta, (string?)card["gid"], (string?)card["title"] ?? "", LoadAsync);
 
         // Its story, each step linking to the email it came from.
         var events = (data["events"] as JsonArray ?? []).OfType<JsonObject>().Reverse().ToList();

@@ -4,6 +4,7 @@
 // The cards are worked out by Delta, so this page, the app and chat say the same thing.
 import { api, engineApi, askSharing, whereIs, sharedWith, chosenWorkspace, h, icon, button, toast, attempt, confirmDialog, placeholder, day, whileSaving, SignedOut } from './ui.js';
 import { shrink } from './attach.js';
+import { hideState, hideButton } from './hide.js';
 import { workspaceName } from './loops.js';
 
 let els, data = null;
@@ -76,9 +77,10 @@ export function summary(p) {
 async function showPackage(id, quiet = false) {
   els.head.replaceChildren(h('a', { class: 'btn ghost small back-link', href: '#packages' }, icon('back', 18), h('span', { text: 'Packages' })));
   if (!quiet) placeholder(els.body, 'Loading…');
-  let p;
+  let p, hidden;
   try {
     [p] = await Promise.all([api('GET', `/packages/${encodeURIComponent(id)}`), askSharing()]);
+    hidden = await hideState(p.card.gid);
   } catch (e) {
     if (!(e instanceof SignedOut)) placeholder(els.body, e.message.includes('404') ? 'This package isn’t there any more.' : `Couldn't load: ${e.message}`, 'bad');
     return;
@@ -92,7 +94,7 @@ async function showPackage(id, quiet = false) {
     tile('Expected', date(c.expected)),
     c.waiting ? tile('Pick up by', date(c.pickupBy)) : tile('Where', c.where || '—'),
     tile('Carrier', c.carrierName === 'carrier' ? '—' : c.carrierName, c.tracking));
-  const notes = [...c.notes, ...(c.id == null ? [{ kind: 'info', text: `${sharedWith(c.workspace, 'shopping').length ? `${whereIs(c.workspace, 'shopping')}, in` : 'In'} ${workspaceName(c.workspace)}${c.pending ? ' · saving…' : ''}. Its updates stay there.` }] : [])].map(n => h('div', { class: `note ${n.kind === 'bad' ? 'warn' : n.kind}` }, icon(n.kind === 'info' ? 'info' : 'warning', 18), h('span', { text: n.text })));
+  const notes = [...c.notes, ...(hidden?.text ? [{ kind: 'info', text: `${hidden.text}.` }] : []), ...(c.id == null ? [{ kind: 'info', text: `${sharedWith(c.workspace, 'shopping').length ? `${whereIs(c.workspace, 'shopping')}, in` : 'In'} ${workspaceName(c.workspace)}${c.pending ? ' · saving…' : ''}. Its updates stay there.` }] : [])].map(n => h('div', { class: `note ${n.kind === 'bad' ? 'warn' : n.kind}` }, icon(n.kind === 'info' ? 'info' : 'warning', 18), h('span', { text: n.text })));
 
   const actions = [];
   if (c.waiting) {
@@ -109,6 +111,9 @@ async function showPackage(id, quiet = false) {
       if (await attempt("Couldn't hide it", () => api('POST', path(c, 'hide')))) location.hash = '#packages';
     } }));
   }
+
+  const hide = hideButton(hidden, { gid: c.gid, name: c.title }, () => showPackage(id, true));
+  if (hide) actions.push(hide);
 
   const history = [...p.events].reverse().map(e => h(e.link ? 'a' : 'div', {
     class: 'event', ...(e.link ? { href: e.link, target: '_blank', rel: 'noopener' } : {}),

@@ -860,7 +860,8 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
             .Where(b => b.Status != BookingStatus.Removed && (includeCancelled || b.Status != BookingStatus.Cancelled))
             .AsEnumerable()
             .OrderBy(b => b.StartsAt);
-        return OnePerThing([.. rows.Select(b => b.Booking)]);
+        var hidden = HiddenSet.Of(options);
+        return [.. OnePerThing([.. rows.Select(b => b.Booking)]).Where(b => !hidden.Hides(b))];
     }
 
     // ---- changed by hand (the website) ------------------------------------------------------------
@@ -876,7 +877,7 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
             return null;
         }
         using var db = Db();
-        return db.Bookings.AsNoTracking().FirstOrDefault(b => b.Id == id)?.Booking;
+        return db.Bookings.AsNoTracking().FirstOrDefault(b => b.Id == id)?.Booking is { } booking && !HiddenSet.Of(options).Hides(booking) ? booking : null;
     }
 
     /// <summary>
@@ -887,7 +888,7 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
     public bool Edit(long id, BookingEdit edit)
     {
         using var db = Db();
-        if (db.Bookings.Find(id) is not { } row)
+        if (db.Bookings.Find(id) is not { } row || HiddenSet.Of(options).Hides(row.Booking))
         {
             return false;
         }
@@ -953,7 +954,7 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
     public bool Remove(long id)
     {
         using var db = Db();
-        if (db.Bookings.Find(id) is not { } row)
+        if (db.Bookings.Find(id) is not { } row || HiddenSet.Of(options).Hides(row.Booking))
         {
             return false;
         }
@@ -1057,7 +1058,7 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
         "from", "your", "party", "night", "day", "pass", "check", "united", "states",
     };
 
-    private static HashSet<string> Words(string text) =>
+    internal static HashSet<string> Words(string text) =>
         [.. Regex.Split(text.ToLowerInvariant(), @"[^\p{L}\p{N}]+").Where(w => w.Length >= 3 && !CommonWords.Contains(w))];
 
     /// <summary>Everyday schedule (appointments, meetings, errands) from any source and every workspace, from <paramref name="from"/> to <paramref name="to"/>.</summary>

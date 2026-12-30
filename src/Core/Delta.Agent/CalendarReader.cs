@@ -103,6 +103,13 @@ public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, IShar
     /// </summary>
     public async Task<List<CalendarEvent>> EventsAsync(DateTime from, DateTime to, CancellationToken ct, string[]? calendars = null)
     {
+        var events = await ReadAsync(from, to, ct, calendars);
+        var hidden = HiddenSet.Of(options);
+        return hidden.Any ? [.. events.Where(e => !hidden.HidesPlan(e.Title, Instant(e.Start)))] : events;
+    }
+
+    private async Task<List<CalendarEvent>> ReadAsync(DateTime from, DateTime to, CancellationToken ct, string[]? calendars)
+    {
         var list = new List<CalendarEvent>();
         var defaultMine = calendars is null;
         if (defaultMine && options.Engine && googleCalendar is { Connected: true })

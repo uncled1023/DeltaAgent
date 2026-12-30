@@ -110,6 +110,8 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
     /// </summary>
     private async Task ApplyAsync(IWorkspaceLink hub, IReadOnlyList<Delta.Agent.Picture.ItemCommand> commands, CancellationToken ct)
     {
+        // What's hidden from them isn't there for them to change either.
+        using var viewing = Delta.Agent.Viewer.As(Member?.Id ?? "");
         var results = commands.Select(c => (Command: c, Result: Refused(c) ?? Commands?.Apply(Member is { } member ? c with { By = member.Stamp(c.By) } : c)
             ?? Delta.Agent.Picture.CommandResult.NotNow($"The {instance.Name} workspace's engine isn't running."))).ToList();
         long? seq = null;

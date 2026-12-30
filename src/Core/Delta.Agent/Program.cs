@@ -1446,7 +1446,7 @@ api.MapGet("/bookings/{gid}/edit", (string gid, Delta.Agent.Picture.Others other
     others.Bookings(DateTimeOffset.Now.AddYears(-1)).FirstOrDefault(b => b.Gid == gid && b.Source != BookingSource.Workspace) is { } b
         ? Results.Ok(new
         {
-            id = (long?)null, key = b.Key, b.Kind, b.Status, b.Provider, b.Title, b.Confirmation, b.FlightNumber, b.FromPlace, b.ToPlace, b.Address,
+            id = (long?)null, key = b.Key, gid = b.Gid, b.Kind, b.Status, b.Provider, b.Title, b.Confirmation, b.FlightNumber, b.FromPlace, b.ToPlace, b.Address,
             b.Details, b.Source, start = b.Start?.ToString() ?? "", end = b.End?.ToString() ?? "", yours = Array.Empty<string>(),
             kinds = BookingKinds.Names(), statuses = Itineraries.EditableStatuses.Select(s => s.Name()),
         })
@@ -1540,6 +1540,9 @@ api.MapPost("/items/{gid}/{verb}", async (string gid, string verb, HttpRequest h
 
 // Sharing a to-do or note that's the user's own with the house, and taking it back.
 Delta.Agent.Picture.Shares.Map(api);
+
+// Hiding a delivery or a plan at home from someone else there.
+Delta.Agent.Picture.Hides.Map(api);
 
 // Loops Delta closed as not the user's (after a correction, or the email recheck), for the user to look over:
 // keep closed (POST status notMine, reason confirm) or reopen (status open, reason reopened).

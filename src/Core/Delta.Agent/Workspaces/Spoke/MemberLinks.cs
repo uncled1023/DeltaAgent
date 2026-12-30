@@ -133,7 +133,7 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
         if (services.GetService<Publisher>() is { } own && services.GetService<DeltaOptions>() is { } options)
         {
             records = new Publisher(options, services.GetRequiredService<Owners>(), services.GetServices<IProjector>(),
-                new HubSink(connection, logs.CreateLogger<HubSink>()), logs.CreateLogger<Publisher>(), member.Access, folder);
+                new HubSink(connection, logs.CreateLogger<HubSink>()), logs.CreateLogger<Publisher>(), member.Access, folder, id);
             WorkspaceEngine.Wire(connection, records);
             own.Poked += records.Poke;  // whoever changed something, everyone's Delta hears of it now
             unhook = () => own.Poked -= records.Poke;

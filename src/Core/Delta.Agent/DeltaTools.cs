@@ -436,6 +436,7 @@ public sealed partial class DeltaTools
     private readonly HealthStore? _health;
     private readonly Delta.Agent.Picture.SharingView? _sharing;
     private readonly Func<Delta.Agent.Picture.Shares?>? _shares;
+    private readonly Func<Delta.Agent.Picture.Hides?>? _hides;
     private readonly IHouseDoers? _doers;
 
     public DeltaTools(HomeAssistant ha, ThreadStore thread, MemoryIndex index, Contacts contacts, MailTriage mail, Loops loops, Texts texts,
@@ -450,9 +451,10 @@ public sealed partial class DeltaTools
         GoogleCalendar? googleCalendar = null, MailOutbox? mailOutbox = null, Playbooks? playbooks = null,
         Goals? goals = null, HealthStore? health = null, Directions? directions = null, ListPlaces? listPlaces = null,
         HouseFacts? houseFacts = null, Delta.Agent.Picture.SharingView? sharing = null, IHouseDoers? doers = null,
-        Func<Delta.Agent.Picture.Shares?>? shares = null)
+        Func<Delta.Agent.Picture.Shares?>? shares = null, Func<Delta.Agent.Picture.Hides?>? hides = null)
     {
         _shares = shares;
+        _hides = hides;
         _sharing = sharing;
         _doers = doers;
         _listPlaces = listPlaces;
@@ -1643,6 +1645,10 @@ public sealed partial class DeltaTools
             if (shares is not null)
             {
                 AddShareTool(shares);
+                if (hides is not null)
+                {
+                    AddHideTool(hides);
+                }
             }
             _hub = workspaces;
         }

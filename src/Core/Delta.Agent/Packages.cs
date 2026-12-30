@@ -722,7 +722,7 @@ public sealed partial class Packages(DeltaOptions options, MailTriage mail, Quar
             return false;
         }
         using var db = Db();
-        if (db.Packages.Find(id) is not { } p)
+        if (db.Packages.Find(id) is not { } p || HiddenSet.Of(options).Hides(p.ToPackage()))
         {
             return false;
         }
@@ -750,7 +750,7 @@ public sealed partial class Packages(DeltaOptions options, MailTriage mail, Quar
             return false;
         }
         using var db = Db();
-        if (db.Packages.Find(id) is not { } p)
+        if (db.Packages.Find(id) is not { } p || HiddenSet.Of(options).Hides(p.ToPackage()))
         {
             return false;
         }
@@ -763,7 +763,9 @@ public sealed partial class Packages(DeltaOptions options, MailTriage mail, Quar
 
     // ---- reading back -----------------------------------------------------------------------------------------------
 
-    public Package? Get(long id) => Read(db => db.Packages.AsNoTracking().FirstOrDefault(p => p.Id == id)?.ToPackage(), null);
+    /// <summary>One package; none when it's hidden from whoever is asking (<see cref="HiddenSet"/>).</summary>
+    public Package? Get(long id) => Read(db => db.Packages.AsNoTracking().FirstOrDefault(p => p.Id == id)?.ToPackage(), null) is { } p
+        && !HiddenSet.Of(options).Hides(p) ? p : null;
 
     /// <summary>Every package but the hidden ones, oldest first.</summary>
     private List<Package> NotHidden() =>
@@ -773,7 +775,11 @@ public sealed partial class Packages(DeltaOptions options, MailTriage mail, Quar
     /// What the user should see: everything still coming or waiting, and what was delivered or picked up in the last
     /// <paramref name="recentDays"/> days. Packages nothing has been heard about for 30 days (and not waiting) drop off.
     /// </summary>
-    public List<Package> Current(DateTimeOffset now, int recentDays = 3) => Shown(NotHidden(), now, recentDays);
+    public List<Package> Current(DateTimeOffset now, int recentDays = 3)
+    {
+        var hidden = HiddenSet.Of(options);
+        return Shown(NotHidden().Where(p => !hidden.Hides(p)), now, recentDays);
+    }
 
     /// <summary>Of <paramref name="all"/>, the ones worth showing (see <see cref="Current"/>), most pressing first. Also for other workspaces' packages.</summary>
     public static List<Package> Shown(IEnumerable<Package> all, DateTimeOffset now, int recentDays = 3) =>

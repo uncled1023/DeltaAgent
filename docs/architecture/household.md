@@ -241,6 +241,27 @@ calendar or a notification.
 - **Limit:** Delta can't hide what Robin sees elsewhere, such as in the
   bank's own app.
 
+How it works now (H4, deliveries and plans):
+
+- A package, event or booking Household reads can be hidden from one person
+  or from everyone else, until a day or until it's shown again. It works the
+  same whoever hides it, Jordan included. Only whoever hid it can show it.
+- Household keeps what was hidden (`HiddenThing`) by what it is, not its
+  number: a package by its tracking number, order, or store and contents; a
+  plan by its title, or its time and a word they share. The next email about
+  it, or a plan moved to another day, stays hidden.
+- It isn't sent to that person's Delta, and what was sent is taken back, with
+  the findings and notifications about it. Household answers each person's
+  tools and pages as they may see them (`Viewer`), so asking by number finds
+  nothing.
+- Those who still see it are told who doesn't.
+- **Limits:** a plan with a new title and a new day is shown again. Whoever
+  runs Household can still search its email in chat. Desks' own reviews are
+  checked for the thing's name only. Someone who may see Money still sees
+  the charge.
+- Not yet: to-dos, notes and shopping items made in Household (what someone
+  shared can be taken back), and money, which comes with H5.
+
 ## Who does what
 
 A shared to-do is for **one person**, for **either**, or for **both**.
@@ -488,7 +509,8 @@ would be nearly empty.
   - [x] Who does it: one person, either, or both.
   - [x] Moving and mirroring to-dos and notes.
   - [x] Private when it's unclear whose something is.
-  - [ ] "Hide from".
+  - [x] "Hide from" for deliveries and plans.
+  - [ ] "Hide from" for to-dos, notes and shopping made in Household.
 - [ ] **H5. Robin's own sources.** Their mail and calendars; shared trips,
   deliveries, people, goals and money.
 - [ ] **H6. Room devices know who's asking.**

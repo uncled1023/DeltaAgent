@@ -22,14 +22,15 @@ namespace Delta.Workspaces.Spoke;
 public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity identity, WorkspaceStore store, DeltaTools tools, Captures? captures,
     MailTriage? mail, ILogger log, Corrections? corrections = null, SelfTuning? tuner = null, EnginePages? pages = null,
     HomeAssistant? ha = null, Errands? errands = null, LiveRoutes? routes = null, HomeTools? homeTools = null,
-    Member? member = null, WorkspaceSecrets? secrets = null)
+    Member? member = null, WorkspaceSecrets? secrets = null, DeltaOptions? options = null)
 {
     /// <summary>With what the engine has; null when it isn't running.</summary>
     public static WorkspaceCalls? From(IServiceProvider engine, WorkspaceInstance instance, WorkspaceIdentity identity, WorkspaceStore store, ILogger log,
         Member? member = null, WorkspaceSecrets? secrets = null) => engine.GetService<DeltaTools>() is { } tools
         ? new WorkspaceCalls(instance, identity, store, tools, engine.GetService<Captures>(), engine.GetService<MailTriage>(), log,
             engine.GetService<Corrections>(), engine.GetService<SelfTuning>(), engine.GetService<EnginePages>(), engine.GetService<HomeAssistant>(),
-            engine.GetService<Errands>(), engine.GetService<LiveRoutes>(), engine.GetService<HomeTools>(), member, secrets)
+            engine.GetService<Errands>(), engine.GetService<LiveRoutes>(), engine.GetService<HomeTools>(), member, secrets,
+            engine.GetService<DeltaOptions>())
         : null;
 
     /// <summary>The most corrections judged in one call, and the most guidance texts each is judged with.</summary>
@@ -46,6 +47,8 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
         JsonNode? result = null;
         SealedEnvelope? envelope = null;
         string problem = "";
+        // What others hid from whoever asks isn't in any answer (HiddenSet).
+        using var viewing = Viewer.As(member?.Id ?? "");
         // Read once: one call is answered by one set of permissions.
         var access = member?.Access();
         try
@@ -91,6 +94,11 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
                     {
                         var output = await tools.RunAsync(name, input, ct);
                         output = shown?.Invoke(output) ?? output;
+                        // Home Assistant reads its calendars itself, whoever asks.
+                        if (HomeTools.IsHaName(name) && options is not null && HiddenSet.Of(options).Tells(output))
+                        {
+                            output = "That can't be shown here.";
+                        }
                         result = new JsonObject { ["output"] = output, ["cards"] = new JsonArray([.. cards.Select(c => (JsonNode)c.DeepClone())]) };
                     }
                     break;

@@ -46,6 +46,10 @@ public sealed class SharingView(DeltaOptions options, PictureStore picture, Owne
             .Select(r => (r.Id.Local, Names: People(r).Where(p => p.Id != options.Person && p.Name.Length > 0).Select(p => p.Name).ToList()))
             .Where(a => a.Names.Count > 0).ToDictionary(a => a.Local, a => (IReadOnlyList<string>)a.Names, StringComparer.Ordinal), StringComparer.Ordinal);
 
+    /// <summary>Who else sees an area of a shared workspace, by id and name.</summary>
+    public List<HousePerson> Among(string workspace, string area) => picture.Get(ItemId.Of(workspace, RecordKinds.Sharing, area)) is { Deleted: false } r
+        ? [.. People(r).Where(p => p.Id != options.Person).Select(p => new HousePerson(p.Id, p.Name))] : [];
+
     /// <summary>Who may do a shared workspace's to-dos, by its name; the user among them, by <see cref="DeltaOptions.Person"/>.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<HousePerson>> Doers() => picture.RecordsFromOthers(RecordKinds.Sharing, owners.Self)
         .Where(r => !r.Deleted && r.Id.Local == Areas.Lists).ToDictionary(r => r.Owner,
