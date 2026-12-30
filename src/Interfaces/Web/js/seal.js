@@ -210,6 +210,16 @@ export async function noteTargets() {
   return out;
 }
 
+/** A workspace's keys, checked here: the one it signs with, and the one it receives with. For one to seal something for another. */
+export async function workspaceKeys(name) {
+  const s = await status();
+  const ws = s.workspaces.find(w => w.name === name);
+  if (!s.approved || !ws || !await core.workspaceApproved(ws, s.valid, s.ownerPub)) throw new Error(`The ${name} workspace isn't approved on this browser.`);
+  const agree = await core.workspaceAgreeKey(ws);
+  if (!agree) throw new Error(`The ${name} workspace can't take requests yet (it needs to connect once more).`);
+  return { sign: ws.signPub, agree };
+}
+
 /**
  * Seals a note for a workspace here and sends it: only that workspace can open it (Delta relays ciphertext), and it's signed
  * by this browser so the workspace knows it's from one of your devices. A file is encrypted here too, and sent in pieces

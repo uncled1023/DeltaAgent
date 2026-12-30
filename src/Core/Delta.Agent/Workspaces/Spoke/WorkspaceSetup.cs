@@ -31,6 +31,10 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
                 "ha-probe" => await ProbeHomeAssistantAsync(request, ct),
                 "ha-save" => await SaveHomeAssistantAsync(request, ct),
                 "ha-remove" => RemoveHomeAssistant(),
+                "home-offer" when Move() is { } move => await move.OfferAsync(ct),
+                "home-pack" when Move() is { } move => move.Pack(request),
+                "home-take" when Move() is { } move => await move.TakeAsync(request, ct),
+                "home-done" when Move() is { } move => move.Done(request),
                 "mail-save" => await SaveMailAsync(request, ct),
                 "mail-remove" => RemoveMail((string?)request["name"]),
                 "mail-folders" => await MailFoldersAsync((string?)request["name"], ct),
@@ -151,6 +155,16 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
             })]),
         };
     }
+
+    /// <summary>Its keys, to move the home to or from another workspace (<see cref="HomeMove"/>); null: it can't.</summary>
+    public WorkspaceIdentity? Identity { get; init; }
+
+    private HomeMove? Move() => Identity is null ? null : new HomeMove(instance, secrets, Identity, () => WorkspaceEngine.Options(instance, secrets, defaults),
+        EntitiesAsync, async (address, ct) =>
+        {
+            using var http = handler is null ? null : new HttpClient(handler, disposeHandler: false);
+            await Delta.Agent.IcalFeeds.GetAsync(address, ct, http, fresh: true);
+        });
 
     // ---- Home Assistant ------------------------------------------------------------------------------------------------
 

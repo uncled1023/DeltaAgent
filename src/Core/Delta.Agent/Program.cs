@@ -1331,6 +1331,18 @@ api.MapPut("/delta/settings", (System.Text.Json.Nodes.JsonObject change, DeltaSe
         ? Results.BadRequest(new { error = $"{SettingsCheck.Title(house)} isn't an Open workspace of yours." })
     : settings.Change(change) is { } problem ? Results.BadRequest(new { error = problem }) : Results.Ok(settings.Current()));
 
+// Lists that moved to another workspace (the page that moved the home says so): asking for one goes there from now on, not
+// only once a phone has fetched its lists again.
+api.MapPost("/delta/lists/moved", (ListsMoved moved, ListPlaces places, WorkspaceHub hub) =>
+{
+    if (moved.Lists is null || !hub.Linked().Any(l => l.Name == moved.To && l.Open))
+    {
+        return Results.BadRequest(new { error = "Which lists, and which Open workspace." });
+    }
+    places.Remember(moved.Lists.Where(l => WorkspaceHub.NamePattern().IsMatch(l)).Distinct().ToDictionary(l => l, l => ((string?)moved.To, l)));
+    return Results.NoContent();
+});
+
 // ---- Notebook: what Delta knows ("About you" facts) and remembers (topics) ----
 
 api.MapGet("/notebook", (string? q, ThreadStore thread) =>

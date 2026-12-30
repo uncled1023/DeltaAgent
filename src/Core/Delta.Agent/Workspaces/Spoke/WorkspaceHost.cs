@@ -355,7 +355,7 @@ public static class WorkspaceHost
                 Changed = sp.GetRequiredService<MemberLinks>().Poke,
                 Context = new ContextSink(received, engine ? sp.GetService<Contacts>() : null, () => instance.Config.LocalModel is not null,
                     engine ? sp.GetService<Tuning>() : null),
-                Setup = new WorkspaceSetup(instance, secrets, () => engine ? "running" : WorkspaceEngine.State(instance, secrets)) { Updates = updates },
+                Setup = new WorkspaceSetup(instance, secrets, () => engine ? "running" : WorkspaceEngine.State(instance, secrets)) { Updates = updates, Identity = identity },
                 Restart = () => RestartSoon(lifetime, args),
             };
         });

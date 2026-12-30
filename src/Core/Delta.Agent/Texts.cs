@@ -720,6 +720,8 @@ public sealed class Texts(DeltaOptions options, Quarantine quarantine, Loops loo
         }
         // Things to buy: on the shopping list (an item already there is updated, not doubled).
         var bought = 0;
+        // Once the list is the house's, others see it: what a private conversation asked for stays the user's own, to pass on.
+        var listIsElsewhere = Delta.Workspaces.Spoke.HomeMove.WentTo(options, Delta.Workspaces.Spoke.HomeMove.ShoppingList, null) is not null;
         foreach (var x in recheck ? [] : root.GetProperty("toBuy").EnumerateArray().Take(25))
         {
             if (Quarantine.Meaningful(Quarantine.Clip(x.GetProperty("item").GetString(), 80)) is not { } item)
@@ -728,6 +730,13 @@ public sealed class Texts(DeltaOptions options, Quarantine quarantine, Loops loo
             }
             var askedBy = Quarantine.Clip(x.GetProperty("askedBy").GetString(), 80);
             askedBy = askedBy.Length == 0 || askedBy.Equals(user, StringComparison.OrdinalIgnoreCase) ? "" : !isGroup ? person : contacts.NameFor(askedBy);
+            if (listIsElsewhere)
+            {
+                var amount = Quarantine.Clip(x.GetProperty("quantity").GetString(), 40);
+                added += loops.Add(LoopDirection.Mine, LoopSource.Text, "", askedBy.Length > 0 ? askedBy : person, null, amount.Length > 0 ? $"Buy {item} ({amount})" : $"Buy {item}", null, lastNew, sourceRef,
+                    context: conversation) is null ? 0 : 1;
+                continue;
+            }
             try
             {
                 shopping.Add(item, Quarantine.Clip(x.GetProperty("quantity").GetString(), 40), askedBy.Length > 0 ? $"{askedBy} asked (texts)" : null,

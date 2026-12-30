@@ -1815,9 +1815,19 @@ async function loadDeltaSettings() {
     s.houseWorkspace = house.value;
     toast('Saved.');
     pageWorkspaces(true).catch(() => {});  // Shopping opens there from now on
+    offerMove();
   });
+  // What's in your own workspace moves only when you say so, and only into a house that's yours: one shared with you isn't.
+  const sharedWithMe = runsInstall() ? null : (await api('GET', '/household').catch(() => null))?.workspace;
+  const move = h('div', {});
+  const offerMove = () => move.replaceChildren(...(s.houseWorkspace === s.defaultWorkspace || s.houseWorkspace === sharedWithMe ? [] : [
+    button(`Move the home to ${workspaceTitle(s.houseWorkspace)}…`, { kind: 'soft', onclick: () => attempt("Couldn't move it", async () => {
+      await (await import('./home-move.js')).moveHome(s.defaultWorkspace, s.houseWorkspace);
+    }) }),
+    h('p', { class: 'hint', text: `Home control, the shopping list, and the lists and calendars you pick, from ${own}. You see the list first.` })]));
+  offerMove();
   els.house.replaceChildren(field('The house is in', house,
-    { hint: `Shopping and home control go there. Your own to-dos, notes and reminders stay in ${own} unless you say otherwise. What’s already in a workspace doesn’t move.` }));
+    { hint: `Shopping and home control go there. Your own to-dos, notes and reminders stay in ${own} unless you say otherwise. Choosing it moves nothing by itself, and what you’ve moved stays there if you choose another.` }), move);
   const checks = s.checks.map(c => ({ c, on: h('input', { type: 'checkbox', checked: c.on }) }));
   for (const x of checks) x.on.addEventListener('change', () => save({ checksOff: checks.filter(y => !y.on.checked).map(y => y.c.kind) }));
   els.checks.replaceChildren(...checks.map(x => h('label', { class: 'written-down' }, x.on, ` ${x.c.title}`)));

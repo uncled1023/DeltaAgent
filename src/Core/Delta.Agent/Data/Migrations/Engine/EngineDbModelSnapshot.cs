@@ -3914,6 +3914,46 @@ namespace Delta.Agent.Data.Migrations.Engine
                     b.ToTable("WatchtowerStates");
                 });
 
+            modelBuilder.Entity("Delta.Workspaces.Spoke.MovedThing", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("At")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Local")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Out")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Stamp")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("There")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Workspace")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Out", "Kind", "Local");
+
+                    b.ToTable("Moved");
+                });
+
             modelBuilder.Entity("Delta.Agent.CapturePassage", b =>
                 {
                     b.HasOne("Delta.Agent.StoredCapture", null)

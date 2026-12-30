@@ -195,6 +195,26 @@ public sealed class Sync
     /// </summary>
     private async Task<SyncResult> ForwardAsync(SyncOp op, DateTimeOffset at, JsonObject d, string workspace, CancellationToken ct)
     {
+        // It may have moved since the phone last looked (the home, to the house's workspace): on to where it says, a few times at most.
+        for (var hop = 0; hop < 3; hop++)
+        {
+            var result = await ForwardOnceAsync(op, at, d, workspace, ct);
+            if (result is not { Status: SyncStatus.Moved, Note: { } to })
+            {
+                return result;
+            }
+            if (result.ServerId is { } there)
+            {
+                d = (JsonObject)d.DeepClone();
+                d["id"] = there;
+            }
+            workspace = to;
+        }
+        return new SyncResult(op.Id, SyncStatus.Failed, "it keeps moving");
+    }
+
+    private async Task<SyncResult> ForwardOnceAsync(SyncOp op, DateTimeOffset at, JsonObject d, string workspace, CancellationToken ct)
+    {
         var batch = new SyncBatch("delta", null, [op with { At = at, Data = d }]);
         var (status, body, problem) = await _forward!.SendAsync(workspace, "POST", "/api/sync/engine", JsonSerializer.SerializeToNode(batch, Web), ct);
         if (problem is not null || status != 200 || body?["results"] is not JsonArray { Count: 1 } results)
@@ -257,7 +277,17 @@ public sealed class Sync
         {
             _mail?.EnsureReady();  // loops read the mail tables (a workspace may have no mailbox)
         }
-        return await ApplyKindAsync(op, at, d, ct);
+        return WentTo(op, d) ?? await ApplyKindAsync(op, at, d, ct);
+    }
+
+    /// <summary>Where a change to a list goes that moved from this workspace (<see cref="Delta.Workspaces.Spoke.HomeMove"/>); null: it's here.</summary>
+    private SyncResult? WentTo(SyncOp op, JsonObject d)
+    {
+        var list = op.Kind.StartsWith("shopping.", StringComparison.Ordinal) ? Delta.Workspaces.Spoke.HomeMove.ShoppingList
+            : op.Kind == "todo.add" ? Str(d, "list") : null;
+        // An item the phone made that never came here went the way of the list.
+        var id = list is not null && d["id"] is { } item ? Resolve(item, SyncEntity.Shopping) : null;
+        return Delta.Workspaces.Spoke.HomeMove.WentTo(_options, list, id) is { } went ? new SyncResult(op.Id, SyncStatus.Moved, went.Workspace, went.Id) : null;
     }
 
     private async Task<SyncResult> ApplyKindAsync(SyncOp op, DateTimeOffset at, JsonObject d, CancellationToken ct) => op.Kind switch

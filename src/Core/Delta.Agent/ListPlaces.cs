@@ -3,6 +3,9 @@ using System.Text.RegularExpressions;
 
 namespace Delta.Agent;
 
+/// <summary>Lists that are in the workspace <paramref name="To"/> now.</summary>
+public sealed record ListsMoved(string? To, List<string>? Lists);
+
 /// <summary>
 /// Whose each list in the phone's offline snapshot is (<see cref="OfflineData"/>): the snapshot names the default workspace's
 /// lists as they are ("shopping") and another's by its own name when that's free ("errands"), else with its workspace's

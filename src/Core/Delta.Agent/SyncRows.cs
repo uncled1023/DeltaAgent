@@ -37,6 +37,12 @@ public enum SyncStatus
 
     /// <summary>Not now: the phone keeps it and sends it again.</summary>
     Failed,
+
+    /// <summary>
+    /// What it's about is in another workspace now (<see cref="SyncResult.Note"/>, under <see cref="SyncResult.ServerId"/>). Only
+    /// between a workspace and Delta, which sends it on: a phone never sees it.
+    /// </summary>
+    Moved,
 }
 
 /// <summary>

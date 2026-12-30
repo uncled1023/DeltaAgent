@@ -283,7 +283,8 @@ Jordan's Delta, and an unclaimed one treats whoever asks as a guest. Then:
 ## Moving what's there
 
 These go from Jordan's Personal workspace to Household:
-- the Home Assistant connection, the home checks and the store settings;
+- the Home Assistant connection, with home control, the checks on the house,
+  who's home, and the playbooks that are about nothing but the house;
 - the shopping list, with its history, so "buy again" still works;
 - the lists Jordan picks;
 - the shared calendars Jordan picks;
@@ -293,6 +294,26 @@ Jordan sees the list first and chooses. Each database is backed up before the
 move, and the same choice can be run again without making duplicates.
 Personal keeps everything else. The phone may hold offline changes to things
 that moved, so the old ids keep working.
+
+How it goes (`HomeMove`, `home-move.js`), led by Jordan's browser over the
+sealed setup channel:
+1. Personal says what it has, and Jordan picks.
+2. Personal packs what was picked and seals it for Household alone. Home
+   Assistant's token is in it, so neither Delta nor the browser can open it.
+3. Household tries it from where it runs, copies its database and settings to
+   `database-backups`, and takes it.
+4. Personal lets go of what was taken, and remembers where each thing went.
+   It keeps Home Assistant's token only if something it reads is still there.
+
+Until step 4 it's in both, so stopping halfway loses nothing. An item changed
+while it was moving stays in Personal, and moving again brings it. Reminders
+never move: they're for whoever asked. A playbook that uses the house *and*
+something of Jordan's own (sends a text) stays, and can't use the house any
+more; the dialog names it first. A phone's change to something that moved
+reaches Personal, which answers where it is now, and Delta sends it on. Once
+the shopping list is Household's, something to buy that Delta finds in Jordan's
+texts becomes a to-do of Jordan's, because everyone sees the list. Moving back
+isn't built.
 
 `DefaultWorkspace` becomes two settings: where a person's own things go, and
 where the house is. The home, weather and errands calls use the second.
@@ -362,6 +383,10 @@ would be nearly empty.
   calendars and house facts; "shared" shown on items; who a notification is
   for. *Try: Robin adds milk, and Jordan checks it off at the store with no
   signal.* **Then invite Robin.**
+  - [x] Moving the home: Home Assistant, shopping, and the lists and calendars
+    Jordan picks.
+  - [ ] House facts: Household keeps them, and both Deltas read them.
+  - [ ] "Shared" shown on items, and who a notification is for.
 - [ ] **H4. Sharing one thing.** Moving and mirroring to-dos and notes, note
   commands, who does it, private-when-unclear, "Hide from". *Try: share a
   to-do that came from mail; Robin sees the task and nothing of the email.*
