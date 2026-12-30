@@ -31,7 +31,13 @@ public class SharingTests
         Assert.Equal([new("Either of you", "either", null), new("You", "one", "robin"), new("Jordan", "one", ""), new("Both of you", "both", null)],
             Workspaces.DoingChoices("household"));
         Assert.Empty(Workspaces.DoingChoices("personal"));
+        // Only the user's own can be shared, and only with someone there.
+        Assert.True(Workspaces.CanShare("personal:loop:4"));
+        Assert.False(Workspaces.CanShare("household:loop:4"));
+        Assert.False(Workspaces.CanShare(null));
+        Assert.False(Workspaces.CanShare("4"));
         Workspaces.TakeDoers(null);
+        Assert.False(Workspaces.CanShare("personal:loop:4"));
         Assert.Null(Workspaces.DoersPlace);
         Assert.Empty(Workspaces.DoingChoices(null));
     }

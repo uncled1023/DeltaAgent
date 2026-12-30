@@ -12,10 +12,11 @@ namespace Delta.Phone;
 public sealed class NotePage : ContentPage
 {
     private readonly DeltaClient _delta;
-    private readonly long _id;
+    private long _id;  // it and its workspace change when it's shared, or taken back
 
     /// <summary>The workspace the note is in: the one named (another workspace's item came from it), else the chosen one then.</summary>
-    private readonly string? _workspace;
+    private string? _workspace;
+    private bool _byMe;
     private readonly VerticalStackLayout _content = new() { Padding = new Thickness(16, 8, 16, 28), Spacing = 12 };
     private CancellationTokenSource? _poll;
     private bool _fullText;
@@ -55,6 +56,13 @@ public sealed class NotePage : ContentPage
         JsonObject? data;
         try
         {
+            await _delta.GetPagePlacesAsync();
+            _workspace ??= _delta.Places?.Default;
+            if (Workspaces.DoersPlace is not null && Gid is { } gid)
+            {
+                (var now, _byMe) = await _delta.WhereAsync(gid);
+                Take(now);
+            }
             data = await _delta.GetNoteAsync(_id, _workspace);
         }
         catch (Exception ex)
@@ -77,6 +85,37 @@ public sealed class NotePage : ContentPage
         }
     }
 
+    private string? Gid => _workspace is null ? null : $"{_workspace}:note:{_id}";
+
+    /// <summary>It has another id once it's shared, or taken back.</summary>
+    private void Take(string gid)
+    {
+        if (DeltaClient.Parts(gid) is { } at && long.TryParse(at.Local, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+        {
+            (_workspace, _id) = (at.Owner, id);
+        }
+    }
+
+    /// <summary>Shares it, or takes it back; a long recording is still on its way when this answers, and then the page closes.</summary>
+    private async Task MoveAsync(Func<Task<string?>> move, string couldnt)
+    {
+        try
+        {
+            if (await move() is not { } now)
+            {
+                await DeltaSheet.NoticeAsync("It's on its way", "A long recording takes a while. You can carry on.");
+                await Navigation.PopAsync();
+                return;
+            }
+            Take(now);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync(couldnt, ex.Message, "OK");
+        }
+    }
+
     private void Render(JsonObject c, string text, JsonArray items)
     {
         _content.Children.Clear();
@@ -89,6 +128,7 @@ public sealed class NotePage : ContentPage
         main.Children.Add(DeltaTheme.Eyebrow(NoteUi.KindIcon(kind), string.Join(" · ", new[]
         {
             NoteUi.KindName(kind), NoteUi.When((string?)c["at"]), c["duration"] is { } d && (double)d > 0 ? $"{Math.Round((double)d / 60)} min" : null,
+            Workspaces.SharedWith(_workspace, "lists"),
         }.Where(s => !string.IsNullOrEmpty(s)))));
         main.Children.Add(DeltaTheme.Heading(title, 22));
         if ((string?)c["eventTitle"] is { Length: > 0 } ev)
@@ -202,6 +242,27 @@ public sealed class NotePage : ContentPage
             await _delta.RereadNoteAsync(_id, _workspace);
             await LoadAsync();
         }));
+        if (_byMe && Gid is { } shared)
+        {
+            _content.Children.Add(DeltaTheme.SheetButton(Icons.Person, "Stop sharing", false, async () =>
+            {
+                if (await DeltaSheet.ConfirmAsync("Stop sharing it?", "It goes back to being only yours.", "Stop sharing", Icons.Person))
+                {
+                    await MoveAsync(() => _delta.StopSharingAsync(shared), "Couldn't stop sharing it");
+                }
+            }));
+        }
+        else if (!NoteUi.Busy(c) && Gid is { } own && Workspaces.CanShare(own))
+        {
+            _content.Children.Add(DeltaTheme.SheetButton(Icons.People, "Share", false, async () =>
+            {
+                if (await DeltaSheet.ConfirmAsync("Share this note?", $"{Workspaces.SharedWith(Workspaces.DoersPlace, "lists") ?? "Shared at home"}, who can change it too. " +
+                    "Its text and its file go with it. To-dos Delta found in it stay yours.", "Share", Icons.People))
+                {
+                    await MoveAsync(() => _delta.ShareAsync(own), "Couldn't share it");
+                }
+            }));
+        }
         _content.Children.Add(DeltaTheme.SheetButton(Icons.Delete, "Delete", false, async () =>
         {
             if (await DeltaSheet.ConfirmAsync("Delete this note?", "Its text, its file and the open items it put in Loops go too. Items you already acted on stay.",
@@ -317,7 +378,7 @@ public static class NoteUi
         var text = new VerticalStackLayout { Spacing = 3 };
         text.Children.Add(DeltaTheme.Body((string?)c["title"] is { Length: > 0 } t ? t : Busy(c) ? "Reading…" : "Untitled", 15)
             .Apply(l => l.FontAttributes = FontAttributes.Bold));
-        text.Children.Add(DeltaTheme.Secondary(string.Join(" · ", new[] { KindName(kind), When((string?)c["at"]), (string?)c["eventTitle"] }
+        text.Children.Add(DeltaTheme.Secondary(string.Join(" · ", new[] { KindName(kind), When((string?)c["at"]), (string?)c["eventTitle"], Workspaces.SharedWith((string?)c["workspace"], "lists") }
             .Where(s => !string.IsNullOrEmpty(s))), 12));
         if ((string?)c["summary"] is { Length: > 0 } summary)
         {

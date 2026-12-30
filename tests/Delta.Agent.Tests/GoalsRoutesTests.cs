@@ -49,6 +49,7 @@ public sealed class GoalsRoutesTests : IAsyncLifetime
         builder.Services.AddSingleton(new Goals(_options));
         builder.Services.AddSingleton(new LifeProfile(_options, thread, suggestions, quarantine, NullLogger<LifeProfile>.Instance));
         builder.Services.AddSingleton(new PictureStore(_options, gate, NullLogger<PictureStore>.Instance));
+        builder.Services.AddSingleton<ShareStore>();
         _app = builder.Build();
         var api = _app.MapGroup("/api");
         GoalsApi.Map(api);

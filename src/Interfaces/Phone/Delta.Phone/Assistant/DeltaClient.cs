@@ -86,6 +86,12 @@ public sealed record LoopItem(long Id, string Direction, string Source, string A
 
     public bool MyPartDone { get; init; }
 
+    /// <summary>The user shared it, so they can take it back.</summary>
+    public bool ByMe { get; init; }
+
+    /// <summary>One the user shared from something Delta found: their own, where what it came from is.</summary>
+    public string? Original { get; init; }
+
     /// <summary>Which list it's in: mine or theirs.</summary>
     public string Side => ForMe ? Direction : "theirs";
 
@@ -900,6 +906,8 @@ public sealed partial class DeltaClient
             DoingText = (string?)l?["doingText"],
             ForMe = (bool?)l?["forMe"] ?? true,
             MyPartDone = (bool?)l?["myPartDone"] ?? false,
+            ByMe = (bool?)l?["byMe"] ?? false,
+            Original = (string?)l?["original"],
         }).ToList();
 
     /// <summary>Says who does a shared to-do. Only while Delta can be reached.</summary>

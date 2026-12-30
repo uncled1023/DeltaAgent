@@ -286,7 +286,10 @@ public sealed class CommandApplier
         {
             return CommandResult.NotFound;
         }
-        _corrections.LearnFromEdit(before, what?.Trim(), name, way, via);
+        if (via != Shares.Via)  // someone else's wording of a shared to-do teaches nothing about the user's
+        {
+            _corrections.LearnFromEdit(before, what?.Trim(), name, way, via);
+        }
         return CommandResult.Done;
     }
 
@@ -386,10 +389,12 @@ public sealed class WorkspaceCommands : IPendingCommands, IItemCommands
     private readonly ICommandQueue _queue;
     private readonly ILogger<WorkspaceCommands> _log;
     private readonly DeltaOptions _options;
+    private readonly ShareStore? _shares;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _handedOut = new();
 
-    public WorkspaceCommands(DeltaOptions options, CommandApplier local, Owners owners, ICommandQueue queue, ILogger<WorkspaceCommands> log)
+    public WorkspaceCommands(DeltaOptions options, CommandApplier local, Owners owners, ICommandQueue queue, ILogger<WorkspaceCommands> log, ShareStore? shares = null)
     {
+        _shares = shares;
         (_local, _owners, _queue, _log, _options) = (local, owners, queue, log, options);
     }
 
@@ -397,9 +402,22 @@ public sealed class WorkspaceCommands : IPendingCommands, IItemCommands
 
     /// <summary>
     /// Applies it here, or queues it for its workspace (Queued: true). Refused when no one owns the item. The same command
-    /// again (its id) is queued once: the workspace is woken only for a new one.
+    /// again (its id) is queued once: the workspace is woken only for a new one. What the user shared goes where it is now
+    /// (<see cref="ShareStore.Route"/>).
     /// </summary>
     public (CommandResult Result, bool Queued) Send(ItemCommand command)
+    {
+        (CommandResult Result, bool Queued)? answer = null;
+        foreach (var routed in _shares?.Route(command) ?? [command])
+        {
+            var sent = SendAsIs(routed);
+            answer = answer is { Result.Ok: false } ? answer : sent;
+        }
+        return answer!.Value;
+    }
+
+    /// <summary>The same for the very item it names, wherever the user's copy of it is.</summary>
+    public (CommandResult Result, bool Queued) SendAsIs(ItemCommand command)
     {
         if (!ItemId.TryParse(command.Target, out var target))
         {

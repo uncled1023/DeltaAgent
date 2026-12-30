@@ -25,6 +25,7 @@ public sealed class LoopGroups : Job
     private readonly Owners _owners;
     private readonly DeltaOptions _options;
     private readonly ILogger<LoopGroups> _log;
+    private readonly ShareStore? _shares;
     private readonly Dictionary<(string, string), float[]> _vectors = [];
 
     /// <summary>The texts' vectors for similarity (MemoryIndex, or a test's).</summary>
@@ -33,8 +34,9 @@ public sealed class LoopGroups : Job
     /// <summary>Which pairs are the same task, by index (LoopMerge's model check, or a test's).</summary>
     public Func<IReadOnlyList<(Loop A, Loop B)>, Label, CancellationToken, Task<HashSet<int>>> Judge { get; set; }
 
-    public LoopGroups(PictureStore picture, Owners owners, DeltaOptions options, ILogger<LoopGroups> log, MemoryIndex? index = null, LoopMerge? merge = null)
+    public LoopGroups(PictureStore picture, Owners owners, DeltaOptions options, ILogger<LoopGroups> log, MemoryIndex? index = null, LoopMerge? merge = null, ShareStore? shares = null)
     {
+        _shares = shares;
         _picture = picture;
         _owners = owners;
         _options = options;
@@ -48,8 +50,9 @@ public sealed class LoopGroups : Job
     {
         TakeLinks();
         var held = _owners.Held;
+        var copies = _shares?.Copies() ?? [];  // the user's own stands for both
         var open = _picture.Records(RecordKinds.Loop)
-            .Where(r => !r.Deleted && r.Content is not null && r.IsOpen())
+            .Where(r => !r.Deleted && !copies.ContainsKey(r.Id.ToString()) && r.Content is not null && r.IsOpen())
             .Select(r => (Gid: r.Id.ToString(), r.Owner, LoopsView.Shape(r).Loop))
             .ToList();
         var judged = Judged();

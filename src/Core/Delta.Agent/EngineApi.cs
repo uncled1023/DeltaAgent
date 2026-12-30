@@ -398,6 +398,8 @@ public static class EngineApi
             return loops.Delete(id) ? Results.Ok(new { ok = true }) : Results.NotFound();
         });
 
+        Handover.Map(api);
+
         // Something the user adds by hand from the app.
         api.MapPost("/loops", (LoopAddRequest request, Loops loops, Contacts contacts, IServiceProvider services) =>
         {

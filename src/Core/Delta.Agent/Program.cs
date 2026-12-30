@@ -173,6 +173,7 @@ builder.Services.AddSingleton<MonarchRelay>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.LoopGroups>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.CrossRechecks>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.CrossRules>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.Shares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.OwnDirectory>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.Publisher>());
 // Only Delta notifies: workspaces' candidates, through the same caps.
@@ -1536,6 +1537,9 @@ api.MapPost("/items/{gid}/{verb}", async (string gid, string verb, HttpRequest h
         : result.Missing ? Results.NotFound(new { error = result.Error })
         : Results.BadRequest(new { error = result.Error });
 });
+
+// Sharing a to-do or note that's the user's own with the house, and taking it back.
+Delta.Agent.Picture.Shares.Map(api);
 
 // Loops Delta closed as not the user's (after a correction, or the email recheck), for the user to look over:
 // keep closed (POST status notMine, reason confirm) or reopen (status open, reason reopened).

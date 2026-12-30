@@ -196,6 +196,7 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(.7); }
 .editor { display: flex; flex-direction: column; gap: 14px; padding: 4px 16px 16px; }
 .item .editor { border-top: 1px solid var(--border); padding-top: 14px; }
 .editor-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.editor-foot > .btn.primary:last-child { margin-left: auto; }  /* on a line of its own, still at the end */
 .quote { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .quote q { padding-left: 12px; border-left: 3px solid var(--act); color: var(--text2); font-style: italic; }
 .source-link { display: inline-flex; align-items: center; gap: 6px; font: 600 14px/20px var(--font); text-decoration: none; }

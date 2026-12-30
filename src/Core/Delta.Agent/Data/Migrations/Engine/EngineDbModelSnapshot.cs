@@ -1966,6 +1966,9 @@ namespace Delta.Agent.Data.Migrations.Engine
                     b.Property<string>("ReadAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ShareKey")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Source")
                         .HasColumnType("TEXT");
 
@@ -2000,6 +2003,9 @@ namespace Delta.Agent.Data.Migrations.Engine
                     b.HasIndex("At");
 
                     b.HasIndex("Hash");
+
+                    b.HasIndex("ShareKey")
+                        .IsUnique();
 
                     b.HasIndex("Status");
 
@@ -2473,6 +2479,9 @@ namespace Delta.Agent.Data.Migrations.Engine
                     b.Property<long?>("SentValidity")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ShareKey")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SnoozedUntil")
                         .HasColumnType("TEXT");
 
@@ -2500,6 +2509,9 @@ namespace Delta.Agent.Data.Migrations.Engine
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ShareKey")
+                        .IsUnique();
 
                     b.HasIndex("SourceRef");
 

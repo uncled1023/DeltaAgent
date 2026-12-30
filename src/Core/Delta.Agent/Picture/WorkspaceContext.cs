@@ -13,7 +13,7 @@ namespace Delta.Agent.Picture;
 /// whole context only when it changed.
 /// </summary>
 public sealed class WorkspaceContext(PeopleIndex people, Suggestions? suggestions = null, ThreadStore? thread = null,
-    CalendarReader? calendar = null, Others? others = null, DeltaOptions? options = null, PictureStore? picture = null)
+    CalendarReader? calendar = null, Others? others = null, DeltaOptions? options = null, PictureStore? picture = null, ShareStore? shares = null)
 {
     /// <summary>How far ahead (and back) busy times go.</summary>
     public const int BusyDays = 30;
@@ -45,8 +45,9 @@ public sealed class WorkspaceContext(PeopleIndex people, Suggestions? suggestion
         // Your open loops, for a Sealed workspace to link its own to (an Open one's are grouped here, by Delta).
         if (settings.Receives("loops") && !settings.Open && picture is not null)
         {
+            var copies = shares?.Copies() ?? [];
             context["loops"] = new JsonArray([.. picture.Records(RecordKinds.Loop)
-                .Where(r => r.Owner != workspace && !r.Deleted && r.Content is not null && r.IsOpen())
+                .Where(r => r.Owner != workspace && !copies.ContainsKey(r.Id.ToString()) && !r.Deleted && r.Content is not null && r.IsOpen())
                 .OrderBy(r => r.Id.ToString(), StringComparer.Ordinal)
                 .Select(r => (JsonNode)new JsonObject
                 {

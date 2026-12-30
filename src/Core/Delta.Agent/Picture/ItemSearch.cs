@@ -18,25 +18,26 @@ public static class ItemSearch
     public const int MaxResults = 40;
 
     public static void Map(RouteGroupBuilder api) =>
-        api.MapGet("/items/search", (string? q, string? kinds, PictureStore picture) =>
+        api.MapGet("/items/search", (string? q, string? kinds, PictureStore picture, ShareStore shares) =>
         {
             var wanted = (kinds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (wanted.FirstOrDefault(k => !Linkable.Contains(k)) is { } unknown)
             {
                 return Results.BadRequest(new { error = $"Items of kind \"{unknown}\" can't be searched." });
             }
-            return Results.Ok(new { items = Search(picture, q, wanted.Length > 0 ? wanted : Linkable) });
+            return Results.Ok(new { items = Search(picture, q, wanted.Length > 0 ? wanted : Linkable, except: shares.Copies().ContainsKey) });
         });
 
     /// <summary>
     /// Items of the given kinds whose title or detail has every word of <paramref name="query"/> (any case); open ones first,
     /// then by title. An empty query lists them all (up to <see cref="MaxResults"/>).
     /// </summary>
-    public static List<FoundItem> Search(PictureStore picture, string? query, IEnumerable<string> kinds, int max = MaxResults)
+    public static List<FoundItem> Search(PictureStore picture, string? query, IEnumerable<string> kinds, int max = MaxResults,
+        Func<string, bool>? except = null)
     {
         var words = (query ?? "").ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return [.. kinds.SelectMany(kind => picture.Records(kind))
-            .Where(r => !r.Deleted)
+            .Where(r => !r.Deleted && except?.Invoke(r.Id.ToString()) != true)
             .Select(Describe)
             .OfType<FoundItem>()
             .Where(f => words.All(w => $"{f.Title} {f.Sub}".Contains(w, StringComparison.OrdinalIgnoreCase)))

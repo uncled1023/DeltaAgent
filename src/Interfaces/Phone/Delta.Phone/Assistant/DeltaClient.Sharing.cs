@@ -1,0 +1,68 @@
+using System.Text.Json.Nodes;
+
+namespace Delta.Phone.Assistant;
+
+/// <summary>
+/// Sharing one to-do or note with everyone at home, and taking it back (Delta's Shares). Only while Delta can be reached. Each
+/// answers where it is now (a global id), or null while it's still on its way (a long recording).
+/// </summary>
+public sealed partial class DeltaClient
+{
+    public Task<string?> ShareAsync(string gid, DoingChoice? who = null, CancellationToken ct = default) =>
+        NowAsync(HttpMethod.Post, "/api/shares", new JsonObject { ["gid"] = gid, ["doing"] = who?.Doing, ["doer"] = who?.Person }, ct);
+
+    public Task<string?> StopSharingAsync(string gid, CancellationToken ct = default) =>
+        NowAsync(HttpMethod.Delete, $"/api/shares/{Uri.EscapeDataString(gid)}", null, ct);
+
+    private async Task<string?> NowAsync(HttpMethod method, string path, JsonObject? body, CancellationToken ct) =>
+        (string?)(await SendLiveAsync(method, path, body, ct))?["now"];
+
+    /// <summary>Where an item is now (sharing moves some), and whether the user shared it. As given when Delta can't say.</summary>
+    public async Task<(string Now, bool ByMe)> WhereAsync(string gid, CancellationToken ct = default)
+    {
+        try
+        {
+            var now = (string?)(await SendLiveAsync(HttpMethod.Get, $"/api/shares/where/{Uri.EscapeDataString(gid)}", null, ct))?["now"] ?? gid;
+            var shares = await SendLiveAsync(HttpMethod.Get, "/api/shares", null, ct) as JsonArray ?? [];
+            return (now, shares.Any(s => (string?)s?["to"] == now && (bool?)s?["moving"] != true));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return (gid, false);  // offline, or an older Delta
+        }
+    }
+
+    /// <summary>
+    /// The chosen workspace's notes, and with the user's own chosen, the house's too: each says its <c>workspace</c>. The house's
+    /// are left out when it can't be reached.
+    /// </summary>
+    private async Task<JsonArray> WithHouseNotesAsync(Func<string?, Task<JsonArray>> get, CancellationToken ct)
+    {
+        await GetPagePlacesAsync(false, ct);
+        var own = ChosenWorkspace;
+        var all = new JsonArray();
+        await AddAsync(own);
+        if (Places is { House: { } house } places && house != places.Default && (own ?? places.Default) == places.Default)
+        {
+            try
+            {
+                await AddAsync(house);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                // out of touch: the user's own are still shown
+            }
+        }
+        return all;
+
+        async Task AddAsync(string? workspace)
+        {
+            foreach (var note in (await get(workspace)).OfType<JsonObject>())
+            {
+                var copy = (JsonObject)note.DeepClone();
+                copy["workspace"] = workspace;
+                all.Add(copy);
+            }
+        }
+    }
+}

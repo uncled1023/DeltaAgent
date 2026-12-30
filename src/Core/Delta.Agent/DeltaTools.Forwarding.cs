@@ -37,7 +37,7 @@ public sealed partial class DeltaTools
         "setAlarm", "setTimer", "setReminder", "phoneSetting", "remember", "rememberRule", "searchMemory", "mySuggestions",
         "yourDetails", "proposeDetail",
         "answerSuggestions", "myPatterns", "remindAtPlace", "placeReminders", "noticed", "guestsOver",
-        "askWorkspace", "workspaceTools", "workspaceTool", "searchWorkspaces", "workspaceItem",
+        "askWorkspace", "workspaceTools", "workspaceTool", "searchWorkspaces", "workspaceItem", ShareTool,
         // Your calendar and plans from every workspace at once (each one's from the picture), and calendars shared with you.
         "getCalendarEvents", "freeEvenings", "theirCalendar",
         // Birthdays of everyone every workspace knows (the directory) and every workspace's birthdays calendar.
@@ -191,7 +191,7 @@ public sealed partial class DeltaTools
     /// </summary>
     public IReadOnlyList<ToolUnion> Definitions => WithShared(
         !_options.Engine && _hub is not null
-            ? [.. _own.Where(t => t.TryPickTool(out var tool) && DeltaOwn.Contains(tool.Name)), .. Forwardable()]
+            ? [.. _own.Where(t => t.TryPickTool(out var tool) && DeltaOwn.Contains(tool.Name) && (tool.Name != ShareTool || _shares?.Invoke()?.Possible == true)), .. Forwardable()]
         : _homeTools is { Loaded: true } home
             ? [.. _own.Where(t => !(t.TryPickTool(out var tool) && tool.Name == "homeControl")), .. home.Definitions]
             : _own);
@@ -464,6 +464,7 @@ public sealed partial class DeltaTools
               .Append($". Name {house} for one only when {user} says it's for everyone (\"our list\", \"remind both of us\") or it's about something already there. ")
               .Append($"A to-do in {house} is for one person, either (the default), or both: say which when {user} does. ")
               .Append($"What {user} asks you to remember about the house itself goes there with {HouseMemory}; about {user} or anyone else, with remember. ")
+              .Append($"To share one of {user}'s own to-dos or notes that's already there, {ShareTool}: one that came from an email or the like is then in both places, and is one to-do. ")
               .Append($"When you can't tell, keep it private and offer to put it in {house}. Say so, and who sees it, whenever you put something in {house}.\n");
         }
         if (links.Any(l => !_hub.SettingsOf(l.Name).Open))

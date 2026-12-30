@@ -172,11 +172,13 @@ public sealed class Attention : Job
     private readonly Owners _owners;
     private readonly ILogger<Attention> _log;
     private readonly SharingView? _sharing;
+    private readonly ShareStore? _shares;
 
     /// <param name="sharing">What the user may change in what others share with them; without it, everything.</param>
     public Attention(DeltaOptions options, PictureStore picture, Outbox outbox, IInterrupter proactive, Owners owners, ILogger<Attention> log,
-        SharingView? sharing = null)
+        SharingView? sharing = null, ShareStore? shares = null)
     {
+        _shares = shares;
         _sharing = sharing;
         _options = options;
         _picture = picture;
@@ -206,6 +208,8 @@ public sealed class Attention : Job
     public async Task<int> PassAsync(DateTimeOffset now, CancellationToken ct)
     {
         var shown = 0;
+        var copies = _shares?.Copies() ?? [];
+        var shared = _picture.Records(RecordKinds.Loop).Where(r => !r.Deleted && copies.ContainsKey(r.Id.ToString())).Select(r => copies[r.Id.ToString()]).ToHashSet(StringComparer.Ordinal);
         // What Delta's own engine found it shows itself; these are what workspaces hand it.
         foreach (var r in _picture.RecordsFromOthers(RecordKinds.Insight, _owners.Self))
         {
@@ -217,6 +221,8 @@ public sealed class Attention : Job
             var settled = (bool?)r.Structure["settled"] == true;
             // Someone else's to do, or the user's own part is done: theirs to be reminded of.
             var mine = r.Structure["for"] is not JsonArray who || who.Any(id => (string?)id == _options.Person);
+            // The house reminds whoever does it of one the user shared: not their own workspace as well.
+            mine &= shared.Count == 0 || About(r) is not { } named || !named.Split(',').All(shared.Contains);
             if (How(r.Id.ToString()) is { } was)
             {
                 if ((settled || !mine) && was is (AttentionHow.Interrupted or AttentionHow.Nudged or AttentionHow.Posted))

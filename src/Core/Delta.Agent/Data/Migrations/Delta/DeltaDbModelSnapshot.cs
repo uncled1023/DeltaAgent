@@ -925,6 +925,54 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.ToTable("AppliedCommands");
                 });
 
+            modelBuilder.Entity("Delta.Agent.Picture.StoredShare", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Created")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Doer")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Doing")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Done")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("From")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Into")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SeenFrom")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SeenTo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("To")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Key");
+
+                    b.HasIndex("From");
+
+                    b.HasIndex("To");
+
+                    b.ToTable("Shares");
+                });
+
             modelBuilder.Entity("Delta.Agent.PlaceNudge", b =>
                 {
                     b.Property<long>("PlaceId")

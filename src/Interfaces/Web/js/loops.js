@@ -3,6 +3,7 @@
 import { api, engineApi, askSharing, whereIs, workspaceTitle, doersOf, doersPlace, doingChoices, doingOf, ownerOf, localOf, noteHref, h, icon, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, confirmDialog, field, autogrow, calendarDay, today, age, placeholder, whileSaving, SignedOut, pageWorkspaces } from './ui.js';
 import * as seal from './seal.js';
 import { historyButton } from './history.js';
+import { canShare, shareItem, stopSharing } from './share.js';
 
 const TABS = [
   { key: 'mine', label: 'You owe' },
@@ -18,6 +19,7 @@ const FILTERS = {
   Noted: s => ['manual', 'whenTalking', 'note'].includes(s),
 };
 const SOURCES = { email: 'Email', emailSent: 'You emailed', meeting: 'Meeting', text: 'Text', voicemail: 'Voicemail', whenTalking: 'Next time you talk', note: 'Note' };
+const SOURCE_SAID = { email: 'the email', emailSent: 'the email', meeting: 'the meeting', text: 'the message', voicemail: 'the voicemail', note: 'the note' };
 
 // "Not for me": what Delta got wrong about a loop it made. Each one teaches its extractors (docs/delta.md).
 const WRONG = [
@@ -238,7 +240,8 @@ function editor(l) {
   else if (l.quote) quote.append(h('q', { text: l.quote }));
   else if ((l.id != null || l.gid) && !['manual', 'whenTalking'].includes(l.source)) {  // a Sealed workspace's stays there
     quote.append(h('span', { class: 'hint', text: 'Finding where it came from…' }));
-    (l.id != null ? api('GET', `/loops/${l.id}/quote`) : engineApi('GET', `/loops/${localOf(l.gid)}/quote`, undefined, ownerOf(l.gid))).then(r => {
+    const from = l.original ?? l.gid;  // one the user shared: what it came from is only in their own
+    (l.id != null ? api('GET', `/loops/${l.id}/quote`) : engineApi('GET', `/loops/${localOf(from)}/quote`, undefined, ownerOf(from))).then(r => {
       l.quote = r.quote;
       quote.replaceChildren(r.quote ? h('q', { text: r.quote }) : h('span', { class: 'hint', text: "Delta couldn't find the sentence it came from." }));
     }).catch(() => quote.replaceChildren());
@@ -285,6 +288,9 @@ function editor(l) {
     h('div', { class: 'editor-foot' },
       button('Delete', { icon: 'delete', kind: 'ghost danger-text', onclick: () => remove(l) }),
       historyOf(l),
+      l.byMe ? button('Stop sharing', { icon: 'person', kind: 'ghost', onclick: () => stopSharing({ gid: l.gid, name: l.what }, reshared) })
+        : l.status === 'open' && !l.sealed && canShare(l.gid)
+          ? button('Share', { icon: 'people', kind: 'ghost', onclick: () => shareItem({ gid: l.gid, name: l.what, found: l.source !== 'manual' || l.origins?.length > 1, source: SOURCE_SAID[l.source] ?? 'what' }, reshared) }) : null,
       h('span', { class: 'grow' }),
       doing && l.doing === 'either' ? button('I’ve got it', { icon: 'person', kind: 'soft', onclick: () => take(l, mine) }) : null,
       l.status === 'open' && madeByDelta(l) ? button('Not for me', { icon: 'close', kind: 'soft', onclick: () => notForMe(l) }) : null,
@@ -295,6 +301,13 @@ function editor(l) {
   form.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } });
   requestAnimationFrame(() => what.focus({ preventScroll: true }));
   return form;
+}
+
+/** Shared or taken back: it may have another id now. */
+async function reshared() {
+  openId = null;
+  await load();
+  context.refreshBadge();
 }
 
 /** Its history, from the workspace that has it; a Sealed one's stays there. */

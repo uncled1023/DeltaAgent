@@ -70,8 +70,8 @@ public static class ToolCatalog
              "take a note", "note that", "jot", "write down", "write that down", "save this", "save that", "keep this", "keep that", "saved",
              "document", "receipt", "letter", "whiteboard", "photo", "picture", "what did", "code is"]),
         ("loops", "open loops, promises and standing watches (\"keep an eye out\", \"let me know when\")",
-            ["openLoops", "trackLoop", "closeLoop", "whoDoesLoop", "watchFor", "myWatches", "stopWatch"],
-            ["loop", "waiting", "follow up", "owe", "promise", "keep an eye", "let me know", "tell me if", "tell me when", "watch for", "watches"]),
+            ["openLoops", "trackLoop", "closeLoop", "whoDoesLoop", DeltaTools.ShareTool, "watchFor", "myWatches", "stopWatch"],
+            ["loop", "waiting", "follow up", "owe", "promise", "keep an eye", "let me know", "tell me if", "tell me when", "watch for", "watches", "share", "sharing"]),
         // Also every one of Home Assistant's tools (named home_..., see HomeTools), whatever HA has.
         ("home", "the house: lights, plugs, thermostat, TVs and media, locks, sensors, whether guests are over", ["homeControl", "guestsOver"],
             ["guest", "visitor", "company", "light", "lamp", "bright", "dim", "color", "lock", "door", "thermostat", "garage", "temperature", "turn on", "turn off",

@@ -107,12 +107,14 @@ public sealed class EnginePages(IServer server)
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         var answer = new JsonObject { ["status"] = (int)response.StatusCode };
         var contentType = response.Content.Headers.ContentType?.MediaType ?? "";
-        if (contentType is "application/json" or "application/problem+json")
+        // A file by its name (a note's transcript, a .json): its bytes, whatever they are, and not cut short.
+        var file = response.Content.Headers.ContentDisposition is not null;
+        if (!file && contentType is ("application/json" or "application/problem+json"))
         {
             var text = await response.Content.ReadAsStringAsync(ct);
             answer["body"] = text.Length == 0 ? null : JsonNode.Parse(text);
         }
-        else if (contentType.StartsWith("text/", StringComparison.Ordinal))
+        else if (!file && contentType.StartsWith("text/", StringComparison.Ordinal))
         {
             answer["text"] = Delta.Agent.Quarantine.Clip(await response.Content.ReadAsStringAsync(ct), MaxChunk);
         }

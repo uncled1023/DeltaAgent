@@ -17,7 +17,8 @@ public sealed class EngineRoute
 /// for its own data (<c>page</c>; <see cref="Spoke.EnginePages"/>). Only an Open workspace serves them: a Sealed one's stay on
 /// its machine.
 /// </summary>
-public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, DeviceAuth auth, Delta.Agent.Picture.SharingView sharing, ILogger<EngineForward> log)
+public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, DeviceAuth auth, Delta.Agent.Picture.SharingView sharing, ILogger<EngineForward> log,
+    Delta.Agent.Picture.ShareStore? shares = null)
 {
     public const string InParameter = "in";
 
@@ -156,7 +157,7 @@ public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, Device
         }
         using var changing = ChangeScope.For(caller);
         var method = http.Request.Method.ToUpperInvariant();
-        var path = http.Request.Path.Value ?? "";
+        (workspace, var path) = Moved(workspace, http.Request.Path.Value ?? "");
         var query = QueryString.Create(http.Request.Query.Where(q => q.Key != InParameter)).ToUriComponent();
         var input = new JsonObject { ["method"] = method, ["path"] = path, ["query"] = query };
 
@@ -215,6 +216,27 @@ public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, Device
             return;
         }
         await Respond(http, page);
+    }
+
+    /// <summary>An old address of a note or to-do that has moved to another workspace (<see cref="Delta.Agent.Picture.Shares"/>): where it is now.</summary>
+    public (string Workspace, string Path) Moved(string workspace, string path)
+    {
+        var parts = path.Split('/');  // "", api, captures, 12, file
+        if (shares is null || parts.Length < 4 || parts[1] != "api" || parts[2] is not ("captures" or "loops") || !long.TryParse(parts[3], CultureInfo.InvariantCulture, out var id))
+        {
+            return (workspace, path);
+        }
+        var now = shares.Now(Delta.Agent.Picture.ItemId.Of(workspace, parts[2] == "loops" ? Delta.Agent.Picture.RecordKinds.Loop : Delta.Agent.Picture.RecordKinds.Note, id));
+        parts[3] = now.Local;
+        return (now.Owner, string.Join('/', parts));
+    }
+
+    /// <summary>One page as the workspace answers it (a file's part as <c>data</c>), or why there's none.</summary>
+    public async Task<(JsonObject? Page, string? Problem)> PageAsync(string workspace, JsonObject input, CancellationToken ct)
+    {
+        var answer = await hub.CallAsync(workspace, "page", input, ct, Wait);
+        return answer.Result is JsonObject page ? (page, null)
+            : (null, answer.Problem ?? (answer.ForDelta.Length > 0 ? answer.ForDelta : "It didn't answer."));
     }
 
     /// <summary>

@@ -57,7 +57,8 @@ public enum CaptureSource
 [Index(nameof(At))]
 [Index(nameof(Status))]
 [Index(nameof(Hash))]
-[Logged("capture", "Capture", nameof(Title), Quiet = [nameof(Status), nameof(Progress), nameof(Error), nameof(File), nameof(ReadAt), nameof(Duration)], Omit = [nameof(Text)],
+[Index(nameof(ShareKey), IsUnique = true)]
+[Logged("capture", "Capture", nameof(Title), Quiet = [nameof(Status), nameof(Progress), nameof(Error), nameof(File), nameof(ReadAt), nameof(Duration), nameof(ShareKey)], Omit = [nameof(Text)],
     DeletedForGood = "Its recording or file was deleted with it.")]
 public sealed class StoredCapture
 {
@@ -136,6 +137,9 @@ public sealed class StoredCapture
 
     /// <summary>When it was last read.</summary>
     public DateTimeOffset? ReadAt { get; set; }
+
+    /// <summary>What it's known by to the Delta that brought it here from another workspace (<see cref="Handover"/>); null: it wasn't.</summary>
+    public string? ShareKey { get; set; }
 }
 
 /// <summary>A passage of a capture, for search: its words and, once embedded, its meaning. It goes with its capture.</summary>

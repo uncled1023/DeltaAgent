@@ -393,6 +393,44 @@ public sealed class LoopsPage : ContentPage
             }
         }))]);
 
+    /// <summary>Shares one of the user's own: who it's for, and that what it came from stays theirs.</summary>
+    private void Share(LoopItem item) => DeltaSheet.ShowContent(close =>
+    {
+        var home = Workspaces.DoersPlace;
+        var content = new VerticalStackLayout
+        {
+            Spacing = 10,
+            Children =
+            {
+                DeltaTheme.Heading("Share it: who does it?", 20),
+                DeltaTheme.Secondary($"{Workspaces.SharedWith(home, "lists") ?? "Shared at home"}, who can change it too." +
+                    (HasSource(item.Source) || item.Origins is { Count: > 1 } ? " They get the task and its days, not what it came from." : ""), 14),
+            },
+        };
+        foreach (var c in Workspaces.DoingChoices(home))
+        {
+            content.Children.Add(DeltaTheme.Row(Icons.People, c.Text, onTap: () =>
+            {
+                close();
+                return ShareChangeAsync(() => _delta.ShareAsync(item.Gid!, c), "Couldn't share it");
+            }));
+        }
+        return content;
+    });
+
+    private async Task ShareChangeAsync(Func<Task> change, string couldnt)
+    {
+        try
+        {
+            await change();
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlert(couldnt, ex.Message, "OK");
+        }
+    }
+
     private async Task SnoozeAsync(LoopItem item, DateTime until)
     {
         _all.Remove(item);
@@ -580,6 +618,18 @@ public sealed class LoopsPage : ContentPage
             {
                 content.Children.Add(DeltaTheme.Row(Icons.People, "Who does it", item.DoingText ?? "Whoever gets to it", onTap: () => { close(); ChooseDoing(item); return Task.CompletedTask; }));
             }
+            if (item.ByMe)
+            {
+                content.Children.Add(DeltaTheme.Row(Icons.Person, "Stop sharing", "Only you see it again", onTap: () =>
+                {
+                    close();
+                    return ShareChangeAsync(() => _delta.StopSharingAsync(item.Gid!), "Couldn't stop sharing it");
+                }));
+            }
+            else if (!item.Sealed && Workspaces.CanShare(item.Gid))
+            {
+                content.Children.Add(DeltaTheme.Row(Icons.People, "Share", "With everyone at home", onTap: () => { close(); Share(item); return Task.CompletedTask; }));
+            }
             var doneButton = item.MyPartDone
                 ? DeltaTheme.SheetButton(Icons.Undo, "My part isn't done", true, async () => { close(); await SetPartAsync(item, "open"); })
                 : DeltaTheme.SheetButton(Icons.Check, "Done", true, async () => { close(); await SetStatusAsync(item, "done"); });
@@ -697,7 +747,7 @@ public sealed class LoopsPage : ContentPage
             string? quote = null;
             try
             {
-                quote = await _delta.GetLoopQuoteAsync(item.Ref);
+                quote = await _delta.GetLoopQuoteAsync(item.Original is { } own ? new LoopRef(0, own) : item.Ref);
             }
             catch (Exception)
             {

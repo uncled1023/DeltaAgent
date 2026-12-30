@@ -21,12 +21,18 @@ public sealed partial class DeltaClient
     public async Task<JsonArray> GetNotesAsync(string? kind = null, string? q = null, CancellationToken ct = default)
     {
         var query = $"/api/captures?max=200{(kind is { Length: > 0 } ? $"&kind={kind}" : "")}{(q is { Length: > 0 } ? $"&q={Uri.EscapeDataString(q)}" : "")}";
-        return await SendAsync(HttpMethod.Get, await NotesAsync(query, null, ct), null, ct) as JsonArray ?? [];
+        var all = await WithHouseNotesAsync(async w => await SendAsync(HttpMethod.Get, await NotesAsync(query, w, ct), null, ct) as JsonArray ?? [], ct);
+        return Sorted(all, c => DateTimeOffset.TryParse((string?)c["at"], System.Globalization.CultureInfo.InvariantCulture, out var at) ? at.ToUnixTimeSeconds() : 0);
     }
 
     /// <summary>Passages matching by meaning, best first ({captureId, kind, title, at, start, text, score}).</summary>
     public async Task<JsonArray> SearchNotesAsync(string q, CancellationToken ct = default) =>
-        await SendLiveAsync(HttpMethod.Get, await NotesAsync($"/api/captures/search?q={Uri.EscapeDataString(q)}", null, ct), null, ct) as JsonArray ?? [];
+        Sorted(await WithHouseNotesAsync(async w =>
+            await SendLiveAsync(HttpMethod.Get, await NotesAsync($"/api/captures/search?q={Uri.EscapeDataString(q)}", w, ct), null, ct) as JsonArray ?? [], ct),
+            hit => (double?)hit["score"] ?? 0);
+
+    private static JsonArray Sorted(JsonArray notes, Func<JsonNode, double> by) =>
+        [.. notes.OfType<JsonNode>().OrderByDescending(by).Select(n => n.DeepClone())];
 
     /// <summary>One note: {capture, text, items}.</summary>
     public async Task<JsonObject?> GetNoteAsync(long id, string? workspace = null, CancellationToken ct = default) =>

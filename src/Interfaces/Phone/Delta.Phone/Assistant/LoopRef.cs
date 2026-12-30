@@ -35,6 +35,9 @@ public static class Workspaces
     /// <summary>The shared workspace the user can give to-dos in; null when there's none.</summary>
     public static string? DoersPlace => s_doers.FirstOrDefault(w => w.Value.Count > 1).Key;
 
+    /// <summary>Whether an item is the user's alone and there's someone at home to share it with.</summary>
+    public static bool CanShare(string? gid) => DoersPlace is { } home && gid?.Split(':') is { Length: 3 } id && id[0] != home;
+
     /// <summary>Who may do one there, as choices: either (or anyone), each person with the user first, both (or everyone).</summary>
     public static IReadOnlyList<DoingChoice> DoingChoices(string? workspace)
     {

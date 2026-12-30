@@ -23,7 +23,7 @@ namespace Delta.Agent.Tests;
 /// A workspace two people share (docs/architecture/household.md, H2): what a member may see and do is the workspace's to
 /// enforce, by area, on every record, command, tool and page; and each member's Delta has a link and a place of its own.
 /// </summary>
-public sealed class HouseholdMembersTests : IDisposable
+public sealed partial class HouseholdMembersTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "delta-household-" + Guid.NewGuid().ToString("N"));
 
@@ -727,26 +727,29 @@ public sealed class HouseholdMembersTests : IDisposable
         }
 
         /// <summary>With a code made on their phone, which carries the check of their own owner key.</summary>
-        public void Pairs(HubPairing pairing, string name) =>
-            pairing.Paired(server.Url, server.Pair("household"), SealFormat.OwnerCheck(ownerPub, "household"), name);
+        public void Pairs(HubPairing pairing, string name, string workspace = "household") =>
+            pairing.Paired(server.Url, server.Pair(workspace), SealFormat.OwnerCheck(ownerPub, workspace), name);
 
         public void Unpair() => server.Get<Devices>().Revoke(Hub.Remove("household")!.Value);
 
-        public void Approve(WorkspaceIdentity identity)
+        /// <summary>One of Delta's own services.</summary>
+        public T Get<T>() where T : notnull => server.Get<T>();
+
+        public void Approve(WorkspaceIdentity identity, string workspace = "household")
         {
             var at = SealFormat.Now();
-            Assert.Null(server.Get<SealedStore>().ApproveWorkspace("household", new KeySignature(phone.KeyId, at,
-                SealFormat.B64u(phone.Sign(SealFormat.WorkspaceStatement("household", identity.SignPub, at, phone.KeyId)))), server.Get<KeyDirectory>()));
+            Assert.Null(server.Get<SealedStore>().ApproveWorkspace(workspace, new KeySignature(phone.KeyId, at,
+                SealFormat.B64u(phone.Sign(SealFormat.WorkspaceStatement(workspace, identity.SignPub, at, phone.KeyId)))), server.Get<KeyDirectory>()));
         }
 
         /// <param name="held">The workspace, for its owner: newer than what it took last.</param>
-        public void Sign(WorkspaceInstance? held, WorkspaceSettings settings)
+        public void Sign(WorkspaceInstance? held, WorkspaceSettings settings, string workspace = "household")
         {
-            var json = (settings with { Version = SealFormat.NextSettingsVersion(Math.Max(Hub.SettingsOf("household").Version,
+            var json = (settings with { Version = SealFormat.NextSettingsVersion(Math.Max(Hub.SettingsOf(workspace).Version,
                 held?.Config.SettingsVersion ?? 0), DateTimeOffset.UtcNow) }).ToJson();
             var at = SealFormat.Now();
-            Assert.Null(Hub.SaveSettings("household", json, new KeySignature(phone.KeyId, at,
-                SealFormat.B64u(phone.Sign(SealFormat.SettingsStatement("household", json, at, phone.KeyId))))));
+            Assert.Null(Hub.SaveSettings(workspace, json, new KeySignature(phone.KeyId, at,
+                SealFormat.B64u(phone.Sign(SealFormat.SettingsStatement(workspace, json, at, phone.KeyId))))));
         }
 
         public async ValueTask DisposeAsync()

@@ -11,7 +11,7 @@ namespace Delta.Agent.Picture;
 /// <c>id</c> is set only on Delta's own (the actions that read its source, like the quote, need it).
 /// </summary>
 public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, PictureStore picture, IPendingCommands commands, MatchTokens? tokens = null,
-    LoopGroups? groups = null, DeltaOptions? options = null, SharingView? sharing = null) : IOtherLoops
+    LoopGroups? groups = null, DeltaOptions? options = null, SharingView? sharing = null, ShareStore? shares = null) : IOtherLoops
 {
     /// <summary>Whose Delta this is, as a shared workspace names people.</summary>
     private readonly string _me = options?.Person ?? "";
@@ -30,7 +30,7 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
         var first = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         void Add(JsonObject row)
         {
-            if (grouped.TryGetValue((string)row["gid"]!, out var group))
+            if (grouped.TryGetValue((string?)row["original"] ?? (string)row["gid"]!, out var group))
             {
                 if (first.TryGetValue(group, out var into) && (string?)into["status"] == (string?)row["status"])
                 {
@@ -47,9 +47,19 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
         }
         var cards = picture.Cards(RecordKinds.Loop);
         var people = sharing?.Doers();
+        var copies = shares?.Copies() ?? [];
+        var byMe = shares?.All().Where(s => s.Done && s.Into == options?.House).Select(s => s.To).ToHashSet() ?? [];
         foreach (var (l, gid, isSealed) in Others(direction, includeClosed, fold: false, everyones: true))
         {
             var row = OtherRow(l, gid, isSealed, pending, people);
+            row["byMe"] = byMe.Contains(gid.ToString());  // the user shared it, and may take it back
+            if (copies.GetValueOrDefault(gid.ToString()) is { } original && ItemId.TryParse(original, out var from))
+            {
+                // Their own to-do, which the house has a copy of: where it came from is asked of, and opened in, the user's own.
+                row["original"] = original;
+                row["link"] = SourceLinks.InWorkspace(links.For(l), from.Owner);
+                row["pending"] = (bool)row["pending"]! || pending.Contains(original);
+            }
             row["card"] = cards.GetValueOrDefault(gid.ToString());  // a Sealed workspace's: what it says, opened on the device
             Add(row);
         }
@@ -180,6 +190,10 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
     public List<(Loop Loop, ItemId Gid, bool Sealed)> Others(LoopDirection? direction, bool includeClosed = false, bool fold = true, bool everyones = false)
     {
         var grouped = fold ? groups?.Groups() ?? [] : [];
+        var records = picture.RecordsFromOthers(RecordKinds.Loop, owners.Self).Where(r => !r.Deleted).ToDictionary(r => r.Id.ToString(), StringComparer.Ordinal);
+        // One the user shared as a copy is one to-do: the house's, with what only the user knows of it.
+        var originals = (shares?.Copies() ?? []).Where(c => records.ContainsKey(c.Key) && records.ContainsKey(c.Value)).ToDictionary(c => c.Key, c => records[c.Value], StringComparer.Ordinal);
+        var hidden = originals.Values.Select(r => r.Id.ToString()).ToHashSet(StringComparer.Ordinal);
         var groupsSeen = new HashSet<string>(StringComparer.Ordinal);
         var list = new List<(Loop, ItemId, bool)>();
         // A snooze is a day or a day and time: a day is back at its start.
@@ -198,7 +212,7 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
                 groupsSeen.Add(group);
             }
         }
-        foreach (var r in picture.RecordsFromOthers(RecordKinds.Loop, owners.Self).OrderBy(r => r.Id.ToString(), StringComparer.Ordinal))
+        foreach (var r in records.Values.Where(r => !hidden.Contains(r.Id.ToString())).OrderBy(r => r.Id.ToString(), StringComparer.Ordinal))
         {
             var s = r.Structure;
             var status = EnumText.Parse<LoopStatus>((string?)s["status"]) ?? LoopStatus.Open;
@@ -210,16 +224,26 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
                 continue;
             }
             var shaped = Shape(r);
+            var original = originals.GetValueOrDefault(r.Id.ToString());
+            if (original is not null)
+            {
+                var own = Shape(original).Loop;
+                shaped.Loop = shaped.Loop with
+                {
+                    Source = own.Source, Account = own.Account, Person = own.Person, Context = own.Context, SourceRef = own.SourceRef, ThreadId = own.ThreadId, Quote = own.Quote,
+                };
+            }
             if (!everyones && !shaped.Loop.IsFor(_me))
             {
                 continue;
             }
-            var keys = Keys((string?)s["message"], (string?)r.Content?["sourceRef"]).ToList();
+            var from = original ?? r;
+            var keys = Keys((string?)from.Structure["message"], (string?)from.Content?["sourceRef"]).ToList();
             if (keys.Any(seen.Contains))
             {
                 continue;
             }
-            if (grouped.TryGetValue(r.Id.ToString(), out var inGroup) && !groupsSeen.Add(inGroup))
+            if (grouped.TryGetValue(from.Id.ToString(), out var inGroup) && !groupsSeen.Add(inGroup))
             {
                 continue;
             }

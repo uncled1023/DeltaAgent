@@ -936,6 +936,80 @@ public sealed class Captures : Job
         return true;
     }
 
+    // ---- between workspaces (Handover) ---------------------------------------------------------------------------------
+
+    /// <summary>The note as it goes to another workspace: everything the user gave it and Delta read in it, but not what only means something here.</summary>
+    public StoredCapture? Whole(long id)
+    {
+        if (Read(db => db.Captures.AsNoTracking().FirstOrDefault(c => c.Id == id), null) is not { } note)
+        {
+            return null;
+        }
+        (note.Id, note.File, note.Progress, note.ShareKey) = (0, null, null, null);
+        return note;
+    }
+
+    /// <summary>
+    /// Takes in a note from another workspace, by its uploads. It's kept as it was read there: reading it again would find the
+    /// same to-dos a second time. The same key again changes the one already here.
+    /// </summary>
+    public long TakeIn(string key, string? noteUpload, string? fileUpload)
+    {
+        string Upload(string? id) => Guid.TryParseExact(id, "N", out _) && File.Exists(UploadPath(id!)) ? UploadPath(id!)
+            : throw new ArgumentException("That upload isn't here (it expires after a day).");
+        var sent = Upload(noteUpload);
+        var note = System.Text.Json.JsonSerializer.Deserialize<StoredCapture>(File.ReadAllBytes(sent), System.Text.Json.JsonSerializerOptions.Web)
+            ?? throw new ArgumentException("That isn't a note.");
+        var file = fileUpload is null ? null : Upload(fileUpload);
+        if (note.Status is not (CaptureStatus.Done or CaptureStatus.Failed))
+        {
+            throw new ArgumentException("Delta is still reading it.");
+        }
+        note.Title = Quarantine.Clip(note.Title, 120);
+        note.FileName = note.FileName is { Length: > 0 } name ? SafeName(name) : null;
+        note.FileSize = file is null ? 0 : new FileInfo(file).Length;
+        (note.File, note.Progress, note.ShareKey) = (null, null, key);
+
+        long id;
+        using (var db = Db())
+        {
+            var before = db.Captures.FirstOrDefault(c => c.ShareKey == key);
+            note.Id = before?.Id ?? 0;
+            if (before is null)
+            {
+                db.Captures.Add(before = note);
+            }
+            else
+            {
+                note.File = before.File;
+                db.Entry(before).CurrentValues.SetValues(note);
+            }
+            db.SaveChanges();
+            id = before.Id;
+            if (file is not null)
+            {
+                var stored = Path.Combine(FilesDir, $"{id}{Path.GetExtension(note.FileName)}");
+                File.Move(file, stored, overwrite: true);
+                before.File = Path.GetFileName(stored);
+                db.SaveChanges();
+            }
+        }
+        File.Delete(sent);
+        SavePassages(id, CaptureText.Passages(note.Text, note.Transcript ? CaptureText.Parse(note.Text) : null));
+        return id;
+    }
+
+    /// <summary>It's in another workspace now. What Delta found in it (to-dos, about people) stays: only the note went.</summary>
+    public void LetGo(long id)
+    {
+        var file = FilePath(id);
+        using var db = Db();
+        if (db.Captures.Where(c => c.Id == id).ExecuteDelete() > 0 && file is not null)
+        {
+            File.Delete(file);
+        }
+    }
+
     // ---- helpers -----------------------------------------------------------------------------------------------------
 
     /// <summary>

@@ -186,7 +186,7 @@ public interface IOtherLoops
 /// <summary>A loop as an engine keeps it (<see cref="Loops"/>).</summary>
 [EntityTypeConfiguration(typeof(StoredLoopConfiguration))]
 [Syncs(SyncEntity.Loop, nameof(Status), nameof(Due), nameof(Deadline), nameof(SnoozedUntil), nameof(What), nameof(Person))]
-[Logged("loop", "Open item", nameof(What), Quiet = [nameof(SourceRef), nameof(ThreadId), nameof(SubjectNorm), nameof(Context), nameof(SentUid), nameof(SentValidity), nameof(Labeled), nameof(Quote), nameof(QuoteChecked), nameof(QuoteVersion), nameof(Reviewed), nameof(ResolvedAt), nameof(Edited), nameof(DatesSet)],
+[Logged("loop", "Open item", nameof(What), Quiet = [nameof(SourceRef), nameof(ThreadId), nameof(SubjectNorm), nameof(Context), nameof(SentUid), nameof(SentValidity), nameof(Labeled), nameof(Quote), nameof(QuoteChecked), nameof(QuoteVersion), nameof(Reviewed), nameof(ResolvedAt), nameof(Edited), nameof(DatesSet), nameof(ShareKey)],
     NotRestored = "The item comes back, but not what Delta worked out to check it.")]
 public sealed class StoredLoop
 {
@@ -276,6 +276,9 @@ public sealed class StoredLoop
     public string? Doer { get; set; }
 
     public List<string> Did { get; set; } = [];
+
+    /// <summary>What it's known by to the Delta that brought it here from another workspace (<see cref="Handover"/>); null: it wasn't.</summary>
+    public string? ShareKey { get; set; }
 }
 
 internal sealed class StoredLoopConfiguration : IEntityTypeConfiguration<StoredLoop>
@@ -285,6 +288,7 @@ internal sealed class StoredLoopConfiguration : IEntityTypeConfiguration<StoredL
         loop.HasIndex(l => new { l.Source, l.SourceRef, l.Direction, l.What }).IsUnique();
         loop.HasIndex(l => new { l.Status, l.Direction });
         loop.HasIndex(l => l.SourceRef);
+        loop.HasIndex(l => l.ShareKey).IsUnique();
     }
 }
 

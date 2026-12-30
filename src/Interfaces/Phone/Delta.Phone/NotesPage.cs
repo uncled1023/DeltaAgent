@@ -114,7 +114,7 @@ public sealed class NotesPage : ContentPage
         }
         foreach (var c in list.OfType<JsonObject>())
         {
-            _content.Children.Add(NoteUi.Card(c, () => Navigation.PushAsync(new NotePage(_delta, (long)c["id"]!, _delta.ChosenWorkspace))));
+            _content.Children.Add(NoteUi.Card(c, () => Navigation.PushAsync(new NotePage(_delta, (long)c["id"]!, (string?)c["workspace"]))));
         }
     }
 
@@ -130,13 +130,13 @@ public sealed class NotesPage : ContentPage
         {
             var text = (string?)x["text"] ?? "";
             var head = string.Join(" · ", new[] { (string?)x["title"], NoteUi.When((string?)x["at"]),
-                x["start"] is { } s ? NoteUi.Clock((double)s) : null }.Where(t => !string.IsNullOrEmpty(t)));
+                x["start"] is { } s ? NoteUi.Clock((double)s) : null, Workspaces.SharedWith((string?)x["workspace"], "lists") }.Where(t => !string.IsNullOrEmpty(t)));
             var body = new VerticalStackLayout
             {
                 Spacing = 6,
                 Children = { DeltaTheme.Eyebrow(NoteUi.KindIcon((string?)x["kind"]), head), DeltaTheme.Body(text.Length > 500 ? text[..500] + "…" : text, 14) },
             };
-            _content.Children.Add(DeltaTheme.Card(body, () => Navigation.PushAsync(new NotePage(_delta, (long)x["captureId"]!, _delta.ChosenWorkspace))));
+            _content.Children.Add(DeltaTheme.Card(body, () => Navigation.PushAsync(new NotePage(_delta, (long)x["captureId"]!, (string?)x["workspace"]))));
         }
     }
 

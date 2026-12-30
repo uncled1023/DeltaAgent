@@ -94,6 +94,9 @@ export const doersOf = workspace => places?.doers?.[workspace] ?? [];
 /** The shared workspace the user can give to-dos in, if there is one. */
 export const doersPlace = () => Object.keys(places?.doers ?? {}).find(w => doersOf(w).length > 1) ?? null;
 
+/** The house's workspace, while the user can share something of theirs with someone there (Shares.cs). */
+export const sharePlace = () => places?.house && doersOf(places.house).length > 1 ? places.house : null;
+
 /** Who may do one, as choices: either (or anyone), each person, both (or everyone). A value is "either", "both" or "one:<id>". */
 export function doingChoices(doers) {
   const two = doers.length === 2;

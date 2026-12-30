@@ -164,6 +164,30 @@ Every item still has exactly one owner, as the orchestrator requires.
 - **A mirror goes through its owner's Delta.** One person's Delta never
   connects to another's.
 
+How it works now (H4, to-dos and notes):
+
+- **What moves:** notes, and a to-do someone typed. **What's mirrored:** any
+  other to-do. Its copy has the task, its days, which way it goes and who does
+  it, and nothing about where it came from.
+- Sharing is kept by the Delta of whoever shared it (`Shares.cs`,
+  `ShareStore.cs`). Household doesn't know where a copy came from. Only that
+  person can take it back.
+- A move copies the item, then removes the original (`Handover.cs`). If it's
+  interrupted it carries on where it stopped, and never ends with two or none.
+  If the original changed meanwhile, it's copied again.
+- Old ids and addresses lead to where the item is now, also for changes made
+  offline (`ShareStore.Route`).
+- A change to a mirrored to-do goes to Household's copy, and that person's
+  Delta brings it to the original, and the other way round, within seconds. If
+  their Delta is off, it waits.
+- Whoever shared a mirrored to-do sees one row, with its source. Only the copy
+  notifies anyone.
+- Deleting the copy deletes the original too. Someone else marking it "not
+  mine" closes both, and teaches nobody's Delta.
+- To-dos found in a note stay with whoever shared the note.
+- Not yet: sharing from a Sealed workspace, and taking back something made
+  directly in Household.
+
 ### Choosing
 
 1. **By source.** A calendar, list or account is marked shared once, and
@@ -444,7 +468,7 @@ would be nearly empty.
   commands, who does it, private-when-unclear, "Hide from". *Try: share a
   to-do that came from mail; Robin sees the task and nothing of the email.*
   - [x] Who does it: one person, either, or both.
-  - [ ] Moving and mirroring to-dos and notes, with note commands.
+  - [x] Moving and mirroring to-dos and notes.
   - [ ] Private when it's unclear whose something is.
   - [ ] "Hide from".
 - [ ] **H5. Robin's own sources.** Their mail and calendars; shared trips,
