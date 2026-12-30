@@ -24,7 +24,7 @@ public sealed class RecordShape(DeltaOptions options)
 /// state, the match token of the address it came from, and the loop it was merged into. Content: what, who, and where it
 /// came from.
 /// </summary>
-public sealed class LoopProjector(DeltaOptions options, Owners owners, MatchTokens tokens, RecordShape shape) : IProjector
+public sealed class LoopProjector(DeltaOptions options, Owners owners, MatchTokens tokens, RecordShape shape, IHouseDoers? doers = null) : IProjector
 {
     public const int Days = 180;
 
@@ -43,6 +43,7 @@ public sealed class LoopProjector(DeltaOptions options, Owners owners, MatchToke
         // Its loops' links to yours (a Sealed workspace's, LoopLinks): to Delta only where its settings let them cross.
         var links = options.LinksOut?.Invoke() == true ? LoopLinks.Links(db) : [];
         var list = new List<PictureRecord>();
+        var people = doers?.Doers() ?? [];
         foreach (var l in loops)
         {
             var owner = owners.OfSource(l.Source, l.Account);
@@ -78,6 +79,12 @@ public sealed class LoopProjector(DeltaOptions options, Owners owners, MatchToke
                 ["quote"] = l.Quote,
                 ["closeNote"] = l.CloseNote,
             };
+            if (people.Shared() && (Doing.Now(l.Doing, l.Doer, people), l.Did) is var (doing, did) && (doing != LoopDoing.Either || did.Count > 0))
+            {
+                content["doing"] = doing.Name();
+                content["doer"] = doing == LoopDoing.One ? l.Doer ?? "" : null;
+                content["did"] = new JsonArray([.. did.Select(d => (JsonNode)d)]);
+            }
             list.Add(shape.Make(id, structure, content));
         }
         return Task.FromResult<IReadOnlyList<PictureRecord>?>(list);

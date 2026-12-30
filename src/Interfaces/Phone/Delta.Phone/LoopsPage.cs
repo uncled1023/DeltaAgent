@@ -290,12 +290,12 @@ public sealed class LoopsPage : ContentPage
     /// <summary>Applies the switch, chip and search; overdue first, then oldest first.</summary>
     private void Render()
     {
-        _mineLabel.Text = $"You owe  {_all.Count(l => l.Direction == "mine")}";
-        _theirsLabel.Text = $"Waiting on  {_all.Count(l => l.Direction == "theirs")}";
+        _mineLabel.Text = $"You owe  {_all.Count(l => l.Side == "mine")}";
+        _theirsLabel.Text = $"Waiting on  {_all.Count(l => l.Side == "theirs")}";
         var query = _search.Text?.Trim() ?? "";
         var today = DateTime.Today;
         var rows = _all
-            .Where(l => l.Direction == _direction && Matches(l.Source, _filter)
+            .Where(l => l.Side == _direction && Matches(l.Source, _filter)
                 && (query.Length == 0 || l.Person.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || l.What.Contains(query, StringComparison.OrdinalIgnoreCase) || l.Context.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .Select(l => new LoopRow(l, today))
@@ -325,6 +325,11 @@ public sealed class LoopsPage : ContentPage
     /// <param name="reason">For notMine: why it's wrong (Delta learns from it).</param>
     private async Task SetStatusAsync(LoopItem item, string status, string? reason = null)
     {
+        if (item.Doing == "both" && status == "done")
+        {
+            await SetPartAsync(item, status);  // the user's own part: it's done once everyone's is
+            return;
+        }
         _all.Remove(item);
         Render();
         ShowUndo(status switch { "done" => "Done: ", "notMine" => "Not for you: ", _ => "Won't do: " } + item.What, async () =>
@@ -351,6 +356,42 @@ public sealed class LoopsPage : ContentPage
             await DisplayAlert("Couldn't update", ex.Message, "OK");
         }
     }
+
+    /// <summary>The user's own part of one that everyone does; the page then shows what's left of it.</summary>
+    private async Task SetPartAsync(LoopItem item, string status)
+    {
+        try
+        {
+            await _delta.SetLoopStatusAsync(item.Ref, status);
+            _all.Remove(item);
+            _all.Add(item with { MyPartDone = status == "done", ForMe = status != "done", DoingText = status == "done" ? "Your part is done" : null });
+            Render();
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlert("Couldn't update", ex.Message, "OK");
+        }
+    }
+
+    /// <summary>Who does a to-do others at home share: either, one person, or both.</summary>
+    private void ChooseDoing(LoopItem item) => DeltaSheet.Show("Who does it?", [.. Workspaces.DoingChoices(item.Workspace).Select(c =>
+        new DeltaSheet.Item(Icons.People, DeltaTheme.Blue, c.Text, c.Doing switch
+        {
+            "either" => "Reminds everyone, until someone does it",
+            "both" => "Done once each has done their part",
+            _ => "Only they are reminded",
+        }, async () =>
+        {
+            try
+            {
+                await _delta.SetLoopDoingAsync(item.Ref, c);
+                await LoadAsync();
+            }
+            catch (Exception ex)
+            {
+                await DisplayAlert("Couldn't change it", ex.Message, "OK");
+            }
+        }))]);
 
     private async Task SnoozeAsync(LoopItem item, DateTime until)
     {
@@ -465,7 +506,7 @@ public sealed class LoopsPage : ContentPage
         {
             // Who, and how it stands.
             var meta = new HorizontalStackLayout { Spacing = 8 };
-            meta.Children.Add(new Label { Text = $"{(item.Direction == "mine" ? "You owe" : "Waiting on")} · {row.Age}", FontSize = 13, VerticalOptions = LayoutOptions.Center }
+            meta.Children.Add(new Label { Text = $"{item.DoingText ?? (item.Direction == "mine" ? "You owe" : "Waiting on")} · {row.Age}", FontSize = 13, VerticalOptions = LayoutOptions.Center }
                 .Themed(Label.TextColorProperty, DeltaTheme.TextSecondary));
             if (row.Pill is { } pill)
             {
@@ -535,7 +576,13 @@ public sealed class LoopsPage : ContentPage
                 RowSpacing = 8,
                 Margin = new Thickness(0, 4, 0, 0),
             };
-            var doneButton = DeltaTheme.SheetButton(Icons.Check, "Done", true, async () => { close(); await SetStatusAsync(item, "done"); });
+            if (Workspaces.DoingChoices(item.Workspace) is { Count: > 0 })
+            {
+                content.Children.Add(DeltaTheme.Row(Icons.People, "Who does it", item.DoingText ?? "Whoever gets to it", onTap: () => { close(); ChooseDoing(item); return Task.CompletedTask; }));
+            }
+            var doneButton = item.MyPartDone
+                ? DeltaTheme.SheetButton(Icons.Undo, "My part isn't done", true, async () => { close(); await SetPartAsync(item, "open"); })
+                : DeltaTheme.SheetButton(Icons.Check, "Done", true, async () => { close(); await SetStatusAsync(item, "done"); });
             actions.Add(doneButton, 0, 0);
             Grid.SetColumnSpan(doneButton, 2);
             var wontButton = DeltaTheme.SheetButton(Icons.Block, "Won't do", false, async () => { close(); await SetStatusAsync(item, "wontDo"); });
@@ -873,6 +920,16 @@ public sealed class LoopsPage : ContentPage
             .Themed(Entry.TextColorProperty, DeltaTheme.Text).Themed(Entry.PlaceholderColorProperty, DeltaTheme.TextMuted);
         var who = new Entry { Placeholder = "Who? (optional)", FontSize = 16, BackgroundColor = Colors.Transparent }
             .Themed(Entry.TextColorProperty, DeltaTheme.Text).Themed(Entry.PlaceholderColorProperty, DeltaTheme.TextMuted);
+        // Nobody else sees it unless the user picks who does it.
+        var home = Workspaces.DoersPlace;
+        var choices = Workspaces.DoingChoices(home);
+        var doing = new Picker { Title = "Who does it", FontSize = 16, IsVisible = choices.Count > 0 }.Themed(Picker.TextColorProperty, DeltaTheme.Text);
+        doing.Items.Add("Only you see it");
+        foreach (var c in choices)
+        {
+            doing.Items.Add($"{c.Text} ({Workspaces.Name(home!)})");
+        }
+        doing.SelectedIndex = 0;
         DeltaSheet.ShowContent(close => new VerticalStackLayout
         {
             Spacing = 12,
@@ -882,6 +939,7 @@ public sealed class LoopsPage : ContentPage
                 DeltaTheme.Segment(mineTab!, theirsTab!),
                 DeltaTheme.Field(what),
                 DeltaTheme.Field(who),
+                doing,
                 DeltaTheme.SheetButton(Icons.Add, "Add", true, async () =>
                 {
                     if (string.IsNullOrWhiteSpace(what.Text))
@@ -892,7 +950,14 @@ public sealed class LoopsPage : ContentPage
                     close();
                     try
                     {
-                        await _delta.AddLoopAsync(direction, who.Text?.Trim() ?? "", what.Text.Trim());
+                        if (doing.SelectedIndex > 0)
+                        {
+                            await _delta.AddSharedLoopAsync(home!, direction, who.Text?.Trim() ?? "", what.Text.Trim(), choices[doing.SelectedIndex - 1]);
+                        }
+                        else
+                        {
+                            await _delta.AddLoopAsync(direction, who.Text?.Trim() ?? "", what.Text.Trim());
+                        }
                         if (_direction != direction)
                         {
                             Switch(direction);
@@ -970,7 +1035,7 @@ public sealed class LoopsPage : ContentPage
             {
                 meta.Children.Add(PillView(pill, current.PillKind));
             }
-            meta.Children.Add(new Label { Text = current.Item.Workspace == "personal" ? current.Age : $"{Workspaces.SharedWith(current.Item.Workspace, "lists") ?? Workspaces.Name(current.Item.Workspace)} · {current.Age}", FontSize = 12, VerticalOptions = LayoutOptions.Center }.Themed(Label.TextColorProperty, DeltaTheme.TextMuted));
+            meta.Children.Add(new Label { Text = current.Item.Workspace == "personal" ? current.Age : $"{Workspaces.SharedWith(current.Item.Workspace, "lists") ?? Workspaces.Name(current.Item.Workspace)} · {(current.Item.DoingText is { } does ? $"{does} · " : "")}{current.Age}", FontSize = 12, VerticalOptions = LayoutOptions.Center }.Themed(Label.TextColorProperty, DeltaTheme.TextMuted));
         };
         return host;
     }

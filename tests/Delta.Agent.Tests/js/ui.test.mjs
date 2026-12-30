@@ -49,4 +49,13 @@ assert.equal(u.whereIs('hgc', 'lists'), 'HGC');
 where = { default: 'personal', house: 'household', list };  // a Delta that doesn't say
 await u.pageWorkspaces(true);
 assert.equal(u.whereIs('household', 'lists'), 'Household');
+
+// Who may do a to-do, as choices; the user first, and a person's id told apart from "either" and "both".
+where = { default: 'personal', house: 'household', list, doers: { household: [{ id: '', name: 'Jordan', me: false }, { id: 'robin', name: 'Robin', me: true }] } };
+await u.pageWorkspaces(true);
+assert.equal(u.doersPlace(), 'household');
+assert.deepEqual(u.doingChoices(u.doersOf('household')).map(c => [c.value, c.text]), [['either', 'Either of you'], ['one:robin', 'You'], ['one:', 'Jordan'], ['both', 'Both of you']]);
+assert.deepEqual(u.doingOf('one:'), { doing: 'one', person: '' });
+assert.deepEqual(u.doingOf('both'), { doing: 'both', person: null });
+assert.deepEqual(u.doersOf('personal'), []);
 console.log('ok');

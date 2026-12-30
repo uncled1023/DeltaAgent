@@ -137,14 +137,18 @@ public sealed class Corrections
     /// <summary>Set when a label is added or changed, so <see cref="LoopReview"/> starts at once.</summary>
     public event Action? Changed;
 
-    public Corrections(DeltaOptions options, Loops loops, MemoryIndex index, Feedback feedback, ILogger<Corrections> log)
+    /// <param name="doers">Who may do the to-dos, where several people share them.</param>
+    public Corrections(DeltaOptions options, Loops loops, MemoryIndex index, Feedback feedback, ILogger<Corrections> log, IHouseDoers? doers = null)
     {
+        _doers = doers;
         _options = options;
         _loops = loops;
         _index = index;
         _feedback = feedback;
         _log = log;
     }
+
+    private readonly IHouseDoers? _doers;
 
     private EngineDb Db() => EngineDb.Open(_options);
 
@@ -184,13 +188,34 @@ public sealed class Corrections
     /// done → real. not mine → wrong, with the reason. not mine + confirm agrees with a closure Delta made (it stays closed;
     /// the label takes Delta's reason). open + reopened undoes a closure Delta made → real. A plain open is an undo of the
     /// user's own change and takes the label back. Won't do changes the status only.
+    /// Where several people share it, who did it is kept; one that everyone does is done when each has said so, and until then
+    /// done (or undone) is about the part of whoever says it.
     /// </summary>
     /// <returns>False if there's no such loop.</returns>
     public bool ApplyUserStatus(long loopId, LoopStatus status, LoopReason? reason, string via)
     {
-        if (_loops.Source(loopId)?.Loop is null)
+        if (_loops.Source(loopId)?.Loop is not { } before)
         {
             return false;
+        }
+        var doers = _doers?.Doers() ?? [];
+        var both = Doing.Now(before.Doing, before.Doer, doers) == LoopDoing.Both;
+        if (both && status == LoopStatus.Open && before.Did.Count > 0)
+        {
+            _loops.UndoDid(loopId, Doing.Me);
+            if (before.Status != LoopStatus.Open)
+            {
+                OnUserStatus(loopId, status, reason, via);
+            }
+            return true;
+        }
+        if (doers.Shared() && status == LoopStatus.Done)
+        {
+            var did = _loops.AddDid(loopId, Doing.Me);
+            if (both && doers.Any(d => !did.Contains(d.Id)))
+            {
+                return true;  // their part; it's done when the rest is
+            }
         }
         switch (status, reason)
         {

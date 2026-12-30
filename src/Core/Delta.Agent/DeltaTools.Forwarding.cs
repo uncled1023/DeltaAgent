@@ -462,6 +462,7 @@ public sealed partial class DeltaTools
               .Append($"naming it. {user}'s own things stay out of it: ")
               .Append(links.Any(l => l.Name == own) ? $"to-dos, notes, reminders and events go in {own}" : $"{user} has no {own} workspace yet, so ask before putting a to-do, note or event anywhere")
               .Append($". Name {house} for one only when {user} says it's for everyone (\"our list\", \"remind both of us\") or it's about something already there. ")
+              .Append($"A to-do in {house} is for one person, either (the default), or both: say which when {user} does. ")
               .Append($"What {user} asks you to remember about the house itself goes there with {HouseMemory}; about {user} or anyone else, with remember. ")
               .Append($"When you can't tell, keep it private and offer to put it in {house}. Say so, and who sees it, whenever you put something in {house}.\n");
         }

@@ -24,6 +24,19 @@ public class SharingTests
     }
 
     [Fact]
+    public void ASharedToDoCanBeGivenToEitherOneOrBoth()
+    {
+        Workspaces.TakeDoers(JsonNode.Parse("""{ "household": [{ "id": "", "name": "Jordan", "me": false }, { "id": "robin", "name": "Robin", "me": true }] }"""));
+        Assert.Equal("household", Workspaces.DoersPlace);
+        Assert.Equal([new("Either of you", "either", null), new("You", "one", "robin"), new("Jordan", "one", ""), new("Both of you", "both", null)],
+            Workspaces.DoingChoices("household"));
+        Assert.Empty(Workspaces.DoingChoices("personal"));
+        Workspaces.TakeDoers(null);
+        Assert.Null(Workspaces.DoersPlace);
+        Assert.Empty(Workspaces.DoingChoices(null));
+    }
+
+    [Fact]
     public void OnlyAClearCommandTakesANotificationBack()
     {
         Assert.Equal("ws-household-leak", Withdrawn.Tag("command", "clear", """{"tag":"ws-household-leak"}"""));

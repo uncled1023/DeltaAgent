@@ -35,6 +35,7 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
     /// <summary>What the members may see may have changed: their records are gone through now, not at the minute.</summary>
     public void Poke()
     {
+        services.GetService<HouseDoers>()?.Settle();
         services.GetService<Publisher>()?.Poke();  // who it's shared with, said to its owner's Delta too
         try
         {
@@ -98,6 +99,7 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
                 if (with is null)
                 {
                     Forget(id);
+                    services.GetService<HouseDoers>()?.Settle();
                     services.GetService<Publisher>()?.Poke();
                     _log.LogInformation("{Name} isn't a member any more.", running.With.Name);
                 }

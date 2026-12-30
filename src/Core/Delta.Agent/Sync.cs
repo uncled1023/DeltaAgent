@@ -557,6 +557,12 @@ public sealed class Sync
                 : _corrections.ApplyUserStatus(id, change.Status, change.Reason, "sync") ? new SyncResult(op.Id, SyncStatus.Applied, null, id)
                 : new SyncResult(op.Id, SyncStatus.Gone, "deleted on the server", id);
         }
+        // One that everyone does: done is this person's part, and leaves the status as it was. There's nothing to merge.
+        if (change.Status is Agent.LoopStatus.Done or Agent.LoopStatus.Open && Resolve(d["id"], SyncEntity.Loop) is { } shared
+            && _loops.Source(shared)?.Loop is { Doing: LoopDoing.Both, Status: not Agent.LoopStatus.Deleted })
+        {
+            return new SyncResult(op.Id, _corrections.ApplyUserStatus(shared, change.Status, change.Reason, "sync") ? SyncStatus.Applied : SyncStatus.Gone, null, shared);
+        }
         return LoopField(op, at, d, "status", nameof(StoredLoop.Status), v => EnumText.Parse<LoopStatus>(v)?.Name(), l => l.Status.Name(),
             (id, _) => _corrections.ApplyUserStatus(id, change.Status, change.Reason, "sync"));
     }

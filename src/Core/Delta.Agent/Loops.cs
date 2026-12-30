@@ -105,6 +105,20 @@ public enum LoopReason
     Confirm,
 }
 
+/// <summary>Who does a to-do several people share (docs/architecture/household.md, "Who does what").</summary>
+[JsonConverter(typeof(CamelCaseEnum<LoopDoing>))]
+public enum LoopDoing
+{
+    /// <summary>Whoever gets to it: done when one of them says so.</summary>
+    Either,
+
+    /// <summary>One person (<see cref="Loop.Doer"/>): only they're reminded. Anyone can still mark it done.</summary>
+    One,
+
+    /// <summary>Everyone, each their own part: done when all have (<see cref="Loop.Did"/>).</summary>
+    Both,
+}
+
 /// <summary>An open loop: something the user owes someone ("mine") or is waiting on from someone ("theirs").</summary>
 /// <param name="Context">Where it came from, for display (meeting title, email subject...).</param>
 /// <param name="Quote">The sentence in the source this loop came from (verbatim), once found.</param>
@@ -116,6 +130,26 @@ public sealed record Loop(long Id, LoopDirection Direction, LoopSource Source, s
     DateTimeOffset Since, LoopStatus Status, DateTimeOffset? ResolvedAt, string Context, string? SourceRef = null, string? ThreadId = null,
     string? Quote = null, WallTime? SnoozedUntil = null, DateOnly? Deadline = null)
 {
+    public LoopDoing Doing { get; init; }
+
+    /// <summary>Who does it, when it's one person's: their id ("" is whoever runs the workspace).</summary>
+    public string? Doer { get; init; }
+
+    /// <summary>Who has done their part, or did it: their ids.</summary>
+    public IReadOnlyList<string> Did { get; init; } = [];
+
+    /// <summary>
+    /// Whether it's <paramref name="person"/>'s to do (or, closed, theirs that was done): what someone else does, and what's
+    /// left once a person's own part is done, isn't theirs to be reminded of.
+    /// </summary>
+    public bool IsFor(string person) => Status != LoopStatus.Open ? Did.Count == 0 || Did.Contains(person)
+        : Doing switch
+        {
+            LoopDoing.One => (Doer ?? "") == person,
+            LoopDoing.Both => !Did.Contains(person),
+            _ => true,
+        };
+
     /// <summary>The day after which it's overdue: the deadline, else when.</summary>
     public DateOnly? Latest => Deadline ?? Due;
 
@@ -235,6 +269,13 @@ public sealed class StoredLoop
 
     /// <summary>The user set a day by hand: a re-check doesn't change them.</summary>
     public bool DatesSet { get; set; }
+
+    /// <summary>Who does it, where several people share it (<see cref="Loop.Doing"/>).</summary>
+    public LoopDoing Doing { get; set; }
+
+    public string? Doer { get; set; }
+
+    public List<string> Did { get; set; } = [];
 }
 
 internal sealed class StoredLoopConfiguration : IEntityTypeConfiguration<StoredLoop>
@@ -598,8 +639,75 @@ public sealed class Loops
         {
             loop.Reviewed = false;
         }
+        else
+        {
+            loop.Did = [];
+        }
         db.SaveChanges();
         return true;
+    }
+
+    /// <summary>Says who does it. Parts done before count only while it stays everyone's.</summary>
+    public bool SetDoing(long id, LoopDoing doing, string? doer)
+    {
+        using var db = Db();
+        if (db.Loops.Find(id) is not { } loop || loop.Status == LoopStatus.Deleted)
+        {
+            return false;
+        }
+        if (loop.Doing != doing && loop.Status == LoopStatus.Open)
+        {
+            loop.Did = [];
+        }
+        (loop.Doing, loop.Doer) = (doing, doing == LoopDoing.One ? doer ?? "" : null);
+        db.SaveChanges();
+        return true;
+    }
+
+    /// <summary>Someone did it, or their part; returns who has by now.</summary>
+    public IReadOnlyList<string> AddDid(long id, string person)
+    {
+        using var db = Db();
+        if (db.Loops.Find(id) is not { } loop)
+        {
+            return [];
+        }
+        if (!loop.Did.Contains(person))
+        {
+            loop.Did = [.. loop.Did, person];
+            db.SaveChanges();
+        }
+        return loop.Did;
+    }
+
+    /// <summary>Someone's own part isn't done after all: it's open again, and the others' parts stay done.</summary>
+    public void UndoDid(long id, string person)
+    {
+        using var db = Db();
+        if (db.Loops.Find(id) is not { } loop)
+        {
+            return;
+        }
+        loop.Did = [.. loop.Did.Where(p => p != person)];
+        (loop.Status, loop.ResolvedAt, loop.ClosedBy, loop.CloseReason, loop.CloseNote) = (LoopStatus.Open, null, null, null, null);
+        db.SaveChanges();
+    }
+
+    /// <summary>Those that waited only for someone who's gone, or may no longer change them, are done.</summary>
+    public int SettleParts(IReadOnlyCollection<string> doers)
+    {
+        using var db = Db();
+        var done = db.Loops.Where(l => l.Status == LoopStatus.Open && l.Doing == LoopDoing.Both).ToList()
+            .Where(l => l.Did.Count > 0 && doers.All(l.Did.Contains)).ToList();
+        foreach (var l in done)
+        {
+            (l.Status, l.ResolvedAt, l.ClosedBy) = (LoopStatus.Done, DateTimeOffset.Now, LoopCloser.User);
+        }
+        if (done.Count > 0)
+        {
+            db.SaveChanges();
+        }
+        return done.Count;
     }
 
     /// <summary>One of Delta's checks decided this isn't the user's (or isn't an item): closed as not mine, for the user to review.</summary>
@@ -759,7 +867,7 @@ public sealed class Loops
     private static Loop AsLoop(StoredLoop l, IReadOnlyDictionary<string, string>? threads = null) =>
         new(l.Id, l.Direction, l.Source, l.Account, l.Person, l.What, l.Due, l.Created, l.Status, l.ResolvedAt, l.Context, l.SourceRef,
             l.ThreadId is { Length: > 0 } t ? t : l.SourceRef is { } r && threads?.GetValueOrDefault(r) is { } found ? found : null,
-            l.Quote, l.SnoozedUntil, l.Deadline);
+            l.Quote, l.SnoozedUntil, l.Deadline) { Doing = l.Doing, Doer = l.Doer, Did = l.Did };
 
     /// <summary>Every loop one source item made (deleted ones aside), oldest first: a capture's to-dos (<see cref="Captures"/>).</summary>
     public List<Loop> FromSource(string sourceRef) => Read(db =>

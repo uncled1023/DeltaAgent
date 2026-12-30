@@ -75,6 +75,20 @@ public sealed record LoopItem(long Id, string Direction, string Source, string A
     /// <summary>A Sealed workspace's card (a sealed ref): what and who, which this phone opens if it's approved.</summary>
     public string? Card { get; init; }
 
+    /// <summary>Who does it, where several people share it: either, one, both.</summary>
+    public string Doing { get; init; } = "either";
+
+    /// <summary>The same as Delta says it ("For Robin"); null when there's nothing to say.</summary>
+    public string? DoingText { get; init; }
+
+    /// <summary>Whether it's still the user's to do; someone else's, or their own part done, is one they wait on.</summary>
+    public bool ForMe { get; init; } = true;
+
+    public bool MyPartDone { get; init; }
+
+    /// <summary>Which list it's in: mine or theirs.</summary>
+    public string Side => ForMe ? Direction : "theirs";
+
     /// <summary>What the page keys it by.</summary>
     public string Key => Gid ?? Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -882,7 +896,22 @@ public sealed partial class DeltaClient
             Workspace = (string?)l?["workspace"] ?? "personal",
             Sealed = (bool?)l?["sealed"] ?? false,
             Card = (string?)l?["card"],
+            Doing = (string?)l?["doing"] ?? "either",
+            DoingText = (string?)l?["doingText"],
+            ForMe = (bool?)l?["forMe"] ?? true,
+            MyPartDone = (bool?)l?["myPartDone"] ?? false,
         }).ToList();
+
+    /// <summary>Says who does a shared to-do. Only while Delta can be reached.</summary>
+    public Task SetLoopDoingAsync(LoopRef id, DoingChoice who, CancellationToken ct = default) =>
+        SendLiveAsync(HttpMethod.Post, $"/api/items/{Uri.EscapeDataString(id.Gid ?? "")}/doing", new JsonObject { ["doing"] = who.Doing, ["person"] = who.Person }, ct);
+
+    /// <summary>A to-do for others at home too, in the workspace they share. Only while Delta can be reached: they see it at once.</summary>
+    public Task AddSharedLoopAsync(string workspace, string direction, string person, string what, DoingChoice who, CancellationToken ct = default) =>
+        SendLiveAsync(HttpMethod.Post, In("/api/loops", workspace), new JsonObject
+        {
+            ["direction"] = direction, ["person"] = person, ["what"] = what, ["doing"] = who.Doing, ["doer"] = who.Person,
+        }, ct);
 
     /// <summary>Takes a merged origin back out of its loop: two tasks after all (Delta keeps them apart from then on).</summary>
     public Task SeparateLoopAsync(LoopRef originId, CancellationToken ct = default) =>

@@ -11,8 +11,11 @@ namespace Delta.Agent.Picture;
 /// <c>id</c> is set only on Delta's own (the actions that read its source, like the quote, need it).
 /// </summary>
 public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, PictureStore picture, IPendingCommands commands, MatchTokens? tokens = null,
-    LoopGroups? groups = null) : IOtherLoops
+    LoopGroups? groups = null, DeltaOptions? options = null, SharingView? sharing = null) : IOtherLoops
 {
+    /// <summary>Whose Delta this is, as a shared workspace names people.</summary>
+    private readonly string _me = options?.Person ?? "";
+
     List<Loop> IOtherLoops.Loops(LoopDirection? direction, bool includeClosed) => [.. Others(direction, includeClosed).Select(o => o.Loop)];
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -43,9 +46,10 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
             Add(OwnRow(l, merged, pending));
         }
         var cards = picture.Cards(RecordKinds.Loop);
-        foreach (var (l, gid, isSealed) in Others(direction, includeClosed, fold: false))
+        var people = sharing?.Doers();
+        foreach (var (l, gid, isSealed) in Others(direction, includeClosed, fold: false, everyones: true))
         {
-            var row = OtherRow(l, gid, isSealed, pending);
+            var row = OtherRow(l, gid, isSealed, pending, people);
             row["card"] = cards.GetValueOrDefault(gid.ToString());  // a Sealed workspace's: what it says, opened on the device
             Add(row);
         }
@@ -129,7 +133,8 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
     /// Another workspace's loop: no id (its global id; the workspace's own pages take <c>?in=</c> and its local id), and where
     /// it came from (its email, its note: <c>delta://notes/</c>, opened in that workspace) unless it's Sealed.
     /// </summary>
-    private JsonObject OtherRow(Loop l, ItemId gid, bool isSealed, HashSet<string> pending) => new()
+    private JsonObject OtherRow(Loop l, ItemId gid, bool isSealed, HashSet<string> pending,
+        IReadOnlyDictionary<string, IReadOnlyList<HousePerson>>? people = null) => new()
     {
         ["id"] = null,
         ["gid"] = gid.ToString(),
@@ -151,6 +156,12 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
         ["snoozedUntil"] = l.SnoozedUntil?.ToString(),
         ["link"] = isSealed ? null : SourceLinks.InWorkspace(links.For(l), gid.Owner),
         ["origins"] = new JsonArray(),
+        // Where several people share it: who does it, whether that's still the user, and how it's said.
+        ["doing"] = l.Doing.Name(),
+        ["doer"] = l.Doer,
+        ["forMe"] = l.IsFor(_me),
+        ["myPartDone"] = l.Did.Contains(_me),
+        ["doingText"] = people?.GetValueOrDefault(gid.Owner) is { } doers ? Doing.Text(l, doers, _me) : null,
     };
 
     /// <summary>A loop of Delta's own engine's, by its global id.</summary>
@@ -162,9 +173,11 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
     /// </summary>
     /// <remarks>
     /// One in a loop group with one of Delta's own, or with one listed before it, isn't listed again unless
-    /// <paramref name="fold"/> is false (the loops page folds it into the first's origins).
+    /// <paramref name="fold"/> is false (the loops page folds it into the first's origins). What's someone else's to do in a
+    /// shared workspace, or was done by them, isn't here unless <paramref name="everyones"/> (the loops page, which says whose
+    /// it is): whatever reminds the user, or learns from them, reads this.
     /// </remarks>
-    public List<(Loop Loop, ItemId Gid, bool Sealed)> Others(LoopDirection? direction, bool includeClosed = false, bool fold = true)
+    public List<(Loop Loop, ItemId Gid, bool Sealed)> Others(LoopDirection? direction, bool includeClosed = false, bool fold = true, bool everyones = false)
     {
         var grouped = fold ? groups?.Groups() ?? [] : [];
         var groupsSeen = new HashSet<string>(StringComparer.Ordinal);
@@ -196,6 +209,11 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
             {
                 continue;
             }
+            var shaped = Shape(r);
+            if (!everyones && !shaped.Loop.IsFor(_me))
+            {
+                continue;
+            }
             var keys = Keys((string?)s["message"], (string?)r.Content?["sourceRef"]).ToList();
             if (keys.Any(seen.Contains))
             {
@@ -206,7 +224,7 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
                 continue;
             }
             seen.UnionWith(keys);
-            list.Add(Shape(r));
+            list.Add(shaped);
         }
         return list;
     }
@@ -239,7 +257,11 @@ public sealed class LoopsView(Loops loops, SourceLinks links, Owners owners, Pic
             (string?)c?["person"] ?? "", (string?)c?["what"] ?? $"Something in {Picture.Others.Name(r.Owner)}", Days.Parse((string?)s["due"]), since,
             EnumText.Parse<LoopStatus>((string?)s["status"]) ?? LoopStatus.Open, resolved, (string?)c?["context"] ?? "", SourceRef: (string?)c?["sourceRef"],
             ThreadId: (string?)c?["thread"], Quote: (string?)c?["quote"], SnoozedUntil: WallTime.Parse((string?)s["snoozed"]),
-            Deadline: Days.Parse((string?)s["deadline"]));
+            Deadline: Days.Parse((string?)s["deadline"]))
+        {
+            Doing = EnumText.Parse<LoopDoing>((string?)c?["doing"]) ?? LoopDoing.Either, Doer = (string?)c?["doer"],
+            Did = [.. (c?["did"] as JsonArray ?? []).Select(d => (string?)d ?? "")],
+        };
         return (loop, r.Id, c is null);
     }
 }

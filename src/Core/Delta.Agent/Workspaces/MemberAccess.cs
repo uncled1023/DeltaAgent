@@ -135,7 +135,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
 
     private static readonly IReadOnlyDictionary<string, string> ToolAreas = Table(
         (Areas.Shopping, ["shoppingList", "addShopping", "gotShopping", "removeShopping", "packages", "pickedUp"]),
-        (Areas.Lists, ["getTodos", "addTodo", "completeTodo", "openLoops", "trackLoop", "closeLoop", "searchNotes", "recentNotes", "readNote", "saveNote", DeltaTools.HouseMemory]),
+        (Areas.Lists, ["getTodos", "addTodo", "completeTodo", "openLoops", "trackLoop", "closeLoop", "whoDoesLoop", "searchNotes", "recentNotes", "readNote", "saveNote", DeltaTools.HouseMemory]),
         (Areas.Calendars, ["getCalendarEvents", "createCalendarEvent", "updateCalendarEvent", "deleteCalendarEvent", "theirCalendar", "freeEvenings", "trips"]),
         (Areas.Money, ["spending", "finances", "cashPlan", "cardPayoff", "moneyHistory", "cardTerms", "monarch"]));
 
@@ -268,16 +268,13 @@ public sealed record Member(string Id, string Name, Func<MemberAccess> Access)
 {
     /// <summary>
     /// Who asked for a change, as their Delta said, with their name on the device: a workspace several people share would
-    /// otherwise log everyone's changes alike.
+    /// otherwise log everyone's changes alike. Which member it is comes from the connection, whatever their Delta said.
     /// </summary>
-    public JsonObject? Stamp(JsonNode? by)
+    public JsonObject Stamp(JsonNode? by)
     {
-        if (by is not JsonObject said)
-        {
-            return null;
-        }
-        var stamped = (JsonObject)said.DeepClone();
-        var device = said["device"] is JsonValue v && v.TryGetValue<string>(out var text) ? text : "";
+        var stamped = by is JsonObject said ? (JsonObject)said.DeepClone() : [];
+        stamped["person"] = Id;
+        var device = stamped["device"] is JsonValue v && v.TryGetValue<string>(out var text) ? text : "";
         stamped["device"] = device.Length > 0 ? $"{Name}: {device}" : Name;
         return stamped;
     }

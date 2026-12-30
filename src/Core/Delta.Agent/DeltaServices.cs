@@ -225,7 +225,7 @@ public static class DeltaServices
             () => sp.GetService<WorkspaceIngress>(), sp.GetService<DeltaSettings>(), sp.GetService<YouStore>(),
             sp.GetService<GoogleCalendar>(), sp.GetService<MailOutbox>(), sp.GetService<Playbooks>(),
             sp.GetService<Goals>(), sp.GetService<HealthStore>(), sp.GetService<Directions>(), sp.GetService<ListPlaces>(), sp.GetRequiredService<HouseFacts>(),
-            sp.GetService<Delta.Agent.Picture.SharingView>()));  // a workspace has neither
+            sp.GetService<Delta.Agent.Picture.SharingView>(), sp.GetService<IHouseDoers>()));  // a workspace has neither
 
         services.AddSingleton<HomeTools>();
 

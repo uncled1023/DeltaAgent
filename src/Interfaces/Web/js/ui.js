@@ -88,6 +88,23 @@ export function whereIs(workspace, area) {
   return names.length ? `Shared with ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`}` : workspaceTitle(workspace);
 }
 
+/** Who may do a shared workspace's to-dos ({ id, name, me }), the user among them; none when it isn't shared, or only to look at. */
+export const doersOf = workspace => places?.doers?.[workspace] ?? [];
+
+/** The shared workspace the user can give to-dos in, if there is one. */
+export const doersPlace = () => Object.keys(places?.doers ?? {}).find(w => doersOf(w).length > 1) ?? null;
+
+/** Who may do one, as choices: either (or anyone), each person, both (or everyone). A value is "either", "both" or "one:<id>". */
+export function doingChoices(doers) {
+  const two = doers.length === 2;
+  return [{ value: 'either', text: two ? 'Either of you' : 'Anyone' },
+    ...[...doers].sort((a, b) => b.me - a.me).map(d => ({ value: `one:${d.id}`, text: d.me ? 'You' : d.name })),
+    { value: 'both', text: two ? 'Both of you' : 'Everyone' }];
+}
+
+/** A choice (doingChoices) as Delta takes it: { doing, person }. */
+export const doingOf = value => value.startsWith('one:') ? { doing: 'one', person: value.slice(4) } : { doing: value, person: null };
+
 /** Asked beside a page's own data, so its items can say who they're shared with now. The page does without when it can't be had. */
 export const askSharing = () => pageWorkspaces(true).catch(e => { if (e instanceof SignedOut) throw e; });
 

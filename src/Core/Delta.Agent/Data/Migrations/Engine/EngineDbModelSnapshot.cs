@@ -2421,7 +2421,18 @@ namespace Delta.Agent.Data.Migrations.Engine
                     b.Property<DateOnly?>("Deadline")
                         .HasColumnType("TEXT");
 
+                    b.PrimitiveCollection<string>("Did")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Doer")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Doing")
                         .IsRequired()
                         .HasColumnType("TEXT");
 

@@ -20,8 +20,9 @@ public sealed class ChangeScope : IDisposable
     private string _group;
     private DateTimeOffset _last;
 
-    private ChangeScope(ChangeBy by, string via, string device, string why, string? group, bool rolls = false)
+    private ChangeScope(ChangeBy by, string via, string device, string why, string? group, bool rolls = false, string person = "")
     {
+        Person = person;
         (By, Via, Device, Why, _group, _rolls, _outer) = (by, via, device, why, group ?? NewGroup(), rolls, Flow.Value);
         Flow.Value = this;
     }
@@ -33,6 +34,12 @@ public sealed class ChangeScope : IDisposable
     public string Via { get; }
 
     public string Device { get; }
+
+    /// <summary>
+    /// Whose change it is, in a workspace several people share: the member whose Delta asked ("robin"), as the workspace knows
+    /// it from the connection it came by (<see cref="Delta.Workspaces.Member.Stamp"/>); "" for whoever runs it.
+    /// </summary>
+    public string Person { get; }
 
     public string Why { get; }
 
@@ -66,7 +73,8 @@ public sealed class ChangeScope : IDisposable
     public static string NewGroup() => Guid.NewGuid().ToString("N");
 
     /// <summary>One request or chat turn: everything until it's disposed is one group.</summary>
-    public static ChangeScope Begin(ChangeBy by, string via, string device = "", string? group = null) => new(by, via, device, "", group);
+    public static ChangeScope Begin(ChangeBy by, string via, string device = "", string? group = null, string person = "") =>
+        new(by, via, device, "", group, person: person);
 
     /// <summary>A background job, for as long as it runs (<see cref="Job"/>).</summary>
     public static ChangeScope ForJob(string name) => new(ChangeBy.Delta, name, "", "", null, rolls: true);
@@ -76,7 +84,7 @@ public sealed class ChangeScope : IDisposable
     /// is one already (a request: the user pressed "Run now"; a wider pass), it stays part of that.
     /// </summary>
     public static ChangeScope Pass(string job, string why) => Current is { _rolls: false, Silent: false } of
-        ? new(of.By, of.Via, of.Device, why, of.Group)
+        ? new(of.By, of.Via, of.Device, why, of.Group, person: of.Person)
         : new(ChangeBy.Delta, job, "", why, null);
 
     /// <summary>
@@ -115,7 +123,7 @@ public sealed class ChangeScope : IDisposable
         string Text(string name, int max) => o?[name] is JsonValue v && v.TryGetValue<string>(out var s) ? Quarantine.Clip(s, max) : "";
         var group = Text("group", 32);
         return Begin(EnumText.Parse<ChangeBy>(Text("by", 20)) ?? ChangeBy.Delta, Text("via", 60), Text("device", 100),
-            group.Length == 32 && group.All(char.IsAsciiHexDigitLower) ? group : null);
+            group.Length == 32 && group.All(char.IsAsciiHexDigitLower) ? group : null, Text("person", 20));
     }
 
     public void Dispose() => Flow.Value = _outer;

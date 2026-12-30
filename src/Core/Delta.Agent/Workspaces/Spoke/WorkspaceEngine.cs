@@ -194,6 +194,8 @@ public static class WorkspaceEngine
         // What it knows goes to Delta's picture, and what it would have shown goes as candidates: only Delta notifies.
         options.NotifiesThroughDelta = true;
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.OutboxProjector>();
+        services.AddSingleton(sp => new Delta.Agent.HouseDoers(instance, sp.GetRequiredService<Delta.Agent.Loops>()));
+        services.AddSingleton<Delta.Agent.IHouseDoers>(sp => sp.GetRequiredService<Delta.Agent.HouseDoers>());
         services.AddSingleton<Delta.Agent.Picture.IProjector>(sp => new Delta.Agent.Picture.SharingProjector(instance,
             sp.GetRequiredService<Delta.Agent.Compartments.Owners>(), sp.GetRequiredService<Delta.Agent.Picture.RecordShape>()));
         // What its own reflection proposes goes to the user's Notebook (only Delta asks the user anything).

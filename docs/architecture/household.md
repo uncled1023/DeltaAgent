@@ -209,7 +209,26 @@ A shared to-do is for **one person**, for **either**, or for **both**.
 | Either | Both, until one says "I've got it" | Either marks it done |
 | Both | Both | Each marks their own part |
 
-The default is *either*. The item shows who did what, from the change log.
+The default is *either*. The item shows who did what.
+
+How it works now (H4):
+
+- Household keeps who does each to-do and who has done it (`Loop.Doing`, `Doer`,
+  `Did`; the wording and rules are in `HouseDoers.cs`). Those who may do them
+  are whoever runs Household and each member who may change its lists.
+- Who marked something is the member the connection belongs to
+  (`Member.Stamp`), whatever their Delta says.
+- With *both*, "done" and "undo" are about the part of whoever says it. With
+  *either* or *one person*, anyone can finish it.
+- A Delta leaves what isn't its person's to do out of Today, briefs and
+  reminders (`LoopsView.Others`). The Loops page still shows it, under "Waiting
+  on", and says whose it is.
+- A notification about a to-do names whoever is still to do it. It's cleared
+  from the devices of someone it's no longer for.
+- When someone leaves, or may no longer change lists, what was theirs is
+  anyone's again, and what waited only for them is done.
+- Giving someone a to-do doesn't notify them by itself. "Later" postpones it for
+  everyone.
 
 ## Attention
 
@@ -227,8 +246,8 @@ How it works now (H3):
 
 - A notification says which areas it's about (`OutboxProjector`), and goes to
   everyone who may see all of them. One that doesn't say, or is about something
-  in no area (mail, a trip), goes to whoever runs Household. Naming one person
-  comes with shared to-dos (H4), and trips with H5.
+  in no area (mail, a trip), goes to whoever runs Household. One about a to-do
+  goes only to who still has to do it (H4); trips come with H5.
 - Someone who may only see an area is told without buttons: Household would
   refuse them.
 - Once someone marks it done, or not a thing, it's marked settled. A Delta that
@@ -424,6 +443,10 @@ would be nearly empty.
 - [ ] **H4. Sharing one thing.** Moving and mirroring to-dos and notes, note
   commands, who does it, private-when-unclear, "Hide from". *Try: share a
   to-do that came from mail; Robin sees the task and nothing of the email.*
+  - [x] Who does it: one person, either, or both.
+  - [ ] Moving and mirroring to-dos and notes, with note commands.
+  - [ ] Private when it's unclear whose something is.
+  - [ ] "Hide from".
 - [ ] **H5. Robin's own sources.** Their mail and calendars; shared trips,
   deliveries, people, goals and money.
 - [ ] **H6. Room devices know who's asking.**

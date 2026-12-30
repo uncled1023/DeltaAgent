@@ -1,6 +1,6 @@
 // Loops: what you owe people and what you're waiting on, from every source. Each one opens in place to be
 // rewritten (what, who, which way), given a due date, snoozed, closed or deleted.
-import { api, engineApi, askSharing, whereIs, ownerOf, localOf, noteHref, h, icon, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, confirmDialog, field, autogrow, calendarDay, today, age, placeholder, whileSaving, SignedOut, pageWorkspaces } from './ui.js';
+import { api, engineApi, askSharing, whereIs, workspaceTitle, doersOf, doersPlace, doingChoices, doingOf, ownerOf, localOf, noteHref, h, icon, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, confirmDialog, field, autogrow, calendarDay, today, age, placeholder, whileSaving, SignedOut, pageWorkspaces } from './ui.js';
 import * as seal from './seal.js';
 import { historyButton } from './history.js';
 
@@ -126,7 +126,7 @@ const snoozeText = s => calendarDay(s.slice(0, 10)) + (s.length > 10
 function bucket(l) {
   if (l.status !== 'open') return 'closed';
   if (isSnoozed(l)) return 'snoozed';
-  return l.direction;
+  return l.forMe === false ? 'theirs' : l.direction;  // someone else at home does it, or what's left of it
 }
 
 function renderReview() {
@@ -194,12 +194,14 @@ function row(l) {
   const expanded = openId === l.gid;
   const toggle = () => { openId = expanded ? null : l.gid; render(); };
   const from = [...new Set((l.origins?.length ? l.origins : [l]).map(o => SOURCES[o.source] ?? 'You noted'))].join(' + ');
-  const sub = [l.workspace && l.workspace !== 'personal' ? whereIs(l.workspace, 'lists') : null, l.pending ? 'saving…' : null,
+  const sub = [l.workspace && l.workspace !== 'personal' ? whereIs(l.workspace, 'lists') : null, l.doingText, l.pending ? 'saving…' : null,
     l.person && l.person !== 'someone' ? l.person : null, from, closed && l.resolvedAt ? `closed ${age(l.resolvedAt)} ago` : `${age(l.since)}`, l.context !== l.person ? l.context : null]
     .filter(Boolean).join(' · ');
   const node = h('article', { class: `item loop${expanded ? ' open' : ''}${closed ? ' closed' : ''}` },
     h('div', { class: 'item-row' },
-      closed
+      !closed && l.myPartDone
+        ? button('My part isn’t done', { icon: 'undo', iconOnly: true, kind: 'ghost', onclick: () => setStatus(l, 'open') })
+        : closed
         ? button('Reopen', { icon: 'undo', iconOnly: true, kind: 'ghost', onclick: () => reopen(l) })
         : h('button', { class: 'check', type: 'button', attrs: { 'aria-label': `Done: ${l.what}`, title: 'Done' }, onclick: () => setStatus(l, 'done') }, icon('check', 16)),
       h('button', { class: 'item-main', type: 'button', attrs: { 'aria-expanded': String(expanded) }, onclick: toggle },
@@ -224,6 +226,12 @@ function editor(l) {
   const snooze = h('input', { type: 'date', value: snoozedDay, min: today(1) });
   const quick = (label, days) => h('button', { class: 'chip-button', type: 'button', text: label, onclick: () => { snooze.value = today(days); } });
   const saturday = (6 - new Date().getDay() + 7) % 7 || 7, monday = (8 - new Date().getDay()) % 7 || 7;
+
+  const doers = l.status === 'open' ? doersOf(l.workspace) : [];
+  const doing = doers.length > 1 ? h('select', {}, ...doingChoices(doers).map(c => h('option', c))) : null;
+  const doingNow = l.doing === 'one' ? `one:${l.doer ?? ''}` : l.doing ?? 'either';
+  if (doing) doing.value = doingNow;
+  const mine = doers.find(d => d.me);
 
   const quote = h('div', { class: 'quote' });
   if ((l.origins?.length ?? 0) > 1) { /* each origin shows its own words below */ }
@@ -251,10 +259,11 @@ function editor(l) {
     if (due.value !== (l.due ?? '')) changes.push(act(l, 'due', { due: due.value || null }));
     if (deadline.value !== (l.deadline ?? '')) changes.push(act(l, 'deadline', { deadline: deadline.value || null }));
     if (snooze.value !== snoozedDay) changes.push(act(l, 'snooze', { until: snooze.value || null }));
+    if (doing && doing.value !== doingNow) changes.push(act(l, 'doing', doingOf(doing.value)));
     if (changes.length === 0) { openId = null; render(); return; }
     if (await attempt("Couldn't save", () => Promise.all(changes))) {
       openId = null;
-      toast(snooze.value && snooze.value !== snoozedNow ? `Saved. Snoozed until ${calendarDay(snooze.value)}.` : 'Saved.');
+      toast(snooze.value && snooze.value !== snoozedDay ? `Saved. Snoozed until ${calendarDay(snooze.value)}.` : 'Saved.');
       await load();
       context.refreshBadge();
     }
@@ -266,6 +275,7 @@ function editor(l) {
       field('What', what, { wide: true }),
       field('Who', who),
       field('Which way', direction),
+      doing ? field('Who does it', doing) : null,
       field('Due', due, { hint: 'When it’s meant to happen. Leave empty for none.' }),
       field('Deadline', deadline, { hint: 'The latest it can happen. Overdue only after this.' }),
       h('div', { class: 'field' },
@@ -276,6 +286,7 @@ function editor(l) {
       button('Delete', { icon: 'delete', kind: 'ghost danger-text', onclick: () => remove(l) }),
       historyOf(l),
       h('span', { class: 'grow' }),
+      doing && l.doing === 'either' ? button('I’ve got it', { icon: 'person', kind: 'soft', onclick: () => take(l, mine) }) : null,
       l.status === 'open' && madeByDelta(l) ? button('Not for me', { icon: 'close', kind: 'soft', onclick: () => notForMe(l) }) : null,
       l.status === 'open' ? button("Won't do", { icon: 'block', kind: 'soft', onclick: () => setStatus(l, 'wontDo') }) : null,
       l.status === 'open' ? button('Done', { icon: 'check', kind: 'soft', onclick: () => setStatus(l, 'done') }) : null,
@@ -296,10 +307,27 @@ function historyOf(l) {
   return node;
 }
 
+/** It's the user's now: nobody else is reminded of it. */
+async function take(l, me) {
+  if (!await attempt("Couldn't save", () => act(l, 'doing', { doing: 'one', person: me.id }))) return;
+  openId = null;
+  toast('It’s yours. Nobody else is reminded of it.');
+  await load();
+  context.refreshBadge();
+}
+
 /** reason: for notMine, what was wrong (Delta learns from it). */
 async function setStatus(l, status, reason = null) {
   const before = l.status;
   if (!await attempt("Couldn't update it", () => act(l, 'status', reason ? { status, reason } : { status }))) return;
+  if (l.doing === 'both' && (status === 'done' || status === 'open')) {
+    // Everyone does it: this was the user's own part, and whether it's done now is the workspace's to say.
+    openId = null;
+    toast(status === 'done' ? `Your part is done: ${l.what}` : `Your part is open again: ${l.what}`);
+    await load();
+    context.refreshBadge();
+    return;
+  }
   l.status = status;
   l.resolvedAt = status === 'open' ? null : new Date().toISOString();
   openId = null;
@@ -403,7 +431,11 @@ async function remove(l) {
 
 // ---- adding --------------------------------------------------------------------------------------------
 
-function addLoop() {
+async function addLoop() {
+  await askSharing();
+  const home = doersPlace();
+  // Nobody else sees it unless the user picks who does it.
+  const doing = home ? h('select', {}, h('option', { value: '', text: 'Only you see it' }), ...doingChoices(doersOf(home)).map(c => h('option', c))) : null;
   const what = autogrow(h('textarea', { rows: 2, placeholder: 'Send Sam the photos', maxLength: 400, required: true }));
   const who = h('input', { placeholder: 'Who? (optional)', maxLength: 80 });
   const direction = h('select', {}, h('option', { value: 'mine', text: 'I owe them' }), h('option', { value: 'theirs', text: 'They owe me' }));
@@ -413,16 +445,21 @@ function addLoop() {
   dialog({
     title: 'Track something',
     body: [h('div', { class: 'grid' }, field('What', what, { wide: true }), field('Who', who), field('Which way', direction), field('Due', due),
-      field('Deadline', deadline))],
+      field('Deadline', deadline), doing ? field('Who does it', doing, { hint: `Picking anyone puts it in ${workspaceTitle(home)}. ${whereIs(home, 'lists')}.` }) : null)],
     actions: [
       { label: 'Cancel', kind: 'ghost', onclick: close => close() },
       {
         label: 'Add', kind: 'primary', onclick: async () => {
           if (!what.value.trim()) { what.focus(); return false; }
-          const ok = await attempt("Couldn't add it", () => api('POST', '/loops', { direction: direction.value, person: who.value.trim() || null, what: what.value.trim(), due: due.value || null, deadline: deadline.value || null }));
+          const ok = await attempt("Couldn't add it", () => {
+            const loop = { direction: direction.value, person: who.value.trim() || null, what: what.value.trim(), due: due.value || null, deadline: deadline.value || null };
+            if (!doing?.value) return api('POST', '/loops', loop);
+            const { doing: which, person } = doingOf(doing.value);
+            return engineApi('POST', '/loops', { ...loop, doing: which, doer: person }, home);
+          });
           if (!ok) return false;
           tab = direction.value;
-          toast('Added.');
+          toast(doing?.value ? `Added to ${workspaceTitle(home)}. ${whereIs(home, 'lists')}.` : 'Added.');
           await load();
           context.refreshBadge();
         },

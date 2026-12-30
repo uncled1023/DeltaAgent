@@ -10,7 +10,7 @@ namespace Delta.Agent.Picture;
 /// A workspace's notifications, as candidates (docs/orchestrator.md, "Attention"): what its engine would have shown, as
 /// insight records with kind "notify". It never shows them itself; Delta decides. Registered only in a workspace's process.
 /// </summary>
-public sealed class OutboxProjector(DeltaOptions options, Owners owners, Outbox outbox, RecordShape shape) : IProjector
+public sealed class OutboxProjector(DeltaOptions options, Owners owners, Outbox outbox, RecordShape shape, IHouseDoers? doers = null) : IProjector
 {
     /// <summary>The kind of insight record a notification is.</summary>
     public const string Notify = "notify";
@@ -44,6 +44,12 @@ public sealed class OutboxProjector(DeltaOptions options, Owners owners, Outbox 
             if (areas.Count > 0 && areas.All(a => a is not null))
             {
                 structure["areas"] = new JsonArray([.. areas.Select(a => (JsonNode)a!)]);
+            }
+            // Of those, only whoever is still to do it, when that's settled for everything it's about (Attention asks).
+            var left = parts.Select(p => known.GetValueOrDefault(p).Left).ToList();
+            if (left.Count > 0 && left.All(l => l is not null))
+            {
+                structure["for"] = new JsonArray([.. left.SelectMany(l => l!).Distinct().Select(id => (JsonNode)id)]);
             }
             // Someone dealt with it: it's taken back from everyone's devices.
             if (parts.Count > 0 && parts.All(p => known.GetValueOrDefault(p).Settled))
@@ -82,24 +88,25 @@ public sealed class OutboxProjector(DeltaOptions options, Owners owners, Outbox 
     /// The area each thing is in, and whether someone settled it (done, or not a thing). A finding whose check just stopped
     /// seeing it isn't settled: nobody has dealt with it, so whoever hasn't looked still finds the notification.
     /// </summary>
-    private Dictionary<(string Kind, long Id), (string? Area, bool Settled)> Known(IReadOnlyCollection<(string Kind, long Id)> parts)
+    private Dictionary<(string Kind, long Id), (string? Area, bool Settled, IReadOnlyList<string>? Left)> Known(IReadOnlyCollection<(string Kind, long Id)> parts)
     {
-        var known = parts.Distinct().ToDictionary(p => p, p => (Area: p.Kind == RecordKinds.Insight ? null : MemberAccess.AreaOf(p.Kind), Settled: false));
+        var known = parts.Distinct().ToDictionary(p => p, p => (Area: p.Kind == RecordKinds.Insight ? null : MemberAccess.AreaOf(p.Kind), Settled: false, Left: (IReadOnlyList<string>?)null));
         List<long> Ids(string kind) => [.. known.Keys.Where(p => p.Kind == kind).Select(p => p.Id)];
         if (Ids(RecordKinds.Insight) is { Count: > 0 } findings)
         {
             using var db = LocalDb.Open(options);
             foreach (var i in db.Insights.AsNoTracking().Where(i => findings.Contains(i.Id)).Select(i => new { i.Id, i.Kind, i.Status }).ToList())
             {
-                known[(RecordKinds.Insight, i.Id)] = (MemberAccess.AreaOf(i.Kind), i.Status is InsightStatus.Done or InsightStatus.Dismissed or InsightStatus.Muted);
+                known[(RecordKinds.Insight, i.Id)] = (MemberAccess.AreaOf(i.Kind), i.Status is InsightStatus.Done or InsightStatus.Dismissed or InsightStatus.Muted, null);
             }
         }
         if (options.Engine && Ids(RecordKinds.Loop) is { Count: > 0 } loops)
         {
             using var db = EngineDb.Open(options);
-            foreach (var l in db.Loops.AsNoTracking().Where(l => loops.Contains(l.Id)).Select(l => new { l.Id, l.Status }).ToList())
+            var people = doers?.Doers() ?? [];
+            foreach (var l in db.Loops.AsNoTracking().Where(l => loops.Contains(l.Id)).Select(l => new { l.Id, l.Status, l.Doing, l.Doer, l.Did }).ToList())
             {
-                known[(RecordKinds.Loop, l.Id)] = (MemberAccess.AreaOf(RecordKinds.Loop), l.Status != LoopStatus.Open);
+                known[(RecordKinds.Loop, l.Id)] = (MemberAccess.AreaOf(RecordKinds.Loop), l.Status != LoopStatus.Open, Doing.Left(l.Doing, l.Doer, l.Did, people));
             }
         }
         return known;
@@ -208,9 +215,11 @@ public sealed class Attention : Job
             }
             var tag = $"ws-{r.Owner}-{(string?)r.Content?["tag"] ?? r.Id.Local}";
             var settled = (bool?)r.Structure["settled"] == true;
+            // Someone else's to do, or the user's own part is done: theirs to be reminded of.
+            var mine = r.Structure["for"] is not JsonArray who || who.Any(id => (string?)id == _options.Person);
             if (How(r.Id.ToString()) is { } was)
             {
-                if (settled && was is (AttentionHow.Interrupted or AttentionHow.Nudged or AttentionHow.Posted))
+                if ((settled || !mine) && was is (AttentionHow.Interrupted or AttentionHow.Nudged or AttentionHow.Posted))
                 {
                     // Dealt with since it was shown, here or by someone it's shared with: gone from the phone too.
                     PhoneCommands.Clear(_outbox, tag);
@@ -222,6 +231,10 @@ public sealed class Attention : Job
             {
                 Mark(r.Id.ToString(), now, AttentionHow.Settled);  // dealt with before it was shown (it waited for the morning)
                 continue;
+            }
+            if (!mine)
+            {
+                continue;  // not marked: it may be given to the user yet
             }
             var created = DateTimeOffset.TryParse((string?)r.Structure["created"], out var c) ? c : now;
             if (now - created > GiveUpAfter)

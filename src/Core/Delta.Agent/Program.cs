@@ -2216,7 +2216,8 @@ public sealed record LoopDueRequest(string? Due);
 
 public sealed record LoopDeadlineRequest(string? Deadline);
 
-public sealed record LoopAddRequest(string Direction, string? Person, string What, string? Due, string? Deadline = null);
+/// <param name="Doing">In a shared workspace, who does it (either, both, one), and <paramref name="Doer"/> when it's one person.</param>
+public sealed record LoopAddRequest(string Direction, string? Person, string What, string? Due, string? Deadline = null, string? Doing = null, string? Doer = null);
 public sealed record ShoppingAddRequest(string Name, string? Quantity, string? Note, string? Store);
 public sealed record ShoppingEditRequest(string? Name, string? Quantity, string? Note, string? Store);
 public sealed record ShoppingStatusRequest(string Status);

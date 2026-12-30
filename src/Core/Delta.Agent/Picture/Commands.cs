@@ -69,7 +69,7 @@ public sealed class CommandApplier
     /// <summary>What can be done, by kind.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> Verbs = new Dictionary<string, string[]>
     {
-        [RecordKinds.Loop] = ["status", "snooze", "later", "due", "deadline", "edit", "delete", "separate", "touch", "recheck"],
+        [RecordKinds.Loop] = ["status", "snooze", "later", "due", "deadline", "edit", "delete", "separate", "touch", "recheck", "doing"],
         [RecordKinds.Package] = ["picked-up", "hide"],
         // A note: what the user said about it, for the desk that found it (or the desk for its area), which looks again.
         [RecordKinds.Insight] = ["react", "later", "note"],
@@ -96,13 +96,15 @@ public sealed class CommandApplier
     private readonly People? _people;
     private readonly Specialists? _desks;
     private readonly Actions? _actions;
+    private readonly IHouseDoers? _doers;
     private readonly ILogger<CommandApplier> _log;
     private readonly DeltaOptions _options;
 
     public CommandApplier(DeltaOptions options, Owners owners, Loops loops, Corrections corrections, LoopMerge merge, Packages packages,
         Insights insights, Contacts contacts, MailTriage mail, Publisher publisher, Itineraries itineraries, ILogger<CommandApplier> log,
-        Suggestions? suggestions = null, People? people = null, Specialists? desks = null, Actions? actions = null)
+        Suggestions? suggestions = null, People? people = null, Specialists? desks = null, Actions? actions = null, IHouseDoers? doers = null)
     {
+        _doers = doers;
         _suggestions = suggestions;
         _people = people;
         _desks = desks;
@@ -202,6 +204,12 @@ public sealed class CommandApplier
             (RecordKinds.Insight, "later") => UntilTime() is { } at ? Result(_insights.Snooze(id, at)) : CommandResult.Refused("until must be a local date and time"),
             (RecordKinds.Insight, "note") => Note(id, Arg("text"), Arg("said")),
             (RecordKinds.Loop, "edit") => Edit(id, Arg("what"), Arg("person"), Arg("direction"), Arg("via") ?? "web"),
+            // Who does it, where several people share it: either, both, or one (person: their id; none is whoever asks).
+            (RecordKinds.Loop, "doing") => Doing.Read(_doers?.Doers() ?? [], Arg("doing"), Arg("person")) switch
+            {
+                ({ } does, _) => Result(_loops.SetDoing(id, does.Doing, does.Doer)),
+                (_, var problem) => CommandResult.Refused(problem ?? "It can't be given to them."),
+            },
             (RecordKinds.Loop, "delete") => Delete(id, Arg("via") ?? "web"),
             // They wrote back, to another workspace (a message there references this loop's): a waiting-on loop is done.
             (RecordKinds.Loop, "touch") => DateTimeOffset.TryParse(Arg("at"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var touched)

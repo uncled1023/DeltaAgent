@@ -399,16 +399,26 @@ public static class EngineApi
         });
 
         // Something the user adds by hand from the app.
-        api.MapPost("/loops", (LoopAddRequest request, Loops loops, Contacts contacts) =>
+        api.MapPost("/loops", (LoopAddRequest request, Loops loops, Contacts contacts, IServiceProvider services) =>
         {
             if (string.IsNullOrWhiteSpace(request.What) || EnumText.Parse<LoopDirection>(request.Direction) is not { } direction)
             {
                 return Results.BadRequest(new { error = "direction (mine/theirs) and what are required" });
             }
+            var does = request.Doing is null ? default : Doing.Read(services.GetService<IHouseDoers>()?.Doers() ?? [], request.Doing, request.Doer);
+            if (does.Problem is { } problem)
+            {
+                return Results.BadRequest(new { error = problem });
+            }
             var person = string.IsNullOrWhiteSpace(request.Person) ? "someone"
                 : contacts.NameFor(request.Person);
             var id = loops.Add(direction, LoopSource.Manual, "", person, null, request.What.Trim(), Loops.Day(request.Due),
                 DateTimeOffset.Now, null, deadline: Loops.Day(request.Deadline));
+            if (id is { } added && does.Is is { } who)
+            {
+                loops.SetDoing(added, who.Doing, who.Doer);
+            }
+            services.GetService<Delta.Agent.Picture.Publisher>()?.Poke();
             return Results.Ok(new { id });
         });
 

@@ -6,6 +6,12 @@ namespace Delta.Phone.Assistant;
 /// Which loop: Delta's own engine's by its number, any workspace's by its global id (owner:kind:id, which every loop from
 /// Delta now has). What's done to it is sent by the global id when there is one, so it reaches the workspace that owns it.
 /// </summary>
+/// <summary>Someone who may do a shared workspace's to-dos; <paramref name="Id"/> is as Delta names them ("" for whoever runs it).</summary>
+public sealed record LoopDoer(string Id, string Name, bool Me);
+
+/// <summary>Who does a to-do, to pick: as it's shown, and as Delta takes it.</summary>
+public sealed record DoingChoice(string Text, string Doing, string? Person);
+
 /// <summary>The workspaces as the user named them, for labels on items from another workspace.</summary>
 public static class Workspaces
 {
@@ -19,6 +25,28 @@ public static class Workspaces
         .SelectMany(w => (w.Value as JsonObject ?? []).Select(a => (Key: $"{w.Key}:{a.Key}",
             Names: (IReadOnlyList<string>)[.. (a.Value as JsonArray ?? []).Select(n => (string?)n).OfType<string>()])))
         .Where(a => a.Names.Count > 0).ToDictionary(a => a.Key, a => a.Names);
+
+    private static volatile IReadOnlyDictionary<string, IReadOnlyList<LoopDoer>> s_doers = new Dictionary<string, IReadOnlyList<LoopDoer>>();
+
+    /// <summary>Who may do each shared workspace's to-dos, as Delta said (<c>{ "household": [{ "id": "robin", "name": "Robin", "me": false }] }</c>).</summary>
+    public static void TakeDoers(JsonNode? doers) => s_doers = (doers as JsonObject ?? []).ToDictionary(w => w.Key,
+        w => (IReadOnlyList<LoopDoer>)[.. (w.Value as JsonArray ?? []).Select(d => new LoopDoer((string?)d?["id"] ?? "", (string?)d?["name"] ?? "Someone", (bool?)d?["me"] ?? false))]);
+
+    /// <summary>The shared workspace the user can give to-dos in; null when there's none.</summary>
+    public static string? DoersPlace => s_doers.FirstOrDefault(w => w.Value.Count > 1).Key;
+
+    /// <summary>Who may do one there, as choices: either (or anyone), each person with the user first, both (or everyone).</summary>
+    public static IReadOnlyList<DoingChoice> DoingChoices(string? workspace)
+    {
+        if (workspace is null || s_doers.GetValueOrDefault(workspace) is not { Count: > 1 } doers)
+        {
+            return [];
+        }
+        var two = doers.Count == 2;
+        return [new(two ? "Either of you" : "Anyone", "either", null),
+            .. doers.OrderByDescending(d => d.Me).Select(d => new DoingChoice(d.Me ? "You" : d.Name, "one", d.Id)),
+            new(two ? "Both of you" : "Everyone", "both", null)];
+    }
 
     /// <summary>"Shared with Robin", for one part (lists, shopping, calendars, money, home) of a workspace; null when it isn't shared.</summary>
     public static string? SharedWith(string? workspace, string? area) =>

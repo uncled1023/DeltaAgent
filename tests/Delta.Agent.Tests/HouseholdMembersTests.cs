@@ -457,14 +457,86 @@ public sealed class HouseholdMembersTests : IDisposable
         Assert.Equal(["Gutters"], night.Shown.Keys);
         Assert.Empty(await jordan.NotifiedAsync(day, ct));  // once
 
+        // Who does what. One is given to Robin: it's Robin's to be reminded of, and Jordan's to see on the Loops page.
+        JsonObject Row(APersonsDelta who, string what) => who.Loops.List(null, includeClosed: true).Single(l => (string?)l["what"] == what);
+        bool Has(APersonsDelta who, string what) => who.Loops.List(null, includeClosed: true).Any(l => (string?)l["what"] == what);
+        bool Todo(APersonsDelta who, string what) => who.Loops.Others(null).Any(l => l.Loop.What == what);
+        string? Says(APersonsDelta who, string what) => Has(who, what) ? (string?)Row(who, what)["doingText"] : "not there";
+        Assert.Equal([("", "Jordan", false), ("robin", "Robin", true)], robin.Forward.Places().Doers["household"].Select(d => (d.Id, d.Name, d.Me)));
+        async Task<long> Add(APersonsDelta who, string what, string doing, string? doer)
+        {
+            var (status, body, _) = await who.Forward.SendAsync("household", "POST", "/api/loops",
+                new JsonObject { ["direction"] = "mine", ["what"] = what, ["doing"] = doing, ["doer"] = doer }, ct);
+            Assert.Equal(200, status);
+            return (long)body!["id"]!;
+        }
+        Assert.Equal(400, (await jordan.Forward.SendAsync("household", "POST", "/api/loops",
+            new JsonObject { ["direction"] = "mine", ["what"] = "Anything", ["doing"] = "one", ["doer"] = "sam" }, ct)).Status);
+        var plants = await Add(jordan, "Water the plants", "one", "robin");
+        await Until(() => Says(jordan, "Water the plants") == "For Robin" && Says(robin, "Water the plants") == "For you", ct);
+        Assert.Equal((false, true), (Todo(jordan, "Water the plants"), Todo(robin, "Water the plants")));
+        Assert.False((bool)Row(jordan, "Water the plants")["forMe"]!);
+        outbox.Add(NotificationKind.Interrupt, "Plants", "They're dry", "plants", subject: $"loop:{plants}");
+
+        // Both do the next one: each says so for themselves, whoever's Delta claims otherwise, and it's done when both have.
+        var taxes = await Add(robin, "Sign the tax forms", "both", null);
+        outbox.Add(NotificationKind.Interrupt, "Forms", "Due Friday", "forms", subject: $"loop:{taxes}");
+        own.Poke();
+        await Until(() => Says(jordan, "Sign the tax forms") == "For both of you" && Told(jordan) == 6 && Told(robin) == 4, ct);
+        await jordan.NotifiedAsync(day, ct);
+        await robin.NotifiedAsync(night, ct);
+        Assert.False(day.Shown.ContainsKey("Plants"));
+        Assert.True(day.Shown.ContainsKey("Forms") && night.Shown.ContainsKey("Plants") && night.Shown.ContainsKey("Forms"));
+        ItemCommand Mark(long id, string status) => ItemCommand.New(ItemId.Of("household", RecordKinds.Loop, id), "status", new JsonObject { ["status"] = status });
+        Assert.True(robin.Commands.Send(Mark(taxes, "done") with { By = new JsonObject { ["by"] = "you", ["person"] = "" } }).Queued);
+        await Until(() => Says(jordan, "Sign the tax forms") == "For both of you · Robin's part is done" && !Todo(robin, "Sign the tax forms"), ct);
+        Assert.Equal(("open", true), ((string?)Row(robin, "Sign the tax forms")["status"], (bool)Row(robin, "Sign the tax forms")["myPartDone"]!));
+        Assert.True(Todo(jordan, "Sign the tax forms"));
+        Assert.Equal("ws-household-forms", (string?)JsonNode.Parse(Assert.Single(await robin.NotifiedAsync(night, ct)).Message)!["tag"]);
+        Assert.Empty(await jordan.NotifiedAsync(day, ct));  // still Jordan's
+        // Robin's part isn't done after all, and then is, from a phone that was offline.
+        foreach (var (status, says) in new[] { ("open", "For both of you"), ("done", "For both of you · Robin's part is done") })
+        {
+            var op = Op("loop.status", new JsonObject { ["id"] = taxes, ["status"] = status, ["base"] = new JsonObject { ["status"] = "open" } });
+            var sync = await robin.Forward.SendAsync("household", "POST", MemberAccess.SyncPage, new JsonObject { ["ops"] = new JsonArray(op) }, ct);
+            Assert.Equal("applied", (string?)sync.Body!["results"]![0]!["status"]);
+            own.Poke();
+            await Until(() => Says(jordan, "Sign the tax forms") == says, ct);
+        }
+        async Task<string> Tool(APersonsDelta who, string tool, JsonObject input) =>
+            (string)(await who.Hub.CallAsync("household", "tool", new JsonObject { ["tool"] = tool, ["input"] = input }, ct)).Result!["output"]!;
+        Assert.Contains("For Jordan and Robin · Robin's part is done", await Tool(jordan, "openLoops", []));
+        Assert.Contains("Closed 1", await Tool(jordan, "closeLoop", new JsonObject { ["match"] = "tax forms" }));
+        own.Poke();
+        await Until(() => Says(jordan, "Sign the tax forms") == "You and Robin did it" && Says(robin, "Sign the tax forms") == "You and Jordan did it", ct);
+
+        // "I've got it": either's until one takes it.
+        var hall = await Add(jordan, "Paint the hall", "either", null);
+        Assert.Contains("For Robin", await Tool(robin, "whoDoesLoop", new JsonObject { ["match"] = "hall", ["who"] = "me" }));
+        Assert.Contains("Who may: Jordan, Robin", await Tool(robin, "whoDoesLoop", new JsonObject { ["match"] = "hall", ["who"] = "Sam" }));
+        own.Poke();
+        await Until(() => Says(jordan, "Paint the hall") == "For Robin", ct);
+        // Whoever does one that's Robin's, it's done, and says by whom. What Robin did isn't Jordan's to learn from.
+        Assert.True(jordan.Commands.Send(Mark(plants, "done")).Queued);
+        await Until(() => Says(robin, "Water the plants") == "Jordan did it", ct);
+        Assert.DoesNotContain(robin.Loops.Others(null, includeClosed: true), l => l.Loop.What == "Water the plants");
+        // One that waits for Robin alone, for when Robin can't do them any more.
+        var shed = await Add(jordan, "Clear the shed", "both", null);
+        Assert.True(jordan.Commands.Send(Mark(shed, "done")).Queued);
+        await Until(() => Says(robin, "Clear the shed") == "For both of you · Jordan's part is done", ct);
+
         // Seen but not changed.
         jordan.Sign(instance, Settings(Areas.See));
         await Until(() => !robin.Sharing.MayChange("household", Areas.Lists), ct);
+        // Then nothing is Robin's to do: what was is Jordan's, and what waited only for Robin is done.
+        await Until(() => Todo(jordan, "Paint the hall") && Says(jordan, "Paint the hall") is null
+            && (string?)Row(jordan, "Clear the shed")["status"] == "done", ct);
+        Assert.Empty(jordan.Forward.Places().Doers);
         // Told of it, without buttons the house would refuse.
         var porch = loops.Add(Loops.Mine, LoopSource.Manual, "", "", null, "Fix the porch light", null, DateTimeOffset.Now, "manual:4")!.Value;
         outbox.Add(NotificationKind.Interrupt, "Porch", "It's out", "porch", subject: $"loop:{porch}");
         own.Poke();
-        await Until(() => Told(robin) == 3, ct);
+        await Until(() => Told(robin) == 5, ct);
         await robin.NotifiedAsync(night, ct);
         Assert.Null(night.Shown["Porch"]);
         await Until(() => !instance.Settings.AccessOf("robin").May(Areas.Lists, change: true), ct);
@@ -610,6 +682,8 @@ public sealed class HouseholdMembersTests : IDisposable
         public WorkspaceHub Hub => server.Get<WorkspaceHub>();
 
         public PictureStore Picture => server.Get<PictureStore>();
+
+        public LoopsView Loops => server.Get<LoopsView>();
 
         public SharingView Sharing => server.Get<SharingView>();
 

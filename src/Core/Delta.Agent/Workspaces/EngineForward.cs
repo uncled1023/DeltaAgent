@@ -27,12 +27,15 @@ public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, Device
     /// <summary>The most a device may send in one request (an upload's piece is split up on the way).</summary>
     public const int MaxBody = 32 * 1024 * 1024;
 
+    private Dictionary<string, IReadOnlyList<PageDoer>> Doers() => sharing.Doers().Where(w => w.Value.Count > 1 && w.Value.Any(p => p.Id == options.Person))
+        .ToDictionary(w => w.Key, w => (IReadOnlyList<PageDoer>)[.. w.Value.Select(p => new PageDoer(p.Id, p.Said, p.Id == options.Person))], StringComparer.Ordinal);
+
     /// <summary>
     /// Where the engine's pages can be read (a device's choice, <c>?in=</c>): each Open workspace (a Sealed one's stay on its
     /// machine); and the one a page without a choice is for, and shopping without one.
     /// </summary>
     public PagePlaces Places() => new(options.DefaultWorkspace,
-        [.. hub.Linked().Where(w => w.Open).OrderBy(w => w.Name, StringComparer.Ordinal).Select(w => new PagePlace(w.Name, hub.Online(w.Name)))], options.House) { Shared = sharing.All() };
+        [.. hub.Linked().Where(w => w.Open).OrderBy(w => w.Name, StringComparer.Ordinal).Select(w => new PagePlace(w.Name, hub.Online(w.Name)))], options.House) { Shared = sharing.All(), Doers = Doers() };
 
     /// <summary>Whether <paramref name="workspace"/> is one paired with Delta.</summary>
     public bool Has(string workspace) => hub.Link(workspace) is not null;
@@ -366,7 +369,12 @@ public sealed record PagePlaces(string Default, IReadOnlyList<PagePlace> List, s
     /// <summary>Who else sees what's in each, by area (<see cref="Delta.Agent.Picture.SharingView.All"/>): said on their items.</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> Shared { get; init; } =
         new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>();
+
+    /// <summary>Who may do the to-dos of each shared workspace, the user among them; one they may only look at isn't here.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<PageDoer>> Doers { get; init; } = new Dictionary<string, IReadOnlyList<PageDoer>>();
 }
+
+public sealed record PageDoer(string Id, string Name, bool Me);
 
 /// <param name="Online">Whether it's in touch now (its pages answer).</param>
 public sealed record PagePlace(string Name, bool Online);
