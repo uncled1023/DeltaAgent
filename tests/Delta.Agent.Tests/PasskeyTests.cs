@@ -3,6 +3,7 @@ using System.Formats.Cbor;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Delta.Door;
 using Delta.Sealing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -56,7 +57,7 @@ public sealed class PasskeyTests : IDisposable
     }
 
     /// <summary>A browser and its authenticator, which does as it's told: honest or not.</summary>
-    private sealed class Authenticator : IDisposable
+    internal sealed class Authenticator : IDisposable
     {
         private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         private readonly byte[] _id = RandomNumberGenerator.GetBytes(32);
@@ -157,6 +158,25 @@ public sealed class PasskeyTests : IDisposable
         _clock.Now += Passkeys.ChallengeLifetime + TimeSpan.FromSeconds(1);
         Assert.Null(await _passkeys.SignInAsync(key.Answer(late)));
         Assert.Null(await _passkeys.SignInAsync(key.Answer(SealFormat.B64u(RandomNumberGenerator.GetBytes(56)))));
+    }
+
+    [Fact]
+    public async Task BehindTheDoorAChallengeFromOneDeltaIsAnsweredAtAnotherButNeverAfterARestart()
+    {
+        new DoorPlan("http://127.0.0.1:5180", "http://127.0.0.1:5181", [new("robin", "Robin", "http://127.0.0.1:5182")]).Save(_dir);
+        var (jordans, robins) = (Started(), Started());
+        using var key = await AddedAsync();
+        var answered = key.Answer(jordans.Challenge());
+        Assert.NotNull(await robins.SignInAsync(answered));
+        Assert.Null(await robins.SignInAsync(answered));
+
+        var before = key.Answer(jordans.Challenge());
+        _clock.Now += TimeSpan.FromSeconds(1);
+        var restarted = Started();
+        Assert.Null(await restarted.SignInAsync(answered));
+        Assert.Null(await restarted.SignInAsync(before));
+        Assert.NotNull(await restarted.SignInAsync(key.Answer(jordans.Challenge())));
+        Assert.Null(await robins.SignInAsync(key.Answer(_passkeys.Challenge())));  // from a Delta that isn't behind the door
     }
 
     [Fact]

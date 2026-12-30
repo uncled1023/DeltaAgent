@@ -356,15 +356,14 @@ async function loadDevices() {
 }
 
 async function loadPasskeys() {
-  const { available, passkeys: list } = await api('GET', '/account/passkeys');
+  const { passkeys: list } = await api('GET', '/account/passkeys');
   els.passkeys.replaceChildren(
     ...list.map(p => row('lock', p.name, [`for ${p.domain}`, `added ${day(p.created)}`, p.lastUsed ? `last used ${when(p.lastUsed)}` : 'not used yet',
       p.synced ? 'synced between your devices' : null].filter(Boolean).join(' · '),
     h('div', { class: 'row-actions' }, button('Rename', { kind: 'soft small', onclick: () => renamePasskey(p) }),
       button('Remove', { kind: 'soft small', onclick: () => removePasskey(p) })))),
-    !available ? h('p', { class: 'secondary', text: "Passkeys don't work for this account yet." })
-      : passkeys.supported() ? h('div', {}, button('Add a passkey', { icon: 'add', kind: list.length ? 'soft' : 'primary', onclick: addPasskey }))
-        : h('p', { class: 'secondary', text: passkeys.whyNot() }));
+    passkeys.supported() ? h('div', {}, button('Add a passkey', { icon: 'add', kind: list.length ? 'soft' : 'primary', onclick: addPasskey }))
+      : h('p', { class: 'secondary', text: passkeys.whyNot() }));
 }
 
 async function addPasskey() {

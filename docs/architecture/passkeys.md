@@ -1,7 +1,7 @@
 # Passkeys: signing in without a password
 
-Status: **K1 is built (`Passkeys.cs`, `js/passkeys.js`), 2026-12-29. K2 is not**
-(see [Build order](#build-order)).
+Status: **built (`Passkeys.cs`, `js/passkeys.js`, `Door/FrontDoor.cs`),
+2026-12-29. Not yet tried with a real fingerprint or at a public address.**
 
 A person signs in to Delta's website with their fingerprint, face or PIN.
 The password stays, and so does resetting it from the phone
@@ -86,8 +86,8 @@ passkey was used.
 
 1. **The challenge** comes from whichever Delta answers, usually Jordan's. It
    holds the time and random bytes, authenticated with a key made from the
-   door's key, which every Delta behind it has. With no door (as K1 is
-   built), Delta uses a key it makes each time it starts.
+   door's key, which every Delta behind it has. With no door, Delta uses a key
+   it makes each time it starts.
 2. **The answer** carries the passkey's id. The door asks each Delta "is this
    yours?", as it does for usernames (`POST /door/passkey`), and passes the
    answer to the one that says yes. If none does, it goes to Jordan's Delta
@@ -131,13 +131,9 @@ synced passkeys often report 0 every time.
   page. Tried in Edge with its virtual authenticator on `localhost`; not yet
   with a real fingerprint or at a public address. *Try: add a passkey at the public address, sign out, and sign in with
   a fingerprint.*
-- [ ] **K2. Behind the door.** The shared challenge, and finding whose passkey
+- [x] **K2. Behind the door.** The shared challenge, and finding whose passkey
   it is. *Try: Jordan and Robin each sign in with a passkey in the same
   browser.*
-
-Until K2, only whoever runs the install can add a passkey. Behind a door,
-Robin's sign-in would be sent to Jordan's Delta and refused, so Robin's
-Settings say passkeys don't work for that account yet.
 
 ## Tests that must always pass
 

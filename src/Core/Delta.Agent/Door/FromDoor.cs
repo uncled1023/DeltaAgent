@@ -53,7 +53,8 @@ public static class FromDoor
 
     public static void MapDoor(this WebApplication app)
     {
-        app.MapPost(OwnPaths + "/username", (UsernameAsked asked, Accounts accounts) => Results.Ok(new UsernameHere(accounts.Has(asked.Username ?? ""))));
+        app.MapPost(OwnPaths + "/username", (UsernameAsked asked, Accounts accounts) => Results.Ok(new IsHere(accounts.Has(asked.Username ?? ""))));
+        app.MapPost(OwnPaths + "/passkey", (PasskeyAsked asked, Passkeys passkeys) => Results.Ok(new IsHere(passkeys.Has(asked.Id))));
         // For the People page of whoever runs the install (its Delta has the key too): a total, and nothing about what for.
         app.MapPost(OwnPaths + "/today", (Accounts accounts, DeltaOptions options) => Results.Ok(new PersonToday(!accounts.NeedsSetup, DailyLimit.UsedToday(options))));
     }
@@ -62,4 +63,7 @@ public static class FromDoor
 /// <summary>The door asking whose username this is: signing in starts with only that.</summary>
 public sealed record UsernameAsked(string? Username);
 
-public sealed record UsernameHere(bool Here);
+/// <summary>The door asking whose passkey this is, by its id: signing in with one says no username.</summary>
+public sealed record PasskeyAsked(string? Id);
+
+public sealed record IsHere(bool Here);

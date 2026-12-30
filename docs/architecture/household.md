@@ -76,8 +76,9 @@ be set up again.
 - It keeps no accounts and no tokens. A person's tokens carry their id
   (`dlt_robin.<secret>`), so the token says which Delta to ask. Tokens from
   before have no id and are Jordan's.
-- Signing in, it asks each Delta whether the username is theirs. The password
-  is checked by that person's Delta. A username can't be used twice.
+- Signing in, it asks each Delta whether the username, or the
+  [passkey](passkeys.md), is theirs. The password or passkey is checked by that
+  person's Delta. A username can't be used twice.
 - A pairing code, and a sign-in that comes back from Google or Monarch, say
   nothing about whose they are. The door remembers those for a few minutes, as
   hashes, in memory.

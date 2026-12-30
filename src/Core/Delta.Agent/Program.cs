@@ -488,6 +488,9 @@ if (args is ["watchtower", ..])
     return;
 }
 
+// Now, not when first asked: it takes no challenge from before it was made.
+app.Services.GetRequiredService<Passkeys>();
+
 // A call through the front door gets its real address back before anything reads it.
 app.UseDoor(doorPlan is null ? null : DoorPlan.Key(options.InstallDirectory));
 
@@ -689,7 +692,6 @@ api.MapPost("/account/password", (PasswordRequest request, Accounts accounts, Ht
 api.MapGet("/account/passkeys", (Passkeys passkeys, HttpContext http) =>
     http.Items[DeviceAuth.CallerKey] is not Caller { IsAdmin: true } caller ? AdminOnly() : Results.Ok(new
     {
-        available = passkeys.Available,
         passkeys = passkeys.Of(caller.Device!.PairedBy).Select(p => new { p.Id, p.Name, p.Domain, p.Synced, p.Created, p.LastUsed }),
     }));
 

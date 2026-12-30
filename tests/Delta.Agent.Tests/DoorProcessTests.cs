@@ -256,20 +256,45 @@ public sealed class DoorProcessTests(Household home) : IClassFixture<Household>
     }
 
     [Fact]
-    public async Task PasskeysAreOnlyForWhoeverRunsTheInstallUntilTheDoorKnowsWhoseTheyAre()
+    public async Task APasskeySignsInWhoeverItBelongsTo()
     {
-        Assert.False((bool)(await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/account/passkeys", home.RobinsToken)))["available"]!);
-        Assert.Equal(HttpStatusCode.BadRequest, (await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/passkeys/options", home.RobinsToken,
-            new { current = "robins password" })).StatusCode);
-        Assert.NotNull((await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/passkeys/options", home.JordansToken,
-            new { current = "jordans password" })))["challenge"]);
+        async Task<PasskeyTests.Authenticator> Add(string token, string password)
+        {
+            var key = new PasskeyTests.Authenticator();
+            var make = await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/passkeys/options", token, new { current = password });
+            Assert.True(make.IsSuccessStatusCode);
+            await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/passkeys", token, key.Make((await make.Content.ReadFromJsonAsync<PasskeyToMake>())!)));
+            return key;
+        }
+        async Task<string> Challenge() => (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/login/passkey/options")))["challenge"]!;
+        Task<HttpResponseMessage> SignIn(string to, PasskeyAnswer answer, string? cookie = null) => home.SendAsync(to, HttpMethod.Post, "/api/login/passkey", cookie, answer);
 
-        // Another kind of device, and a sign-in that's nobody's.
+        using var jordans = await Add(home.JordansToken, "jordans password");
+        using var robins = await Add(home.RobinsToken, "robins password");
+        // In the other's browser too: the passkey says whose, not the cookie that's there.
+        Assert.StartsWith("dlt_robin.", Household.Session(await SignIn(home.Door, robins.Answer(await Challenge()), home.JordansToken)));
+        var jordan = Household.Session(await SignIn(home.Door, jordans.Answer(await Challenge()), home.RobinsToken));
+        Assert.Equal("jordan", (string?)(await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/me", jordan)))["username"]);
+
+        // Once each; never at the other's Delta; and nobody's is refused.
+        var used = robins.Answer(await Challenge());
+        Household.Session(await SignIn(home.Door, used));
+        Assert.Equal(HttpStatusCode.BadRequest, (await SignIn(home.Door, used)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SignIn(home.Jordans, robins.Answer(await Challenge()))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SignIn(home.Robins, jordans.Answer(await Challenge()))).StatusCode);
+        using var nobodys = new PasskeyTests.Authenticator();
+        Assert.Equal(HttpStatusCode.BadRequest, (await SignIn(home.Door, nobodys.Answer(await Challenge()))).StatusCode);
+
+        // Each sees their own, and only a browser that's signed in makes one.
+        foreach (var token in new[] { home.JordansToken, home.RobinsToken })
+        {
+            Assert.Single((await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/account/passkeys", token)))["passkeys"]!.AsArray());
+        }
         var code = (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/pairing/code", home.JordansToken, new { })))["code"]!;
         var phone = (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/pair", body: new { code, name = "Pixel", kind = "phone" })))["token"]!;
         Assert.Equal(HttpStatusCode.Forbidden, (await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/passkeys/options", bearer: phone,
             body: new { current = "jordans password" })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await home.SendAsync(home.Door, HttpMethod.Post, "/api/login/passkey", body: new { id = "AAAA" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await home.SendAsync(home.Door, HttpMethod.Post, "/door/passkey", body: new { id = used.Id })).StatusCode);
     }
 
     [Fact]

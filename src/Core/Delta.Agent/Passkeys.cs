@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Delta.Agent.Data;
+using Delta.Door;
 using Delta.Sealing;
 using Fido2NetLib;
 using Fido2NetLib.Objects;
@@ -24,9 +26,16 @@ public sealed class Passkeys(DeltaOptions options, Accounts accounts, Outbox out
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
-    /// <summary>Makes the challenges here ones only this process gives out, so none from before it started is taken.</summary>
-    private readonly byte[] _challengeKey = RandomNumberGenerator.GetBytes(32);
+    /// <summary>
+    /// What the challenges here are made with. Behind the front door every Delta makes the same one from the door's key: a
+    /// challenge is given out before anyone knows whose passkey will answer it.
+    /// </summary>
+    private readonly byte[] _challengeKey = DoorPlan.Load(options.InstallDirectory) is null ? RandomNumberGenerator.GetBytes(32)
+        : HMACSHA256.HashData(Encoding.UTF8.GetBytes(DoorPlan.Key(options.InstallDirectory)), "delta-passkey-challenge-v1"u8);
+
+    /// <summary>The challenges answered here. In memory, so none from before this started is taken: it might be a used one.</summary>
     private readonly ConcurrentDictionary<string, DateTimeOffset> _used = new();
+    private readonly long _started = (time ?? TimeProvider.System).GetUtcNow().ToUnixTimeMilliseconds();
 
     /// <summary>Passkeys being made, by the browser session making them (its latest only).</summary>
     private readonly ConcurrentDictionary<long, Making> _making = new();
@@ -35,21 +44,11 @@ public sealed class Passkeys(DeltaOptions options, Accounts accounts, Outbox out
 
     private DeltaDb Db() => DeltaDb.Open(options);
 
-    /// <summary>
-    /// Whether this Delta takes passkeys. Behind the front door nothing yet says whose passkey a sign-in is for, so it would go to
-    /// whoever runs the install (stage K2).
-    /// </summary>
-    public bool Available => options.RunsInstall;
-
     // ---- making one --------------------------------------------------------------------------------------------------
 
     /// <summary>What the browser needs to make one, once the current password is right.</summary>
     public (PasskeyToMake? Make, string? Problem) Start(long session, string username, string password)
     {
-        if (!Available)
-        {
-            return (null, "Passkeys don't work for this account yet. Sign in with your password.");
-        }
         if (accounts.Verify(username, password) is not { } user)
         {
             return (null, "The current password isn't right.");
@@ -139,7 +138,7 @@ public sealed class Passkeys(DeltaOptions options, Accounts accounts, Outbox out
 
     // ---- signing in --------------------------------------------------------------------------------------------------
 
-    /// <summary>A challenge for signing in: when it was made and random bytes, with a code only this Delta can make.</summary>
+    /// <summary>A challenge for signing in: when it was made and random bytes, with a code only this install's Deltas can make.</summary>
     public string Challenge()
     {
         var challenge = new byte[56];
@@ -157,7 +156,8 @@ public sealed class Passkeys(DeltaOptions options, Accounts accounts, Outbox out
             return false;
         }
         var now = _time.GetUtcNow();
-        var expires = DateTimeOffset.FromUnixTimeMilliseconds(BitConverter.ToInt64(challenge)) + ChallengeLifetime;
+        var made = BitConverter.ToInt64(challenge);
+        var expires = DateTimeOffset.FromUnixTimeMilliseconds(made) + ChallengeLifetime;
         foreach (var (old, until) in _used)
         {
             if (until < now)
@@ -165,7 +165,7 @@ public sealed class Passkeys(DeltaOptions options, Accounts accounts, Outbox out
                 _used.TryRemove(old, out _);
             }
         }
-        return expires >= now && _used.TryAdd(SealFormat.B64u(challenge), expires);
+        return made >= _started && expires >= now && _used.TryAdd(SealFormat.B64u(challenge), expires);
     }
 
     /// <summary>The username the passkey signs in as, or null when it doesn't.</summary>
@@ -175,7 +175,7 @@ public sealed class Passkeys(DeltaOptions options, Accounts accounts, Outbox out
         {
             var client = SealFormat.FromB64u(answer.ClientData ?? "");
             var challenge = SealFormat.FromB64u(Said(client, "challenge"));
-            if (!Available || !Take(challenge))
+            if (!Take(challenge))
             {
                 return null;
             }
@@ -219,6 +219,21 @@ public sealed class Passkeys(DeltaOptions options, Accounts accounts, Outbox out
     }
 
     // ---- looking after them ------------------------------------------------------------------------------------------
+
+    /// <summary>Whether it's one of the passkeys here, by its id: what the front door asks to know whose sign-in it is.</summary>
+    public bool Has(string? id)
+    {
+        try
+        {
+            var asked = SealFormat.FromB64u(id ?? "");
+            using var db = Db();
+            return db.Passkeys.Any(p => p.CredentialId == asked);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
 
     public IReadOnlyList<Passkey> Of(string username)
     {

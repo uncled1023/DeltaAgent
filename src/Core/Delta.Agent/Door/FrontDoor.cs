@@ -75,7 +75,11 @@ public sealed class FrontDoor(string installData, DoorRoutes routes, IHttpForwar
         var post = HttpMethods.IsPost(request.Method);
         if (Is(path, "/api/login") && post)
         {
-            await SignInAsync(context, plan);
+            await PassToOwnerAsync(context, plan, "/username", new UsernameAsked(Text(await ReadAsync(context), "username")));
+        }
+        else if (Is(path, "/api/login/passkey") && post)
+        {
+            await PassToOwnerAsync(context, plan, "/passkey", new PasskeyAsked(Text(await ReadAsync(context), "id")));
         }
         else if (Is(path, "/api/setup"))
         {
@@ -120,9 +124,10 @@ public sealed class FrontDoor(string installData, DoorRoutes routes, IHttpForwar
             : request.Cookies[DeviceAuth.SessionCookie] ?? request.Cookies[DeviceAuth.OldSessionCookie]);
     }
 
-    private async Task SignInAsync(HttpContext context, DoorPlan plan)
+    /// <summary>A sign-in, to the Delta that says the username or passkey is its own.</summary>
+    private async Task PassToOwnerAsync<T>(HttpContext context, DoorPlan plan, string about, T asked)
     {
-        var (person, sure) = await WhoseAsync(Text(await ReadAsync(context), "username") ?? "", plan, context.RequestAborted);
+        var (person, sure) = await WhoseAsync(about, asked, plan, context.RequestAborted);
         if (person is null && !sure)
         {
             await SayAsync(context, StatusCodes.Status503ServiceUnavailable, "Part of Delta is starting. Try again in a moment.");
@@ -144,7 +149,7 @@ public sealed class FrontDoor(string installData, DoorRoutes routes, IHttpForwar
         await _naming.WaitAsync(context.RequestAborted);
         try
         {
-            var (whose, sure) = await WhoseAsync(username, plan, context.RequestAborted);
+            var (whose, sure) = await WhoseAsync("/username", new UsernameAsked(username), plan, context.RequestAborted);
             if (whose is not null && whose != person)
             {
                 await SayAsync(context, StatusCodes.Status400BadRequest, "Someone here has that username. Choose another.");
@@ -164,29 +169,29 @@ public sealed class FrontDoor(string installData, DoorRoutes routes, IHttpForwar
         }
     }
 
-    /// <summary>Whose username it is (null: nobody's), and whether every Delta could be asked.</summary>
-    private async Task<(string? Person, bool Sure)> WhoseAsync(string username, DoorPlan plan, CancellationToken ct)
+    /// <summary>Whose username or passkey it is (null: nobody's), and whether every Delta could be asked.</summary>
+    private async Task<(string? Person, bool Sure)> WhoseAsync<T>(string about, T asked, DoorPlan plan, CancellationToken ct)
     {
-        var asked = await Task.WhenAll(plan.People.Select(p => (p.Id, p.Url)).Prepend((Id: "", Url: plan.Primary))
-            .Select(async p => (p.Id, Here: await IsHereAsync(p.Url, username, ct))));
-        return (asked.Where(a => a.Here == true).Select(a => a.Id).FirstOrDefault(), asked.All(a => a.Here is not null));
+        var said = await Task.WhenAll(plan.People.Select(p => (p.Id, p.Url)).Prepend((Id: "", Url: plan.Primary))
+            .Select(async p => (p.Id, Here: await IsHereAsync(p.Url.TrimEnd('/') + FromDoor.OwnPaths + about, asked, ct))));
+        return (said.Where(a => a.Here == true).Select(a => a.Id).FirstOrDefault(), said.All(a => a.Here is not null));
     }
 
-    /// <summary>Whether the Delta at <paramref name="url"/> has an account called that; null when it doesn't answer.</summary>
-    private async Task<bool?> IsHereAsync(string url, string username, CancellationToken ct)
+    /// <summary>Whether a Delta says it's its own; null when it doesn't answer.</summary>
+    private async Task<bool?> IsHereAsync<T>(string url, T asked, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromSeconds(10));
-        using var question = new HttpRequestMessage(HttpMethod.Post, url.TrimEnd('/') + FromDoor.OwnPaths + "/username")
+        using var question = new HttpRequestMessage(HttpMethod.Post, url)
         {
-            Content = JsonContent.Create(new UsernameAsked(username)),
+            Content = JsonContent.Create(asked),
         };
         question.Headers.Add(FromDoor.KeyHeader, _key);
         question.Headers.Add(FromDoor.PeerHeader, IPAddress.Loopback.ToString());
         try
         {
             using var answer = await http.SendAsync(question, limit.Token);
-            return answer.IsSuccessStatusCode ? (await answer.Content.ReadFromJsonAsync<UsernameHere>(limit.Token))?.Here : null;
+            return answer.IsSuccessStatusCode ? (await answer.Content.ReadFromJsonAsync<IsHere>(limit.Token))?.Here : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException || ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
