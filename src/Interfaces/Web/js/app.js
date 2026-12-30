@@ -63,6 +63,15 @@ async function start() {
     else showAuth('login', 'You were signed out. Sign in again.');
   });
   try {
+    if (location.hash.startsWith('#join/')) {
+      // An invitation to a Delta of one's own (docs/architecture/household.md). It's only in the link: out of the address bar now.
+      invitation = { 'X-Delta-Invitation': location.hash.slice('#join/'.length) };
+      history.replaceState(null, '', location.pathname);
+      if ((await api('GET', '/setup', undefined, invitation)).needsSetup) { showAuth('setup'); return; }
+      invitation = {};
+      showAuth('login', 'That invitation was used or has expired. Sign in, or ask for a new one.');
+      return;
+    }
     const setup = await api('GET', '/setup');
     if (setup.needsSetup) { showAuth('setup'); return; }
     session.me = await api('GET', '/me');
@@ -221,6 +230,8 @@ async function refreshBadge() {
 // ---- the account: first-run setup and sign-in -------------------------------------------------------
 
 let authOrb = null;
+/** The invitation this page was opened with, as the header it goes in. */
+let invitation = {};
 
 function browserName() {
   const ua = navigator.userAgent;
@@ -252,7 +263,8 @@ async function signIn(path, body, button, status) {
   status.textContent = path === '/setup' ? 'Creating the account…' : 'Signing in…';
   authOrb.setState('thinking');
   try {
-    session.me = await api('POST', path, { ...body, browser: browserName() });
+    session.me = await api('POST', path, { ...body, browser: browserName() }, path === '/setup' ? invitation : {});
+    invitation = {};
     authOrb.setState('happy');
     for (const input of document.querySelectorAll('#view-auth input')) input.value = '';
     status.textContent = '';

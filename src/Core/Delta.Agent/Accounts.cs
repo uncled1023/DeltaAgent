@@ -53,6 +53,14 @@ public sealed class Accounts
         }
     }
 
+    /// <summary>Whether that's the username of an account here.</summary>
+    public bool Has(string username)
+    {
+        var name = username.Trim();
+        using var db = Db();
+        return db.Accounts.Any(a => a.Username == name);
+    }
+
     /// <summary>The account's username as stored, if the password is right.</summary>
     public string? Verify(string username, string password)
     {

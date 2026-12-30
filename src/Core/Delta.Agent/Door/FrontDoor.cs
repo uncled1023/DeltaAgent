@@ -1,0 +1,327 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Delta.Agent;
+using Yarp.ReverseProxy.Forwarder;
+
+namespace Delta.Door;
+
+/// <summary>
+/// The front door (docs/architecture/household.md): one address for everyone's Delta. It works out whose Delta a call is for
+/// and passes it on, WebSockets and streams included. It decides only where to ask: each Delta checks the token, password,
+/// code or invitation itself, so a call sent to the wrong one is refused. It has no accounts, chats or items.
+/// </summary>
+public sealed class FrontDoor(string installData, DoorRoutes routes, IHttpForwarder forwarder, HttpMessageInvoker http, ILogger log)
+{
+    /// <summary>The most the door reads itself: a sign-in, a code, a state.</summary>
+    private const int MostRead = 16 * 1024;
+
+    /// <summary>What an invitation comes in, from the page its link opens.</summary>
+    public const string InvitationHeader = "X-Delta-Invitation";
+
+    /// <summary>An answer may be quiet for a long time while Delta thinks, and a workspace's socket stays open.</summary>
+    private static readonly ForwarderRequestConfig Forwarding = new()
+    {
+        ActivityTimeout = TimeSpan.FromHours(1), Version = HttpVersion.Version11, VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+    };
+
+    private readonly string _key = DoorPlan.Key(installData);
+    private readonly SemaphoreSlim _naming = new(1, 1);
+    private readonly Lock _gate = new();
+    private DoorPlan? _plan;
+    private DateTime _planFrom;
+
+    /// <summary>The plan as it is now: it changes when someone is added or removed.</summary>
+    private DoorPlan Plan()
+    {
+        lock (_gate)
+        {
+            var written = File.GetLastWriteTimeUtc(DoorPlan.PathIn(installData));
+            if (_plan is null || written != _planFrom)
+            {
+                try
+                {
+                    _plan = DoorPlan.Load(installData) ?? _plan ?? throw new InvalidDataException("There's no plan for the front door.");
+                    _planFrom = written;
+                }
+                catch (Exception ex) when (_plan is not null && ex is IOException or InvalidDataException or JsonException)
+                {
+                    if (_plan is null)
+                    {
+                        throw;
+                    }
+                    log.LogWarning(ex, "The front door's plan can't be read; going by the one before.");
+                }
+            }
+            return _plan;
+        }
+    }
+
+    public async Task HandleAsync(HttpContext context)
+    {
+        var request = context.Request;
+        var path = request.Path.Value ?? "/";
+        if (request.Path.StartsWithSegments(FromDoor.OwnPaths))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        // Each Delta has its own limits on what's sent to it.
+        if (context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
+        {
+            size.MaxRequestBodySize = null;
+        }
+        var plan = Plan();
+        var post = HttpMethods.IsPost(request.Method);
+        if (Is(path, "/api/login") && post)
+        {
+            await SignInAsync(context, plan);
+        }
+        else if (Is(path, "/api/setup"))
+        {
+            await SetUpAsync(context, plan, post);
+        }
+        else if (Is(path, "/api/pair") && post)
+        {
+            var code = Text(await ReadAsync(context), "code");
+            var ok = await PassAsync(context, plan, routes.CodeOf(code) ?? "");
+            if (ok || context.Response.StatusCode == StatusCodes.Status400BadRequest)
+            {
+                routes.Paired(code, ok);
+            }
+        }
+        else if (Is(path, "/api/monarch/callback") || Is(path, "/api/google/callback"))
+        {
+            await PassAsync(context, plan, routes.StateOf(request.Query["state"].ToString()) ?? "");
+        }
+        else
+        {
+            var person = PersonOf(request);
+            Func<JsonObject?, bool>? note = null;
+            if (post && (Is(path, "/api/pairing/code") || Is(path, "/api/workspaces/pairing-code")))
+            {
+                note = answer => Text(answer, "code") is not { } code || routes.AddCode(code, person);
+            }
+            else if (post && path.StartsWith("/api/workspaces/", StringComparison.OrdinalIgnoreCase)
+                && path.EndsWith("/expect", StringComparison.OrdinalIgnoreCase))
+            {
+                var state = Text(await ReadAsync(context), "state");
+                note = _ => state is null || routes.AddState(state, person);
+            }
+            await PassAsync(context, plan, person, note);
+        }
+    }
+
+    /// <summary>Whose Delta a call is for, by the token it carries (as DeviceAuth reads it); without one, whoever runs the install.</summary>
+    private static string PersonOf(HttpRequest request)
+    {
+        var header = request.Headers.Authorization.ToString();
+        return PersonId.Of(header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim()
+            : request.Cookies[DeviceAuth.SessionCookie] ?? request.Cookies[DeviceAuth.OldSessionCookie]);
+    }
+
+    private async Task SignInAsync(HttpContext context, DoorPlan plan)
+    {
+        var (person, sure) = await WhoseAsync(Text(await ReadAsync(context), "username") ?? "", plan, context.RequestAborted);
+        if (person is null && !sure)
+        {
+            await SayAsync(context, StatusCodes.Status503ServiceUnavailable, "Part of Delta is starting. Try again in a moment.");
+            return;
+        }
+        await PassAsync(context, plan, person ?? "");  // nobody's: refused there, and counted, as any wrong sign-in
+    }
+
+    /// <summary>A new account: by an invitation, on that person's Delta, with a username nobody else has.</summary>
+    private async Task SetUpAsync(HttpContext context, DoorPlan plan, bool post)
+    {
+        var person = PersonId.Of(context.Request.Headers[InvitationHeader].ToString());
+        if (!post || person.Length == 0)
+        {
+            await PassAsync(context, plan, person);
+            return;
+        }
+        var username = Text(await ReadAsync(context), "username") ?? "";
+        await _naming.WaitAsync(context.RequestAborted);
+        try
+        {
+            var (whose, sure) = await WhoseAsync(username, plan, context.RequestAborted);
+            if (whose is not null && whose != person)
+            {
+                await SayAsync(context, StatusCodes.Status400BadRequest, "Someone here has that username. Choose another.");
+            }
+            else if (!sure)
+            {
+                await SayAsync(context, StatusCodes.Status503ServiceUnavailable, "Part of Delta is starting. Try again in a moment.");
+            }
+            else
+            {
+                await PassAsync(context, plan, person);
+            }
+        }
+        finally
+        {
+            _naming.Release();
+        }
+    }
+
+    /// <summary>Whose username it is (null: nobody's), and whether every Delta could be asked.</summary>
+    private async Task<(string? Person, bool Sure)> WhoseAsync(string username, DoorPlan plan, CancellationToken ct)
+    {
+        var asked = await Task.WhenAll(plan.People.Select(p => (p.Id, p.Url)).Prepend((Id: "", Url: plan.Primary))
+            .Select(async p => (p.Id, Here: await IsHereAsync(p.Url, username, ct))));
+        return (asked.Where(a => a.Here == true).Select(a => a.Id).FirstOrDefault(), asked.All(a => a.Here is not null));
+    }
+
+    /// <summary>Whether the Delta at <paramref name="url"/> has an account called that; null when it doesn't answer.</summary>
+    private async Task<bool?> IsHereAsync(string url, string username, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        using var question = new HttpRequestMessage(HttpMethod.Post, url.TrimEnd('/') + FromDoor.OwnPaths + "/username")
+        {
+            Content = JsonContent.Create(new UsernameAsked(username)),
+        };
+        question.Headers.Add(FromDoor.KeyHeader, _key);
+        question.Headers.Add(FromDoor.PeerHeader, IPAddress.Loopback.ToString());
+        try
+        {
+            using var answer = await http.SendAsync(question, limit.Token);
+            return answer.IsSuccessStatusCode ? (await answer.Content.ReadFromJsonAsync<UsernameHere>(limit.Token))?.Here : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException || ex is OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Passes the call on; true when it was answered with success.</summary>
+    /// <param name="note">What to remember from a successful answer; false when it can't be, and the answer isn't given out.</param>
+    private async Task<bool> PassAsync(HttpContext context, DoorPlan plan, string person, Func<JsonObject?, bool>? note = null)
+    {
+        // An id nobody has (someone removed) goes to the primary Delta, which has no such token either.
+        var to = plan.Find(person)?.Url ?? plan.Primary;
+        var error = await forwarder.SendAsync(context, to, http, Forwarding, new Passing(_key, note));
+        if (error != ForwarderError.None && !context.RequestAborted.IsCancellationRequested)
+        {
+            log.LogWarning("Couldn't pass a call on to {Url}: {Error}", to, error);
+            if (!context.Response.HasStarted)
+            {
+                await SayAsync(context, StatusCodes.Status503ServiceUnavailable, "Delta isn't answering. It may be restarting; try again in a moment.");
+            }
+        }
+        return error == ForwarderError.None && context.Response.StatusCode is >= 200 and < 300;
+    }
+
+    /// <summary>The call as it came, with where it came from and the door's key.</summary>
+    private sealed class Passing(string key, Func<JsonObject?, bool>? note) : HttpTransformer
+    {
+        public override async ValueTask TransformRequestAsync(HttpContext context, HttpRequestMessage proxied, string destination, CancellationToken ct)
+        {
+            await base.TransformRequestAsync(context, proxied, destination, ct);
+            proxied.Headers.Host = context.Request.Host.Value;
+            // Only the door says these: whatever the caller sent under their names goes.
+            proxied.Headers.Remove(FromDoor.KeyHeader);
+            proxied.Headers.Remove(FromDoor.PeerHeader);
+            proxied.Headers.Add(FromDoor.KeyHeader, key);
+            proxied.Headers.Add(FromDoor.PeerHeader, (context.Connection.RemoteIpAddress ?? IPAddress.None).ToString());
+            if (context.Request.IsHttps)
+            {
+                proxied.Headers.Remove("X-Forwarded-Proto");
+                proxied.Headers.Add("X-Forwarded-Proto", "https");
+            }
+        }
+
+        public override async ValueTask<bool> TransformResponseAsync(HttpContext context, HttpResponseMessage? answer, CancellationToken ct)
+        {
+            if (note is null || answer is not { IsSuccessStatusCode: true })
+            {
+                return await base.TransformResponseAsync(context, answer, ct);
+            }
+            var body = await answer.Content.ReadAsByteArrayAsync(ct);
+            if (!note(Parse(body)))
+            {
+                await SayAsync(context, StatusCodes.Status503ServiceUnavailable, "That didn't work this time. Try again.");
+                return false;
+            }
+            await base.TransformResponseAsync(context, answer, ct);
+            await context.Response.Body.WriteAsync(body, ct);
+            return false;  // written here
+        }
+    }
+
+    /// <summary>A small JSON body, left as it was for the Delta it goes to; null when it isn't one.</summary>
+    private static async Task<JsonObject?> ReadAsync(HttpContext context)
+    {
+        var request = context.Request;
+        if (request.ContentLength is 0 or > MostRead)
+        {
+            return null;
+        }
+        request.EnableBuffering();
+        var body = new byte[MostRead + 1];
+        var read = await request.Body.ReadAtLeastAsync(body, body.Length, throwOnEndOfStream: false, context.RequestAborted);
+        request.Body.Position = 0;
+        return read > MostRead ? null : Parse(body.AsSpan(0, read));
+    }
+
+    private static JsonObject? Parse(ReadOnlySpan<byte> body)
+    {
+        try
+        {
+            return JsonNode.Parse(body, new JsonNodeOptions { PropertyNameCaseInsensitive = true }) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? Text(JsonObject? from, string name)
+    {
+        try
+        {
+            return from?[name] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
+        }
+        catch (ArgumentException)
+        {
+            return null;  // the same name twice
+        }
+    }
+
+    private static bool Is(string path, string expected) => string.Equals(path.TrimEnd('/'), expected, StringComparison.OrdinalIgnoreCase);
+
+    private static Task SayAsync(HttpContext context, int status, string error)
+    {
+        context.Response.Clear();
+        context.Response.StatusCode = status;
+        return context.Response.WriteAsJsonAsync(new { error });
+    }
+}
+
+/// <summary><c>Delta.Agent.exe door</c>: the front door, as its own service.</summary>
+public static class DoorProgram
+{
+    public const string Service = "DeltaDoor";
+
+    public static WebApplication Build(string[] args)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
+        builder.Host.UseWindowsService(o => o.ServiceName = Service);
+        DeltaOptions.AddSetup(builder.Configuration, builder.Configuration["Delta:DataDirectory"]);
+        var options = builder.Configuration.GetSection("Delta").Get<DeltaOptions>() ?? new DeltaOptions();
+        builder.WebHost.UseUrls(options.Urls);
+        builder.Services.AddHttpForwarder();
+        builder.Services.AddSingleton(new DoorRoutes(TimeProvider.System));
+        builder.Services.AddSingleton(_ => new HttpMessageInvoker(new SocketsHttpHandler
+        {
+            UseProxy = false, AllowAutoRedirect = false, UseCookies = false, AutomaticDecompression = DecompressionMethods.None,
+            ActivityHeadersPropagator = null, ConnectTimeout = TimeSpan.FromSeconds(5),
+        }));
+        builder.Services.AddSingleton(sp => new FrontDoor(options.DataDirectory, sp.GetRequiredService<DoorRoutes>(),
+            sp.GetRequiredService<IHttpForwarder>(), sp.GetRequiredService<HttpMessageInvoker>(), sp.GetRequiredService<ILogger<FrontDoor>>()));
+        var app = builder.Build();
+        var door = app.Services.GetRequiredService<FrontDoor>();
+        app.Run(door.HandleAsync);
+        return app;
+    }
+}

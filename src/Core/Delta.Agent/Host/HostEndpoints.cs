@@ -25,6 +25,10 @@ public static class HostEndpoints
             {
                 return Refused;
             }
+            if (!options.RunsInstall)
+            {
+                return Results.Ok(new { running = false });  // somebody else runs this server
+            }
             var status = Queue(options).Status(DateTimeOffset.UtcNow);
             return Results.Ok(new
             {
@@ -40,6 +44,10 @@ public static class HostEndpoints
             if (!FromADevice(http))
             {
                 return Refused;
+            }
+            if (!options.RunsInstall)
+            {
+                return Results.Json(new { error = "Only whoever runs this server can do that." }, statusCode: 403);
             }
             if (HostRequest.Parse(call.Json) is not { } request || call.Signature is not { } signature)
             {

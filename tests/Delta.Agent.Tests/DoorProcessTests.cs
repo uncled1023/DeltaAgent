@@ -1,0 +1,286 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using Delta.Agent;
+using Delta.Door;
+using Xunit;
+
+namespace Delta.Agent.Tests;
+
+/// <summary>
+/// Two people on one install, as it runs: Jordan's Delta, Robin's and the front door, each its own process, with nothing
+/// real to reach (no model key, no Home Assistant). One set of processes for all the tests here.
+/// </summary>
+public sealed class Household : IAsyncLifetime
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "delta-household-" + Guid.NewGuid().ToString("N"));
+    private readonly List<(string Name, Process Process, StringBuilder Said)> _running = [];
+
+    public string Door { get; private set; } = "";
+    public string Jordans { get; private set; } = "";
+    public string Robins { get; private set; } = "";
+    public string DoorKey => DoorPlan.Key(_dir);
+
+    /// <summary>The sign-ins each made, through the door.</summary>
+    public string JordansToken { get; private set; } = "";
+    public string RobinsToken { get; private set; } = "";
+    public string RobinsInvitation { get; private set; } = "";
+
+    public HttpClient Http { get; } = new(new SocketsHttpHandler { UseCookies = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(60) };
+
+    public async Task InitializeAsync()
+    {
+        (Door, Jordans, Robins) = (Free(), Free(), Free());
+        new DoorPlan(Jordans, [new("robin", "Robin", Robins)]).Save(_dir);
+        RobinsInvitation = new Invitation(DoorPlan.PersonFolder(_dir, "robin")).Make("robin", DateTimeOffset.UtcNow);
+        Start("Jordan's Delta");
+        Start("Robin's Delta", "--Delta:Person=robin");
+        Start("the door", "door");
+        foreach (var url in new[] { Jordans, Robins, Door })
+        {
+            await AnswersAsync(url);
+        }
+        JordansToken = Session(await SendAsync(Door, HttpMethod.Post, "/api/setup", body: new { username = "jordan", password = "jordans password" }));
+        RobinsToken = Session(await SendAsync(Door, HttpMethod.Post, "/api/setup", body: new { username = "robin", password = "robins password" },
+            invitation: RobinsInvitation));
+    }
+
+    public async Task DisposeAsync()
+    {
+        foreach (var (_, process, _) in _running)
+        {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync();
+            process.Dispose();
+        }
+        Http.Dispose();
+        try
+        {
+            Directory.Delete(_dir, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <param name="token">In a session cookie, as a browser sends it.</param>
+    public async Task<HttpResponseMessage> SendAsync(string to, HttpMethod method, string path, string? token = null, object? body = null,
+        string? invitation = null, string? bearer = null, params (string Name, string Value)[] headers)
+    {
+        var request = new HttpRequestMessage(method, to + path);
+        request.Headers.Add(DeviceAuth.WebHeader, "1");
+        if (token is not null) request.Headers.Add("Cookie", $"{DeviceAuth.SessionCookie}={token}");
+        if (bearer is not null) request.Headers.Add("Authorization", "Bearer " + bearer);
+        if (invitation is not null) request.Headers.Add(FrontDoor.InvitationHeader, invitation);
+        foreach (var (name, value) in headers) request.Headers.Add(name, value);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        return await Http.SendAsync(request);
+    }
+
+    public static string Session(HttpResponseMessage answer)
+    {
+        Assert.True(answer.IsSuccessStatusCode, $"{(int)answer.StatusCode}: {answer.Content.ReadAsStringAsync().Result}");
+        var cookie = answer.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith(DeviceAuth.SessionCookie + "=", StringComparison.Ordinal));
+        return cookie[(DeviceAuth.SessionCookie.Length + 1)..cookie.IndexOf(';')];
+    }
+
+    private void Start(string name, params string[] args)
+    {
+        var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        info.ArgumentList.Add(typeof(DeltaOptions).Assembly.Location);
+        foreach (var arg in args.Concat([$"--Delta:DataDirectory={_dir}", $"--Delta:Urls={Door}", $"--Delta:OllamaUrl={TestIsolation.Nowhere}",
+            $"--Delta:HomeAssistantUrl={TestIsolation.Nowhere}", $"--Delta:BridgeUrl={TestIsolation.Nowhere}/"]))
+        {
+            info.ArgumentList.Add(arg);
+        }
+        var said = new StringBuilder();
+        var process = new Process { StartInfo = info };
+        void Hear(object _, DataReceivedEventArgs e) { lock (said) { said.AppendLine(e.Data); } }
+        process.OutputDataReceived += Hear;
+        process.ErrorDataReceived += Hear;
+        process.Start();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        _running.Add((name, process, said));
+    }
+
+    private async Task AnswersAsync(string url)
+    {
+        var until = DateTime.UtcNow.AddSeconds(90);
+        while (DateTime.UtcNow < until && _running.All(r => !r.Process.HasExited))
+        {
+            try
+            {
+                if ((await Http.GetAsync(url + "/api/health")).IsSuccessStatusCode)
+                {
+                    return;
+                }
+            }
+            catch (HttpRequestException)
+            {
+            }
+            await Task.Delay(200);
+        }
+        throw new InvalidOperationException($"{url} didn't answer.\n" + string.Join("\n", _running.Select(r => { lock (r.Said) { return $"== {r.Name}\n{r.Said}"; } })));
+    }
+
+    private static string Free()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}";
+    }
+}
+
+public sealed class DoorProcessTests(Household home) : IClassFixture<Household>
+{
+    private static async Task<JsonNode> Json(HttpResponseMessage answer)
+    {
+        Assert.True(answer.IsSuccessStatusCode, $"{(int)answer.StatusCode}: {await answer.Content.ReadAsStringAsync()}");
+        return JsonNode.Parse(await answer.Content.ReadAsStringAsync())!;
+    }
+
+    [Fact]
+    public async Task EachPersonGetsTheirOwnDelta()
+    {
+        var jordan = await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/me", home.JordansToken));
+        var robin = await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/me", home.RobinsToken));
+        Assert.Equal(("jordan", true), ((string?)jordan["username"], (bool)jordan["runsInstall"]!));
+        Assert.Equal(("robin", false), ((string?)robin["username"], (bool)robin["runsInstall"]!));
+
+        // By password too, in the other's browser: the username says whose, not the cookie that's there.
+        var signedIn = await home.SendAsync(home.Door, HttpMethod.Post, "/api/login", home.JordansToken, new { username = "Robin", password = "robins password" });
+        Assert.StartsWith("dlt_robin.", Household.Session(signedIn));
+        var wrong = await home.SendAsync(home.Door, HttpMethod.Post, "/api/login", body: new { username = "robin", password = "jordans password" });
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+    }
+
+    [Fact]
+    public async Task WhatOneSavesTheOtherNeverSees()
+    {
+        await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/profile", home.RobinsToken, new { text = "Allergic to walnuts" }));
+        await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/profile", home.JordansToken, new { text = "Planning a surprise" }));
+        // A question goes in its asker's thread (with no model key the answer is an error, streamed).
+        var asked = await home.SendAsync(home.Door, HttpMethod.Post, "/api/ask/stream", home.RobinsToken, new { text = "What should I get Jordan?" });
+        Assert.Equal("text/event-stream", asked.Content.Headers.ContentType?.MediaType);
+        Assert.NotEmpty(await asked.Content.ReadAsStringAsync());
+
+        foreach (var (token, own, others) in new[] { (home.RobinsToken, "walnuts", "surprise"), (home.JordansToken, "surprise", "walnuts") })
+        {
+            var notebook = (await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/notebook", token))).ToJsonString();
+            Assert.Contains(own, notebook);
+            Assert.DoesNotContain(others, notebook);
+        }
+        Assert.Contains("What should I get", (await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/thread", home.RobinsToken))).ToJsonString());
+        Assert.DoesNotContain("What should I get", (await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/thread", home.JordansToken))).ToJsonString());
+    }
+
+    [Fact]
+    public async Task ATokenIsRefusedByTheOthersDelta()
+    {
+        // Straight to each Delta, as if the door had sent it to the wrong one.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await home.SendAsync(home.Jordans, HttpMethod.Get, "/api/me", home.RobinsToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await home.SendAsync(home.Robins, HttpMethod.Get, "/api/me", home.JordansToken)).StatusCode);
+        // One made to look like the other's gets nowhere through the door either.
+        var secret = home.JordansToken["dlt_".Length..];
+        Assert.Equal(HttpStatusCode.Unauthorized, (await home.SendAsync(home.Door, HttpMethod.Get, "/api/me", $"dlt_robin.{secret}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await home.SendAsync(home.Door, HttpMethod.Get, "/api/me", $"dlt_nobody.{secret}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ADevicePairsWithWhoeverMadeTheCode()
+    {
+        foreach (var (token, person) in new[] { (home.RobinsToken, "robin"), (home.JordansToken, "") })
+        {
+            var code = (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/pairing/code", token, new { })))["code"]!;
+            var paired = await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/pair", body: new { code, name = "Pixel", kind = "phone" }));
+            var phone = (string)paired["token"]!;
+            Assert.Equal(person, PersonId.Of(phone));
+            Assert.Equal("Pixel", (string?)(await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/me", bearer: phone)))["device"]!["name"]);
+            Assert.False((await home.SendAsync(home.Door, HttpMethod.Post, "/api/pair", body: new { code, name = "Again", kind = "phone" })).IsSuccessStatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task ASignInElsewhereComesBackToWhoStartedIt()
+    {
+        const string State = "a-state-only-robin-started";
+        await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/workspaces/personal/signin/expect", home.RobinsToken, new { state = State }));
+        // The browser comes back from Google with no cookie, only the state.
+        Assert.Contains("Signed in", await (await home.SendAsync(home.Door, HttpMethod.Get, $"/api/google/callback?state={State}&code=the-code")).Content.ReadAsStringAsync());
+        var mine = await Json(await home.SendAsync(home.Door, HttpMethod.Get, $"/api/workspaces/personal/signin/code?state={State}", home.RobinsToken));
+        Assert.Equal("the-code", (string?)mine["code"]);
+    }
+
+    [Fact]
+    public async Task AnInvitationWorksOnceAndNamesAreNobodyElses()
+    {
+        Assert.False((bool)(await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/setup", invitation: home.RobinsInvitation)))["needsSetup"]!);
+        var again = await home.SendAsync(home.Door, HttpMethod.Post, "/api/setup", body: new { username = "robin2", password = "another password" },
+            invitation: home.RobinsInvitation);
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+        var taken = await home.SendAsync(home.Door, HttpMethod.Post, "/api/setup", body: new { username = "JORDAN", password = "another password" },
+            invitation: home.RobinsInvitation);
+        Assert.Contains("has that username", await taken.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task OnlyWhoeverRunsTheInstallManagesIt()
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await home.SendAsync(home.Door, HttpMethod.Put, "/api/delta/key", home.RobinsToken,
+            new { key = "sk-ant-somebody-elses-key-0000" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await home.SendAsync(home.Door, HttpMethod.Post, "/api/host", home.RobinsToken, new { json = "{}" })).StatusCode);
+        Assert.Null((await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/offline/claude", home.RobinsToken)))["apiKey"]);
+    }
+
+    [Fact]
+    public async Task OnlyTheDoorSaysWhereACallCameFrom()
+    {
+        // What only the door may ask: not through it, and not without its key.
+        Assert.Equal(HttpStatusCode.NotFound, (await home.SendAsync(home.Door, HttpMethod.Post, "/door/username", body: new { username = "jordan" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await home.SendAsync(home.Jordans, HttpMethod.Post, "/door/username", body: new { username = "jordan" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await home.SendAsync(home.Jordans, HttpMethod.Get, "/api/health",
+            headers: [(FromDoor.KeyHeader, "a guess"), (FromDoor.PeerHeader, "10.0.0.9")])).StatusCode);
+        // A caller's own claims don't get through.
+        Assert.Equal(HttpStatusCode.OK, (await home.SendAsync(home.Door, HttpMethod.Get, "/api/health",
+            headers: [(FromDoor.KeyHeader, "a guess"), (FromDoor.PeerHeader, "10.0.0.9")])).StatusCode);
+
+        // Failures from one address lock out that address, not everyone behind the door.
+        (string, string)[] From(string address) => [(FromDoor.KeyHeader, home.DoorKey), (FromDoor.PeerHeader, address)];
+        for (var i = 0; i < 10; i++)
+        {
+            await home.SendAsync(home.Robins, HttpMethod.Post, "/api/login", body: new { username = "robin", password = "wrong password" }, headers: From("203.0.113.7"));
+        }
+        var right = new { username = "robin", password = "robins password" };
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await home.SendAsync(home.Robins, HttpMethod.Post, "/api/login", body: right, headers: From("203.0.113.7"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await home.SendAsync(home.Robins, HttpMethod.Post, "/api/login", body: right, headers: From("203.0.113.8"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task AWorkspacesSocketGoesThroughToItsOwnDelta()
+    {
+        var code = (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/workspaces/pairing-code", home.RobinsToken, new { name = "personal" })))["code"]!;
+        var token = (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/pair", body: new { code, name = "personal", kind = "workspace" })))["token"]!;
+        using var socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader("Authorization", "Bearer " + token);
+        await socket.ConnectAsync(new Uri(home.Door.Replace("http://", "ws://") + "/api/spoke/socket"), CancellationToken.None);
+        Assert.Equal(WebSocketState.Open, socket.State);
+
+        using var refused = new ClientWebSocket();
+        refused.Options.SetRequestHeader("Authorization", "Bearer " + token);
+        await Assert.ThrowsAsync<WebSocketException>(() => refused.ConnectAsync(new Uri(home.Jordans.Replace("http://", "ws://") + "/api/spoke/socket"), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task TheWebsiteComesThroughAsItIs()
+    {
+        var page = await home.SendAsync(home.Door, HttpMethod.Get, "/");
+        Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("DENY", page.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Contains("login-form", await page.Content.ReadAsStringAsync());
+    }
+}

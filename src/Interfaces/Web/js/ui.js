@@ -10,8 +10,8 @@ export function onSignedOut(handler) { signedOut = handler; }
 export function signedOutNow() { signedOut(); return new SignedOut('Signed out. Sign in again.'); }
 
 /** Delta's API. The sign-in is an HttpOnly cookie, sent only with X-Delta-Web (DeviceAuth.cs). */
-export async function api(method, path, body) {
-  const headers = { 'X-Delta-Web': '1' };
+export async function api(method, path, body, extra = {}) {
+  const headers = { 'X-Delta-Web': '1', ...extra };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let response;
   try {

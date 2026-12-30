@@ -50,15 +50,19 @@ public static class SetupGuide
             });
         });
 
-        api.MapGet("/delta/key", (Secrets secrets, HttpContext http) =>
-            FromADevice(http) ? Results.Ok(new { hasKey = secrets.HasAnthropicKey }) : Refused);
+        api.MapGet("/delta/key", (Secrets secrets, DeltaOptions options, HttpContext http) =>
+            FromADevice(http) ? Results.Ok(new { hasKey = secrets.HasAnthropicKey, shared = !options.RunsInstall }) : Refused);
 
         // Delta's own model key, typed by the user: what Delta thinks with (each workspace has its own, on its page).
-        api.MapPut("/delta/key", (DeltaKeyRequest request, Secrets secrets, HttpContext http) =>
+        api.MapPut("/delta/key", (DeltaKeyRequest request, Secrets secrets, DeltaOptions options, HttpContext http) =>
         {
             if (!FromADevice(http))
             {
                 return Refused;
+            }
+            if (!options.RunsInstall)
+            {
+                return Results.Json(new { error = "Delta's model key is set by whoever runs this server." }, statusCode: 403);
             }
             if (Problem(request.Key) is { } problem)
             {

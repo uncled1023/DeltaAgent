@@ -1,6 +1,6 @@
 # Household: several people, one install
 
-Status: **design, 2026-12-29. Nothing here is built.** It replaces stage P6
+Status: **design, 2026-12-29. H1 is partly built** (see [Build order](#build-order)). It replaces stage P6
 and the "Not planned" note in [presence.md](presence.md), and builds on
 workspaces ([workspaces.md](workspaces.md)) and the picture
 ([orchestrator.md](orchestrator.md)).
@@ -73,12 +73,22 @@ filter. The cost is another set of background jobs per person.
 A small service that takes over Delta's public address, so no device has to
 be set up again.
 
-- It keeps accounts, and which person each device token, session and pairing
-  code belongs to. It holds hashes only, as Delta does now.
+- It keeps no accounts and no tokens. A person's tokens carry their id
+  (`dlt_robin.<secret>`), so the token says which Delta to ask. Tokens from
+  before have no id and are Jordan's.
+- Signing in, it asks each Delta whether the username is theirs. The password
+  is checked by that person's Delta. A username can't be used twice.
+- A pairing code, and a sign-in that comes back from Google or Monarch, say
+  nothing about whose they are. The door remembers those for a few minutes, as
+  hashes, in memory.
 - It passes requests and WebSockets to that person's Delta, which listens on
   this machine only. **That Delta checks the token again**, so a routing
   mistake is refused rather than answered.
-- It passes on the caller's real address, so lockouts still work.
+- It passes on the caller's real address with a key only it and the Deltas
+  have, so lockouts and "is it from the house?" still work.
+- There's no door until a second person is added: an install with one person
+  runs as it always has. `door\door.json` says who there is and where each
+  Delta listens.
 - It has no model, no chats and no items.
 
 ### Each person's Delta
@@ -87,6 +97,9 @@ be set up again.
   each with its own service and Windows account, as workspaces have.
 - Delta Host creates, updates and removes them, on requests signed by
   Jordan's devices.
+- It uses Jordan's Claude key, but only Jordan's Delta can change it, and it
+  isn't given to anyone else's phone. So Robin's phone can't ask Claude by
+  itself when it can't reach Delta.
 - Each has its own encryption owner. Robin's recovery key is made on Robin's
   device and shown only to Robin.
 - `ReleaseUpdater` stops and starts one `Delta` service today. It has to
@@ -290,6 +303,15 @@ would be nearly empty.
   aren't the admin, a Delta per person, Host and updates covering all of
   them. *Try: sign in as two people in two browsers; neither sees the
   other's chats, and each other's tokens are refused.*
+  - [x] The door, a Delta that belongs to a person, tokens, sign-in, pairing
+    and the invitation link (`src/Core/Delta.Agent/Door`; `DoorProcessTests`
+    runs two Deltas and a door as real processes).
+  - [ ] Delta Host adds and removes a person: the folder, service, account
+    and permissions, the door's service, and moving Delta behind it.
+  - [ ] Updates, Setup and `install-service.ps1` cover the door and every
+    Delta, and put them all back together when one fails.
+  - [ ] Settings → People, the daily limits, and a setup guide without the
+    steps that are for whoever runs the server.
 - [ ] **H2. Household has members.** One link, position and set of
   permissions per member; the two default workspaces. *Try: both Deltas show
   the same list, and turning off an area removes it from one.*
@@ -333,6 +355,7 @@ H1 and H2 are the largest, and little is visible until H3.
 3. **Money.** Suggested: joint accounts move to Household and everything else
    stays private. The budget covers all accounts, so it's shared whole or not
    at all.
-4. **How much an extra Delta costs to run.** Memory, and tokens for its
-   background jobs, aren't measured yet. Measure in H1, before setting Robin's
-   limit.
+4. **How much an extra Delta costs to run.** Just started and empty, about
+   210 MB of memory, and 70 MB for the door. It grows with use. Tokens for its
+   background jobs aren't measured yet: that needs a model key and a few days,
+   before setting Robin's limit.

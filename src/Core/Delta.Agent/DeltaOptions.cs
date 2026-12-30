@@ -54,6 +54,38 @@ public sealed class DeltaOptions
     public string Urls { get; set; } = "http://0.0.0.0:5180";
 
     /// <summary>
+    /// Whose Delta this is on an install with several people (docs/architecture/household.md): their id
+    /// (<see cref="Door.PersonId"/>), or empty for whoever runs the install. On the command line of that person's service.
+    /// </summary>
+    public string Person { get; set; } = "";
+
+    /// <summary>Whether this is the Delta of whoever runs the install: only it manages the server and holds the model key.</summary>
+    public bool RunsInstall => Person.Length == 0;
+
+    /// <summary>The install's own data folder: this Delta's, or for another person's Delta, the one theirs is inside.</summary>
+    public string InstallDirectory => _installDirectory ?? DataDirectory;
+
+    private string? _installDirectory;
+
+    /// <summary>
+    /// Makes this another person's Delta: its own folder inside the install's, and from the install only what the machine
+    /// shares (the model key to read, the GPU's queue, the updates). <see cref="DataDirectory"/> is the install's until then.
+    /// </summary>
+    public void UsePerson(string person)
+    {
+        if (!Door.PersonId.IsValid(person))
+        {
+            throw new InvalidOperationException($"\"{person}\" isn't a person's id: lowercase letters and digits, up to 20.");
+        }
+        var install = Path.GetFullPath(DataDirectory);
+        MachineDirectory = Path.GetFullPath(MachinePath);
+        AnthropicKeyFile = Path.GetFullPath(DataPath(AnthropicKeyFile));
+        Person = person;
+        _installDirectory = install;
+        DataDirectory = Door.DoorPlan.PersonFolder(install, person);
+    }
+
+    /// <summary>
     /// Default provider at first start: "anthropic" (Claude, uses API credit) or
     /// "ollama" (local model on the home server's GPU). After that the model is
     /// chosen in the app and saved in model.json (see <see cref="ModelSelection"/>).

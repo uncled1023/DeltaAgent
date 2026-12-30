@@ -203,7 +203,7 @@ public sealed class Devices
 
     private (PairedDevice Device, string Token) Add(DeltaDb db, string name, string kind, string pairedBy)
     {
-        var token = TokenPrefix + Base64Url(RandomNumberGenerator.GetBytes(32));
+        var token = TokenPrefix + Door.PersonId.Prefix(_options.Person) + Base64Url(RandomNumberGenerator.GetBytes(32));
         var stored = new StoredDevice
         {
             Name = name, Kind = kind, TokenHash = Hash(token), Paired = DateTimeOffset.UtcNow, PairedBy = pairedBy, Person = WhoseKind(kind),

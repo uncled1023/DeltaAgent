@@ -1,6 +1,7 @@
 using Delta.Sealing;
 using Delta.Workspaces;
 using Delta.Agent;
+using Delta.Door;
 
 // Delta: the personal assistant service. Runs as a Windows Service ("Delta")
 // or in a console for development. See docs/delta.md.
@@ -15,6 +16,12 @@ if (args is ["workspace", ..])
 if (args is ["host", ..])
 {
     Environment.ExitCode = await Delta.Host.HostProgram.RunAsync(args);
+    return;
+}
+// `Delta.Agent.exe door`: the front door, once more than one person has a Delta here (docs/architecture/household.md).
+if (args is ["door", ..])
+{
+    await DoorProgram.Build(args).RunAsync();
     return;
 }
 // `Delta.Agent.exe host-apply <plan.json>`: detached self-updater launched by DeltaHost outside <apps>\app.
@@ -32,14 +39,30 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 builder.Host.UseWindowsService(o => o.ServiceName = "Delta");
 // This install's setup (who you are, your addresses, calendars, mail) over appsettings.json's: setup.json in Delta's folder,
 // never part of a build.
-DeltaOptions.AddSetup(builder.Configuration, builder.Configuration["Delta:DataDirectory"]);
+// Another person's Delta (--Delta:Person=<id>) reads its own, from its own folder.
+var whose = builder.Configuration["Delta:Person"] ?? "";
+var installData = builder.Configuration["Delta:DataDirectory"];
+DeltaOptions.AddSetup(builder.Configuration, whose.Length == 0 ? installData
+    : PersonId.IsValid(whose) ? DoorPlan.PersonFolder(installData is { Length: > 0 } ? installData : DeltaOptions.DefaultDataDirectory, whose)
+    : throw new InvalidOperationException($"\"{whose}\" isn't a person's id."));
 
 var options = builder.Configuration.GetSection("Delta").Get<DeltaOptions>() ?? new DeltaOptions();
+if (whose.Length > 0)
+{
+    options.DataDirectory = installData is { Length: > 0 } ? installData : DeltaOptions.DefaultDataDirectory;  // whatever their setup says
+    options.UsePerson(whose);
+}
 // Delta is only the orchestrator: every engine (its sources and their data) is a workspace's, run by its own process.
 options.Engine = false;
 // What the user set on the Settings pages, over appsettings' values.
 DeltaSettings.Apply(options);
-builder.WebHost.UseUrls(options.Urls);
+// With a front door, the public address is the door's, and every Delta listens on this machine only.
+var doorPlan = DoorPlan.Load(options.InstallDirectory);
+if (whose.Length > 0)
+{
+    options.Urls = (doorPlan?.Find(whose) ?? throw new InvalidOperationException($"{whose} isn't in the front door's plan.")).Url;
+}
+builder.WebHost.UseUrls(whose.Length > 0 ? options.Urls : doorPlan?.Primary ?? options.Urls);
 
 // A background loop that fails is started again (Supervisor) instead of stopping all of Delta.
 Supervisor.Keep(builder.Services);
@@ -453,6 +476,9 @@ if (args is ["watchtower", ..])
     return;
 }
 
+// A call through the front door gets its real address back before anything reads it.
+app.UseDoor(doorPlan is null ? null : DoorPlan.Key(options.InstallDirectory));
+
 // The web interface (wwwroot: chat, and Settings for pairing and the service) is served from Delta itself.
 // Everything it shows comes from the API below, with the browser paired like any other device.
 app.Use(async (http, next) =>
@@ -482,13 +508,32 @@ app.MapGet("/api/health", () => Results.Ok(new { name = "Delta", time = DateTime
 
 // First run: no account yet, so the website asks for one to be made (open to the first visitor, like Home
 // Assistant's onboarding). Afterwards it asks to sign in.
-app.MapGet("/api/setup", (Accounts accounts) => Results.Ok(new { needsSetup = accounts.NeedsSetup }));
+// Another person's Delta asks only whoever has the invitation to it.
+app.MapDoor();
+var invitation = new Invitation(options.DataDirectory);
+bool Invited(HttpContext http) =>
+    options.RunsInstall || invitation.Opens(http.Request.Headers[FrontDoor.InvitationHeader].ToString(), DateTimeOffset.UtcNow);
 
-app.MapPost("/api/setup", (SignInRequest request, Accounts accounts, Devices devices, HttpContext http) =>
+app.MapGet("/api/setup", (Accounts accounts, HttpContext http) => Results.Ok(new { needsSetup = accounts.NeedsSetup && Invited(http) }));
+
+app.MapPost("/api/setup", (SignInRequest request, Accounts accounts, Devices devices, DeviceAuth auth, HttpContext http) =>
 {
+    if (!options.RunsInstall && auth.IsLockedOut(http))
+    {
+        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+    }
+    if (!Invited(http))
+    {
+        auth.Failed(http);
+        return Results.BadRequest(new { error = "That invitation was used or has expired. Ask for a new one." });
+    }
     if (accounts.CreateFirst(request.Username ?? "", request.Password ?? "") is { } problem)
     {
         return Results.BadRequest(new { error = problem });
+    }
+    if (!options.RunsInstall)
+    {
+        invitation.Used();
     }
     return SignedIn(http, devices, request.Browser, request.Username!.Trim());
 });
@@ -563,11 +608,12 @@ api.MapGet("/me", (DeltaOptions o, HttpContext http) =>
     {
         return Results.NotFound();
     }
-    var desktopVersion = d.Kind == "pc" ? new Delta.Updates.UpdateStore(o.DataDirectory).LatestVersion("desktop") : null;
+    var desktopVersion = d.Kind == "pc" ? new Delta.Updates.UpdateStore(o.InstallDirectory).LatestVersion("desktop") : null;
     return Results.Ok(new
     {
         device = new { d.Id, d.Name, d.Kind, d.Paired, owner = d.Who == Who.Owner },
         username = caller.IsAdmin ? d.PairedBy : null,
+        runsInstall = o.RunsInstall,
         desktopVersion,
     });
 });
@@ -1703,7 +1749,8 @@ api.MapGet("/offline/claude", (Secrets secrets, ModelSelection models, Store sto
     var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.Now, tz).DateTime);
     return Results.Ok(new
     {
-        apiKey = secrets.AnthropicApiKey,
+        // Someone else's phone doesn't get the install's key: with it, a daily limit would mean nothing.
+        apiKey = o.RunsInstall ? secrets.AnthropicApiKey : null,
         model = models.Current.Provider == "anthropic" ? models.Current.Model : o.Model,
         maxTokens = o.MaxTokensPerReply,
         effort = o.Effort,
