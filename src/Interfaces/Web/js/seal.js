@@ -32,8 +32,19 @@ async function kv(mode, fn) {
   });
 }
 
-const load = key => kv('readonly', s => s.get(key));
-const save = (key, value) => kv('readwrite', s => s.put(value, key));
+/**
+ * Whose Delta this page is signed in to: people may share a browser, and each has keys and an owner of their own here. ''
+ * for whoever runs the server, whose are kept as they always were. One page is one person's (app.js loads it again for
+ * another).
+ */
+let person = null;
+const mine = async key => {
+  person ??= api('GET', '/me').then(me => me.person ?? '').catch(e => { person = null; throw e; });
+  const id = await person;
+  return id ? `${id}/${key}` : key;
+};
+const load = async key => { const k = await mine(key); return kv('readonly', s => s.get(k)); };
+const save = async (key, value) => { const k = await mine(key); return kv('readwrite', s => s.put(value, k)); };
 
 /** This browser's keys, made the first time (the private keys can't be exported, even by this page). */
 export function myKeys() {
@@ -44,7 +55,7 @@ export function myKeys() {
       await save('device', keys);
     }
     return keys;
-  })();
+  })().catch(e => { keysPromise = null; throw e; });
   return keysPromise;
 }
 

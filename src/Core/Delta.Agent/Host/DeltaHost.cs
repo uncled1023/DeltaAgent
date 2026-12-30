@@ -112,13 +112,16 @@ public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinP
                         handedOff = await releases.StageAndLaunchUpdateAsync(request.Id, file, ct);
                         break;
                     case "add-person":
-                        await Everyone.AddAsync(request.Name!, request.Title!, request.Invitation!, ct);
+                        await Everyone.AddAsync(request.Name!, request.Title!, request.Invitation!, ct, request.DailyTokens);
                         break;
                     case "remove-person":
                         await Everyone.RemoveAsync(request.Name!);
                         break;
                     case "invite-person":
                         Everyone.Invite(request.Name!, request.Invitation!);
+                        break;
+                    case "limit-person":
+                        Everyone.Limit(request.Name!, request.DailyTokens);
                         break;
                     default:
                         throw new InvalidOperationException($"Unknown: {request.Op}");

@@ -33,7 +33,7 @@ public static class SettingsCheck
     /// <summary>Everything the check reads.</summary>
     public sealed record Facts(bool Encryption, bool PhoneApproved, bool DeltaKey, bool DeltaOverBudget, string DefaultWorkspace,
         IReadOnlyList<WorkspaceFacts> Workspaces, IReadOnlyList<JsonObject> WorkspaceAlerts, IReadOnlyList<LocalModelDown>? DeltaModelsDown = null,
-        TimeZoneInfo? Zone = null, bool NameKnown = true);
+        TimeZoneInfo? Zone = null, bool NameKnown = true, bool RunsInstall = true, bool LimitReached = false);
 
     public static void MapSettingsCheck(this RouteGroupBuilder api)
     {
@@ -68,7 +68,8 @@ public static class SettingsCheck
                 // With what's wrong with the links themselves: another version of the protocol, records Delta couldn't take.
                 WorkspaceAlerts: [.. TodaySummary.WorkspaceAlerts(hub.Links(), hub.Online, healths, TimeZoneInfo.Local, now, hub.Listening),
                     .. hub.LinkAlerts(), .. WorkspaceHub.SkippedAlerts(picture.Skipped())],
-                DeltaModelsDown: models.Down(), Zone: TimeZoneInfo.Local, NameKnown: options.You.Name != You.Unnamed);
+                DeltaModelsDown: models.Down(), Zone: TimeZoneInfo.Local, NameKnown: options.You.Name != You.Unnamed,
+                RunsInstall: options.RunsInstall, LimitReached: DailyLimit.Reached(options));
             return Results.Ok(Find(facts));
         });
     }
@@ -100,9 +101,14 @@ public static class SettingsCheck
         }
         if (!f.DeltaKey)
         {
-            Add("delta", null, Fix, "Delta has no model key", "It can't think without one.");
+            Add("delta", null, Fix, "Delta has no model key",
+                f.RunsInstall ? "It can't think without one." : "It can't think without one. Whoever runs this server adds it.");
         }
-        if (f.DeltaOverBudget)
+        if (f.LimitReached)
+        {
+            Add("delta", null, Note, "Delta is paused until midnight", "Your limit for today on this server is used up. Whoever runs the server sets it.");
+        }
+        else if (f.DeltaOverBudget)
         {
             Add("delta", null, Note, "Delta's background reading is paused until midnight", "Its background budget for today is used up.");
         }
@@ -112,11 +118,12 @@ public static class SettingsCheck
             var (title, note) = TodaySummary.LocalModelDown("Delta", down.Url, down.Since, f.Zone ?? TimeZoneInfo.Local);
             Add("delta", null, Fix, title, note);
         }
-        if (f.Workspaces.Count == 0)
+        // On somebody else's server a person needs no workspace of their own.
+        if (f.RunsInstall && f.Workspaces.Count == 0)
         {
             Add("workspaces", null, Fix, "There are no workspaces yet", "Your data lives in them: add Personal first.");
         }
-        else if (f.Workspaces.All(w => w.Name != f.DefaultWorkspace))
+        else if (f.RunsInstall && f.Workspaces.All(w => w.Name != f.DefaultWorkspace))
         {
             Add("workspaces", null, Fix, $"There's no {Title(f.DefaultWorkspace)} workspace",
                 "It's where Delta reads your own things (the house, your lists, reminders).");

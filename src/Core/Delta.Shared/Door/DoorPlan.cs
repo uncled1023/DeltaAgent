@@ -9,7 +9,8 @@ namespace Delta.Door;
 /// <param name="Id">Short and permanent: it's in their tokens and their folder's name.</param>
 /// <param name="Name">What they're called.</param>
 /// <param name="Url">Where their Delta listens: an address of this machine only.</param>
-public sealed record DoorPerson(string Id, string Name, string Url);
+/// <param name="DailyTokens">How many tokens a day they may use on the install's Claude key; null: no limit.</param>
+public sealed record DoorPerson(string Id, string Name, string Url, long? DailyTokens = null);
 
 /// <summary>
 /// Who has a Delta on this install and where each listens: <c>door\door.json</c> in the install's data folder. There's none
@@ -43,7 +44,7 @@ public sealed record DoorPlan(string Public, string Primary, IReadOnlyList<DoorP
         {
             return null;
         }
-        var plan = JsonSerializer.Deserialize<DoorPlan>(File.ReadAllText(path), Json);
+        var plan = JsonSerializer.Deserialize<DoorPlan>(Read(path), Json);
         if (plan?.People is null || string.IsNullOrWhiteSpace(plan.Public) || !IsHere(plan.Primary) || plan.People.Any(p => !PersonId.IsValid(p.Id) || !IsHere(p.Url))
             || plan.People.Select(p => p.Id).Distinct().Count() != plan.People.Count
             || plan.People.Select(p => new Uri(p.Url).Port).Append(new Uri(plan.Primary).Port).Distinct().Count() != plan.People.Count + 1)
@@ -63,7 +64,26 @@ public sealed record DoorPlan(string Public, string Primary, IReadOnlyList<DoorP
         }
         var temp = PathIn(installData) + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(this, Json));
-        File.Move(temp, PathIn(installData), overwrite: true);
+        for (var tries = 0; ; tries++)
+        {
+            try
+            {
+                File.Move(temp, PathIn(installData), overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && tries < 20)
+            {
+                Thread.Sleep(50);  // a Delta is reading it just now
+            }
+        }
+    }
+
+    /// <summary>Without keeping Host from putting a new one in its place: every Delta reads it often.</summary>
+    private static string Read(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(file);
+        return reader.ReadToEnd();
     }
 
     /// <summary>What the door shows each Delta, so a Delta knows a call's real address came from the door.</summary>

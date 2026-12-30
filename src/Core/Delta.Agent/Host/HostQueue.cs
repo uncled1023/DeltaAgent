@@ -9,18 +9,19 @@ namespace Delta.Host;
 /// approved devices, so neither Delta nor a stolen sign-in can ask it alone.
 /// </summary>
 /// <param name="Id">A fresh id per request: Host does each once.</param>
-/// <param name="Op">create, start, stop, update, remove, check-updates, update-server, configure-releases, add-person, remove-person, or invite-person.</param>
+/// <param name="Op">create, start, stop, update, remove, check-updates, update-server, configure-releases, add-person, remove-person, invite-person, or limit-person.</param>
 /// <param name="Name">The workspace name (for workspace ops), the person's id (for the person ones), or null for host-wide ops.</param>
 /// <param name="Repo">For configure-releases: GitHub <c>owner/repo</c>.</param>
 /// <param name="Token">For configure-releases: optional GitHub PAT for private repos (empty = keep/clear per <paramref name="ClearToken"/>).</param>
 /// <param name="ClearToken">For configure-releases: true to remove any stored GitHub token.</param>
 /// <param name="Title">For add-person: what they're called.</param>
 /// <param name="Invitation">For add-person and invite-person: the invitation's hash (<see cref="Door.Invitation.Hash"/>). The device keeps the link itself.</param>
+/// <param name="DailyTokens">For add-person and limit-person: their daily limit; null for none.</param>
 public sealed record HostRequest(string Id, string Op, string? Name, string? Repo = null, string? Token = null, bool ClearToken = false,
-    string? Title = null, string? Invitation = null)
+    string? Title = null, string? Invitation = null, long? DailyTokens = null)
 {
     public static readonly string[] Ops = ["create", "start", "stop", "update", "remove", "check-updates", "update-server", "configure-releases",
-        "add-person", "remove-person", "invite-person"];
+        "add-person", "remove-person", "invite-person", "limit-person"];
     private static readonly string[] HostWideOps = ["update", "check-updates", "update-server", "configure-releases"];
 
     public string ToJson()
@@ -31,6 +32,7 @@ public sealed record HostRequest(string Id, string Op, string? Name, string? Rep
         if (ClearToken) obj["clearToken"] = true;
         if (Title is not null) obj["title"] = Title;
         if (Invitation is not null) obj["invitation"] = Invitation;
+        if (DailyTokens is not null) obj["dailyTokens"] = DailyTokens;
         return obj.ToJsonString();
     }
 
@@ -50,9 +52,10 @@ public sealed record HostRequest(string Id, string Op, string? Name, string? Rep
             {
                 var title = ((string?)o["title"])?.Trim();
                 var invitation = (string?)o["invitation"];
+                var daily = (long?)o["dailyTokens"];
                 return !Door.PersonId.IsValid(name) || op == "add-person" && (title is not { Length: > 0 and <= 40 } || title.Any(char.IsControl))
-                    || op != "remove-person" && !Door.Invitation.IsHash(invitation)
-                    ? null : new HostRequest(id, op, name, Title: title, Invitation: invitation);
+                    || op is "add-person" or "invite-person" && !Door.Invitation.IsHash(invitation) || daily < 0
+                    ? null : new HostRequest(id, op, name, Title: title, Invitation: invitation, DailyTokens: daily);
             }
             if (!hostWide && (name is null || !Delta.Workspaces.WorkspaceHub.NamePattern().IsMatch(name) || name == "delta"))
             {
@@ -67,7 +70,7 @@ public sealed record HostRequest(string Id, string Op, string? Name, string? Rep
             }
             return new HostRequest(id, op, hostWide ? null : name, repo?.Trim(), token, clearToken);
         }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException or FormatException)
         {
             return null;  // not JSON, a field that isn't what it should be, or one there twice
         }

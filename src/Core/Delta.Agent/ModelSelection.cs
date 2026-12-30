@@ -75,6 +75,11 @@ public sealed class ModelSelection
     /// <summary>A client for its Claude account as it is now (made again when the key changes): its Anthropic key, or a company's Foundry.</summary>
     private AnthropicClient Claude()
     {
+        // Here, since every call on the install's key gets its client here: nothing can be left out of the limit.
+        if (DailyLimit.Reached(_options))
+        {
+            throw new DailyLimitException();
+        }
         var foundry = _options.Foundry;
         var key = (foundry is null ? _secrets.AnthropicApiKey : foundry.Account || foundry.ClaudeCode ? "" : _options.ReadSecret(FoundryAccess.KeySecret))
             ?? throw new InvalidOperationException("Delta has no model key yet: add it on the website, Settings → Delta → Delta's model.");

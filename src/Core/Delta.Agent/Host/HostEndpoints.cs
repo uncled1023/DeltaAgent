@@ -27,7 +27,7 @@ public static class HostEndpoints
             }
             if (!options.RunsInstall)
             {
-                return Results.Ok(new { running = false });  // somebody else runs this server
+                return Results.Ok(new { running = false, workspaces = Array.Empty<HostedWorkspace>() });  // somebody else runs this server
             }
             var status = Queue(options).Status(DateTimeOffset.UtcNow);
             return Results.Ok(new

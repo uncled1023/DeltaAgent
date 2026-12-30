@@ -90,6 +90,9 @@ public sealed class DeltaSettings
     /// <summary>What the Delta page shows: each value as it stands now.</summary>
     public JsonObject Current() => new()
     {
+        // Set by whoever runs this server, and not changed here.
+        ["dailyLimit"] = DailyLimit.Of(_options),
+        ["usedToday"] = _options.RunsInstall ? null : DailyLimit.UsedToday(_options),
         ["dailyTokenBudget"] = _options.DailyTokenBudget,
         ["guestDailyTokenBudget"] = _options.GuestDailyTokenBudget,
         ["backgroundDailyTokenBudget"] = _options.BackgroundDailyTokenBudget,

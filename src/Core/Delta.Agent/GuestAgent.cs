@@ -67,7 +67,7 @@ public sealed class GuestAgent(ModelSelection models, IGuestTools tools, Store s
         {
             var now = TimeZoneInfo.ConvertTime(_time.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone));
             var day = DateOnly.FromDateTime(now.DateTime);
-            if (store.TokensUsed(day, UsageKind.Guest) >= options.GuestDailyTokenBudget)
+            if (store.TokensUsed(day, UsageKind.Guest) >= options.GuestDailyTokenBudget || !models.IsLocal && DailyLimit.Reached(options))
             {
                 log.LogWarning("Guests' daily token budget reached ({Budget}).", options.GuestDailyTokenBudget);
                 return new AskResult("I've answered all I can for guests today. Try again tomorrow.", 0, 0, watch.ElapsedMilliseconds, []);

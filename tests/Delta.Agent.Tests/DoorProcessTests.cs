@@ -88,6 +88,13 @@ public sealed class Household : IAsyncLifetime
         return cookie[(DeviceAuth.SessionCookie.Length + 1)..cookie.IndexOf(';')];
     }
 
+    /// <summary>As Delta Host does when Jordan changes it.</summary>
+    public void Limit(long? tokens)
+    {
+        var plan = DoorPlan.Load(_dir)!;
+        (plan with { People = [.. plan.People.Select(p => p with { DailyTokens = tokens })] }).Save(_dir);
+    }
+
     private void Start(string name, params string[] args)
     {
         var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
@@ -235,6 +242,29 @@ public sealed class DoorProcessTests(Household home) : IClassFixture<Household>
             new { key = "sk-ant-somebody-elses-key-0000" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await home.SendAsync(home.Door, HttpMethod.Post, "/api/host", home.RobinsToken, new { json = "{}" })).StatusCode);
         Assert.Null((await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/offline/claude", home.RobinsToken)))["apiKey"]);
+    }
+
+    [Fact]
+    public async Task WhoeverRunsTheInstallSeesHowMuchAPersonUsedAndLimitsIt()
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await home.SendAsync(home.Door, HttpMethod.Get, "/api/install/people", home.RobinsToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await home.SendAsync(home.Door, HttpMethod.Post, "/door/today")).StatusCode);
+        home.Limit(0);
+        try
+        {
+            var robin = (await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/install/people", home.JordansToken)))["people"]!.AsArray().Single()!;
+            Assert.Equal(("robin", "Robin", 0, true, true, 0), ((string?)robin["id"], (string?)robin["name"], (long)robin["dailyTokens"]!,
+                (bool)robin["answers"]!, (bool)robin["joined"]!, (long)robin["usedToday"]!));
+
+            var asked = await home.SendAsync(home.Door, HttpMethod.Post, "/api/ask/stream", home.RobinsToken, new { text = "Good morning" });
+            Assert.Contains("your limit for today on this server", await asked.Content.ReadAsStringAsync());
+            Assert.Equal(0, (long)(await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/delta/settings", home.RobinsToken)))["dailyLimit"]!);
+            Assert.Null((await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/delta/settings", home.JordansToken)))["dailyLimit"]);
+        }
+        finally
+        {
+            home.Limit(null);
+        }
     }
 
     [Fact]

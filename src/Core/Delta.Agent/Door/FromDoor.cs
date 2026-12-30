@@ -51,8 +51,12 @@ public static class FromDoor
         });
     }
 
-    public static void MapDoor(this WebApplication app) =>
+    public static void MapDoor(this WebApplication app)
+    {
         app.MapPost(OwnPaths + "/username", (UsernameAsked asked, Accounts accounts) => Results.Ok(new UsernameHere(accounts.Has(asked.Username ?? ""))));
+        // For the People page of whoever runs the install (its Delta has the key too): a total, and nothing about what for.
+        app.MapPost(OwnPaths + "/today", (Accounts accounts, DeltaOptions options) => Results.Ok(new PersonToday(!accounts.NeedsSetup, DailyLimit.UsedToday(options))));
+    }
 }
 
 /// <summary>The door asking whose username this is: signing in starts with only that.</summary>

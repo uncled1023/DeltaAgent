@@ -620,6 +620,7 @@ api.MapGet("/me", (DeltaOptions o, HttpContext http) =>
         device = new { d.Id, d.Name, d.Kind, d.Paired, owner = d.Who == Who.Owner },
         username = caller.IsAdmin ? d.PairedBy : null,
         runsInstall = o.RunsInstall,
+        person = o.Person,
         desktopVersion,
     });
 });
@@ -1011,6 +1012,8 @@ Delta.Agent.SettingsCheck.MapSettingsCheck(api);
 
 // Delta Host: creates, starts, stops, updates and removes the workspaces on this server, on requests a device signed.
 Delta.Host.HostEndpoints.MapHost(api);
+// Who else has a Delta on this server, for whoever runs it (Settings → People).
+Delta.Door.PeopleEndpoints.MapPeople(api);
 
 // ---- A workspace's own endpoints: its pairing reaches only these, and only a workspace reaches them (DeviceAuth) ----
 api.MapSpoke();
@@ -1906,11 +1909,11 @@ static IResult DevicesOnly() => Results.Json(new { error = "Only a paired device
 static IResult AdminOnly() => Results.Json(new { error = "Only Delta's website, signed in, can do that." }, statusCode: StatusCodes.Status403Forbidden);
 
 // A new website session for the account, in this browser's cookie.
-static IResult SignedIn(HttpContext http, Devices devices, string? browser, string username)
+IResult SignedIn(HttpContext http, Devices devices, string? browser, string username)
 {
     var (session, token) = devices.CreateSession(browser ?? "", username);
     DeviceAuth.SetSession(http, token);
-    return Results.Ok(new { username, device = new { session.Id, session.Name, session.Kind } });
+    return Results.Ok(new { username, runsInstall = options.RunsInstall, device = new { session.Id, session.Name, session.Kind } });
 }
 
 // A password typed at the server console, not echoed.

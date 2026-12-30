@@ -36,12 +36,15 @@ const PAGES = {
   you: { title: 'About you' },
   delta: { title: 'Delta' },
   learning: { title: 'Learning', under: 'delta' },
+  people: { title: 'People' },
   devices: { title: 'Devices' },
   setup: { title: 'Set up Delta' },
 };
 let learningPage = null;  // what Delta learned (learning.js), likewise
 let guide = null;  // the set-up guide (setup.js), loaded when first opened
 let youPage = null;  // About you (you.js), loaded when first opened
+let peoplePage = null;  // who else is on this server (people.js), likewise: only for whoever runs it
+const runsInstall = () => !!context?.session?.me?.runsInstall;
 
 /** A workspace's page, in tabs: each a short view whose cards fill the width. */
 const TABS = [['overview', 'Overview'], ['connectors', 'Connectors'], ['privacy', 'Privacy'], ['model', 'Model and desks'], ['advanced', 'Advanced']];
@@ -139,6 +142,7 @@ export function mount(section, ctx) {
     workspace: els.wsPage,
     setup: h('div', {}),
     you: h('div', {}),
+    people: h('div', { class: 'stack' }),
     learning: h('div', {}),
     delta: grid(...[
       card("Delta's model", h('p', { class: 'hint', text: "What Delta thinks with in chat. Claude uses the plan's API credit; Local runs on the home server's GPU." }), els.model, els.modelStatus, els.deltaKey,
@@ -163,6 +167,7 @@ export function show(rest = []) {
   if (back) where = 'delta';
   if (where === 'learning' || where === 'delta' && name === 'learning') where = 'learning';
   if (where !== 'workspace' || !name) name = null;
+  if (where === 'people' && !runsInstall()) where = 'index';
   if (!PAGES[where] && !name) where = 'index';  // the overview (also #settings/workspaces, from before)
   wsTab = TABS.some(t => t[0] === tab) ? tab : 'overview';
   for (const [key, node] of Object.entries(els.pages)) node.hidden = key !== where;
@@ -189,6 +194,11 @@ export function show(rest = []) {
       if (!youPage) { youPage = m; m.mount(els.pages.you); }
       return m.show();
     }).catch(e => placeholder(els.pages.you, `Couldn't load it: ${e.message}`, 'bad'));
+  } else if (where === 'people') {
+    import('./people.js').then(m => {
+      if (!peoplePage) { peoplePage = m; m.mount(els.pages.people); }
+      if (here.where === 'people') return m.show();
+    }).catch(e => placeholder(els.pages.people, `Couldn't load it: ${e.message}`, 'bad'));
   } else if (where === 'learning') {
     import('./learning.js').then(m => {
       if (!learningPage) { learningPage = m; m.mount(els.pages.learning); }
@@ -247,6 +257,7 @@ function drawNav() {
     item('#settings/delta', 'Its model, briefs and usage', where === 'delta'),
     item('#settings/delta/learning', 'What it learned', where === 'learning'),
     item('#settings/devices', 'Devices and encryption', where === 'devices'),
+    runsInstall() ? item('#settings/people', 'People', where === 'people') : null,
     inApp() ? h('button', { class: 'settings-nav-item', type: 'button', onclick: () => tellApp({ type: 'settings' }) },
       h('span', { class: 'label', text: 'This computer' })) : null,
     item('#settings/setup', 'Set up guide', where === 'setup')].filter(Boolean));  // replaceChildren writes a null as "null"
@@ -301,7 +312,9 @@ const INSTALLER_LABELS = {
 async function loadDownloads() {
   const list = (await api('GET', '/updates/available').catch(() => [])).filter(item => item.component in INSTALLER_LABELS);
   if (!list.length) {
-    els.downloads.replaceChildren(h('p', { class: 'secondary', text: 'No installers published on this server yet. Publish a GitHub release with scripts/release.ps1 and update Delta Host, or run scripts/publish-updates.ps1.' }));
+    els.downloads.replaceChildren(h('p', { class: 'secondary', text: runsInstall()
+      ? 'No installers published on this server yet. Publish a GitHub release with scripts/release.ps1 and update Delta Host, or run scripts/publish-updates.ps1.'
+      : 'Nothing to download on this server yet. Ask whoever runs it.' }));
     return;
   }
   const rows = list.map(item => {
@@ -566,7 +579,7 @@ async function loadWorkspaces() {
   });
   tiles.push(h('button', { class: 'card ws-tile add', type: 'button', onclick: addWorkspace },
     icon('add', 24), h('span', { class: 'title', text: 'Add a workspace' }),
-    h('span', { class: 'hint', text: 'On this server, or another machine (a work laptop)' })));
+    h('span', { class: 'hint', text: runsInstall() ? 'On this server, or another machine (a work laptop)' : 'On a machine of yours (a work laptop)' })));
   els.workspaces.replaceChildren(...[
     h('div', { class: 'tile-grid' }, tiles),
     host.running ? h('section', { class: 'card' }, h('div', { class: 'rows' }, hostSummary(host, !!st?.approved))) : null,
@@ -1687,7 +1700,11 @@ async function removeWorkspace(w, hosted) {
 
 /** Delta's own model key: whether it has one, and replacing it (typed here; each workspace has its own on its page). */
 async function loadDeltaKey() {
-  const { hasKey } = await api('GET', '/delta/key');
+  const { hasKey, shared } = await api('GET', '/delta/key');
+  if (shared) {
+    els.deltaKey.replaceChildren(row('lightbulb', 'Model key', hasKey ? 'This server’s, set by whoever runs it' : 'None yet: whoever runs this server adds it'));
+    return;
+  }
   const input = h('input', { type: 'password', placeholder: 'sk-ant-…', attrs: { autocomplete: 'off', spellcheck: 'false' } });
   const save = button(hasKey ? 'Replace' : 'Save', { kind: 'soft small', onclick: async () => {
     if (await attempt("Couldn't save it", () => api('PUT', '/delta/key', { key: input.value.trim() }))) { toast('Saved.'); loadDeltaKey(); }
@@ -1717,11 +1734,12 @@ async function loadDeltaSettings() {
   };
   els.embedding.replaceChildren(field('Embedding model', input('text', 'embeddingModel', { attrs: { spellcheck: 'false' } }),
     { hint: 'The Ollama model every workspace embeds its text with, so what search finds in each compares. A change embeds everything again, in every workspace.' }));
-  els.budgets.replaceChildren(
+  els.budgets.replaceChildren(...[
+    s.dailyLimit == null ? null : h('p', { class: 'hint', text: `Whoever runs this server lets you use ${s.dailyLimit.toLocaleString()} tokens a day on Claude, everything together, and you’ve used ${s.usedToday.toLocaleString()} today. Past it, Delta pauses until midnight. These budgets are yours to set within that.` }),
     field('Chat (tokens a day)', input('number', 'dailyTokenBudget', { min: 0, step: 100000 }), { hint: 'Past it, Delta stops answering in chat until midnight.' }),
     field('Guests at shared devices (tokens a day)', input('number', 'guestDailyTokenBudget', { min: 0, step: 50000 }), { hint: 'Past it, guests get no more answers until midnight. Yours go on.' }),
     field('Background reading (tokens a day)', input('number', 'backgroundDailyTokenBudget', { min: 0, step: 100000 }),
-      { hint: 'Delta’s own reading and checks pause until midnight past it. Each workspace has its own, on its own key (its Model and desks tab).' }));
+      { hint: 'Delta’s own reading and checks pause until midnight past it. Each workspace has its own, on its own key (its Model and desks tab).' })].filter(Boolean));
   els.caps.replaceChildren(
     field('Nudges a day', input('number', 'dailyNudgeBudget', { min: 0, max: 20 }), { hint: 'What buzzes for something that can wait. What can’t wait (a flight leaving within hours changed) interrupts apart from these.' }),
     h('div', { class: 'field-row' }, h('label', { text: 'Quiet from' }), input('time', 'quietStart')),

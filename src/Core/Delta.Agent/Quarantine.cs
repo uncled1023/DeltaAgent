@@ -84,6 +84,10 @@ public sealed class Quarantine(DeltaOptions options, IHttpClientFactory httpFact
     /// <summary>Whether today's background usage has reached the cap for <paramref name="priority"/>.</summary>
     public bool OverBudgetFor(BackgroundPriority priority)
     {
+        if (DailyLimit.Reached(options))
+        {
+            return true;
+        }
         var used = store.TokensUsed(Today, UsageKind.Background);
         return used >= (priority == BackgroundPriority.Learning ? LearningBudget : options.BackgroundDailyTokenBudget);
     }
@@ -208,4 +212,4 @@ public sealed class Quarantine(DeltaOptions options, IHttpClientFactory httpFact
 /// read must stay unread so it's picked up after midnight. Deliberately not an OperationCanceledException:
 /// callers handle it explicitly rather than letting it end a worker.
 /// </summary>
-public sealed class BackgroundPausedException() : Exception("Background reading is paused until midnight: today's budget is used up.");
+public class BackgroundPausedException(string message = "Background reading is paused until midnight: today's budget is used up.") : Exception(message);

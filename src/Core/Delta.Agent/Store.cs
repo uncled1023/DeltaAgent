@@ -35,7 +35,10 @@ public sealed class Store(DeltaOptions options)
             row.ElapsedMs += call.ElapsedMs;
             if (call.Engine == ModelEngine.Claude)
             {
-                (db.UsageDays.Find(day) ?? db.UsageDays.Add(new UsageDay { Day = day }).Entity).Add(call.Input, call.Output, call.CacheRead, call.CacheWrite);
+                // By the server's day, whatever time zone the user picks: the daily limit goes by it (DailyLimit). What the phone
+                // asked on its own comes later, and counts on the day it was asked.
+                var counted = call.Job == Jobs.Phone ? day : DateOnly.FromDateTime(DateTime.Now);
+                (db.UsageDays.Find(counted) ?? db.UsageDays.Add(new UsageDay { Day = counted }).Entity).Add(call.Input, call.Output, call.CacheRead, call.CacheWrite);
                 if (budget is { } kind)
                 {
                     (db.UsageByKind.Find(day, kind) ?? db.UsageByKind.Add(new UsageByKind { Day = day, Kind = kind }).Entity)

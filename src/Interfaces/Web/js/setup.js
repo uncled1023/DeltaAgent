@@ -3,16 +3,14 @@
 import { api, h, icon, button, toast, attempt, field, workspaceTitle, SignedOut } from './ui.js';
 import * as seal from './seal.js';
 
-let section, list, poll;
+let section, list, intro, poll;
 
 /** Shown inside Settings (its sidebar and heading are Settings'). */
 export function mount(s) {
   section = s;
   list = h('div', { class: 'guide' });
-  section.append(
-    h('div', { class: 'stack' },
-      h('p', { class: 'hint', text: 'Delta itself keeps no data: it asks your workspaces. Personal is the first, on this server. Each step below checks itself.' }),
-      list));
+  intro = h('p', { class: 'hint' });
+  section.append(h('div', { class: 'stack' }, intro, list));
 }
 
 export function show() {
@@ -38,12 +36,33 @@ async function refresh() {
 }
 
 function draw(p, browserApproved) {
+  intro.textContent = p.runsInstall ? 'Delta itself keeps no data: it asks your workspaces. Personal is the first, on this server. Each step below checks itself.'
+    : 'This Delta is yours: nobody else on this server sees your chats or what it learns. Each step below checks itself.';
+  const steps = p.runsInstall ? installSteps(p, browserApproved) : personSteps(p, browserApproved);
+  const left = steps.filter(s => !s.done && !s.optional).length;
+  list.replaceChildren(h('div', { class: 'card' }, h('div', { class: 'rows' }, steps.map(s => s.node))),
+    h('div', { class: 'guide-end' },
+      h('p', { class: 'hint', text: left ? `${left} step${left === 1 ? '' : 's'} left. You can leave and come back: Settings → Set up guide.` : 'Done.' }),
+      h('a', { class: `btn ${left ? 'soft' : 'primary'}`, href: '#today', text: left ? 'Later: go to Today' : 'Go to Today' })));
+}
+
+const phoneStep = p => step(p.phone && p.phoneApproved, 'Your phone',
+  p.phone ? 'In the app: Settings → Devices and encryption → Set up. Write down the recovery key it shows; it’s the only way back if you lose every device.'
+    : 'Pair the Delta app: make a code under Devices, and type it in the app.',
+  link('Devices', '#settings/devices'));
+
+/** Someone else's on this server: the server, its model key and its workspaces are whoever runs it's to set up. */
+const personSteps = (p, browserApproved) => [
+  step(p.nameKnown, 'About you', 'Your name and the others you go by, your time zone and addresses, so Delta knows who it’s talking to.', link('About you', '#settings/you')),
+  phoneStep(p),
+  step(browserApproved, 'This browser', 'Under Devices → Encryption, add this browser, then approve it on the phone.', link('Devices', '#settings/devices')),
+  ...(p.deltaKey ? [] : [step(false, 'Delta’s model key', 'Whoever runs this server adds it: Delta can’t think without one. Ask them.', null)]),
+];
+
+function installSteps(p, browserApproved) {
   const ws = p.personal, title = workspaceTitle(ws.name);
-  const steps = [
-    step(p.phone && p.phoneApproved, 'Your phone',
-      p.phone ? 'In the app: Settings → Devices and encryption → Set up. Write down the recovery key it shows; it’s the only way back if you lose every device.'
-        : 'Pair the Delta app: make a code under Devices, and type it in the app.',
-      link('Devices', '#settings/devices')),
+  return [
+    phoneStep(p),
     step(browserApproved, 'This browser',
       'Under Devices → Encryption, add this browser, then approve it on the phone. Then it can approve workspaces and ask Delta Host.',
       link('Devices', '#settings/devices')),
@@ -64,11 +83,6 @@ function draw(p, browserApproved) {
     step(p.workspaces > 1, 'More workspaces (optional)', 'Work, a club or board: each its own program with its own connectors and model account, Sealed until you open it up.',
       link('Workspaces', '#settings'), true),
   ];
-  const left = steps.filter(s => !s.done && !s.optional).length;
-  list.replaceChildren(h('div', { class: 'card' }, h('div', { class: 'rows' }, steps.map(s => s.node))),
-    h('div', { class: 'guide-end' },
-      h('p', { class: 'hint', text: left ? `${left} step${left === 1 ? '' : 's'} left. You can leave and come back: Settings → Set up guide.` : 'Done.' }),
-      h('a', { class: `btn ${left ? 'soft' : 'primary'}`, href: '#today', text: left ? 'Later: go to Today' : 'Go to Today' })));
 }
 
 function step(done, title, text, action, optional = false) {

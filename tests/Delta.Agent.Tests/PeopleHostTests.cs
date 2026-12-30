@@ -220,6 +220,12 @@ public sealed class PeopleHostTests : IDisposable
     [InlineData("""{"id":"abcdefgh","op":"add-person","name":"..\\x","title":"Robin","invitation":"HASH"}""", false)]
     [InlineData("""{"id":"abcdefgh","op":"remove-person","name":"_removed"}""", false)]
     [InlineData("""{"id":"abcdefgh","op":"remove-person","name":5}""", false)]
+    [InlineData("""{"id":"abcdefgh","op":"add-person","name":"robin","title":"Robin","invitation":"HASH","dailyTokens":500000}""", true)]
+    [InlineData("""{"id":"abcdefgh","op":"limit-person","name":"robin","dailyTokens":0}""", true)]
+    [InlineData("""{"id":"abcdefgh","op":"limit-person","name":"robin"}""", true)]
+    [InlineData("""{"id":"abcdefgh","op":"limit-person","name":"robin","dailyTokens":-1}""", false)]
+    [InlineData("""{"id":"abcdefgh","op":"limit-person","name":"robin","dailyTokens":"lots"}""", false)]
+    [InlineData("""{"id":"abcdefgh","op":"limit-person","name":"robin","dailyTokens":1.5}""", false)]
     public void OnlyRealRequestsParse(string json, bool ok)
     {
         var request = HostRequest.Parse(json.Replace("HASH", Invitation.Hash(Token)));
@@ -267,6 +273,38 @@ public sealed class PeopleHostTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/api/me", robin)).StatusCode);
         Assert.Contains("\"jordan\"", await Me(jordan));
         Assert.Equal(["Delta"], processes.Named(""));
+    }
+
+    [Fact]
+    public async Task ALimitIsSetWhenAddedAndChangedAfter()
+    {
+        await Host().AddAsync("robin", "Robin", Invitation.Hash(Token), CancellationToken.None, 500_000);
+        await Add("sam");
+        Assert.Equal(500_000, DoorPlan.Load(_dir)!.Find("robin")!.DailyTokens);
+        Assert.Null(DoorPlan.Load(_dir)!.Find("sam")!.DailyTokens);
+
+        _services.Did.Clear();
+        Host().Limit("robin", 0);
+        Assert.Equal(0, DoorPlan.Load(_dir)!.Find("robin")!.DailyTokens);
+        Host().Limit("robin", null);
+        Assert.Null(DoorPlan.Load(_dir)!.Find("robin")!.DailyTokens);
+        Assert.Empty(_services.Did);  // nobody's Delta restarts for it
+        Assert.Throws<InvalidOperationException>(() => Host().Limit("alex", 5));
+    }
+
+    [Fact]
+    public async Task APlanBeingReadCanStillBeReplaced()
+    {
+        await Add("robin");
+        using var stop = new CancellationTokenSource();
+        var reading = Enumerable.Range(0, 3).Select(_ => Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested) Assert.NotNull(DoorPlan.Load(_dir));
+        })).ToList();
+        for (var i = 1; i <= 50; i++) Host().Limit("robin", i);
+        await stop.CancelAsync();
+        await Task.WhenAll(reading);
+        Assert.Equal(50, DoorPlan.Load(_dir)!.Find("robin")!.DailyTokens);
     }
 
     private sealed class FakeServices : IServices

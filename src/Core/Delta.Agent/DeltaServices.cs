@@ -278,6 +278,9 @@ public static class DeltaServices
 
         services.AddSingleton<ModelSelection>();
 
+        // The other Deltas on this machine (Door/PeopleEndpoints.cs): one that doesn't answer shouldn't hold up the page.
+        services.AddHttpClient(Delta.Door.PeopleEndpoints.Client, c => c.Timeout = TimeSpan.FromSeconds(5))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false });
         services.AddHttpClient("ollama", c => { c.BaseAddress = new Uri(options.OllamaUrl.TrimEnd('/') + "/"); c.Timeout = TimeSpan.FromMinutes(3); });
 
         services.AddSingleton<Home>();

@@ -317,8 +317,13 @@ would be nearly empty.
     Delta, and put them all back together, with their databases, when one
     fails. Built (`Installing/EveryDelta.cs`) and tested with processes in
     place of services; Setup and the script not yet run.
-  - [ ] Settings → People, the daily limits, and a setup guide without the
-    steps that are for whoever runs the server.
+  - [x] Settings → People, the daily limits, and a setup guide without the
+    steps that are for whoever runs the server. A limit is in the door's plan,
+    which only Host changes; it covers everything a person's Delta asks of
+    Claude, and is checked where the client for the key is made
+    (`DailyLimit.cs`, `ModelSelection`), once a turn, so the turn that reaches
+    it finishes. People sharing a browser have separate keys in it. Tried in a
+    browser with processes in place of services.
 - [ ] **H2. Household has members.** One link, position and set of
   permissions per member; the two default workspaces. *Try: both Deltas show
   the same list, and turning off an area removes it from one.*

@@ -27,6 +27,8 @@ public static class SetupGuide
             var phones = devices.List().Where(d => d.Kind is not (Devices.SessionKind or Devices.WorkspaceKind)).ToList();
             return Results.Ok(new
             {
+                runsInstall = options.RunsInstall,
+                nameKnown = options.You.Name != You.Unnamed,
                 phone = phones.Count > 0,
                 encryption = owner is not null,
                 // A phone that's approved, so it can approve workspaces and open what they seal.

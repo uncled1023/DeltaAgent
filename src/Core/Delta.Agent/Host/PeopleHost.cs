@@ -57,7 +57,7 @@ public sealed class PeopleHost(string data, string publicUrls, string modelKey, 
     public IReadOnlyList<HostedPerson> List() =>
         [.. (Plan()?.People ?? []).Select(p => new HostedPerson(p.Id, p.Name, services.State(Prefix + p.Id) ?? "missing"))];
 
-    public async Task AddAsync(string id, string name, string invitationHash, CancellationToken ct)
+    public async Task AddAsync(string id, string name, string invitationHash, CancellationToken ct, long? dailyTokens = null)
     {
         var before = Plan();
         var folder = DoorPlan.PersonFolder(data, id);
@@ -72,7 +72,7 @@ public sealed class PeopleHost(string data, string publicUrls, string modelKey, 
         var ports = FreePorts(before);
         string Address() => $"http://127.0.0.1:{ports.Dequeue()}";
         var after = before ?? new DoorPlan(publicUrls, Address(), []);
-        var person = new DoorPerson(id, name, Address());
+        var person = new DoorPerson(id, name, Address(), dailyTokens);
         after = after with { People = [.. after.People, person] };
 
         // What undoes each step, the last one first.
@@ -168,6 +168,17 @@ public sealed class PeopleHost(string data, string publicUrls, string modelKey, 
         var folder = DoorPlan.PersonFolder(data, id);
         HostFolders.NotALink(folder);
         new Invitation(folder).Keep(invitationHash, DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>How many tokens a day they may use from now on (null: no limit). Their Delta reads it with each call.</summary>
+    public void Limit(string id, long? dailyTokens)
+    {
+        var plan = Plan();
+        if (plan?.Find(id) is null)
+        {
+            throw new InvalidOperationException($"{id} isn't on this server.");
+        }
+        Write(plan with { People = [.. plan.People.Select(p => p.Id == id ? p with { DailyTokens = dailyTokens } : p)] });
     }
 
     /// <summary>

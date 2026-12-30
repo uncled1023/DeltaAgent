@@ -154,7 +154,6 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
     {
         var watch = Stopwatch.StartNew();
         var model = models.Current;  // fixed for this request even if switched meanwhile
-        var client = models.Client;
         var now = tools.LocalNow();
         var day = DateOnly.FromDateTime(now);
 
@@ -184,11 +183,17 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
             return quick;
         }
 
+        if (model.Provider != "ollama" && DailyLimit.Reached(options))
+        {
+            log.LogWarning("The daily limit on this server is reached.");
+            return Finish("You've reached your limit for today on this server, so I'm pausing until tomorrow.", []);
+        }
         if (store.TokensUsed(day, UsageKind.Chat) >= options.DailyTokenBudget)
         {
             log.LogWarning("Daily token budget reached ({Budget}).", options.DailyTokenBudget);
             return Finish("I've hit today's usage limit, so I'm pausing until tomorrow.", []);
         }
+        var client = models.Client;  // after the limits: it refuses past the server's
 
         var messages = side is null ? ContextMessages(topicId) : ContextMessages(thread.SideMessages(side.Key, MaxTopicMessagesInContext));
         List<ContentBlockParam> content;

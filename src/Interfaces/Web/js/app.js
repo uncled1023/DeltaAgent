@@ -84,16 +84,19 @@ async function start() {
   }
 }
 
+let shown = false;  // this page has shown somebody's Delta
+
 async function showApp() {
+  shown = true;
   $('view-auth').hidden = true;
   authOrb?.stop();
   $('app').hidden = false;
   $('who').textContent = session.me?.username ?? (session.app ? session.me.device.name : '');
   $('sidebar-sign-out').hidden = session.app;
-  // Not set up yet (no model key, or no Personal): the guide, rather than an empty Today.
+  // Not set up yet (no model key, or no Personal, which only whoever runs the server needs): the guide, rather than an empty Today.
   if (!location.hash || location.hash === '#today') {
     const p = await api('GET', '/setup/progress').catch(() => null);
-    if (p && (!p.deltaKey || !p.personal.exists)) history.replaceState(null, '', '#settings/setup');
+    if (p && (!p.deltaKey || p.runsInstall && !p.personal.exists)) history.replaceState(null, '', '#settings/setup');
   }
   if (!document.querySelector('.sidebar-foot .presence-chip')) document.querySelector('.sidebar-foot').prepend(h('div', { class: 'presence-line' }, presenceChip('in-foot')));
   startPresence();
@@ -134,7 +137,8 @@ const PAGES = {
 const mounted = {};  // name → { module, section }
 let current = null;
 
-addEventListener('hashchange', route);
+// An invitation opened in a tab that has Delta open already: from the start, as in a new one.
+addEventListener('hashchange', () => { if (location.hash.startsWith('#join/')) location.reload(); else route(); });
 
 async function route() {
   if ($('app').hidden) return;
@@ -263,8 +267,12 @@ async function signIn(path, body, button, status) {
   status.textContent = path === '/setup' ? 'Creating the account…' : 'Signing in…';
   authOrb.setState('thinking');
   try {
+    const before = session.me?.username;
     session.me = await api('POST', path, { ...body, browser: browserName() }, path === '/setup' ? invitation : {});
     invitation = {};
+    // Someone else now, and what was loaded is who was here before's: start afresh. The same person keeps what they were doing.
+    if (shown && session.me.username !== before) { location.hash = ''; location.reload(); return; }
+    if (path === '/setup') history.replaceState(null, '', '#settings/setup');  // new here: the guide first
     authOrb.setState('happy');
     for (const input of document.querySelectorAll('#view-auth input')) input.value = '';
     status.textContent = '';
@@ -292,7 +300,9 @@ async function signOut() {
   if (session.app) return;  // the computer stays paired: unpairing is in its own settings
   try { await api('POST', '/logout'); } catch { /* signed out either way */ }
   session.me = null;
-  showAuth('login', 'Signed out.');
+  // Nothing of theirs stays on the page for whoever uses this browser next.
+  history.replaceState(null, '', location.pathname);
+  location.reload();
 }
 
 $('sidebar-sign-out').addEventListener('click', signOut);
