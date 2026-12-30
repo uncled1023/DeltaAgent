@@ -69,6 +69,50 @@ public sealed class DeltaSettingsTests : IDisposable
     }
 
     [Fact]
+    public void TheHouseIsWithTheUsersOwnThingsUntilItsGivenAWorkspace()
+    {
+        var options = new DeltaOptions { DataDirectory = _dir };
+        var settings = new DeltaSettings(options);
+        Assert.Equal(("personal", false), (options.House, options.HasHouse));
+        Assert.NotNull(settings.Change(new JsonObject { ["houseWorkspace"] = "../household" }));
+        Assert.Null(settings.Change(new JsonObject { ["houseWorkspace"] = "household" }));
+        Assert.Equal(("household", "personal"), (options.House, options.DefaultWorkspace));
+        Assert.Null(settings.Change(new JsonObject { ["quietStart"] = "22:00" }));  // another setting leaves it
+        var again = new DeltaOptions { DataDirectory = _dir };
+        DeltaSettings.Apply(again);
+        Assert.Equal("household", again.House);
+
+        // A page, a device's change and a list's name each go by it.
+        Assert.Equal("household", WhereThingsGo.ForPage(options, "/api/Shopping/4/status"));
+        Assert.Equal("personal", WhereThingsGo.ForPage(options, "/api/shoppinglists"));
+        Assert.Equal("personal", WhereThingsGo.ForPage(options, "/api/captures"));
+        Assert.Equal("household", WhereThingsGo.ForChange(options, "shopping.add", null));
+        Assert.Equal("household", WhereThingsGo.ForChange(options, "todo.add", "groceries"));
+        Assert.Equal("personal", WhereThingsGo.ForChange(options, "todo.add", "notes"));
+        Assert.Equal("personal", WhereThingsGo.ForChange(options, "reminder.add", null));
+        Assert.Equal("shopping (personal)", WhereThingsGo.ListName(options, "personal", "shopping", _ => false));
+        Assert.Equal("shopping", WhereThingsGo.ListName(options, "household", "shopping", _ => false));
+        Assert.Equal("notes (household)", WhereThingsGo.ListName(options, "household", "notes", l => l == "notes"));
+
+        // Back with the user's own things.
+        Assert.Null(settings.Change(new JsonObject { ["houseWorkspace"] = "personal" }));
+        Assert.False(options.HasHouse);
+        Assert.Equal("shopping", WhereThingsGo.ListName(options, "personal", "shopping", _ => false));
+    }
+
+    [Fact]
+    public void AHouseThatIsntThereIsSaid()
+    {
+        var act = new WorkspaceSettings { Out = "full", Actions = "act" };
+        Assert.Contains(SettingsCheck.Find(Facts(Workspace("personal", act)) with { House = "household" }), f => f is { Severity: "fix", Title: "There's no Household workspace" });
+        Assert.Contains(SettingsCheck.Find(Facts(Workspace("personal", act), Workspace("household", act with { Out = "cleaned" })) with { House = "household" }),
+            f => f.Title == "Household isn't Open");
+        Assert.Contains(SettingsCheck.Find(Facts(Workspace("personal", act), Workspace("household", act with { Actions = "read" })) with { House = "household" }),
+            f => f is { Workspace: "household", Severity: "suggest" });
+        Assert.Empty(SettingsCheck.Find(Facts(Workspace("personal", act), Workspace("household", act)) with { House = "household" }));
+    }
+
+    [Fact]
     public void EveryCheckAcrossWorkspacesHasANameOnThePage() =>
         Assert.All(Watchtower.JoiningKinds, k => Assert.NotEqual(k.Words(), Watchtower.JoiningTitle(k), StringComparer.OrdinalIgnoreCase));
 

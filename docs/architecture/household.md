@@ -342,7 +342,12 @@ would be nearly empty.
     device of theirs has set the workspace to Open there too. For now a member
     is connected with `workspace --name household pair --member <id> --hub
     <their Delta>`; `members` lists them and `remove-member <id>` ends one.
-  - [ ] The two default workspaces: your own things, and the house.
+  - [x] The two default workspaces: your own things (`DefaultWorkspace`),
+    and the house (`HouseWorkspace`, chosen in Settings → Delta → Where things
+    go; until it is, they're one). `WhereThingsGo` says which is whose:
+    shopping and home control are the house's, and everything else is the
+    person's own and never goes to the house unasked. Nothing moves when it's
+    chosen: that's H3.
   - [ ] The permissions in Settings → People, and Household connected by
     itself when someone is invited.
 - [ ] **H3. The home moves in.** Home Assistant, shopping, lists, shared

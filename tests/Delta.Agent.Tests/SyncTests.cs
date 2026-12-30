@@ -360,6 +360,28 @@ public sealed class SyncTests : IDisposable
         Assert.Equal((theirs.Id, "hgc:loop:3", "snooze", "2026-12-20"), (command.Id, command.Target, command.Verb, (string?)command.Args["until"]));
     }
 
+    [Fact]
+    public void ShoppingChangedOfflineGoesToTheHouseAndTheRestToTheUsersOwn()
+    {
+        var places = new ListPlaces(_options);
+        places.Remember(new Dictionary<string, (string?, string)> { ["shopping"] = ("personal", "shopping"), ["chores"] = ("household", "chores") });
+        var sync = new Sync(_options, _thread, new ThreadLock(), _topics, _loops, new Contacts(_options, NullLogger<Contacts>.Instance),
+            new HomeAssistant(new HttpClient(_haHandler), _options, new Secrets(_options)), new Store(_options), _corrections, _feedback, new Insights(_options, _feedback),
+            new Suggestions(_options, _thread, _feedback, new Tuning(_options), new Routines(_options)), _shopping, NullLogger<Sync>.Instance, places: places);
+        (_options.Engine, _options.HouseWorkspace) = (false, "household");
+        string? To(string kind, JsonObject data) => sync.Place(Op(kind, data), data)?.Workspace;
+
+        Assert.Equal("household", To("shopping.add", new() { ["name"] = "milk" }));
+        // As the snapshot named it before the house moved: the shopping list is still the house's.
+        Assert.Equal("household", To("todo.add", new() { ["list"] = "shopping", ["item"] = "milk" }));
+        Assert.Equal("household", To("todo.add", new() { ["list"] = "chores", ["item"] = "vacuum" }));
+        Assert.Equal("personal", To("todo.add", new() { ["list"] = "notes", ["item"] = "x" }));
+        Assert.Equal("personal", To("reminder.add", new() { ["task"] = "x" }));
+        Assert.Equal("personal", To("loop.add", new() { ["what"] = "x" }));
+        // Item 4 of the list the phone was showing, whichever is the house's by now.
+        Assert.Equal("personal", To("shopping.status", new() { ["id"] = 4, ["status"] = "bought", ["in"] = "personal" }));
+    }
+
     private sealed class SentCommands : Delta.Agent.Picture.IItemCommands
     {
         public List<Delta.Agent.Picture.ItemCommand> All { get; } = [];

@@ -18,7 +18,8 @@ namespace Delta.Agent;
 /// <item>A tool that only reads (<see cref="ToolAccess"/>) runs in every Open, connected workspace that has it, and their
 /// answers are joined, one heading per workspace, each carrying its own workspace's label.</item>
 /// <item>A tool that acts, or drafts, runs in one workspace: the one the model names in its <c>workspace</c> input (offered
-/// when more than one may do it), else the default (<see cref="DeltaOptions.DefaultWorkspace"/>).</item>
+/// when more than one may do it), else where such things go: the house's for its devices and the shopping list, the default
+/// for everything else (<see cref="WhereThingsGo"/>).</item>
 /// <item>What the turn carries goes with it: the user's words, the files attached to their message for a tool that keeps
 /// them, and the cards a tool makes there (a draft, packages) come back to show under the reply.</item>
 /// <item>A workspace that isn't connected isn't offered, and the model is told it isn't (<see cref="WorkspacesNow"/>).</item>
@@ -68,10 +69,10 @@ public sealed partial class DeltaTools
     /// <summary>Whether <paramref name="name"/> runs in the workspaces rather than here.</summary>
     private bool Forwarded(string name) => !_options.Engine && _hub is not null && !DeltaOwn.Contains(name);
 
-    /// <summary>The Open workspaces linked to Delta, with their settings: the default first, then by name.</summary>
+    /// <summary>The Open workspaces linked to Delta, with their settings: the default first, the house's, then by name.</summary>
     private List<(string Name, WorkspaceSettings Settings)> OpenWorkspaces() => _hub is null ? [] : [.. _hub.Links()
         .Select(l => (l.Name, Settings: _hub.SettingsOf(l.Name))).Where(w => w.Settings.Open)
-        .OrderBy(w => w.Name == _options.DefaultWorkspace ? 0 : 1).ThenBy(w => w.Name, StringComparer.Ordinal)];
+        .OrderBy(w => WhereThingsGo.Order(_options, w.Name)).ThenBy(w => w.Name, StringComparer.Ordinal)];
 
     /// <summary>What a workspace's list of tools depends on: whether it's Open and what it may do.</summary>
     private static string ListKey(WorkspaceSettings settings) => $"{settings.Open}:{settings.Actions}";
@@ -220,15 +221,17 @@ public sealed partial class DeltaTools
         {
             var (tool, workspaces, also) = offered[name];
             var described = also.Length > 0 ? tool with { Description = tool.Description + also } : tool;
-            if (!ToolAccess.OnlyReads(name) && (workspaces.Count > 1 || workspaces[0] != _options.DefaultWorkspace))
+            var usual = WhereThingsGo.ForTool(_options, name);
+            if (!ToolAccess.OnlyReads(name) && (workspaces.Count > 1 || workspaces[0] != usual))
             {
                 var properties = (described.InputSchema.Properties ?? new Dictionary<string, JsonElement>()).ToDictionary(p => p.Key, p => p.Value);
-                var fallback = workspaces.Contains(_options.DefaultWorkspace) ? _options.DefaultWorkspace : workspaces.Count == 1 ? workspaces[0] : null;
+                var fallback = workspaces.Contains(usual) ? usual : Instead(name, workspaces) is [var only] ? only : null;
                 properties[WorkspaceInput] = JsonSerializer.SerializeToElement(new
                 {
                     type = "string",
                     description = $"Which workspace to do it in: {string.Join(" or ", workspaces)}"
-                        + (fallback is null ? " (say which)" : $" (default {fallback})"),
+                        + (fallback is null ? " (say which)" : $" (default {fallback}"
+                            + (_options.HasHouse && name is "addTodo" or "completeTodo" ? $", or the one whose list it names" : "") + ")"),
                     @enum = workspaces,
                 });
                 described = described with { InputSchema = new InputSchema { Properties = properties, Required = described.InputSchema.Required } };
@@ -315,13 +318,37 @@ public sealed partial class DeltaTools
     }
 
     /// <summary>
-    /// A tool that acts (or drafts), in one workspace: the one named in its <see cref="WorkspaceInput"/>, else the default
-    /// (or, when the default can't, the only one that can). What it says carries that workspace's label.
+    /// The workspaces a tool may work in without being told, when the usual one can't. With a house of its own, the user's
+    /// own things never end up there for want of a better place (others see it), nor its shopping in a list only they see;
+    /// a device is wherever it can be reached.
+    /// </summary>
+    private List<string> Instead(string tool, IReadOnlyList<string> able) =>
+        !_options.HasHouse || WhereThingsGo.IsHomeTool(tool) ? [.. able]
+        : WhereThingsGo.ForTool(_options, tool) == _options.House ? []
+        : [.. able.Where(w => w != _options.House)];
+
+    /// <summary>
+    /// The workspace a tool works in when none is named (<see cref="WhereThingsGo"/>): for an item on a list only one other
+    /// workspace has ("chores" is Household's), that one. Reminders are always the user's own.
+    /// </summary>
+    private string Usual(string tool, IReadOnlyDictionary<string, JsonElement> input, IReadOnlyList<string> able)
+    {
+        var list = tool is "addTodo" or "completeTodo" ? Str(input, "list") : null;
+        return _options.HasHouse && list is { Length: > 0 } && !WhereThingsGo.IsShopping(list) && !list.Trim().Equals("reminders", StringComparison.OrdinalIgnoreCase)
+            && _listPlaces?.Of(list, w => able.Contains(w)) is { Workspace: { } its } && able.Contains(its)
+            ? its : WhereThingsGo.ForTool(_options, tool, list);
+    }
+
+    /// <summary>
+    /// A tool that acts (or drafts), in one workspace: the one named in its <see cref="WorkspaceInput"/>, else the usual one
+    /// for it (or, when that can't, the only other it may go to). What it says carries that workspace's label.
     /// </summary>
     private async Task<string> RunInWorkspaceAsync(string name, IReadOnlyDictionary<string, JsonElement> input, CancellationToken ct, bool record = true)
     {
         var open = OpenWorkspaces();
         var able = open.Where(w => ToolsOf(w.Name, w.Settings).Any(t => t.Name == name)).Select(w => w.Name).ToList();
+        var usual = Usual(name, input, able);
+        var instead = Instead(name, able);
         string workspace;
         if (Str(input, WorkspaceInput)?.Trim().ToLowerInvariant() is { Length: > 0 } named)
         {
@@ -339,13 +366,21 @@ public sealed partial class DeltaTools
             }
             workspace = named;
         }
-        else if (able.Contains(_options.DefaultWorkspace) || able.Count == 0)
+        else if (able.Contains(usual) || able.Count == 0)
         {
-            workspace = _options.DefaultWorkspace;
+            workspace = usual;
         }
-        else if (able.Count == 1)
+        else if (instead.Count == 1)
         {
-            workspace = able[0];
+            workspace = instead[0];
+        }
+        else if (instead.Count == 0)
+        {
+            return usual == _options.House
+                ? $"Failed: this goes in the {usual} workspace, where you may not do it. {Listing(able)} may, but the others at home wouldn't see it there: "
+                    + $"ask {_options.You.Name} before doing it there with the {WorkspaceInput} input."
+                : $"Failed: {_options.You.Name} has no workspace of their own that can do this, only {_options.House}, which others at home may see. "
+                    + $"Ask before putting it there with the {WorkspaceInput} input.";
         }
         else
         {
@@ -403,13 +438,22 @@ public sealed partial class DeltaTools
                     ToolAccess.Draft => "Open: you see its data in full, and may draft in it but not act",
                     _ => "Open: you see its data in full, and may only read it",
                 };
-            return $"{l.Name} ({what}{(l.Name == _options.DefaultWorkspace ? "; the default" : "")})";
+            return $"{l.Name} ({what}{(l.Name == _options.DefaultWorkspace ? "; the default" : l.Name == _options.House ? "; the house" : "")})";
         }))).Append(".\n");
         if (!_options.Engine)
         {
             sb.Append("Your tools on mail, texts, loops, notes, people, trips, packages, money and the house read every Open workspace at once, ")
               .Append("each workspace's part under its name. A tool that changes something (or drafts) works in the default workspace unless ")
               .Append($"you name another in its {WorkspaceInput} input: use the workspace the item came from.\n");
+        }
+        if (!_options.Engine && _options.HasHouse && links.Any(l => l.Name == _options.House))
+        {
+            var (house, own) = (_options.House, _options.DefaultWorkspace);
+            sb.Append($"{house} is the house's, and others at home may see what's in it. The shopping list and the home's devices work there without ")
+              .Append($"naming it. {user}'s own things stay out of it: ")
+              .Append(links.Any(l => l.Name == own) ? $"to-dos, notes, reminders and events go in {own}" : $"{user} has no {own} workspace yet, so ask before putting a to-do, note or event anywhere")
+              .Append($". Name {house} for one only when {user} says it's for everyone (\"our list\", \"remind both of us\") or it's about something already there. ")
+              .Append($"When you can't tell, keep it private and offer to put it in {house}. Say so whenever you put something in {house}.\n");
         }
         if (links.Any(l => !_hub.SettingsOf(l.Name).Open))
         {

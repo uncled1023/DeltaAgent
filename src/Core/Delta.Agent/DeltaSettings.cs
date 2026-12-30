@@ -46,6 +46,7 @@ public sealed class DeltaSettings
         [JsonPropertyName("guestsOver")] public bool? GuestsOver { get; init; }
         [JsonPropertyName("myBodies")] public Dictionary<string, string>? MyBodies { get; init; }
         [JsonPropertyName("attention")] public Dictionary<string, string>? Attention { get; init; }
+        [JsonPropertyName("houseWorkspace")] public string? HouseWorkspace { get; init; }
     }
 
     public static Saved Read(string dataDirectory)
@@ -72,6 +73,7 @@ public sealed class DeltaSettings
         {
             DailyTokenBudget = o.DailyTokenBudget, GuestDailyTokenBudget = o.GuestDailyTokenBudget, BackgroundDailyTokenBudget = o.BackgroundDailyTokenBudget,
             DailyNudgeBudget = o.DailyNudgeBudget, QuietStart = o.QuietStart, QuietEnd = o.QuietEnd, EmbeddingModel = o.EmbeddingModel, OnlyMeHome = o.OnlyMeHome,
+            HouseWorkspace = o.HouseWorkspace,
         });
         options.DailyTokenBudget = (s.DailyTokenBudget ?? unset.DailyTokenBudget)!.Value;
         options.GuestDailyTokenBudget = (s.GuestDailyTokenBudget ?? unset.GuestDailyTokenBudget)!.Value;
@@ -82,6 +84,7 @@ public sealed class DeltaSettings
         options.EmbeddingModel = (s.EmbeddingModel ?? unset.EmbeddingModel)!;
         options.OnlyMeHome = (s.OnlyMeHome ?? unset.OnlyMeHome)!.Value;
         options.GuestsOver = s.GuestsOver ?? false;
+        options.HouseWorkspace = s.HouseWorkspace ?? unset.HouseWorkspace;
         options.MyBodies = new Dictionary<string, string>(s.MyBodies ?? [], StringComparer.Ordinal);
         options.JoiningChecksOff = [.. (s.ChecksOff ?? []).Select(EnumText.Parse<InsightKind>).OfType<InsightKind>()];
         options.WorkspaceAttention = new Dictionary<string, string>(s.Attention ?? [], StringComparer.OrdinalIgnoreCase);
@@ -102,6 +105,8 @@ public sealed class DeltaSettings
         ["embeddingModel"] = _options.EmbeddingModel,
         ["onlyMeHome"] = _options.OnlyMeHome,
         ["guestsOver"] = _options.GuestsOver,
+        ["defaultWorkspace"] = _options.DefaultWorkspace,
+        ["houseWorkspace"] = _options.House,
         ["checks"] = new JsonArray([.. Watchtower.JoiningKinds.OrderBy(k => k.Name(), StringComparer.Ordinal).Select(k => (JsonNode)new JsonObject
         {
             ["kind"] = k.Name(), ["title"] = Watchtower.JoiningTitle(k), ["on"] = !_options.JoiningChecksOff.Contains(k),
@@ -142,6 +147,11 @@ public sealed class DeltaSettings
                         ? [.. off.Select(k => EnumText.Parse<InsightKind>((string?)k)).OfType<InsightKind>().Where(Watchtower.JoiningKinds.Contains)
                             .Distinct().Select(k => k.Name())]
                         : s.ChecksOff,
+                    // The default's name says so too: the house isn't apart from it (kept, so it overrides appsettings').
+                    HouseWorkspace = change.ContainsKey("houseWorkspace")
+                        ? (string?)change["houseWorkspace"] is not { Length: > 0 } house ? _options.DefaultWorkspace
+                            : Delta.Workspaces.WorkspaceHub.NamePattern().IsMatch(house) ? house : throw new ArgumentException("houseWorkspace must be a workspace's name")
+                        : s.HouseWorkspace,
                     Attention = change["attention"] is JsonObject levels ? Merge(s.Attention, levels) : s.Attention,
                 };
             }

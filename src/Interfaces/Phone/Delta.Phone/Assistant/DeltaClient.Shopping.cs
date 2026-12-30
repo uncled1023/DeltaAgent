@@ -12,8 +12,28 @@ public sealed partial class DeltaClient
     public const string ShoppingPath = "/api/shopping";
 
     /// <summary>The list in groups (by store, or the kind of store), buy-again ideas, bought lately, stores used before.</summary>
-    public async Task<JsonObject?> GetShoppingAsync(CancellationToken ct = default) =>
-        await SendAsync(HttpMethod.Get, ShoppingPath, null, ct) as JsonObject;
+    public async Task<JsonObject?> GetShoppingAsync(CancellationToken ct = default)
+    {
+        var list = await SendAsync(HttpMethod.Get, ShoppingPath, null, ct) as JsonObject;
+        _shoppingIn = (string?)list?["in"];
+        return list;
+    }
+
+    /// <summary>
+    /// Whose list is shown. An item's number is that workspace's, so a change to it says so: made offline, it still reaches the
+    /// right item when the house is in another workspace by the time it's sent. One added here has no number yet, and goes
+    /// where the shopping list is then.
+    /// </summary>
+    private string? _shoppingIn;
+
+    private JsonObject OnShown(long id, JsonObject change)
+    {
+        if (id > 0 && _shoppingIn is { Length: > 0 } workspace)
+        {
+            change["in"] = workspace;
+        }
+        return change;
+    }
 
     /// <summary>Puts something on the list ("2 lbs ground beef": Delta reads the amount unless quantity is given). Returns its id.</summary>
     public async Task<long> AddShoppingAsync(string name, string? quantity = null, string? note = null, string? store = null, CancellationToken ct = default)
@@ -28,14 +48,14 @@ public sealed partial class DeltaClient
 
     /// <summary>bought, removed (taken off without buying) or open (back on: undo).</summary>
     public Task SetShoppingStatusAsync(long id, string status, CancellationToken ct = default) =>
-        ChangeAsync("shopping.status", new JsonObject { ["id"] = Offline.IdForSync(id), ["status"] = status }, ct);
+        ChangeAsync("shopping.status", OnShown(id, new JsonObject { ["id"] = Offline.IdForSync(id), ["status"] = status }), ct);
 
     /// <summary>A new name, amount, note or store ("" clears the amount, note or store).</summary>
     public Task EditShoppingAsync(long id, string name, string quantity, string note, string store, CancellationToken ct = default) =>
-        ChangeAsync("shopping.edit", new JsonObject
+        ChangeAsync("shopping.edit", OnShown(id, new JsonObject
         {
             ["id"] = Offline.IdForSync(id), ["name"] = name.Trim(), ["quantity"] = quantity.Trim(), ["note"] = note.Trim(), ["store"] = store.Trim(),
-        }, ct);
+        }), ct);
 
     /// <summary>A buy-again idea: not now (it stays away for about another of its intervals).</summary>
     public Task DismissShoppingAsync(string key, int days, CancellationToken ct = default) =>

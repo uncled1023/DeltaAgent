@@ -145,6 +145,77 @@ public sealed class ChatAcrossWorkspacesTests : IDisposable
     }
 
     [Fact]
+    public async Task WhatsForTheHouseGoesThereAndTheUsersOwnThingsNeverDoUnasked()
+    {
+        await using var delta = await Orchestrator.StartAsync(_dir);
+        var act = new WorkspaceSettings { Out = "full", Actions = ToolAccess.Act };
+        string[] has = ["addTodo", "completeTodo", "addShopping", "saveNote", "homeControl", "createCalendarEvent"];
+        var personal = delta.Workspace("personal", act, has);
+        var household = delta.Workspace("household", act, has);
+        await delta.OnlineAsync("personal", "household");
+        var tools = delta.Get<DeltaTools>();
+        await tools.RefreshRemoteAsync();
+        async Task<string> Run(string tool, object input) => await tools.RunAsync(tool, Input(input), CancellationToken.None);
+
+        // Until a house is chosen, everything is the default's, as before.
+        Assert.StartsWith("personal ran addShopping", await Run("addShopping", new { items = "milk" }));
+        Assert.DoesNotContain("; the house)", tools.WorkspacesPrompt());
+
+        delta.Get<DeltaOptions>().HouseWorkspace = "household";
+        Assert.StartsWith("household ran addShopping", await Run("addShopping", new { items = "milk" }));
+        Assert.StartsWith("household ran homeControl", await Run("homeControl", new { command = "turn off the lamp" }));
+        Assert.StartsWith("household ran addTodo", await Run("addTodo", new { list = "Groceries", item = "eggs" }));
+        foreach (var (tool, input) in new (string, object)[] { ("saveNote", new { text = "a gift idea for Robin" }), ("addTodo", new { item = "call the dentist" }),
+            ("addTodo", new { list = "reminders", item = "renew the passport" }), ("createCalendarEvent", new { title = "Dentist" }) })
+        {
+            Assert.StartsWith($"personal ran {tool}", await Run(tool, input));
+        }
+        Assert.StartsWith("household ran addTodo", await Run("addTodo", new { item = "take the bins out", workspace = "household" }));
+
+        // A list only the house has is the house's; one both have, the user's own; "reminders" is always the user's.
+        delta.Get<ListPlaces>().Remember(new Dictionary<string, (string?, string)>
+        {
+            ["chores"] = ("household", "chores"), ["notes"] = ("personal", "notes"), ["notes (household)"] = ("household", "notes"), ["reminders"] = ("household", "reminders"),
+        });
+        Assert.StartsWith("household ran addTodo", await Run("addTodo", new { list = "chores", item = "vacuum" }));
+        Assert.StartsWith("personal ran addTodo", await Run("addTodo", new { list = "notes", item = "x" }));
+        Assert.StartsWith("personal ran addTodo", await Run("addTodo", new { list = "reminders", item = "x" }));
+
+        // The model is told where each goes, tool by tool and in words.
+        string Which(string tool) => tools.Definitions.Select(t => t.TryPickTool(out var one) ? one : null).Single(t => t?.Name == tool)!
+            .InputSchema.Properties![DeltaTools.WorkspaceInput].GetProperty("description").GetString()!;
+        Assert.Contains("default household", Which("addShopping"));
+        Assert.Contains("default personal", Which("saveNote"));
+        var prompt = tools.WorkspacesPrompt();
+        Assert.Contains("may act in it; the house)", prompt);
+        Assert.Contains("offer to put it in household", prompt);
+        Assert.Equal(0, household.Asked("tool", "saveNote"));
+        Assert.Equal(1, personal.Asked("tool", "addShopping"));
+    }
+
+    [Fact]
+    public async Task SomeoneWithOnlyTheHouseIsAskedBeforeAnythingOfTheirsIsPutThere()
+    {
+        await using var delta = await Orchestrator.StartAsync(_dir);
+        delta.Get<DeltaOptions>().HouseWorkspace = "household";
+        var act = new WorkspaceSettings { Out = "full", Actions = ToolAccess.Act };
+        var household = delta.Workspace("household", act, ["addTodo", "saveNote", "homeControl"]);
+        await delta.OnlineAsync("household");
+        var tools = delta.Get<DeltaTools>();
+        await tools.RefreshRemoteAsync();
+        Assert.Contains("others at home may see", await tools.RunAsync("saveNote", Input(new { text = "a gift idea" }), CancellationToken.None));
+        Assert.Equal(0, household.Asked("tool", "saveNote"));
+        Assert.StartsWith("household ran saveNote", await tools.RunAsync("saveNote", Input(new { text = "the wifi name", workspace = "household" }), CancellationToken.None));
+        Assert.Contains("no personal workspace yet", tools.WorkspacesPrompt());
+
+        // Shopping they may see and not change doesn't land in a list only they see.
+        delta.Workspace("personal", act, ["addShopping", "homeControl"]);
+        await delta.OnlineAsync("personal");
+        await tools.RefreshRemoteAsync();
+        Assert.StartsWith("Failed: this goes in the household workspace", await tools.RunAsync("addShopping", Input(new { items = "milk" }), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task AWorkspaceThatIsSlowNeverHoldsUpATurn()
     {
         await using var delta = await Orchestrator.StartAsync(_dir);

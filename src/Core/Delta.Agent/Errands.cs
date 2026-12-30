@@ -138,8 +138,8 @@ public sealed class Errands(DeltaOptions options, HomeAssistant ha, Home house, 
     };
 
     /// <summary>
-    /// Every Open workspace's household errands (its shopping, lists and gifts), not only the default's: the default's as they
-    /// are, another's saying whose ("Errands list (HGC)"), the same thing in two of them once. None from one that can't be asked.
+    /// Every Open workspace's household errands (its shopping, lists and gifts), not only the default's: the default's and the
+    /// house's as they are, another's saying whose ("Errands list (HGC)"), the same thing in two of them once. None from one that can't be asked.
     /// </summary>
     private async Task<List<Errand>> FromWorkspaceAsync(DateTime today, CancellationToken ct)
     {
@@ -147,7 +147,7 @@ public sealed class Errands(DeltaOptions options, HomeAssistant ha, Home house, 
         var list = new List<Errand>();
         foreach (var (workspace, answer) in answers)
         {
-            var whose = workspace == options.DefaultWorkspace ? "" : $" ({SettingsCheck.Title(workspace)})";
+            var whose = workspace == options.DefaultWorkspace || workspace == options.House ? "" : $" ({SettingsCheck.Title(workspace)})";
             list.AddRange((answer["errands"] as JsonArray ?? []).OfType<JsonObject>().Select(e => new Errand((string?)e["text"] ?? "",
                 ((string?)e["why"] ?? "") + whose, [.. (e["kinds"] as JsonArray ?? []).Select(k => EnumText.Parse<PlaceKind>((string?)k)).OfType<PlaceKind>()], (string?)e["store"] ?? ""))
                 .Where(e => e.Text.Length > 0 && !list.Any(x => x.Text.Equals(e.Text, StringComparison.OrdinalIgnoreCase) && x.Store == e.Store)));

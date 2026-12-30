@@ -299,8 +299,20 @@ public sealed class DeltaOptions
     /// </summary>
     public string[]? Desks { get; set; }
 
-    /// <summary>The workspace a page or tool is for when nothing says which: Personal, the first one.</summary>
+    /// <summary>The workspace a page or tool is for when nothing says which: Personal, the first one. The user's own things.</summary>
     public string DefaultWorkspace { get; set; } = "personal";
+
+    /// <summary>
+    /// The workspace the house is in (Home Assistant, the shopping list), when that isn't <see cref="DefaultWorkspace"/>: the
+    /// shared Household one (docs/architecture/household.md; Settings → Delta). What's whose: <see cref="WhereThingsGo"/>.
+    /// </summary>
+    public string? HouseWorkspace { get; set; }
+
+    /// <summary>Whether the house has a workspace of its own, apart from the user's own things.</summary>
+    public bool HasHouse => HouseWorkspace is { Length: > 0 } house && house != DefaultWorkspace;
+
+    /// <summary>The workspace the house is in: its own, else the default.</summary>
+    public string House => HasHouse ? HouseWorkspace! : DefaultWorkspace;
 
     /// <summary>The checks across workspaces the user turned off (<see cref="Watchtower.JoiningKinds"/>; Settings → Delta).</summary>
     public InsightKind[] JoiningChecksOff { get; set; } = [];

@@ -18,6 +18,9 @@ public sealed class AnswerStreamTests
     [Fact]
     public Task TheUsagePageAddsUpAndMovesThroughTime() => RunAsync("usage-numbers");
 
+    [Fact]
+    public Task ShoppingOpensTheHousesListAndOtherPagesTheUsersOwn() => RunAsync("ui");
+
     private static async Task RunAsync(string script)
     {
         var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };

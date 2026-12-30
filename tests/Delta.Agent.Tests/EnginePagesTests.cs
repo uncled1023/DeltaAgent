@@ -163,7 +163,7 @@ public sealed class EnginePagesTests : IDisposable
         // Where the phone's pages can be read (GET /api/pages/workspaces): the board (Open, in touch), the default. Delta's own
         // habits and routines are apart (/api/delta).
         var forward = server.Get<EngineForward>();
-        Assert.Equal(new PagePlaces("board", [new PagePlace("board", Online: true)]), forward.Places() with { List = [.. forward.Places().List] },
+        Assert.Equal(new PagePlaces("board", [new PagePlace("board", Online: true)], "board"), forward.Places() with { List = [.. forward.Places().List] },
             new PlacesComparer());
         // A person, as the board knows them.
         board.Services.GetRequiredService<People>().AddFact("Jordan", "Chairs the garden committee");

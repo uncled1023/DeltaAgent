@@ -34,21 +34,26 @@ export async function api(method, path, body, extra = {}) {
 
 /**
  * The engine's pages (notes, shopping, money, habits, routines, connectors) are a workspace's: Delta passes them to the one
- * named by ?in= (EngineForward), else its default. The choice is this browser's, the same on every such page.
+ * named by ?in= (EngineForward), else its default. The choice is this browser's, the same on every such page. Shopping is the
+ * house's: with a workspace of its own for the house, that's its default, and it has a choice of its own.
  */
 const CHOSEN = 'delta-workspace';
+const isHouse = path => /^\/shopping(\/|\?|$)/.test(path);
+const choiceFor = house => house && places?.house && places.house !== places.default
+  ? { key: 'delta-workspace-house', usual: places.house } : { key: CHOSEN, usual: places?.default ?? null };
 let places = null;
 
-/** Where pages can be read: { default, list: [{ name, online }] }. Asked once a load. */
+/** Where pages can be read: { default, house, list: [{ name, online }] }. Asked once a load. */
 export async function pageWorkspaces(fresh = false) {
   if (!places || fresh) places = await api('GET', '/pages/workspaces');
   return places;
 }
 
-/** The workspace this browser's pages are for (its choice, if it's still there; else Delta's default). */
-export function chosenWorkspace() {
-  const chosen = localStorage.getItem(CHOSEN);
-  return places && chosen && places.list.some(p => p.name === chosen) ? chosen : places?.default ?? null;
+/** The workspace this browser's pages are for (its choice, if it's still there; else Delta's default). house: for shopping. */
+export function chosenWorkspace(house = false) {
+  const { key, usual } = choiceFor(house);
+  const chosen = localStorage.getItem(key);
+  return places && chosen && places.list.some(p => p.name === chosen) ? chosen : usual;
 }
 
 /** A path with the workspace it's for (?in=); none leaves it to Delta's default. */
@@ -69,19 +74,19 @@ export const noteHref = link => `#notes/${link.slice('delta://notes/'.length)}`;
 /** The engine's pages: for the chosen workspace, or the one given (an item's owner). */
 export async function engineApi(method, path, body, workspace) {
   if (!workspace) await pageWorkspaces().catch(e => { if (e instanceof SignedOut) throw e; });  // the choice, once Delta says where
-  return api(method, withIn(path, workspace ?? chosenWorkspace()), body);
+  return api(method, withIn(path, workspace ?? chosenWorkspace(isHouse(path))), body);
 }
 
 export const workspaceTitle = w => !w ? '' : w.length <= 4 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1);
 
 /**
  * Says which workspace the page is for, and with more than one, lets it change (for every such page). onchange reloads the
- * page. The element fills in once Delta says where pages can be read.
+ * page. The element fills in once Delta says where pages can be read. house: the page is shopping's.
  */
-export function workspacePicker(onchange) {
+export function workspacePicker(onchange, house = false) {
   const box = h('div', { class: 'workspace-picker', attrs: { 'aria-live': 'polite' } });
   const render = () => {
-    const current = chosenWorkspace();
+    const current = chosenWorkspace(house);
     if (!places || places.list.length <= 1) {
       box.replaceChildren(current ? h('span', { class: 'hint', text: `In ${workspaceTitle(current)}` }) : '');
       return;
@@ -90,7 +95,7 @@ export function workspacePicker(onchange) {
       ...places.list.map(p => h('option', { value: p.name, text: `${workspaceTitle(p.name)}${p.online ? '' : ' (out of touch)'}` })));
     select.value = current;
     select.addEventListener('change', () => {
-      localStorage.setItem(CHOSEN, select.value);
+      localStorage.setItem(choiceFor(house).key, select.value);
       document.dispatchEvent(new CustomEvent('delta-workspace', { detail: select.value }));
     });
     box.replaceChildren(h('label', { class: 'hint', text: 'In ' }), select);

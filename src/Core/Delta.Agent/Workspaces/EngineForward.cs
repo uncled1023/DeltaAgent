@@ -13,7 +13,7 @@ public sealed class EngineRoute
 
 /// <summary>
 /// The engine's pages, from Delta (docs/orchestrator.md, "Every workspace is the same program"): a device asks Delta, and
-/// Delta asks the workspace they're for (<c>?in=hgc</c>, else <see cref="DeltaOptions.DefaultWorkspace"/>), which serves them
+/// Delta asks the workspace they're for (<c>?in=hgc</c>, else where such things go: <see cref="WhereThingsGo.ForPage"/>), which serves them
 /// for its own data (<c>page</c>; <see cref="Spoke.EnginePages"/>). Only an Open workspace serves them: a Sealed one's stay on
 /// its machine.
 /// </summary>
@@ -29,17 +29,17 @@ public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, Device
 
     /// <summary>
     /// Where the engine's pages can be read (a device's choice, <c>?in=</c>): each Open workspace (a Sealed one's stay on its
-    /// machine); and the one a page without a choice is for.
+    /// machine); and the one a page without a choice is for, and shopping without one.
     /// </summary>
     public PagePlaces Places() => new(options.DefaultWorkspace,
-        [.. hub.Linked().Where(w => w.Open).OrderBy(w => w.Name, StringComparer.Ordinal).Select(w => new PagePlace(w.Name, hub.Online(w.Name)))]);
+        [.. hub.Linked().Where(w => w.Open).OrderBy(w => w.Name, StringComparer.Ordinal).Select(w => new PagePlace(w.Name, hub.Online(w.Name)))], options.House);
 
     /// <summary>Whether <paramref name="workspace"/> is one paired with Delta.</summary>
     public bool Has(string workspace) => hub.Link(workspace) is not null;
 
-    /// <summary>The workspace a page goes to: the one it names, else the default.</summary>
+    /// <summary>The workspace a page goes to: the one it names, else the house's for shopping and the default for the rest.</summary>
     public string Target(HttpContext http) =>
-        http.Request.Query[InParameter].ToString().Trim().ToLowerInvariant() is { Length: > 0 } named ? named : options.DefaultWorkspace;
+        http.Request.Query[InParameter].ToString().Trim().ToLowerInvariant() is { Length: > 0 } named ? named : WhereThingsGo.ForPage(options, http.Request.Path.Value);
 
     /// <summary>Forwards the engine's pages to their workspace (after routing: the matched page says it's one).</summary>
     public static Task Middleware(HttpContext http, Func<Task> next)
@@ -360,7 +360,8 @@ public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, Device
 
 /// <summary>Where the engine's pages can be read (<see cref="EngineForward.Places"/>).</summary>
 /// <param name="Default">The workspace a page without a choice is for.</param>
-public sealed record PagePlaces(string Default, IReadOnlyList<PagePlace> List);
+/// <param name="House">The one shopping without a choice is for.</param>
+public sealed record PagePlaces(string Default, IReadOnlyList<PagePlace> List, string House);
 
 /// <param name="Online">Whether it's in touch now (its pages answer).</param>
 public sealed record PagePlace(string Name, bool Online);

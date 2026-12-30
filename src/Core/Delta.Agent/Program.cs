@@ -1322,8 +1322,12 @@ api.MapGet("/usage/report", (string? from, string? to, string? by, Store store, 
 // ---- Settings → Delta: budgets, the caps and quiet hours, the embedding model, checks across workspaces, attention ----
 
 api.MapGet("/delta/settings", (DeltaSettings settings) => Results.Ok(settings.Current()));
-api.MapPut("/delta/settings", (System.Text.Json.Nodes.JsonObject change, DeltaSettings settings) =>
-    settings.Change(change) is { } problem ? Results.BadRequest(new { error = problem }) : Results.Ok(settings.Current()));
+api.MapPut("/delta/settings", (System.Text.Json.Nodes.JsonObject change, DeltaSettings settings, WorkspaceHub hub, DeltaOptions options) =>
+    // The house has to be somewhere Delta can read: shopping and the lights would have nowhere to go.
+    change["houseWorkspace"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var house) && house.Length > 0
+        && house != options.DefaultWorkspace && !hub.Linked().Any(l => l.Name == house && l.Open)
+        ? Results.BadRequest(new { error = $"{SettingsCheck.Title(house)} isn't an Open workspace of yours." })
+    : settings.Change(change) is { } problem ? Results.BadRequest(new { error = problem }) : Results.Ok(settings.Current()));
 
 // ---- Notebook: what Delta knows ("About you" facts) and remembers (topics) ----
 

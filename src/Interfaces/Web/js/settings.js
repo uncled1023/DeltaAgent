@@ -1,7 +1,7 @@
 // Settings, as pages (docs/orchestrator.md, "Settings, as pages"): Devices (the account, paired devices and browsers,
 // encryption, what crossed), Workspaces (each one's state, connectors, model, what flows, attention, desks), and Delta (its
 // model, embeddings and budgets, briefs, attention and the caps, the checks across workspaces, usage across every workspace).
-import { api, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, when, words, day, placeholder, breadcrumb, SignedOut } from './ui.js';
+import { api, pageWorkspaces, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, when, words, day, placeholder, breadcrumb, SignedOut } from './ui.js';
 import * as seal from './seal.js';
 import * as passkeys from './passkeys.js';
 import { cardsNode } from './chat.js';
@@ -75,6 +75,7 @@ export function mount(section, ctx) {
     budgets: h('div', { class: 'stack' }),
     caps: h('div', { class: 'stack' }),
     checks: h('div', { class: 'stack' }),
+    house: h('div', { class: 'stack' }),
     morning: h('input', { type: 'time' }),
     evening: h('input', { type: 'time' }),
     briefStatus: h('p', { class: 'secondary' }),
@@ -157,6 +158,7 @@ export function mount(section, ctx) {
         h('div', { class: 'field-row' }, h('label', { text: 'Evening wrap-up' }), els.evening), els.briefStatus,
         h('h3', { class: 'label', text: 'What may buzz you' }),
         h('p', { class: 'hint', text: 'From every workspace together. How much each one may interrupt is on its own page.' }), els.caps),
+      els.houseCard = card('Where things go', els.house),
       card('Checks across workspaces', h('p', { class: 'hint', text: 'What Delta checks where your workspaces meet: one schedule, trips, the people in more than one.' }), els.checks),
       h('details', { class: 'card' }, h('summary', { text: 'Advanced' }), els.embedding)]),
   };
@@ -1796,6 +1798,22 @@ async function loadDeltaSettings() {
     field('Nudges a day', input('number', 'dailyNudgeBudget', { min: 0, max: 20 }), { hint: 'What buzzes for something that can wait. What can’t wait (a flight leaving within hours changed) interrupts apart from these.' }),
     h('div', { class: 'field-row' }, h('label', { text: 'Quiet from' }), input('time', 'quietStart')),
     h('div', { class: 'field-row' }, h('label', { text: 'Until' }), input('time', 'quietEnd')));
+  // Which workspace the house is in: a question only once there's more than one it could be.
+  const open = (await pageWorkspaces(true)).list.map(p => p.name);
+  const apart = s.houseWorkspace !== s.defaultWorkspace;
+  els.houseCard.hidden = open.length < 2 && !apart;
+  const own = workspaceTitle(s.defaultWorkspace);
+  const house = h('select', {}, h('option', { value: s.defaultWorkspace, text: `${own}, with my own things` }),
+    ...[...new Set([...open, s.houseWorkspace])].filter(n => n !== s.defaultWorkspace).map(n => h('option', { value: n, text: workspaceTitle(n) })));
+  house.value = s.houseWorkspace;
+  house.addEventListener('change', async () => {
+    if (!await attempt("Couldn't save it", () => api('PUT', '/delta/settings', { houseWorkspace: house.value }))) { house.value = s.houseWorkspace; return; }
+    s.houseWorkspace = house.value;
+    toast('Saved.');
+    pageWorkspaces(true).catch(() => {});  // Shopping opens there from now on
+  });
+  els.house.replaceChildren(field('The house is in', house,
+    { hint: `Shopping and home control go there. Your own to-dos, notes and reminders stay in ${own} unless you say otherwise. What’s already in a workspace doesn’t move.` }));
   const checks = s.checks.map(c => ({ c, on: h('input', { type: 'checkbox', checked: c.on }) }));
   for (const x of checks) x.on.addEventListener('change', () => save({ checksOff: checks.filter(y => !y.on.checked).map(y => y.c.kind) }));
   els.checks.replaceChildren(...checks.map(x => h('label', { class: 'written-down' }, x.on, ` ${x.c.title}`)));

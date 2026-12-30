@@ -274,8 +274,9 @@ Everything you see is assembled from parts, each with its own label:
   Chat's tools on your data reach every Open workspace. A tool that only
   reads ("any mail from the dentist?") runs in each one that's connected,
   and the answers come back under each workspace's name, each carrying its
-  own label. A tool that acts or drafts runs in the default workspace, or in
-  the one the model names (the one the item came from). The model is told
+  own label. A tool that acts or drafts runs in the default workspace (the
+  house's, for shopping and home control, once one is chosen), or in the one
+  the model names (the one the item came from). The model is told
   which workspaces there are, Open or Sealed, and which isn't connected
   right now, so it says so rather than answering without it.
 - **Notifications.**
@@ -510,7 +511,7 @@ the laptop needs no open port.
 | **tool** | Delta → workspace | Chat calls a tool, with the user's words (and the attached files, for a tool that keeps them); the answer carries the cards the tool made. Open: the tools its actions allow (read: every tool that only reads; draft: and drafting; act: all). Sealed: `ask`, `gather`, `person`. |
 | **gather** | Delta → every workspace | Search its own text; returns scores, plus passages (plain from Open, sealed from Sealed). |
 | **fetch** | Delta → workspace | Raw content for one item (Open). |
-| **home** | Delta → default workspace | Delta has no Home Assistant of its own. Where home is (`zone`, for home reminders, leave times, Today's weather), and a watch home command (`converse`, only when it may act). Open. |
+| **home** | Delta → the house's workspace (the default, until one is chosen: [household.md](household.md)) | Delta has no Home Assistant of its own. Where home is (`zone`, for home reminders, leave times, Today's weather), and a watch home command (`converse`, only when it may act). Open. |
 | **errands** | Delta → every Open workspace | What could be done at a store: its shopping list, other lists and gifts (Delta adds every workspace's loops). Another workspace's are marked with its name. |
 | **route** | Delta → an Open workspace | Delta has no Maps key. A drive (`minutes`, `km`) or transit trip with traffic, from the workspace's own Google Maps key. One that has none says so and isn't asked again for 30 minutes; without any, Delta uses the free routers (no traffic). |
 | **directions** | Delta → an Open workspace | The same key, for chat's travel times: a place by name (`place`), every way to drive with live traffic (`drives`), transit leaving at a time (`trip`), or a picture of the way (`map`, not written in the log). `failed` when Google can't be asked just now. |

@@ -161,8 +161,8 @@ public sealed class Sync
     /// <summary>
     /// The workspace an op on the engine's items goes to, and its data as that workspace names things; null: this engine's
     /// own. The one the phone names (<c>in</c>, a newer phone), else for a list the one whose it is in the phone's snapshot
-    /// (<see cref="ListPlaces"/>: "errands" is HGC's, "notes (hgc)" HGC's notes), else the default workspace (Personal), whose
-    /// shopping list and lists the phone's pages and older phones' changes are about.
+    /// (<see cref="ListPlaces"/>: "errands" is HGC's, "notes (hgc)" HGC's notes), else where such things go
+    /// (<see cref="WhereThingsGo"/>): the shopping list is the house's, everything else the default workspace's (Personal).
     /// </summary>
     public (string Workspace, JsonObject Data)? Place(SyncOp op, JsonObject d)
     {
@@ -174,7 +174,7 @@ public sealed class Sync
             d.Remove("in");
             workspace = named;
         }
-        else if (op.Kind == "todo.add" && Str(d, "list") is { Length: > 0 } list && _places?.Of(list, w => _forward?.Has(w) == true) is { } place)
+        else if (op.Kind == "todo.add" && Str(d, "list") is { Length: > 0 } list && !(_options.HasHouse && WhereThingsGo.IsShopping(list)) && _places?.Of(list, w => _forward?.Has(w) == true) is { } place)
         {
             if (place.Workspace is null)
             {
@@ -184,7 +184,7 @@ public sealed class Sync
             d["list"] = place.List;
             workspace = place.Workspace;
         }
-        workspace ??= _options.Engine ? self : _options.DefaultWorkspace;
+        workspace ??= _options.Engine ? self : WhereThingsGo.ForChange(_options, op.Kind, Str(d, "list"));
         return _options.Engine && workspace == self ? null : (workspace, d);
     }
 
@@ -277,7 +277,7 @@ public sealed class Sync
             (id, v) => _loops.SetDeadline(id, Loops.Day(v))),
         "loop.snooze" => LoopField(op, at, d, "until", nameof(StoredLoop.SnoozedUntil), v => WallTime.Parse(v)?.ToString(), l => l.SnoozedUntil?.ToString(),
             (id, v) => _loops.Snooze(id, WallTime.Parse(v))),
-        "todo.add" when Str(d, "list")?.Trim().ToLowerInvariant() is "shopping" or "grocery" or "groceries" =>
+        "todo.add" when WhereThingsGo.IsShopping(Str(d, "list")) =>
             ShoppingAdd(op, at, new JsonObject { ["name"] = Str(d, "item"), ["note"] = Str(d, "description"), ["ref"] = Str(d, "ref") }),
         "todo.add" => await TodoAddAsync(op, d, ct),
         "shopping.add" => ShoppingAdd(op, at, d),

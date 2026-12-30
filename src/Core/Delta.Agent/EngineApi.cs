@@ -555,7 +555,7 @@ public static class EngineApi
 
         // For the app's and the website's Shopping screen: the list in groups (a store it's pinned to, else the kind of store that
         // sells it), what's usually bought by now, what was bought lately (one tap puts it back), and stores used before.
-        api.MapGet("/shopping", async (Shopping shopping, Errands errands, HomeAssistant ha, ILogger<Shopping> log, CancellationToken ct) =>
+        api.MapGet("/shopping", async (Shopping shopping, Errands errands, HomeAssistant ha, DeltaOptions own, ILogger<Shopping> log, CancellationToken ct) =>
         {
             try
             {
@@ -568,7 +568,7 @@ public static class EngineApi
             var now = DateTimeOffset.Now;
             var open = shopping.OpenItems();
             var kinds = await errands.ShoppingKindsAsync(open.Select(i => i.Name), ct);
-            return Results.Ok(ShoppingJson(ShoppingView.Group(open, kinds), shopping.BuyAgain(now), shopping.RecentlyBought(30, now), shopping.Stores()));
+            return Results.Ok(ShoppingJson(ShoppingView.Group(open, kinds), shopping.BuyAgain(now), shopping.RecentlyBought(30, now), shopping.Stores(), own.Compartment));
         });
 
         // Put something on the list ("2 lbs ground beef": the amount is read from the text unless quantity is given).
@@ -733,8 +733,10 @@ public static class EngineApi
         return null;
     }
 
-    internal static object ShoppingJson(List<ShoppingGroup> groups, List<BuyAgainIdea> again, List<ShoppingItem> recent, List<string> stores) => new
+    /// <param name="workspace">Whose list it is: the phone's changes name it, so one made offline reaches this list whichever is the house's by then.</param>
+    internal static object ShoppingJson(List<ShoppingGroup> groups, List<BuyAgainIdea> again, List<ShoppingItem> recent, List<string> stores, string workspace) => new
     {
+        @in = workspace,
         count = groups.Sum(g => g.Items.Count),
         groups = groups.Select(g => new { g.Key, g.Title, g.Kind, items = g.Items.Select(ShoppingItemJson) }),
         buyAgain = again.Select(a => new { a.Key, a.Name, a.Quantity, a.Store, a.EveryDays, a.DaysSince, a.Times }),

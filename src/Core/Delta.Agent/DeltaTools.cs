@@ -436,8 +436,9 @@ public sealed partial class DeltaTools
         Func<Delta.Agent.Picture.InsightsView?>? insightsView = null, Func<Delta.Agent.Picture.IItemCommands?>? commands = null,
         Func<Delta.Workspaces.WorkspaceIngress?>? ingress = null, DeltaSettings? settings = null, YouStore? you = null,
         GoogleCalendar? googleCalendar = null, MailOutbox? mailOutbox = null, Playbooks? playbooks = null,
-        Goals? goals = null, HealthStore? health = null, Directions? directions = null)
+        Goals? goals = null, HealthStore? health = null, Directions? directions = null, ListPlaces? listPlaces = null)
     {
+        _listPlaces = listPlaces;
         _goals = goals;
         _health = health;
         _googleCalendar = googleCalendar;
@@ -1587,6 +1588,9 @@ public sealed partial class DeltaTools
     private readonly List<ToolUnion> _own = [];
 
     private readonly Delta.Workspaces.WorkspaceHub? _hub;
+
+    /// <summary>Whose each list is, as Delta last read them all (Delta's process).</summary>
+    private readonly ListPlaces? _listPlaces;
 
     /// <summary>The other workspaces' items, from Delta's picture (null in a workspace).</summary>
     private readonly Delta.Agent.Picture.Others? _others;

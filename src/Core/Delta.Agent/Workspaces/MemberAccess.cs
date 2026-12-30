@@ -131,8 +131,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
     private static Dictionary<string, string> Table(params (string Area, string[] Names)[] rows) =>
         rows.SelectMany(r => r.Names.Select(n => (n, r.Area))).ToDictionary(p => p.n, p => p.Area, StringComparer.Ordinal);
 
-    /// <summary>The names Home Assistant's to-do lists give the shopping list.</summary>
-    private static bool IsShopping(string? list) => list?.Trim().ToLowerInvariant() is "shopping" or "grocery" or "groceries";
+    private static bool IsShopping(string? list) => WhereThingsGo.IsShopping(list);
 
     /// <summary>Whether they may use a tool at all (what it's asked is checked when it's used, <see cref="Tool"/>).</summary>
     public bool MayUse(string tool)

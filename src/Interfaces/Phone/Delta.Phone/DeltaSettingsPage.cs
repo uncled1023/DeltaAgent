@@ -33,9 +33,10 @@ public sealed class DeltaSettingsPage : ContentPage
         _layout.Children.Clear();
         _layout.Children.Add(new LoadingView());
         JsonObject s, usage;
+        PagePlaces? places;
         try
         {
-            (s, usage) = (await _delta.GetDeltaSettingsAsync(), await _delta.GetUsageAsync());
+            (s, usage, places) = (await _delta.GetDeltaSettingsAsync(), await _delta.GetUsageAsync(), await _delta.GetPagePlacesAsync(fresh: true));
         }
         catch (Exception ex)
         {
@@ -59,6 +60,8 @@ public sealed class DeltaSettingsPage : ContentPage
             Hint("Quiet from, and until (like 21:30 and 07:00)"),
             Text("quietStart", (string?)s["quietStart"], Keyboard.Text),
             Text("quietEnd", (string?)s["quietEnd"], Keyboard.Text));
+
+        AddHouse((string?)s["defaultWorkspace"] ?? "personal", (string?)s["houseWorkspace"], places);
 
         var checks = (s["checks"] as JsonArray ?? []).OfType<JsonObject>()
             .Select(c => ((string?)c["kind"] ?? "", (string?)c["title"] ?? "", new Switch { IsToggled = c["on"]?.GetValue<bool>() == true })).ToList();
@@ -95,6 +98,28 @@ public sealed class DeltaSettingsPage : ContentPage
             }
         }
         Add("Usage today", [.. rows]);
+    }
+
+    /// <summary>Which workspace the house is in: a question only once there's more than one it could be.</summary>
+    private void AddHouse(string own, string? house, PagePlaces? places)
+    {
+        List<string> names = [own, .. (places?.List.Select(p => p.Name) ?? []).Append(house).OfType<string>().Distinct().Where(n => n != own)];
+        if (names.Count < 2)
+        {
+            return;
+        }
+        var picker = new Picker { Title = "The house is in", ItemsSource = names.ConvertAll(n => n == own ? $"{Workspaces.Name(n)}, with my own things" : Workspaces.Name(n)) };
+        picker.SelectedIndex = Math.Max(0, names.IndexOf(house ?? own));
+        picker.SelectedIndexChanged += async (_, _) =>
+        {
+            if (picker.SelectedIndex >= 0)
+            {
+                await SaveAsync(new JsonObject { ["houseWorkspace"] = names[picker.SelectedIndex] });
+            }
+        };
+        Add("Where the house is",
+            Hint($"Shopping and home control go there. Your own to-dos, notes and reminders stay in {Workspaces.Name(own)} unless you say otherwise. What's already in a workspace doesn't move."),
+            DeltaTheme.Field(picker));
     }
 
     private void Add(string title, params View[] content)

@@ -11,12 +11,12 @@ public sealed record HomeConversation(string Speech, bool Ok, IReadOnlyList<stri
 
 /// <summary>
 /// The house, as Delta reads it. An engine reads its own Home Assistant (a workspace's connector). Delta without one has no
-/// Home Assistant of its own (docs/orchestrator.md: connectors are per workspace): it asks its default workspace (the
+/// Home Assistant of its own (docs/orchestrator.md: connectors are per workspace): it asks the house's workspace (<see cref="DeltaOptions.House"/>; the
 /// <c>home</c> and <c>errands</c> calls, <see cref="Delta.Workspaces.Spoke.WorkspaceCalls"/>), which answers from its own.
 /// </summary>
 public sealed class Home(DeltaOptions options, HomeAssistant ha, IServiceProvider services, ILogger<Home> log)
 {
-    /// <summary>How long a call to the default workspace may take.</summary>
+    /// <summary>How long a call to the house's workspace may take.</summary>
     public static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 
     /// <summary>Where home is. Null when it isn't known (or can't be asked just now).</summary>
@@ -50,23 +50,23 @@ public sealed class Home(DeltaOptions options, HomeAssistant ha, IServiceProvide
             : null;
     }
 
-    /// <summary>The default workspace's answer to <paramref name="op"/>, for Delta without an engine. Null: none.</summary>
+    /// <summary>The house's workspace's answer to <paramref name="op"/>, for Delta without an engine. Null: none.</summary>
     public async Task<JsonNode?> AskAsync(string op, JsonObject input, CancellationToken ct)
     {
         if (options.Engine || services.GetService(typeof(WorkspaceHub)) is not WorkspaceHub hub)
         {
             return null;
         }
-        var answer = await hub.CallAsync(options.DefaultWorkspace, op, input, ct, Wait);
+        var answer = await hub.CallAsync(options.House, op, input, ct, Wait);
         if (answer.Result is null)
         {
-            log.LogDebug("The {Workspace} workspace didn't answer {Op}: {Problem}", options.DefaultWorkspace, op, answer.Problem ?? answer.ForDelta);
+            log.LogDebug("The {Workspace} workspace didn't answer {Op}: {Problem}", options.House, op, answer.Problem ?? answer.ForDelta);
         }
         return answer.Result;
     }
 
     /// <summary>
-    /// Every Open, connected workspace's answer to <paramref name="op"/> (the default's first), asked at once, for what's the
+    /// Every Open, connected workspace's answer to <paramref name="op"/> (the user's own first, then the house's), asked at once, for what's the
     /// user's in each of them (their lists and errands); one that doesn't answer is left out. None for an engine.
     /// </summary>
     public async Task<IReadOnlyList<(string Workspace, JsonNode Result)>> AskEveryAsync(string op, JsonObject input, CancellationToken ct)
@@ -76,7 +76,7 @@ public sealed class Home(DeltaOptions options, HomeAssistant ha, IServiceProvide
             return [];
         }
         var names = hub.Linked().Where(l => l.Open && hub.Online(l.Name)).Select(l => l.Name)
-            .OrderBy(n => n == options.DefaultWorkspace ? 0 : 1).ThenBy(n => n, StringComparer.Ordinal).ToList();
+            .OrderBy(n => WhereThingsGo.Order(options, n)).ThenBy(n => n, StringComparer.Ordinal).ToList();
         var answers = await Task.WhenAll(names.Select(n => hub.CallAsync(n, op, (JsonObject)input.DeepClone(), ct, Wait)));
         var list = new List<(string, JsonNode)>();
         foreach (var (name, answer) in names.Zip(answers))

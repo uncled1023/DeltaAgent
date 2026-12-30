@@ -148,7 +148,7 @@ public sealed class OfflineData(DeltaOptions options, Shopping shopping, ThreadS
             whose[name] = (null, name);  // this engine's own
         }
         var open = hub.Linked().Where(l => l.Open && hub.Online(l.Name))
-            .OrderBy(l => l.Name == options.DefaultWorkspace ? 0 : 1).ThenBy(l => l.Name, StringComparer.Ordinal).ToList();
+            .OrderBy(l => WhereThingsGo.Order(options, l.Name)).ThenBy(l => l.Name, StringComparer.Ordinal).ToList();
         var answers = await Task.WhenAll(open.Select(async l =>
         {
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -172,7 +172,7 @@ public sealed class OfflineData(DeltaOptions options, Shopping shopping, ThreadS
         {
             foreach (var (name, items) in theirs ?? [])
             {
-                var key = lists.ContainsKey(name) ? $"{name} ({workspace})" : name;
+                var key = WhereThingsGo.ListName(options, workspace, name, lists.ContainsKey);
                 lists[key] = items?.DeepClone();
                 whose[key] = (workspace, name);
             }

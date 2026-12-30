@@ -33,7 +33,8 @@ public static class SettingsCheck
     /// <summary>Everything the check reads.</summary>
     public sealed record Facts(bool Encryption, bool PhoneApproved, bool DeltaKey, bool DeltaOverBudget, string DefaultWorkspace,
         IReadOnlyList<WorkspaceFacts> Workspaces, IReadOnlyList<JsonObject> WorkspaceAlerts, IReadOnlyList<LocalModelDown>? DeltaModelsDown = null,
-        TimeZoneInfo? Zone = null, bool NameKnown = true, bool RunsInstall = true, bool LimitReached = false);
+        TimeZoneInfo? Zone = null, bool NameKnown = true, bool RunsInstall = true, bool LimitReached = false,
+        string? House = null);
 
     public static void MapSettingsCheck(this RouteGroupBuilder api)
     {
@@ -69,7 +70,8 @@ public static class SettingsCheck
                 WorkspaceAlerts: [.. TodaySummary.WorkspaceAlerts(hub.Links(), hub.Online, healths, TimeZoneInfo.Local, now, hub.Listening),
                     .. hub.LinkAlerts(), .. WorkspaceHub.SkippedAlerts(picture.Skipped())],
                 DeltaModelsDown: models.Down(), Zone: TimeZoneInfo.Local, NameKnown: options.You.Name != You.Unnamed,
-                RunsInstall: options.RunsInstall, LimitReached: DailyLimit.Reached(options));
+                RunsInstall: options.RunsInstall, LimitReached: DailyLimit.Reached(options),
+                House: options.HasHouse ? options.House : null);
             return Results.Ok(Find(facts));
         });
     }
@@ -126,7 +128,14 @@ public static class SettingsCheck
         else if (f.RunsInstall && f.Workspaces.All(w => w.Name != f.DefaultWorkspace))
         {
             Add("workspaces", null, Fix, $"There's no {Title(f.DefaultWorkspace)} workspace",
-                "It's where Delta reads your own things (the house, your lists, reminders).");
+                f.House is null ? "It's where Delta reads your own things (the house, your lists, reminders)."
+                    : "It's where Delta keeps your own things (your lists, notes, reminders).");
+        }
+        // Shopping and home control go there and nowhere else, so without it they don't work.
+        if (f.House is { } house && f.Workspaces.All(w => w.Name != house || !w.Settings.Open))
+        {
+            Add("delta", null, Fix, f.Workspaces.Any(w => w.Name == house) ? $"{Title(house)} isn't Open" : $"There's no {Title(house)} workspace",
+                "It's set as where the house is, so shopping and home control have nowhere to go. Open it, or choose another in Where things go.");
         }
         var away = f.WorkspaceAlerts.Where(a => ((string?)a["title"] ?? "").Contains("out of touch", StringComparison.Ordinal))
             .Select(a => (string?)a["workspace"]).OfType<string>().ToHashSet(StringComparer.Ordinal);
@@ -152,7 +161,13 @@ public static class SettingsCheck
             if (w.Name == f.DefaultWorkspace && w.Settings.Actions != "act")
             {
                 Add("workspace", w.Name, Suggest, $"Delta may only {(w.Settings.Actions == "draft" ? "draft" : "read")} through {name}",
-                    "So it can't run the house, change your lists or set reminders. Set What Delta may do to Act after asking you.", "privacy");
+                    (f.House is null ? "So it can't run the house, change your lists or set reminders." : "So it can't change your lists or set reminders.")
+                        + " Set What Delta may do to Act after asking you.", "privacy");
+            }
+            if (w.Name == f.House && w.Settings is { Open: true, Actions: not "act" })
+            {
+                Add("workspace", w.Name, Suggest, $"Delta may only {(w.Settings.Actions == "draft" ? "draft" : "read")} through {name}",
+                    "So it can't run the house or change the shopping list. Set What Delta may do to Act after asking you.", "privacy");
             }
             if (w.Settings.KeepDays is { } days)
             {

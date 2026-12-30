@@ -281,6 +281,7 @@ public sealed class HouseholdMembersTests : IDisposable
             Assert.Contains("oat milk", list!.ToJsonString(), StringComparison.OrdinalIgnoreCase);
             Assert.Contains("batteries", list.ToJsonString(), StringComparison.OrdinalIgnoreCase);
         }
+        Assert.Equal("household", (string?)(await robin.Forward.SendAsync(robin.Forward.Places().House, "GET", "/api/shopping", null, ct)).Body!["in"]);
         Assert.Equal(403, (await robin.Forward.SendAsync("household", "GET", "/api/spending", null, ct)).Status);
         Assert.NotEqual(403, (await jordan.Forward.SendAsync("household", "GET", "/api/spending", null, ct)).Status);
 
@@ -403,7 +404,7 @@ public sealed class HouseholdMembersTests : IDisposable
 
         public static async Task<APersonsDelta> StartAsync(string folder)
         {
-            var server = await SpokeServer.StartAsync(new DeltaOptions { DataDirectory = folder, Engine = false, DefaultWorkspace = "household" }, engineApi: true);
+            var server = await SpokeServer.StartAsync(new DeltaOptions { DataDirectory = folder, Engine = false, HouseWorkspace = "household" }, engineApi: true);
             var phone = new SealingTests.TestDevice("Pixel");
             var keys = server.Get<KeyDirectory>();
             var at = SealFormat.Now();

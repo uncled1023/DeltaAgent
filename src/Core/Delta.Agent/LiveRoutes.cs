@@ -194,7 +194,7 @@ public sealed partial class LiveRoutes(DeltaOptions options, Geo geo, IHttpClien
         lock (_gate)
         {
             names = [.. hub.Linked().Where(l => l.Open && hub.Online(l.Name) && !(_noRoute.TryGetValue($"{op}:{l.Name}", out var until) && until > now))
-                .Select(l => l.Name).OrderBy(n => n == _via ? 0 : n == options.DefaultWorkspace ? 1 : 2).ThenBy(n => n, StringComparer.Ordinal)];
+                .Select(l => l.Name).OrderBy(n => n == _via ? 0 : 1 + WhereThingsGo.Order(options, n)).ThenBy(n => n, StringComparer.Ordinal)];
         }
         foreach (var name in names)
         {
