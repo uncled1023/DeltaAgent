@@ -2504,6 +2504,8 @@ only a signed-in website session may call it (others get 403).
 | `POST /api/login` `{username, password, browser}` · `POST /api/logout` | Website sign-in (sets the session cookie) / sign out |
 | `GET /api/me` | The caller: its device, and the username for a website session |
 | `POST /api/account/password` `{current, new}` | *Website.* Change the password |
+| `POST /api/login/passkey/options` · `POST /api/login/passkey` | Sign in to the website with a passkey ([passkeys.md](passkeys.md)): a challenge / the challenge signed |
+| `GET /api/account/passkeys` · `POST /api/account/passkeys/options` `{current}` · `POST /api/account/passkeys` · `POST …/{id}/name` · `DELETE …/{id}` | *Website.* The account's passkeys: list, start one (with the current password), save it, rename, remove |
 | `POST /api/account/reset` `{new, signature}` | *The person's own phone or tablet.* Set a forgotten password anew; `{username}`. `signature` (`by`, `at`, `sig` over `PasswordStatement`) is needed once encryption is set up. Signs every browser out and tells the devices |
 | `POST /api/pair` `{code, name, kind}` | Trades a one-time pairing code for a device token: `{token, device}` (not for browsers) |
 | `GET /api/devices` · `POST /api/devices/{id}/name` · `DELETE /api/devices/{id}` | *Website, or one of the user's own devices (phone, computer).* Paired devices and sessions (`current` marks the caller) / rename one (kept over the names Delta gives) / remove one. A device may rename or delete itself |

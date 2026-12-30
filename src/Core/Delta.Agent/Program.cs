@@ -138,8 +138,9 @@ if (args is ["reset-password", ..])
         return;
     }
     using var quiet = LoggerFactory.Create(_ => { });
+    var told = new Outbox(options);
     var reset = new PasswordReset(accounts, new Devices(options, quiet.CreateLogger<Devices>()), new KeyDirectory(options, quiet.CreateLogger<KeyDirectory>()),
-        new Outbox(options), quiet.CreateLogger<PasswordReset>());
+        new Passkeys(options, accounts, told, quiet.CreateLogger<Passkeys>()), told, quiet.CreateLogger<PasswordReset>());
     Console.WriteLine(reset.OnServer(user, password)
         ?? $"Password changed for {user}. Every browser signed in to that account is signed out within a minute, and its devices are told.");
     return;
@@ -564,6 +565,24 @@ app.MapPost("/api/login", (SignInRequest request, Accounts accounts, Devices dev
     return SignedIn(http, devices, request.Browser, user);
 });
 
+// The same with a passkey (Passkeys.cs): a challenge, and the challenge signed.
+app.MapPost("/api/login/passkey/options", (Passkeys passkeys) =>
+    Results.Ok(new { challenge = passkeys.Challenge(), timeout = (int)Passkeys.ChallengeLifetime.TotalMilliseconds }));
+
+app.MapPost("/api/login/passkey", async (PasskeyAnswer answer, Passkeys passkeys, Devices devices, DeviceAuth auth, HttpContext http, CancellationToken ct) =>
+{
+    if (auth.IsLockedOut(http))
+    {
+        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+    }
+    if (await passkeys.SignInAsync(answer, ct) is not { } user)
+    {
+        auth.Failed(http);
+        return Results.BadRequest(new { error = "That passkey didn't work. Try again, or use your password." });
+    }
+    return SignedIn(http, devices, answer.Browser, user);
+});
+
 // Pairing: a device (the phone app...) trades a one-time code from the website (Settings → Pair a new
 // device) for its own token. Browsers sign in instead.
 app.MapPost("/api/pair", (PairRequest request, Devices devices, DeviceAuth auth, HttpContext http) =>
@@ -665,6 +684,47 @@ api.MapPost("/account/password", (PasswordRequest request, Accounts accounts, Ht
     }
     return accounts.SetPassword(user, request.New ?? "") is { } problem ? Results.BadRequest(new { error = problem }) : Results.Ok(new { ok = true });
 });
+
+// The account's passkeys (the website only). Making one starts with the current password: a browser left signed in isn't enough.
+api.MapGet("/account/passkeys", (Passkeys passkeys, HttpContext http) =>
+    http.Items[DeviceAuth.CallerKey] is not Caller { IsAdmin: true } caller ? AdminOnly() : Results.Ok(new
+    {
+        available = passkeys.Available,
+        passkeys = passkeys.Of(caller.Device!.PairedBy).Select(p => new { p.Id, p.Name, p.Domain, p.Synced, p.Created, p.LastUsed }),
+    }));
+
+api.MapPost("/account/passkeys/options", (PasswordRequest request, Passkeys passkeys, HttpContext http) =>
+{
+    if (http.Items[DeviceAuth.CallerKey] is not Caller { IsAdmin: true } caller)
+    {
+        return AdminOnly();
+    }
+    var (make, problem) = passkeys.Start(caller.Device!.Id, caller.Device.PairedBy, request.Current ?? "");
+    return make is null ? Results.BadRequest(new { error = problem }) : Results.Ok(make);
+});
+
+api.MapPost("/account/passkeys", async (PasskeyMade made, Passkeys passkeys, HttpContext http, CancellationToken ct) =>
+{
+    if (http.Items[DeviceAuth.CallerKey] is not Caller { IsAdmin: true } caller)
+    {
+        return AdminOnly();
+    }
+    return await passkeys.FinishAsync(caller.Device!.Id, made, ct) is { } problem ? Results.BadRequest(new { error = problem }) : Results.Ok(new { ok = true });
+});
+
+api.MapPost("/account/passkeys/{id:long}/name", (long id, DeviceNameRequest request, Passkeys passkeys, HttpContext http) =>
+{
+    if (http.Items[DeviceAuth.CallerKey] is not Caller { IsAdmin: true } caller)
+    {
+        return AdminOnly();
+    }
+    var found = passkeys.Rename(caller.Device!.PairedBy, id, request.Name, out var problem);
+    return !found ? Results.NotFound() : problem is not null ? Results.BadRequest(new { error = problem }) : Results.Ok(new { ok = true });
+});
+
+api.MapDelete("/account/passkeys/{id:long}", (long id, Passkeys passkeys, HttpContext http) =>
+    http.Items[DeviceAuth.CallerKey] is not Caller { IsAdmin: true } caller ? AdminOnly()
+    : passkeys.Remove(caller.Device!.PairedBy, id) ? Results.Ok(new { ok = true }) : Results.NotFound());
 
 // ---- Your devices (the website, or the user's own devices) ----
 

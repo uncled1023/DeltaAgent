@@ -3,6 +3,7 @@
 // Notes, Shopping, Packages, Money, Goals, Actions, Wellness, Notebook, Settings, and the evening review.
 import { api, h, icon, dialog, onSignedOut, pageWorkspaces, withIn, SignedOut } from './ui.js';
 import { createOrb } from './orb.js';
+import * as passkeys from './passkeys.js';
 import { presenceChip, startPresence, stopPresence } from './presence.js';
 
 const $ = id => document.getElementById(id);
@@ -259,9 +260,29 @@ function showAuth(mode, message = '') {
   $('login-form').hidden = mode !== 'login';
   $(mode === 'setup' ? 'setup-status' : 'login-status').textContent = message;
   $(mode === 'setup' ? 'setup-user' : 'login-user').focus();
+  $('login-passkey').hidden = !passkeys.supported();
+  if (mode === 'login') passkeys.offer(signInWithPasskey);
 }
 
-/** Sends the form; on success the session cookie is set and the app opens. */
+/** The challenge signed with a passkey: from the button, or picked in the username box. */
+async function signInWithPasskey(answer) {
+  if (!await signIn('/login/passkey', answer, $('login-passkey'), $('login-status'))) passkeys.offer(signInWithPasskey);
+}
+
+$('login-passkey').addEventListener('click', async () => {
+  $('login-status').textContent = '';
+  let answer;
+  try {
+    answer = await passkeys.use();
+  } catch (err) {
+    $('login-status').textContent = passkeys.why(err, 'No passkey was used. Try again, or use your password.');
+    passkeys.offer(signInWithPasskey);
+    return;
+  }
+  await signInWithPasskey(answer);
+});
+
+/** Sends the form; on success the session cookie is set and the app opens. Whether it did. */
 async function signIn(path, body, button, status) {
   button.disabled = true;
   status.textContent = path === '/setup' ? 'Creating the account…' : 'Signing in…';
@@ -270,16 +291,19 @@ async function signIn(path, body, button, status) {
     const before = session.me?.username;
     session.me = await api('POST', path, { ...body, browser: browserName() }, path === '/setup' ? invitation : {});
     invitation = {};
+    passkeys.stop();
     // Someone else now, and what was loaded is who was here before's: start afresh. The same person keeps what they were doing.
-    if (shown && session.me.username !== before) { location.hash = ''; location.reload(); return; }
+    if (shown && session.me.username !== before) { location.hash = ''; location.reload(); return true; }
     if (path === '/setup') history.replaceState(null, '', '#settings/setup');  // new here: the guide first
     authOrb.setState('happy');
     for (const input of document.querySelectorAll('#view-auth input')) input.value = '';
     status.textContent = '';
     setTimeout(showApp, 600);
+    return true;
   } catch (err) {
     authOrb.setState('error');
     status.textContent = err.message;
+    return false;
   } finally {
     button.disabled = false;
   }

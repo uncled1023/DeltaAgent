@@ -3,6 +3,7 @@
 // model, embeddings and budgets, briefs, attention and the caps, the checks across workspaces, usage across every workspace).
 import { api, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, when, words, day, placeholder, breadcrumb, SignedOut } from './ui.js';
 import * as seal from './seal.js';
+import * as passkeys from './passkeys.js';
 import { cardsNode } from './chat.js';
 import { jobName } from './usage-numbers.js';
 
@@ -58,6 +59,7 @@ export function mount(section, ctx) {
     indexCheck: h('div', { class: 'stack' }, h('p', { class: 'secondary', text: 'Checking your settings…' })),
     me: h('p', { class: 'secondary' }),
     devices: h('div', { class: 'rows' }),
+    passkeys: h('div', { class: 'stack' }),
     downloads: h('div', { class: 'rows' }),
     bodies: h('div', { class: 'rows' }),
     bodyRules: h('div', { class: 'stack' }),
@@ -126,6 +128,8 @@ export function mount(section, ctx) {
           ...onWebsite('Changing your password', '#settings/devices'))
         : card('Account', els.me, button('Sign out', { icon: 'logout', kind: 'soft', onclick: () => context.signOut() }),
           h('details', { class: 'disclosure' }, h('summary', { text: 'Change password' }), pwForm)),
+      inApp() ? null : card('Passkeys',
+        h('p', { class: 'hint', text: 'Sign in to this website with your fingerprint, face or PIN instead of your password. Your password keeps working.' }), els.passkeys),
       card('Your devices',
         h('p', { class: 'hint', text: 'Everything that uses Delta: each pairs with it and gets its own key, and each website sign-in is one too. Remove one and it stops working with Delta at once. To open what your workspaces send, a device also needs approving once, by one of your devices that already can (Delta can\'t approve anything).' }),
         els.devices, ...(inApp() ? onWebsite('Pairing a new device', '#settings/devices') : [button('Pair a new device', { icon: 'add', kind: 'primary', onclick: newCode }), els.code]),
@@ -300,7 +304,7 @@ async function loadCheck(where, name) {
 
 // ---- account, paired devices and signed-in browsers ---------------------------------------------------------
 
-const devicesPage = () => { guard(loadDevices, els.devices); guard(loadDownloads, els.downloads); guard(loadSeal, els.seal); };
+const devicesPage = () => { guard(loadDevices, els.devices); if (!inApp()) guard(loadPasskeys, els.passkeys); guard(loadDownloads, els.downloads); guard(loadSeal, els.seal); };
 
 // What a new device downloads. On Windows that's Delta Setup, which installs the desktop app and the workspace (their own
 // files are what Setup and their updates use, so they aren't listed); the phone app installs itself through Android.
@@ -349,6 +353,55 @@ async function loadDevices() {
         st.approved ? button('Revoke', { kind: 'soft small', onclick: () => revokeSeal(k, keys) }) : null)));
   }
   await loadBodies();
+}
+
+async function loadPasskeys() {
+  const { available, passkeys: list } = await api('GET', '/account/passkeys');
+  els.passkeys.replaceChildren(
+    ...list.map(p => row('lock', p.name, [`for ${p.domain}`, `added ${day(p.created)}`, p.lastUsed ? `last used ${when(p.lastUsed)}` : 'not used yet',
+      p.synced ? 'synced between your devices' : null].filter(Boolean).join(' · '),
+    h('div', { class: 'row-actions' }, button('Rename', { kind: 'soft small', onclick: () => renamePasskey(p) }),
+      button('Remove', { kind: 'soft small', onclick: () => removePasskey(p) })))),
+    !available ? h('p', { class: 'secondary', text: "Passkeys don't work for this account yet." })
+      : passkeys.supported() ? h('div', {}, button('Add a passkey', { icon: 'add', kind: list.length ? 'soft' : 'primary', onclick: addPasskey }))
+        : h('p', { class: 'secondary', text: passkeys.whyNot() }));
+}
+
+async function addPasskey() {
+  const current = h('input', { type: 'password', autocomplete: 'current-password' });
+  const name = h('input', { value: seal.browserName(), maxlength: 60, autocomplete: 'off' });
+  const status = h('p', { class: 'secondary', attrs: { 'aria-live': 'polite' } });
+  const added = await dialog({
+    title: 'Add a passkey',
+    body: [field('Current password', current), field('Name', name, { hint: 'So you know which it is later.' }),
+      h('p', { class: 'hint', text: 'Your browser then asks for your fingerprint, face or PIN. If it saves the passkey to your Google or Apple account, someone who gets into that account might be able to use it.' }), status],
+    actions: [{ label: 'Cancel', kind: 'ghost', onclick: close => close(false) }, { label: 'Continue', kind: 'primary', onclick: async () => {
+      status.textContent = '';
+      try { await passkeys.add(current.value, name.value); return true; } catch (e) {
+        status.textContent = passkeys.why(e, 'No passkey was made. Try again.');
+        return false;
+      }
+    } }],
+  });
+  if (added) { toast('Passkey added.'); guard(loadPasskeys, els.passkeys); }
+}
+
+async function renamePasskey(p) {
+  const input = h('input', { value: p.name, maxlength: 60, autocomplete: 'off' });
+  const status = h('p', { class: 'secondary', attrs: { 'aria-live': 'polite' } });
+  const ok = await dialog({
+    title: `Rename ${p.name}`, body: [field('Name', input), status],
+    actions: [{ label: 'Cancel', kind: 'ghost', onclick: close => close(false) }, { label: 'Rename', kind: 'primary', onclick: async () => {
+      try { await api('POST', `/account/passkeys/${p.id}/name`, { name: input.value }); return true; } catch (e) { status.textContent = e.message; return false; }
+    } }],
+  });
+  if (ok) guard(loadPasskeys, els.passkeys);
+}
+
+async function removePasskey(p) {
+  if (!await confirmDialog(`Remove ${p.name}?`, "It can't sign in to Delta any more. Browsers already signed in stay signed in (they're under Your devices). Your browser or password manager may still list it: delete it there too.",
+    { ok: 'Remove', danger: true })) return;
+  if (await attempt("Couldn't remove it", () => api('DELETE', `/account/passkeys/${p.id}`))) guard(loadPasskeys, els.passkeys);
 }
 
 const KIND = { session: 'browser', pc: 'computer' };

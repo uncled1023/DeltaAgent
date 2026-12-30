@@ -71,6 +71,42 @@ public sealed class Account
     public DateTimeOffset Created { get; set; }
 }
 
+/// <summary>A passkey that signs in to the website as an account (<see cref="Passkeys"/>): its public half only.</summary>
+[Index(nameof(CredentialId), IsUnique = true)]
+public sealed class Passkey
+{
+    public long Id { get; set; }
+
+    public long AccountId { get; set; }
+
+    /// <summary>What the browser knows it by.</summary>
+    public byte[] CredentialId { get; set; } = [];
+
+    /// <summary>Its public key, as COSE.</summary>
+    public byte[] PublicKey { get; set; } = [];
+
+    /// <summary>The user id it was made with: random, the same for all of an account's.</summary>
+    public byte[] UserHandle { get; set; } = [];
+
+    public string Name { get; set; } = "";
+
+    /// <summary>The address it was made at ("https://delta.example.com"), the only one it signs in at.</summary>
+    public string Origin { get; set; } = "";
+
+    /// <summary>That address's domain, which the passkey is for.</summary>
+    public string Domain { get; set; } = "";
+
+    /// <summary>How many times it has signed, by its own count (0 when it doesn't count).</summary>
+    public uint Counter { get; set; }
+
+    /// <summary>Copied between the person's devices by whatever keeps it (Google Password Manager, iCloud Keychain).</summary>
+    public bool Synced { get; set; }
+
+    public DateTimeOffset Created { get; set; }
+
+    public DateTimeOffset? LastUsed { get; set; }
+}
+
 internal sealed class AccountConfiguration : IEntityTypeConfiguration<Account>
 {
     public void Configure(EntityTypeBuilder<Account> account)

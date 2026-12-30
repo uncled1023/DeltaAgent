@@ -25,6 +25,9 @@ Delta serves its own website at its address (`https://delta.example.com`, or
 - **Afterwards:** the website asks you to sign in. Each sign-in is a session of its own, listed under
   **Settings → Devices and encryption**, with the devices, where any of them can be signed out. A session unused for 30 days
   ends.
+- **Passkeys:** at the HTTPS address, **Settings → Devices and encryption → Passkeys** adds one, so you can
+  sign in with your fingerprint, face or PIN. The password keeps working. See
+  [passkeys.md](../architecture/passkeys.md).
 - **Pages:**
   - **Chat:** the orb and the conversation.
   - **Settings:** the account (sign out, change password), paired devices and codes for new ones,

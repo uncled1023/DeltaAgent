@@ -10,6 +10,8 @@
   <ItemGroup>
     <PackageReference Include="Anthropic" Version="13.20.0" />
     <PackageReference Include="Anthropic.Foundry" Version="1.0.2" />
+    <!-- Checks passkeys (Passkeys.cs). -->
+    <PackageReference Include="Fido2" Version="4.3.3" />
     <PackageReference Include="MailKit" Version="5.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

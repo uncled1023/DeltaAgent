@@ -15,6 +15,8 @@ public sealed class DeltaDb(string path) : LocalDb(path)
 
     public DbSet<Account> Accounts => Set<Account>();
 
+    public DbSet<Passkey> Passkeys => Set<Passkey>();
+
     public DbSet<SealOwner> SealOwners => Set<SealOwner>();
 
     public DbSet<DeviceKey> DeviceKeys => Set<DeviceKey>();

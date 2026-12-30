@@ -68,10 +68,11 @@
   <form class="card auth-form" id="login-form" hidden>
     <h1>Sign in to Delta</h1>
     <label for="login-user">Username</label>
-    <input id="login-user" autocomplete="username" maxlength="40" required>
+    <input id="login-user" autocomplete="username webauthn" maxlength="40" required>
     <label for="login-pass">Password</label>
     <input id="login-pass" type="password" autocomplete="current-password" required>
     <button class="btn primary block" type="submit" id="login-button">Sign in</button>
+    <button class="btn soft block" type="button" id="login-passkey" hidden>Use a passkey</button>
     <p class="secondary" id="login-status" aria-live="polite"></p>
     <p class="secondary center">Forgot your password? In the Delta app on your phone, open Settings → Reset your password.</p>
   </form>

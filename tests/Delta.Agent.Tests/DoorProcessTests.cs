@@ -256,6 +256,23 @@ public sealed class DoorProcessTests(Household home) : IClassFixture<Household>
     }
 
     [Fact]
+    public async Task PasskeysAreOnlyForWhoeverRunsTheInstallUntilTheDoorKnowsWhoseTheyAre()
+    {
+        Assert.False((bool)(await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/account/passkeys", home.RobinsToken)))["available"]!);
+        Assert.Equal(HttpStatusCode.BadRequest, (await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/passkeys/options", home.RobinsToken,
+            new { current = "robins password" })).StatusCode);
+        Assert.NotNull((await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/passkeys/options", home.JordansToken,
+            new { current = "jordans password" })))["challenge"]);
+
+        // Another kind of device, and a sign-in that's nobody's.
+        var code = (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/pairing/code", home.JordansToken, new { })))["code"]!;
+        var phone = (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/pair", body: new { code, name = "Pixel", kind = "phone" })))["token"]!;
+        Assert.Equal(HttpStatusCode.Forbidden, (await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/passkeys/options", bearer: phone,
+            body: new { current = "jordans password" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await home.SendAsync(home.Door, HttpMethod.Post, "/api/login/passkey", body: new { id = "AAAA" })).StatusCode);
+    }
+
+    [Fact]
     public async Task ASignInElsewhereComesBackToWhoStartedIt()
     {
         const string State = "a-state-only-robin-started";

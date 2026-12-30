@@ -8,7 +8,7 @@ namespace Delta.Agent;
 /// signs it, so its token alone can't take the account. The server's console is the last resort. Either way every browser is
 /// signed out, and the person's devices are told.
 /// </summary>
-public sealed class PasswordReset(Accounts accounts, Devices devices, KeyDirectory keys, Outbox outbox, ILogger<PasswordReset> log)
+public sealed class PasswordReset(Accounts accounts, Devices devices, KeyDirectory keys, Passkeys passkeys, Outbox outbox, ILogger<PasswordReset> log)
 {
     /// <summary>How far the signature's time may be from Delta's clock.</summary>
     private static readonly TimeSpan Skew = TimeSpan.FromMinutes(10);
@@ -72,6 +72,9 @@ public sealed class PasswordReset(Accounts accounts, Devices devices, KeyDirecto
     {
         var ended = devices.EndSessions();
         log.LogWarning("The password for {User} was reset; {Count} browsers signed out.", username, ended);
-        outbox.Add(NotificationKind.Alert, "Your Delta password was changed", message, "delta-password");
+        // Forgetting a password says nothing about them, so they stay; but the person should know they're there.
+        var kept = passkeys.Of(username).Count;
+        outbox.Add(NotificationKind.Alert, "Your Delta password was changed", kept == 0 ? message
+            : $"{message} {(kept == 1 ? "Your passkey still works" : $"Your {kept} passkeys still work")}: see Settings → Devices on the website.", "delta-password");
     }
 }

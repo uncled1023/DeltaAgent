@@ -44,7 +44,8 @@ public sealed class PasswordResetTests : IDisposable
 
     private Devices NewDevices() => new(_options, NullLogger<Devices>.Instance);
 
-    private PasswordReset Reset(Devices? devices = null) => new(_accounts, devices ?? _devices, _keys, _outbox, NullLogger<PasswordReset>.Instance);
+    private PasswordReset Reset(Devices? devices = null) => new(_accounts, devices ?? _devices, _keys,
+        new Passkeys(_options, _accounts, _outbox, NullLogger<Passkeys>.Instance), _outbox, NullLogger<PasswordReset>.Instance);
 
     private PairedDevice Pair(string kind) => _devices.Pair(_devices.NewCode("robin").Code, "Robin's " + kind, kind).Device!;
 

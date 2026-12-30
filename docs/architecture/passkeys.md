@@ -1,6 +1,7 @@
 # Passkeys: signing in without a password
 
-Status: **design, 2026-12-29. Nothing is built.**
+Status: **K1 is built (`Passkeys.cs`, `js/passkeys.js`), 2026-12-29. K2 is not**
+(see [Build order](#build-order)).
 
 A person signs in to Delta's website with their fingerprint, face or PIN.
 The password stays, and so does resetting it from the phone
@@ -11,7 +12,7 @@ The examples use Jordan, who runs the install, and Robin, Jordan's partner
 
 ## What people see
 
-- **Adding one:** Settings → Devices and encryption → Account → **Add a
+- **Adding one:** Settings → Devices and encryption → Passkeys → **Add a
   passkey**. Delta asks for the current password, then the browser asks for
   the fingerprint, face or PIN.
 - **Signing in:** a **Use a passkey** button on the sign-in page. The browser
@@ -85,8 +86,8 @@ passkey was used.
 
 1. **The challenge** comes from whichever Delta answers, usually Jordan's. It
    holds the time and random bytes, authenticated with a key made from the
-   door's key, which every Delta behind it has. With no door, Delta uses a key
-   of its own.
+   door's key, which every Delta behind it has. With no door (as K1 is
+   built), Delta uses a key it makes each time it starts.
 2. **The answer** carries the passkey's id. The door asks each Delta "is this
    yours?", as it does for usernames (`POST /door/passkey`), and passes the
    answer to the one that says yes. If none does, it goes to Jordan's Delta
@@ -106,8 +107,8 @@ password managers store it.
 
 Use the **Fido2** package (`fido2-net-lib`). .NET 10 has passkey support, but
 as part of ASP.NET Core Identity, and Delta has its own accounts. Writing
-the parsing and signature checks by hand isn't worth the risk. Its version
-and licence are checked again when this is built.
+the parsing and signature checks by hand isn't worth the risk. It's 4.3.3,
+under the MIT licence. Delta takes ES256 and RS256 keys.
 
 The signature counter is recorded, and a drop is logged rather than refused:
 synced passkeys often report 0 every time.
@@ -126,15 +127,17 @@ synced passkeys often report 0 every time.
 
 ## Build order
 
-- [ ] **K1. One person.** The table, the endpoints, Settings and the sign-in
-  page. *Try: add a passkey at the public address, sign out, and sign in with
+- [x] **K1. One person.** The table, the endpoints, Settings and the sign-in
+  page. Tried in Edge with its virtual authenticator on `localhost`; not yet
+  with a real fingerprint or at a public address. *Try: add a passkey at the public address, sign out, and sign in with
   a fingerprint.*
 - [ ] **K2. Behind the door.** The shared challenge, and finding whose passkey
   it is. *Try: Jordan and Robin each sign in with a passkey in the same
   browser.*
 
-K1 can be built and released without K2 only while nobody else has a Delta:
-behind a door, Robin's passkey would be sent to Jordan's Delta and refused.
+Until K2, only whoever runs the install can add a passkey. Behind a door,
+Robin's sign-in would be sent to Jordan's Delta and refused, so Robin's
+Settings say passkeys don't work for that account yet.
 
 ## Tests that must always pass
 
