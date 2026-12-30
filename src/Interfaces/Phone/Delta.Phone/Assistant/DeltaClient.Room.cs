@@ -52,6 +52,10 @@ public sealed partial class DeltaClient
             {
                 throw new SpeechProblem(RoomUnpaired);
             }
+            catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.TooManyRequests)
+            {
+                throw new SpeechProblem(TurnFollower.TooManyTries);
+            }
             catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.InternalServerError)
             {
                 throw new SpeechProblem("Something went wrong with that. Try again.");

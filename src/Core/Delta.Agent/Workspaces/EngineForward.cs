@@ -75,7 +75,7 @@ public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, Device
         var ct = http.RequestAborted;
         if (auth.Authorize(http) is not { } caller)
         {
-            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await auth.Refusal(http).ExecuteAsync(http);
             return;
         }
         using var changing = ChangeScope.For(caller);
@@ -148,7 +148,7 @@ public sealed class EngineForward(DeltaOptions options, WorkspaceHub hub, Device
         var ct = http.RequestAborted;
         if (auth.Authorize(http) is not { } caller)
         {
-            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await auth.Refusal(http).ExecuteAsync(http);
             return;
         }
         using var changing = ChangeScope.For(caller);

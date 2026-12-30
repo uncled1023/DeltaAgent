@@ -2120,7 +2120,7 @@ IIS reverse proxy (site **Delta** in IIS, `C:\inetpub\wwwroot\Delta\web.config`)
 - **Security:** every `/api` call needs a paired device's token or a website
   sign-in ([pairing.md](../operations/pairing.md)).
   - Ten failed sign-ins, codes or tokens from one client address (the first
-    X-Forwarded-For hop) lock it out for 15 minutes.
+    X-Forwarded-For hop) lock it out for 15 minutes. It's told so (429), never that it isn't paired (401).
   - `/api/health` reveals only the name and the time.
 - **App:** tries `https://delta.example.com` first, then the LAN address, and
   remembers whichever worked.

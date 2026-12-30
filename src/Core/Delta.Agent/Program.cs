@@ -535,7 +535,7 @@ app.MapPost("/api/setup", (SignInRequest request, Accounts accounts, Devices dev
 {
     if (!options.RunsInstall && auth.IsLockedOut(http))
     {
-        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        return DeviceAuth.TooManyTries();
     }
     if (!Invited(http))
     {
@@ -558,7 +558,7 @@ app.MapPost("/api/login", (SignInRequest request, Accounts accounts, Devices dev
 {
     if (auth.IsLockedOut(http))
     {
-        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        return DeviceAuth.TooManyTries();
     }
     if (accounts.Verify(request.Username ?? "", request.Password ?? "") is not { } user)
     {
@@ -576,7 +576,7 @@ app.MapPost("/api/login/passkey", async (PasskeyAnswer answer, Passkeys passkeys
 {
     if (auth.IsLockedOut(http))
     {
-        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        return DeviceAuth.TooManyTries();
     }
     if (await passkeys.SignInAsync(answer, ct) is not { } user)
     {
@@ -592,7 +592,7 @@ app.MapPost("/api/pair", (PairRequest request, Devices devices, DeviceAuth auth,
 {
     if (auth.IsLockedOut(http))
     {
-        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        return DeviceAuth.TooManyTries();
     }
     var result = devices.Pair(request.Code ?? "", request.Name ?? "", request.Kind ?? "phone");
     if (result.Token is null || result.Device is not { } device)
@@ -608,9 +608,10 @@ app.MapPost("/api/pair", (PairRequest request, Devices devices, DeviceAuth auth,
 var api = app.MapGroup("/api").AddEndpointFilter(async (context, next) =>
 {
     var http = context.HttpContext;
-    if (http.RequestServices.GetRequiredService<DeviceAuth>().Authorize(http) is not { } caller)
+    var auth = http.RequestServices.GetRequiredService<DeviceAuth>();
+    if (auth.Authorize(http) is not { } caller)
     {
-        return Results.Unauthorized();
+        return auth.Refusal(http);
     }
     http.Items[DeviceAuth.CallerKey] = caller;
     using var changing = ChangeScope.For(caller);  // what it changes is this device's user's (the change log)

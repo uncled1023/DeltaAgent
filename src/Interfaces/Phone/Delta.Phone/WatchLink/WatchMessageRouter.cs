@@ -547,6 +547,7 @@ public sealed partial class WatchMessageRouter
     {
         TaskCanceledException => "Delta took too long to answer.",
         NotPairedException => "The phone isn't paired with Delta. Pair it in the app's Settings.",
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests } => TurnFollower.TooManyTries,
         HttpRequestException => "Couldn't reach Delta. " + ex.Message,
         _ => ex.Message,
     };

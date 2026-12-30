@@ -1268,7 +1268,7 @@ public sealed partial class DeltaClient
         ? token
         : throw new NotPairedException("This phone isn't paired with Delta yet: Settings → Connection → Pair with Delta.");
 
-    /// <summary>Delta turned the token down: this phone was unpaired (or the address is locked out after failures).</summary>
+    /// <summary>Delta turned the token down: this phone was unpaired. (An address locked out after failures gets a 429, with why.)</summary>
     private static NotPairedException NotRecognised() =>
         new("Delta doesn't recognise this phone any more. Pair it again: Settings → Connection → Pair with Delta.");
 

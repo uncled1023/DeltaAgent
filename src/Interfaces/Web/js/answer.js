@@ -49,6 +49,7 @@ export async function follow({ ask, turn = null, on = {}, refused = () => new Er
         ? await send('/api/ask/stream', { method: 'POST', headers: { 'X-Delta-Web': '1', 'Content-Type': 'application/json' }, body, credentials: 'same-origin', signal: listening.signal })
         : await send(`/api/turns/${id}/events?after=${after}`, { headers: { 'X-Delta-Web': '1' }, credentials: 'same-origin', signal: listening.signal });
       if (response.status === 401) throw Object.assign(refused(), { final: true });
+      if (response.status === 429) throw new Unanswered('Too many tries from here. Wait 15 minutes, then try again.', 'failed');
       const down = [502, 503, 504].includes(response.status);  // the proxy, while Delta restarts
       if (!down && (!response.ok || !response.body)) {
         throw new Unanswered(response.status === 404 ? "Delta doesn't have that question any more." : `Delta couldn't answer (HTTP ${response.status}).`, 'failed');

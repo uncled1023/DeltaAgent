@@ -42,6 +42,9 @@ public sealed class TurnFollower(HttpClient http, Func<IReadOnlyList<string>> ba
     /// <summary>The same while it isn't known whether the question arrived.</summary>
     public TimeSpan GiveUpUnsure { get; init; } = TimeSpan.FromSeconds(20);
 
+    /// <summary>Delta takes nothing from this address for a while: too many failed sign-ins from it, by whatever device.</summary>
+    public const string TooManyTries = "Too many tries from here. Wait 15 minutes, then try again.";
+
     public TimeSpan FirstWait { get; init; } = TimeSpan.FromMilliseconds(500);
 
     private TaskCompletionSource _wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -147,7 +150,7 @@ public sealed class TurnFollower(HttpClient http, Func<IReadOnlyList<string>> ba
             }
             var status = response.StatusCode;
             response.Dispose();
-            problem = new HttpRequestException($"Delta: HTTP {(int)status}", null, status);
+            problem = new HttpRequestException(status == HttpStatusCode.TooManyRequests ? TooManyTries : $"Delta: HTTP {(int)status}", null, status);
             if (IsConnection(problem))
             {
                 continue;  // the proxy: Delta itself isn't running there, so it didn't get it

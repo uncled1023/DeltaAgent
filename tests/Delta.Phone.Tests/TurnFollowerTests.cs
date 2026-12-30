@@ -131,6 +131,15 @@ public sealed class TurnFollowerTests
     }
 
     [Fact]
+    public async Task ALockedOutAddressIsToldToWaitAndThePhoneDoesntAnswerInstead()
+    {
+        using var delta = new Server(Status("429 Too Many Requests"));
+        var refused = await Assert.ThrowsAsync<HttpRequestException>(() => Ask(Follower(delta.Address)));
+        Assert.Equal((HttpStatusCode.TooManyRequests, TurnFollower.TooManyTries), (refused.StatusCode, refused.Message));
+        Assert.Equal(0, _unreachable);
+    }
+
+    [Fact]
     public async Task TheOtherAddressIsTried()
     {
         using var delta = new Server(Says(Turn, Done));

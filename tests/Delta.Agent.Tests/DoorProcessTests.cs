@@ -298,6 +298,33 @@ public sealed class DoorProcessTests(Household home) : IClassFixture<Household>
     }
 
     [Fact]
+    public async Task ALockedOutAddressIsToldToWaitNotThatItsPhoneIsntPaired()
+    {
+        var code = (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/pairing/code", home.JordansToken, new { })))["code"]!;
+        var phone = (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/pair", body: new { code, name = "Pixel", kind = "phone" })))["token"]!;
+        // As IIS passes on a call from the internet; "203.0.113.9" is the phone's address and someone's who guesses passwords.
+        Task<HttpResponseMessage> From(string address, HttpMethod method, string path, string? bearer, object? body = null) =>
+            home.SendAsync(home.Door, method, path, bearer: bearer, body: body, headers: ("X-Forwarded-For", address));
+        const string Shared = "203.0.113.9";
+        Assert.True((await From(Shared, HttpMethod.Get, "/api/me", phone)).IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await From(Shared, HttpMethod.Get, "/api/me", "dlt_nobodys")).StatusCode);
+        for (var i = 0; i < 9; i++)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await From(Shared, HttpMethod.Post, "/api/login", null, new { username = "jordan", password = "a guess" })).StatusCode);
+        }
+
+        foreach (var path in new[] { "/api/me", "/api/captures" })  // Delta's own, and one passed to a workspace's engine
+        {
+            var locked = await From(Shared, HttpMethod.Get, path, phone);
+            Assert.Equal(HttpStatusCode.TooManyRequests, locked.StatusCode);
+            Assert.Contains("Wait 15 minutes", await locked.Content.ReadAsStringAsync());
+        }
+        var signIn = await From(Shared, HttpMethod.Post, "/api/login", null, new { username = "jordan", password = "jordans password" });
+        Assert.Contains("Wait 15 minutes", await signIn.Content.ReadAsStringAsync());
+        Assert.True((await From("203.0.113.10", HttpMethod.Get, "/api/me", phone)).IsSuccessStatusCode);  // still paired
+    }
+
+    [Fact]
     public async Task ASignInElsewhereComesBackToWhoStartedIt()
     {
         const string State = "a-state-only-robin-started";

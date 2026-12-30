@@ -96,6 +96,15 @@ public sealed class DeviceAuth(Devices devices, DeltaOptions options, ILogger<De
         return null;
     }
 
+    /// <summary>
+    /// The answer to a call <see cref="Authorize"/> turned down. A locked-out address says so (429): a 401 tells a device it
+    /// isn't paired any more, and the phone forgets its pairing on hearing it.
+    /// </summary>
+    public IResult Refusal(HttpContext http) => IsLockedOut(http) ? TooManyTries() : Results.Unauthorized();
+
+    public static IResult TooManyTries() =>
+        Results.Json(new { error = "Too many tries from here. Wait 15 minutes, then try again." }, statusCode: StatusCodes.Status429TooManyRequests);
+
     private static bool IsOneOf((string Method, string Path)[] endpoints, HttpContext http) =>
         endpoints.Any(e => e.Method == http.Request.Method && string.Equals(e.Path, http.Request.Path.Value, StringComparison.OrdinalIgnoreCase));
 
