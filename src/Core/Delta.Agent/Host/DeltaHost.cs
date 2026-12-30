@@ -29,8 +29,11 @@ public interface IHostActions
 /// what Host keeps for itself (the owner key it pinned, the requests it did) is in a folder Delta can't write
 /// (<see cref="HostProgram.PrivateFolder"/>).
 /// </summary>
-public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinPath, ILogger log, string version = "", ReleaseUpdater? releases = null)
+public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinPath, ILogger log, string version = "", ReleaseUpdater? releases = null,
+    PeopleHost? people = null)
 {
+    private bool _repaired;
+
     /// <summary>A signature older than this (or this far ahead) isn't taken.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
 
@@ -39,6 +42,18 @@ public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinP
     /// <summary>Does what's waiting; returns how many it did.</summary>
     public async Task<int> PassAsync(DateTimeOffset now, CancellationToken ct)
     {
+        if (!_repaired && people is not null)
+        {
+            _repaired = true;
+            try
+            {
+                await people.RepairAsync();
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                log.LogError(ex, "Couldn't check everyone's Delta.");
+            }
+        }
         var done = 0;
         foreach (var (file, envelope) in queue.Waiting().ToList())
         {
@@ -96,6 +111,15 @@ public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinP
                         if (releases is null) throw new InvalidOperationException("Release updater is not configured.");
                         handedOff = await releases.StageAndLaunchUpdateAsync(request.Id, file, ct);
                         break;
+                    case "add-person":
+                        await Everyone.AddAsync(request.Name!, request.Title!, request.Invitation!, ct);
+                        break;
+                    case "remove-person":
+                        await Everyone.RemoveAsync(request.Name!);
+                        break;
+                    case "invite-person":
+                        Everyone.Invite(request.Name!, request.Invitation!);
+                        break;
                     default:
                         throw new InvalidOperationException($"Unknown: {request.Op}");
                 }
@@ -112,9 +136,24 @@ public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinP
             done++;
         }
         var releaseStatus = releases is not null ? await releases.MaybeCheckAsync(now, ct) : null;
-        queue.WriteStatus(new HostStatus(DateTimeOffset.UtcNow.ToString("o"), version, actions.List(), releaseStatus));
+        queue.WriteStatus(new HostStatus(DateTimeOffset.UtcNow.ToString("o"), version, actions.List(), releaseStatus, ListPeople()));
         queue.Prune(now);
         return done;
+    }
+
+    private PeopleHost Everyone => people ?? throw new InvalidOperationException("This Host can't add people.");
+
+    private IReadOnlyList<HostedPerson> ListPeople()
+    {
+        try
+        {
+            return people?.List() ?? [];
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or JsonException or UnauthorizedAccessException)
+        {
+            log.LogWarning("Couldn't list who has a Delta here: {Error}", ex.Message);
+            return [];
+        }
     }
 
     /// <summary>Why not, or null when it's signed by an approved device, fresh and not done before.</summary>
@@ -204,7 +243,11 @@ public static class HostProgram
             var ver = ReleaseUpdater.NormalizeVersion(typeof(HostProgram).Assembly.GetName().Version?.ToString());
             var healthUrl = HostEndpoints.LocalHub(options.Urls) + "/api/health";
             var releases = new ReleaseUpdater(own, options.DataDirectory, AppContext.BaseDirectory, healthUrl, ver, log);
-            return new DeltaHost(new HostQueue(folder), WindowsHostActions.ForServer(log, options), Path.Combine(own, "owner.pin"), log, ver, releases);
+            var install = Delta.Agent.DeltaOptions.OnThisServer();  // with its setup, which may say where Delta listens
+            var people = new PeopleHost(Path.GetFullPath(options.DataDirectory), install.Urls, options.DataPath(install.AnthropicKeyFile),
+                new WindowsServices(Path.Combine(AppContext.BaseDirectory, "Delta.Agent.exe")),
+                url => ReleaseUpdater.WaitForHealthyAsync(url, TimeSpan.FromSeconds(60)), log);
+            return new DeltaHost(new HostQueue(folder), WindowsHostActions.ForServer(log, options), Path.Combine(own, "owner.pin"), log, ver, releases, people);
         });
         if (args.Contains("--repin"))
         {

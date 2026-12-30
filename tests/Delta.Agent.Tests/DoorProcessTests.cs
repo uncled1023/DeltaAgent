@@ -35,7 +35,7 @@ public sealed class Household : IAsyncLifetime
     public async Task InitializeAsync()
     {
         (Door, Jordans, Robins) = (Free(), Free(), Free());
-        new DoorPlan(Jordans, [new("robin", "Robin", Robins)]).Save(_dir);
+        new DoorPlan(Door, Jordans, [new("robin", "Robin", Robins)]).Save(_dir);
         RobinsInvitation = new Invitation(DoorPlan.PersonFolder(_dir, "robin")).Make("robin", DateTimeOffset.UtcNow);
         Start("Jordan's Delta");
         Start("Robin's Delta", "--Delta:Person=robin");

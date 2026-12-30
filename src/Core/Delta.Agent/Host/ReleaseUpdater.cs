@@ -189,6 +189,11 @@ public sealed partial class ReleaseUpdater
     /// </summary>
     public async Task<bool> StageAndLaunchUpdateAsync(string requestId, string requestFile, CancellationToken ct)
     {
+        if (Door.DoorPlan.Load(_dataDirectory) is not null)
+        {
+            // Until the applier stops, checks and puts back everyone's Delta together (docs/architecture/household.md, H1).
+            throw new InvalidOperationException("Updating isn't possible yet while someone else has a Delta on this server.");
+        }
         var cfg = LoadConfig();
         var release = await FetchLatestReleaseAsync(cfg, ct)
             ?? throw new InvalidOperationException($"No releases found on github.com/{cfg.Repo}.");

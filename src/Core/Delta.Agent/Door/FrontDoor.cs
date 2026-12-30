@@ -44,7 +44,7 @@ public sealed class FrontDoor(string installData, DoorRoutes routes, IHttpForwar
                     _plan = DoorPlan.Load(installData) ?? _plan ?? throw new InvalidDataException("There's no plan for the front door.");
                     _planFrom = written;
                 }
-                catch (Exception ex) when (_plan is not null && ex is IOException or InvalidDataException or JsonException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
                 {
                     if (_plan is null)
                     {
@@ -307,9 +307,10 @@ public static class DoorProgram
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
         builder.Host.UseWindowsService(o => o.ServiceName = Service);
-        DeltaOptions.AddSetup(builder.Configuration, builder.Configuration["Delta:DataDirectory"]);
-        var options = builder.Configuration.GetSection("Delta").Get<DeltaOptions>() ?? new DeltaOptions();
-        builder.WebHost.UseUrls(options.Urls);
+        // Not the install's setup: that says who someone is, and the door has no need to know (nor may it read it).
+        var data = builder.Configuration["Delta:DataDirectory"] is { Length: > 0 } configured ? configured : DeltaOptions.DefaultDataDirectory;
+        var plan = DoorPlan.Load(data) ?? throw new InvalidOperationException("Nobody else has a Delta here, so there's no front door.");
+        builder.WebHost.UseUrls(plan.Public);
         builder.Services.AddHttpForwarder();
         builder.Services.AddSingleton(new DoorRoutes(TimeProvider.System));
         builder.Services.AddSingleton(_ => new HttpMessageInvoker(new SocketsHttpHandler
@@ -317,7 +318,7 @@ public static class DoorProgram
             UseProxy = false, AllowAutoRedirect = false, UseCookies = false, AutomaticDecompression = DecompressionMethods.None,
             ActivityHeadersPropagator = null, ConnectTimeout = TimeSpan.FromSeconds(5),
         }));
-        builder.Services.AddSingleton(sp => new FrontDoor(options.DataDirectory, sp.GetRequiredService<DoorRoutes>(),
+        builder.Services.AddSingleton(sp => new FrontDoor(data, sp.GetRequiredService<DoorRoutes>(),
             sp.GetRequiredService<IHttpForwarder>(), sp.GetRequiredService<HttpMessageInvoker>(), sp.GetRequiredService<ILogger<FrontDoor>>()));
         var app = builder.Build();
         var door = app.Services.GetRequiredService<FrontDoor>();

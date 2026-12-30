@@ -29,18 +29,18 @@ public sealed class DoorTests : IDisposable
     public void ThePlanIsKeptAndABrokenOneIsRefused()
     {
         Assert.Null(DoorPlan.Load(_dir));
-        new DoorPlan("http://127.0.0.1:5181", [new("robin", "Robin", "http://127.0.0.1:5182")]).Save(_dir);
+        new DoorPlan("http://0.0.0.0:5180", "http://127.0.0.1:5181", [new("robin", "Robin", "http://127.0.0.1:5182")]).Save(_dir);
         var key = DoorPlan.Key(_dir);
         Assert.Equal("Robin", DoorPlan.Load(_dir)!.Find("robin")!.Name);
         Assert.Null(DoorPlan.Load(_dir)!.Find("jordan"));
 
         DoorPlan[] broken =
         [
-            new("http://127.0.0.1:5181", [new("robin", "Robin", "http://127.0.0.1:5181")]),   // two people, one address
-            new("http://127.0.0.1:5181", [new("robin", "Robin", "http://192.168.1.5:5182")]), // not this machine
-            new("http://127.0.0.1:5181", [new("../x", "X", "http://127.0.0.1:5182")]),
-            new("http://0.0.0.0:5181", []),
-            new("http://127.0.0.1:5181", [new("robin", "Robin", "http://127.0.0.1:5182"), new("robin", "Robin", "http://127.0.0.1:5183")]),
+            new("http://0.0.0.0:5180", "http://127.0.0.1:5181", [new("robin", "Robin", "http://127.0.0.1:5181")]),   // two people, one address
+            new("http://0.0.0.0:5180", "http://127.0.0.1:5181", [new("robin", "Robin", "http://192.168.1.5:5182")]), // not this machine
+            new("http://0.0.0.0:5180", "http://127.0.0.1:5181", [new("../x", "X", "http://127.0.0.1:5182")]),
+            new("http://0.0.0.0:5180", "http://0.0.0.0:5181", []),
+            new("http://0.0.0.0:5180", "http://127.0.0.1:5181", [new("robin", "Robin", "http://127.0.0.1:5182"), new("robin", "Robin", "http://127.0.0.1:5183")]),
         ];
         foreach (var plan in broken)
         {

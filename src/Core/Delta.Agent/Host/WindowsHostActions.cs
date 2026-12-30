@@ -193,7 +193,7 @@ public sealed class WindowsHostActions(string sourceApp, string workspaceApp, st
         Exists(Prefix + name) ? new ServiceController(Prefix + name) : throw new InvalidOperationException($"{name} isn't on this server.");
 
     /// <summary>Every file of Delta's app, over the workspaces' (their own data is elsewhere).</summary>
-    private static string Run(string exe, string arguments, string? input = null)
+    internal static string Run(string exe, string arguments, string? input = null)
     {
         using var p = Process.Start(new ProcessStartInfo(exe, arguments)
         {

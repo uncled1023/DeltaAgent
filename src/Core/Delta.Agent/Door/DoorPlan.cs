@@ -16,8 +16,9 @@ public sealed record DoorPerson(string Id, string Name, string Url);
 /// until a second person is added, and then Delta listens where it always did. Once there is one, the front door has the
 /// public address and every Delta listens on this machine only.
 /// </summary>
+/// <param name="Public">Where the door listens: Delta's address from before there was one.</param>
 /// <param name="Primary">Where the Delta of whoever runs the install listens.</param>
-public sealed record DoorPlan(string Primary, IReadOnlyList<DoorPerson> People)
+public sealed record DoorPlan(string Public, string Primary, IReadOnlyList<DoorPerson> People)
 {
     public const string FolderName = "door";
     private const string FileName = "door.json";
@@ -43,7 +44,7 @@ public sealed record DoorPlan(string Primary, IReadOnlyList<DoorPerson> People)
             return null;
         }
         var plan = JsonSerializer.Deserialize<DoorPlan>(File.ReadAllText(path), Json);
-        if (plan?.People is null || !IsHere(plan.Primary) || plan.People.Any(p => !PersonId.IsValid(p.Id) || !IsHere(p.Url))
+        if (plan?.People is null || string.IsNullOrWhiteSpace(plan.Public) || !IsHere(plan.Primary) || plan.People.Any(p => !PersonId.IsValid(p.Id) || !IsHere(p.Url))
             || plan.People.Select(p => p.Id).Distinct().Count() != plan.People.Count
             || plan.People.Select(p => new Uri(p.Url).Port).Append(new Uri(plan.Primary).Port).Distinct().Count() != plan.People.Count + 1)
         {
@@ -113,9 +114,22 @@ public sealed class Invitation(string personFolder)
     {
         var token = PersonId.Prefix(person) + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(24));
         Directory.CreateDirectory(personFolder);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(new Kept(Hash(token), now + Lasts)));
+        Keep(Hash(token), now);
         return token;
     }
+
+    /// <summary>
+    /// One a device made, by its hash (<see cref="IsHash"/>): then only the device that made the link ever had it. Always a
+    /// new file: Host writes this in a folder that isn't its own, so a link left there mustn't be written through.
+    /// </summary>
+    public void Keep(string hash, DateTimeOffset now)
+    {
+        File.Delete(FilePath);
+        using var file = new FileStream(FilePath, FileMode.CreateNew, FileAccess.Write);
+        JsonSerializer.Serialize(file, new Kept(hash.ToUpperInvariant(), now + Lasts));
+    }
+
+    public static bool IsHash(string? hash) => hash is { Length: 64 } && hash.All(char.IsAsciiHexDigit);
 
     public bool Opens(string? token, DateTimeOffset now)
     {
@@ -136,5 +150,6 @@ public sealed class Invitation(string personFolder)
 
     public void Used() => File.Delete(FilePath);
 
-    private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+    /// <summary>SHA-256 of the whole invitation ("robin.…"), in hex.</summary>
+    public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }

@@ -36,6 +36,7 @@ public static class HostEndpoints
                 version = status?.Version,
                 workspaces = status?.Workspaces ?? [],
                 release = status?.Release,
+                people = status?.People ?? [],
             });
         });
 

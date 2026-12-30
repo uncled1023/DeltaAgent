@@ -96,7 +96,10 @@ be set up again.
 - Jordan's stays in `<data>`, as it is. Others are in `<data>\people\<id>`,
   each with its own service and Windows account, as workspaces have.
 - Delta Host creates, updates and removes them, on requests signed by
-  Jordan's devices.
+  Jordan's devices. Adding someone works whole or is undone. Removing them
+  keeps their folder in `<data>\people\_removed`, where only Administrators
+  can open it.
+- Jordan's device makes the invitation link and gives Host only its hash.
 - It uses Jordan's Claude key, but only Jordan's Delta can change it, and it
   isn't given to anyone else's phone. So Robin's phone can't ask Claude by
   itself when it can't reach Delta.
@@ -307,9 +310,12 @@ would be nearly empty.
     and the invitation link (`src/Core/Delta.Agent/Door`; `DoorProcessTests`
     runs two Deltas and a door as real processes).
   - [ ] Delta Host adds and removes a person: the folder, service, account
-    and permissions, the door's service, and moving Delta behind it.
+    and permissions, the door's service, and moving Delta behind it. Built
+    (`Host/PeopleHost.cs`) and tested with processes in place of services;
+    not yet tried with real Windows services.
   - [ ] Updates, Setup and `install-service.ps1` cover the door and every
-    Delta, and put them all back together when one fails.
+    Delta, and put them all back together when one fails. Until then Host
+    refuses to update an install that has a second person.
   - [ ] Settings → People, the daily limits, and a setup guide without the
     steps that are for whoever runs the server.
 - [ ] **H2. Household has members.** One link, position and set of
