@@ -411,16 +411,17 @@ after asking.
   buying anything. Built ([desktop.md](../interfaces/desktop.md)) and working on the home PC.
   Next: the work laptop ([workspaces.md](workspaces.md), "Work on the laptop").
 - [ ] **P6. The household.** People of their own, with their own
-  conversations and memory, and shared lists.
+  conversations and memory, and shared lists. Now a design of its own, with
+  its own stages: [household.md](household.md).
 - [ ] **P7. The handheld.** First a speed test with the PC's mic: from the
   end of speech to the first spoken word. Then the board.
 
 P2 is early because it closes a gap there is today, not only for what comes
 later.
 
-**Not planned:** someone else with mail, money and desks of their own. Too
-much is written for one user. They'd be better served by their own Delta, with
-the two sharing the house.
+**Someone else with mail, money and desks of their own** was not planned here,
+because too much is written for one user. [household.md](household.md) now
+plans it: a Delta for each person in one install, sharing the house.
 
 ## To decide
 

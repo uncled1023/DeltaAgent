@@ -1,0 +1,338 @@
+# Household: several people, one install
+
+Status: **design, 2026-12-29. Nothing here is built.** It replaces stage P6
+and the "Not planned" note in [presence.md](presence.md), and builds on
+workspaces ([workspaces.md](workspaces.md)) and the picture
+([orchestrator.md](orchestrator.md)).
+
+The examples use Jordan, who runs the install, and Robin, Jordan's partner.
+
+## The idea
+
+- **The home is shared.** Groceries, lists, home control, and the calendars,
+  to-dos and notes people choose to share are the same things for everyone,
+  and a change by one shows for the others.
+- **A person is private.** Everyone has their own Delta: their own chats,
+  memory, learning, briefs, notifications and settings.
+- **One install.** One server, one address, the same apps.
+
+Delta should feel like *your* assistant that also knows your home, not like
+one assistant two people take turns with.
+
+## Decided, and assumed
+
+| | |
+| --- | --- |
+| **Decided** | Most household things are shared, including some calendars, groceries, lists, some to-dos and some notes |
+| **Decided** | Each person's chats and learning are their own, and nobody else sees them |
+| **Decided** | When Delta can't tell whether something is shared, it keeps it private and offers to share it |
+| Assumed | Robin will want their own mail and calendars later, so the design allows for them |
+| Assumed | Everyone uses Jordan's Claude key, with a daily token limit each |
+| Assumed | Locks, doors, the alarm and money are off for a new person until Jordan turns them on |
+
+## What there is today
+
+| Today | What it means here |
+| --- | --- |
+| `You` is one row, and there's one encryption owner (`SealOwner.Only`) | A Delta database is one person's |
+| Topics, facts, lessons, patterns and tuning don't say whose they are | Sharing one database would need a person on nearly every table and query |
+| `Who` is `Guest` or `Owner`; a phone or a signed-in browser is always `Owner` | There's no second known person |
+| Any signed-in website session is the admin (`Caller.IsAdmin`) | Being signed in and running the server have to come apart |
+| A workspace is the same program with its own folder, service and Windows account | The pattern for a Delta per person exists |
+| The picture merges every workspace's records, and commands go back to the owner | Shared loops, events, notes, trips and packages have a way to show and change |
+| **Shopping and lists aren't records in the picture.** Their pages are asked of one workspace: the one named with `?in=`, else `DefaultWorkspace` | Those pages must know which workspace has the shared list |
+| **Notes are records but have no commands** | Editing a shared note needs new verbs |
+| `DefaultWorkspace` means both "my things" and "the house" | It has to be split in two |
+| A workspace has one hub, one token, one pinned owner key and one publishing position | Household needs one of each per member |
+
+## The shape
+
+```
+ phones, browsers, PCs
+          |
+      front door            sign-in, and whose device this is
+       /      \
+ Jordan's    Robin's        chats, memory, learning, attention
+  Delta       Delta
+   |   \      /   |
+   |  Household   |         groceries, lists, home, shared items
+   |              |
+ Personal,     Robin's      mail, private calendars, to-dos, notes
+ HGC, Work     Personal
+```
+
+**Why a Delta each, and not a user id on everything.** Delta has one user
+throughout: almost every service is a singleton over one database, and the
+background jobs work for "the user". With a user id, each query and job is a
+place to forget the filter, and a miss shows one person's chats to another
+or teaches Delta the wrong habits. With a process each, there's nothing to
+filter. The cost is another set of background jobs per person.
+
+### The front door
+
+A small service that takes over Delta's public address, so no device has to
+be set up again.
+
+- It keeps accounts, and which person each device token, session and pairing
+  code belongs to. It holds hashes only, as Delta does now.
+- It passes requests and WebSockets to that person's Delta, which listens on
+  this machine only. **That Delta checks the token again**, so a routing
+  mistake is refused rather than answered.
+- It passes on the caller's real address, so lockouts still work.
+- It has no model, no chats and no items.
+
+### Each person's Delta
+
+- Jordan's stays in `<data>`, as it is. Others are in `<data>\people\<id>`,
+  each with its own service and Windows account, as workspaces have.
+- Delta Host creates, updates and removes them, on requests signed by
+  Jordan's devices.
+- Each has its own encryption owner. Robin's recovery key is made on Robin's
+  device and shown only to Robin.
+- `ReleaseUpdater` stops and starts one `Delta` service today. It has to
+  update the door, every Delta and every workspace together, or put them all
+  back.
+
+### Household
+
+A workspace that everyone's Delta connects to. It's Open, since each
+member's Delta has to read it. It has Home Assistant, the shopping list, the
+household lists, shared to-dos and notes, and facts about the house.
+
+It differs from other workspaces in having **members**. For each one it keeps:
+- a connection, token and pinned owner key;
+- what they may see and do;
+- how far their Delta has received its records;
+- whose devices to seal to, when something is sealed.
+
+A record a member may not see is never sent to their Delta. Household checks
+each command and page the same way. The prompt isn't what enforces it.
+
+## What starts where
+
+| Shared from the start | Your choice | Always private |
+| --- | --- | --- |
+| Shopping | To-dos, one by one or by list | Chats and their history |
+| Household lists | Notes, one by one | What Delta learns about a person |
+| Home control | Calendars, one by one | Mail and texts |
+| Deliveries to the house | Trips | Health |
+| Facts about the house | People and birthdays | Exact location |
+| | Money, by account | Notification settings |
+| | Goals | |
+
+"Always private" means there's no Share button. Someone can still tell Delta
+to add a to-do about one of those things to Household.
+
+## Sharing
+
+### Two ways, by where the thing comes from
+
+| | Made in Delta | Comes from a source |
+| --- | --- | --- |
+| **Examples** | A to-do you typed, a note, a list | A calendar event, a to-do found in mail, a booking, a bank account |
+| **Sharing it** | **Moves** it to Household | **Mirrors** it: the owner keeps it, and Household gets a copy that follows it |
+| **Changing it** | Household changes it | The change goes to the owner, who applies it |
+| **Unsharing it** | Moves back to whoever shared it | The mirror goes |
+
+Every item still has exactly one owner, as the orchestrator requires.
+
+- **A move changes the global id.** The old id points to the new one, so
+  links, notifications and changes made offline still arrive.
+- **A mirror has only the fields that kind may share.** A to-do from mail
+  carries the task and its due date. It never carries the email, its sender,
+  or a link to it.
+- **A mirror says what may be done to it:** see only, mark done, or edit.
+- **A Sealed workspace doesn't mirror content.** Work may share busy times,
+  if its settings allow.
+- **A mirror goes through its owner's Delta.** One person's Delta never
+  connects to another's.
+
+### Choosing
+
+1. **By source.** A calendar, list or account is marked shared once, and
+   what's in it follows. A calendar can be busy times only, details, or
+   details and changes.
+2. **By item.** A Share button, or "share this with Robin".
+3. **As it's made.** In this order:
+   - The person said: "our list", "remind both of us", "just for me".
+   - The kind has a default: shopping is shared, a personal reminder isn't.
+   - Still unclear: it's private, and the answer offers to share it.
+
+The model may suggest sharing. Only a rule the person set, their own words or
+their tap shares something. Everything shared shows who it's shared with
+wherever it appears, and the confirmation says so: "Added to the household
+list."
+
+### Surprises
+
+A gift for Robin can show up in shopping, packages, a joint account, a
+calendar or a notification.
+
+- **"Hide from Robin"**, with an optional end date, on any item. A hidden
+  item stays in, or moves back to, the private workspace of whoever hid it.
+- Something Household reads itself, such as a delivery or a joint
+  transaction, stays there but isn't sent to Robin's Delta.
+- Totals would give it away, so a joint budget says "some items are hidden"
+  and not how much.
+- Gift ideas are private unless shared.
+- **Limit:** Delta can't hide what Robin sees elsewhere, such as in the
+  bank's own app.
+
+## Who does what
+
+A shared to-do is for **one person**, for **either**, or for **both**.
+
+| | Who's reminded | Done when |
+| --- | --- | --- |
+| One person | That person | They, or anyone, mark it done |
+| Either | Both, until one says "I've got it" | Either marks it done |
+| Both | Both | Each marks their own part |
+
+The default is *either*. The item shows who did what, from the change log.
+
+## Attention
+
+- Each Delta still decides for its own person: 3 interruptions a day, quiet
+  hours and channels are theirs.
+- Household says who a notification is for: the assigned person, or everyone.
+- Once one person deals with something, it's cleared from the others' devices.
+- Home alarms, such as a leak, go to everyone who may see the home, at any
+  hour.
+- Being at a store nudges only the person who's there. When they check items
+  off, the list updates for everyone.
+- An event on both a private and a shared calendar is shown once.
+
+## Learning
+
+- **A person's Delta learns only from that person:** their chats, corrections
+  and habits, and what they do with shared things.
+- **Household learns about the house:** what gets bought and how often, which
+  store has it, when the trash goes out. Members can see and correct it.
+- **Nothing goes from a person's learning to Household by itself.** "Robin is
+  allergic to walnuts" is private until someone shares it.
+- A correction to a shared item stays in Household. The reason given in a
+  private chat isn't sent with it.
+
+## Accounts and access
+
+### Inviting someone
+
+1. Jordan adds a person: their name, daily token limit, and what they may do.
+2. Host creates their Delta, and Jordan gets a single-use link to pass on.
+3. Robin opens it, chooses a username and password, and sets up encryption.
+4. Robin pairs their phone from their own Settings. The Household workspace
+   is already connected.
+
+### What Jordan can do
+
+| Jordan can | Jordan can't, in Delta |
+| --- | --- |
+| Add and remove people | Read their chats, memory or private items |
+| Set token limits and see total use | See what the tokens were used for |
+| Choose what each person may do in Household | See or change their connectors |
+| Update and restart the server | Sign in as them |
+
+Access to Household is set by area: home control, locks and doors, shopping,
+lists, calendars, money. Each is off, see, or change.
+
+### Limits people should be told
+
+- **Whoever has Windows administrator access can open anyone's files on the
+  server.** Sealed content is the exception. The invitation says this.
+- **A password reset from the server would let an administrator in.** So a
+  forgotten password is reset from the person's own paired phone. The server
+  command stays as the last resort. It signs out their sessions, and every
+  device of theirs is told.
+- **Unsharing stops future access.** It can't take back what someone saw, or
+  what their Delta said about it in a chat.
+
+### Removing someone
+
+Their devices are signed out, and they can export their data first. What they
+moved to Household stays, and their mirrors go. Their folder is kept for 30
+days and then deleted, once Jordan confirms.
+
+## Room devices
+
+Until H6, voice and room devices work as they do now: they belong to
+Jordan's Delta, and an unclaimed one treats whoever asks as a guest. Then:
+
+- They belong to Household, which answers when nobody's known.
+- "It's me" can come from any member's phone, and that person's Delta takes
+  the conversation.
+- "Only you are home" works for whichever member is alone.
+- "Always mine" names a person.
+
+## Moving what's there
+
+These go from Jordan's Personal workspace to Household:
+- the Home Assistant connection, the home checks and the store settings;
+- the shopping list, with its history, so "buy again" still works;
+- the lists Jordan picks;
+- the shared calendars Jordan picks;
+- the facts about the house that Jordan picks.
+
+Jordan sees the list first and chooses. Each database is backed up before the
+move, and the same choice can be run again without making duplicates.
+Personal keeps everything else. The phone may hold offline changes to things
+that moved, so the old ids keep working.
+
+`DefaultWorkspace` becomes two settings: where a person's own things go, and
+where the house is. The home, weather and errands calls use the second.
+
+## Build order
+
+Each stage ends with its tests passing. Deploys only after asking. **Robin
+isn't invited until H3 is done**, because without Household their account
+would be nearly empty.
+
+- [ ] **H1. The door and a second person.** The front door, accounts that
+  aren't the admin, a Delta per person, Host and updates covering all of
+  them. *Try: sign in as two people in two browsers; neither sees the
+  other's chats, and each other's tokens are refused.*
+- [ ] **H2. Household has members.** One link, position and set of
+  permissions per member; the two default workspaces. *Try: both Deltas show
+  the same list, and turning off an area removes it from one.*
+- [ ] **H3. The home moves in.** Home Assistant, shopping, lists, shared
+  calendars and house facts; "shared" shown on items; who a notification is
+  for. *Try: Robin adds milk, and Jordan checks it off at the store with no
+  signal.* **Then invite Robin.**
+- [ ] **H4. Sharing one thing.** Moving and mirroring to-dos and notes, note
+  commands, who does it, private-when-unclear, "Hide from". *Try: share a
+  to-do that came from mail; Robin sees the task and nothing of the email.*
+- [ ] **H5. Robin's own sources.** Their mail and calendars; shared trips,
+  deliveries, people, goals and money.
+- [ ] **H6. Room devices know who's asking.**
+
+H1 and H2 are the largest, and little is visible until H3.
+
+## Tests that must always pass
+
+1. A token for one person is refused by another person's Delta.
+2. A record a member may not see never reaches their Delta's database.
+3. A mirror contains only the fields its kind may share.
+4. Nothing goes from a private workspace to Household without a rule, the
+   person's words or their tap behind it, and the change log says which.
+5. A hidden item isn't in the other person's pages, chat, search, brief,
+   notifications or totals.
+6. Moving an item keeps changes that were made to it offline.
+7. A failed update leaves every service on the same version.
+
+## Not planned
+
+- Children's accounts, with rules set by a parent.
+- One Delta serving several separate households.
+- Messages between people through Delta. Sharing an item isn't a chat.
+
+## To decide
+
+1. **Can an unclaimed room device read or add to the shopping list?** Anyone
+   in the house could, visitors included. Suggested: it may add, not read.
+2. **Robin's texts.** The message bridge gives texts to one workspace. Robin's
+   phone would need its own bridge, or go without. Decide before H5.
+3. **Money.** Suggested: joint accounts move to Household and everything else
+   stays private. The budget covers all accounts, so it's shared whole or not
+   at all.
+4. **How much an extra Delta costs to run.** Memory, and tokens for its
+   background jobs, aren't measured yet. Measure in H1, before setting Robin's
+   limit.
