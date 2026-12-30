@@ -148,7 +148,7 @@ public sealed class NotesPage : ContentPage
         new(Icons.Notebook, DeltaTheme.Purple, "Choose files", "Zoom transcript (.vtt), PDF, Word, recordings, pictures", FilesAsync),
     ]);
 
-    private Task OpenRecorderAsync() => Navigation.PushAsync(new RecordPage());
+    private Task OpenRecorderAsync() => Navigation.PushAsync(new RecordPage(_delta.ChosenWorkspace));
 
     private async Task TypeAsync()
     {
@@ -272,7 +272,7 @@ public sealed class NotesPage : ContentPage
             await LoadAsync();
             if (saved["id"] is { } id)
             {
-                await Navigation.PushAsync(new NotePage(_delta, (long)id));
+                await Navigation.PushAsync(new NotePage(_delta, (long)id, _delta.ChosenWorkspace));
             }
         }
         catch (Exception ex)
@@ -297,8 +297,12 @@ public sealed class RecordPage : ContentPage
     private readonly View _discard;
     private IDispatcherTimer? _timer;
 
-    public RecordPage()
+    /// <summary>Whose notes it goes to, as chosen on the notes page.</summary>
+    private readonly string? _into;
+
+    public RecordPage(string? into = null)
     {
+        _into = into;
         Title = "Record";
         this.Styled();
         _time.Themed(Label.TextColorProperty, DeltaTheme.Text);
@@ -326,7 +330,7 @@ public sealed class RecordPage : ContentPage
                     _target,
                     _start, _stop, _discard,
                     DeltaTheme.Secondary("It keeps recording with the screen off. When you stop, it goes to Delta, which transcribes it on its own " +
-                        "machine and reads it: what you owe goes to Loops. Let people know you're recording.", 13),
+                        "machine and reads it: what you owe goes to Loops. Let people know you're recording." + (Workspaces.SharedWith(into, "lists") is { } shared ? $" {shared}." : ""), 13),
                 },
             },
         };
@@ -385,7 +389,7 @@ public sealed class RecordPage : ContentPage
         try
         {
             await NoteRecorder.StartAsync(string.IsNullOrWhiteSpace(_note.Text) ? null : _note.Text.Trim(),
-                _target.SelectedIndex > 0 ? _targets[_target.SelectedIndex - 1] : null);
+                _target.SelectedIndex > 0 ? _targets[_target.SelectedIndex - 1] : null, _into);
             _status.Text = "Recording";
         }
         catch (Exception ex)

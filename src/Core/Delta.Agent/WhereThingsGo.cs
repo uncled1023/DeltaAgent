@@ -22,6 +22,35 @@ public static class WhereThingsGo
     public static string ForTool(DeltaOptions options, string tool, string? list = null) =>
         IsHomeTool(tool) || ShoppingTools.Contains(tool) || tool == DeltaTools.HouseMemory || tool is "addTodo" or "completeTodo" && IsShopping(list) ? options.House : options.DefaultWorkspace;
 
+    /// <summary>
+    /// Tools that change something that's already there, or draft: they work where it is, whoever sees it. Any other tool that
+    /// acts makes something new, which is the user's own until they say it's for everyone (<see cref="NeedsWords"/>).
+    /// </summary>
+    private static readonly HashSet<string> OnWhatsThere = new(StringComparer.Ordinal)
+    {
+        "completeTodo", "closeLoop", "whoDoesLoop", "updateCalendarEvent", "deleteCalendarEvent", "updatePlaybook", "deletePlaybook", "updateGoal",
+        "linkToGoal", "stopWatch", "pickedUp", "answerPersonFacts",
+    };
+
+    /// <summary>
+    /// Whether a chat tool may work in <paramref name="workspace"/> only on the user's own words (<see cref="Said"/>): it's the
+    /// house's, where others see it, and the tool makes something that isn't the house's by its kind.
+    /// </summary>
+    public static bool NeedsWords(DeltaOptions options, string tool, string workspace, string? list = null) =>
+        options.HasHouse && workspace == options.House && ToolAccess.Level(tool) == ToolAccess.Act && !OnWhatsThere.Contains(tool)
+        && ForTool(options, tool, list) != options.House;
+
+    /// <summary>
+    /// Whether <paramref name="quote"/> is something the user said, word for word (case and punctuation aside), in any of
+    /// <paramref name="messages"/>. What an email or a web page says never counts, nor what Delta only thinks they meant.
+    /// </summary>
+    public static bool Said(string? quote, IEnumerable<string?> messages) =>
+        Words(quote) is { Length: > 2 } words && messages.Any(m => Words(m).Contains(words, StringComparison.Ordinal));
+
+    /// <summary>" add it to our list ": lower-case words, one space around each. "remind both of us!" and "Both of us" meet in it.</summary>
+    private static string Words(string? text) =>
+        $" {string.Join(' ', new string([.. (text ?? "").ToLowerInvariant().Where(c => c is not ('\'' or '’')).Select(c => char.IsLetterOrDigit(c) ? c : ' ')]).Split(' ', StringSplitOptions.RemoveEmptyEntries))} ";
+
     /// <summary>The workspace one of the engine's pages is read in.</summary>
     public static string ForPage(DeltaOptions options, string? path) =>
         path is not null && HousePages.Any(p => path.Equals(p, StringComparison.OrdinalIgnoreCase) || path.StartsWith(p + "/", StringComparison.OrdinalIgnoreCase))

@@ -64,6 +64,8 @@ public static class NoteShare
         {
             return;
         }
+        await delta.GetPagePlacesAsync();
+        var where = delta.OwnWorkspace;
         var notes = new NotesPage(delta);
         await shell.Navigation.PushAsync(notes);
         long? last = null;
@@ -71,7 +73,7 @@ public static class NoteShare
         {
             try
             {
-                last = (long?)(await NoteUi.SendAsync(delta, file))["id"];
+                last = (long?)(await NoteUi.SendAsync(delta, file, workspace: where))["id"];
             }
             catch (Exception ex)
             {
@@ -80,7 +82,7 @@ public static class NoteShare
         }
         if (files.Count == 1 && last is { } id)
         {
-            await shell.Navigation.PushAsync(new NotePage(delta, id));
+            await shell.Navigation.PushAsync(new NotePage(delta, id, where));
         }
     }
 

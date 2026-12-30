@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Delta.Agent.Data;
 using Delta.Agent.Picture;
@@ -143,6 +144,26 @@ public sealed partial class HouseholdMembersTests
 
         JsonObject? Row(APersonsDelta who, string what) => who.Loops.List(null, includeClosed: true).SingleOrDefault(l => (string?)l["what"] == what);
         string? Status(APersonsDelta who, string what) => (string?)Row(who, what)?["status"];
+
+        // In chat it takes Jordan's own words: what Delta makes of them isn't enough.
+        var chat = jordan.Get<DeltaTools>();
+        async Task<string> Say(string tool, object input) => await chat.RunAsync(tool, JsonSerializer.SerializeToElement(input).EnumerateObject().ToDictionary(p => p.Name, p => p.Value), ct);
+        chat.Hear("What's left to do about the visit?");
+        Assert.StartsWith("Failed: not shared", await Say(DeltaTools.ShareTool, new { item = "follow-up visit" }));
+        Assert.StartsWith("Failed: not shared", await Say(DeltaTools.ShareTool, new { item = "follow-up visit", said = "share it with Robin" }));
+        Assert.DoesNotContain(store.All(), _ => true);
+        // Something new is Jordan's own, and the answer says who sees it and offers to share it.
+        await chat.RefreshRemoteAsync();
+        chat.Hear("I need to call the plumber");
+        var answer = await Say("trackLoop", new { direction = "mine", person = "the plumber", what = "Call the plumber" });
+        Assert.Contains("sees it. If it may well concern Robin too", answer);
+        answer = await Say("trackLoop", new { direction = "mine", person = "the landlord", what = "Write to the landlord", workspace = "household", doing = "both", forEveryone = "for us both" });
+        Assert.Contains("offer to share it with Robin", answer);
+        Assert.Single(own.List(null), l => l.What == "Write to the landlord");
+        Assert.DoesNotContain(house.List(null), l => l.What == "Write to the landlord");
+        chat.Hear("We both need to write to the bank");
+        await Say("trackLoop", new { direction = "mine", person = "the bank", what = "Write to the bank", workspace = "household", doing = "both", forEveryone = "we both" });
+        Assert.Single(house.List(null), l => l.What == "Write to the bank");
 
         // ---- one from an email: Robin gets the task and its day, and nothing of the email
         var shared = await shares.ShareAsync(new ShareRequest(visitId.ToString()), ct);

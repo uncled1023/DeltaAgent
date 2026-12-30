@@ -24,6 +24,7 @@ public static class NoteRecorder
     private static DateTimeOffset s_started;
     private static string? s_note;
     private static string? s_workspace;
+    private static string? s_into;
 
     /// <summary>Changes: started, stopped, sending, sent (note id), failed (message).</summary>
     public static event Action<string, string?>? Changed;
@@ -51,8 +52,8 @@ public static class NoteRecorder
     private static string Folder => Path.Combine(Android.App.Application.Context.FilesDir!.AbsolutePath, "recordings");
 
     /// <summary>Starts recording. <paramref name="note"/>: what it is, in the user's words, sent with it.</summary>
-    /// <summary><paramref name="workspace"/>: sealed for that workspace when it's sent, instead of going to Delta's notes.</summary>
-    public static async Task StartAsync(string? note, string? workspace = null)
+    /// <summary><paramref name="workspace"/>: sealed for that workspace when it's sent, instead of going to Delta's notes. <paramref name="into"/>: whose notes, when it isn't.</summary>
+    public static async Task StartAsync(string? note, string? workspace = null, string? into = null)
     {
         if (IsRecording)
         {
@@ -98,6 +99,7 @@ public static class NoteRecorder
             s_started = started;
             s_note = note;
             s_workspace = workspace;
+            s_into = into;
         }
         ShowRecording(context);
         Changed?.Invoke("started", null);
@@ -111,9 +113,11 @@ public static class NoteRecorder
         DateTimeOffset started;
         string? note;
         string? workspace;
+        string? into;
         lock (Gate)
         {
             workspace = s_workspace;
+            into = s_into;
             recorder = s_recorder;
             path = s_path;
             started = s_started;
@@ -144,9 +148,10 @@ public static class NoteRecorder
             File.Delete(path);
             return;
         }
-        // First line: when it started (a JSON string), or {started, workspace} when it goes to a workspace; then the note.
-        var head = workspace is null ? (System.Text.Json.Nodes.JsonNode)System.Text.Json.Nodes.JsonValue.Create(started.ToString("o"))!
-            : new System.Text.Json.Nodes.JsonObject { ["started"] = started.ToString("o"), ["workspace"] = workspace };
+        // First line: when it started (a JSON string), or {started, workspace} when it's sealed for a
+        // workspace, {started, into} for one's notes (as chosen when it started); then the note.
+        var head = workspace is null && into is null ? (System.Text.Json.Nodes.JsonNode)System.Text.Json.Nodes.JsonValue.Create(started.ToString("o"))!
+            : new System.Text.Json.Nodes.JsonObject { ["started"] = started.ToString("o"), ["workspace"] = workspace, ["into"] = into };
         File.WriteAllText(path + ".json", head.ToJsonString() + "\n" + (note ?? ""));
         _ = SendAsync(path);
     }
@@ -179,6 +184,7 @@ public static class NoteRecorder
             var meta = File.Exists(path + ".json") ? File.ReadAllText(path + ".json").Split('\n', 2) : [];
             var head = meta.Length > 0 ? System.Text.Json.Nodes.JsonNode.Parse(meta[0]) : null;
             var workspace = (head as System.Text.Json.Nodes.JsonObject)?["workspace"]?.GetValue<string>();
+            var into = (head as System.Text.Json.Nodes.JsonObject)?["into"]?.GetValue<string>();
             var startedText = head is System.Text.Json.Nodes.JsonObject o ? (string?)o["started"] : head?.GetValue<string>();
             var started = startedText is { } s ? DateTimeOffset.Parse(s, System.Globalization.CultureInfo.InvariantCulture) : File.GetCreationTime(path);
             var note = meta.Length > 1 && meta[1].Trim().Length > 0 ? meta[1].Trim() : null;
@@ -189,15 +195,17 @@ public static class NoteRecorder
             }
             Changed?.Invoke("sending", null);
             Notify(context, "Sending the recording to Delta…", null, ongoing: true);
+            await delta.GetPagePlacesAsync();
+            into ??= delta.OwnWorkspace;
             var length = new FileInfo(path).Length;
             await using var stream = File.OpenRead(path);
             var saved = await delta.AddNoteFileAsync(stream, length, Path.GetFileName(path), "audio/mp4", note, started,
-                new Progress<double>(p => Notify(context, $"Sending the recording to Delta: {p:P0}", null, ongoing: true)));
+                new Progress<double>(p => Notify(context, $"Sending the recording to Delta: {p:P0}", null, ongoing: true)), into);
             stream.Close();
             File.Delete(path);
             File.Delete(path + ".json");
             var id = (long?)saved["id"];
-            Notify(context, "Recording sent", "Delta is transcribing it and will tell you when it's read.", ongoing: false, noteId: id);
+            Notify(context, "Recording sent", "Delta is transcribing it and will tell you when it's read.", ongoing: false, noteId: id, into: into);
             Changed?.Invoke("sent", id?.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
         catch (Exception ex)
@@ -243,7 +251,7 @@ public static class NoteRecorder
         Post(context, builder);
     }
 
-    private static void Notify(Context context, string title, string? text, bool ongoing, long? noteId = null)
+    private static void Notify(Context context, string title, string? text, bool ongoing, long? noteId = null, string? into = null)
     {
         var builder = new NotificationCompat.Builder(context, EventPump.ChannelId)
             .SetContentTitle(title)!
@@ -252,7 +260,7 @@ public static class NoteRecorder
             .SetSilent(ongoing)!
             .SetOnlyAlertOnce(true)!
             .SetAutoCancel(!ongoing)!
-            .SetContentIntent(OpenNotes(context, noteId))!;
+            .SetContentIntent(OpenNotes(context, noteId, into))!;
         if (text is not null)
         {
             builder.SetContentText(text);
@@ -272,9 +280,9 @@ public static class NoteRecorder
         }
     }
 
-    private static PendingIntent OpenNotes(Context context, long? id) =>
+    private static PendingIntent OpenNotes(Context context, long? id, string? into = null) =>
         PendingIntent.GetActivity(context, 2402, new Intent(context, typeof(MainActivity)).SetAction(MainActivity.OpenLinkAction)
-                .PutExtra(MainActivity.ExtraLink, id is { } n ? $"delta://notes/{n}" : "delta://notes")
+                .PutExtra(MainActivity.ExtraLink, id is { } n ? $"delta://notes/{n}{(into is null ? "" : $"/{Uri.EscapeDataString(into)}")}" : "delta://notes")
                 .SetFlags(ActivityFlags.SingleTop | ActivityFlags.NewTask),
             PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent)!;
 }

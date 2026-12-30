@@ -176,15 +176,39 @@ public sealed class ChatAcrossWorkspacesTests : IDisposable
         {
             Assert.StartsWith($"personal ran {tool}", await Run(tool, input));
         }
-        Assert.StartsWith("household ran addTodo", await Run("addTodo", new { item = "take the bins out", workspace = "household" }));
+        // Something new goes where others see it only on the user's own words, which the model quotes and which must be theirs.
+        tools.Hear("Remind both of us to take the bins out");
+        Assert.StartsWith("household ran addTodo", await Run("addTodo", new { item = "take the bins out", workspace = "household", forEveryone = "both of us" }));
+        Assert.False(household.Last("addTodo")!["input"]!.AsObject().ContainsKey(DeltaTools.EveryoneInput));
+        tools.Hear("Dinner with Robin on Friday at 7");
+        foreach (var words in new[] { null, "", "for everyone", "dinner with robin" })
+        {
+            var kept = await Run("createCalendarEvent", new { summary = "Dinner with Robin", workspace = "household", forEveryone = words });
+            Assert.StartsWith("personal ran createCalendarEvent", kept);
+            Assert.Contains("Kept in personal", kept);
+        }
+        Assert.Equal(0, household.Asked("tool", "createCalendarEvent"));
+        // Their yes to an offer counts, and what they said a message ago; what's already there is changed where it is.
+        tools.Hear("Yes, please!");
+        Assert.StartsWith("household ran createCalendarEvent", await Run("createCalendarEvent", new { summary = "Dinner", workspace = "household", forEveryone = "yes please" }));
+        tools.HearBefore(["Put it on the family calendar"]);
+        Assert.StartsWith("household ran createCalendarEvent", await Run("createCalendarEvent", new { summary = "Dinner", workspace = "household", forEveryone = "the family calendar" }));
+        Assert.StartsWith("household ran completeTodo", await Run("completeTodo", new { item = "bins", workspace = "household" }));
+        // Asked for by name, tool by tool, the same holds.
+        var named = await Run("workspaceTool", new { workspace = "household", tool = "saveNote", input = new { text = "the safe's code" } });
+        Assert.StartsWith("personal ran saveNote", named);
 
         // A list only the house has is the house's; one both have, the user's own; "reminders" is always the user's.
         delta.Get<ListPlaces>().Remember(new Dictionary<string, (string?, string)>
         {
             ["chores"] = ("household", "chores"), ["notes"] = ("personal", "notes"), ["notes (household)"] = ("household", "notes"), ["reminders"] = ("household", "reminders"),
         });
+        Assert.StartsWith("Failed: not done", await Run("addTodo", new { list = "chores", item = "vacuum" }));  // nobody said chores
+        tools.Hear("add vacuuming to the chores");
         Assert.StartsWith("household ran addTodo", await Run("addTodo", new { list = "chores", item = "vacuum" }));
         Assert.StartsWith("personal ran addTodo", await Run("addTodo", new { list = "notes", item = "x" }));
+        tools.Hear("add x to my notes");
+        Assert.StartsWith("personal ran addTodo", await Run("addTodo", new { list = "notes", item = "x", workspace = "household" }));
         Assert.StartsWith("personal ran addTodo", await Run("addTodo", new { list = "reminders", item = "x" }));
 
         // The model is told where each goes, tool by tool and in words.
@@ -211,7 +235,9 @@ public sealed class ChatAcrossWorkspacesTests : IDisposable
         await tools.RefreshRemoteAsync();
         Assert.Contains("others at home may see", await tools.RunAsync("saveNote", Input(new { text = "a gift idea" }), CancellationToken.None));
         Assert.Equal(0, household.Asked("tool", "saveNote"));
-        Assert.StartsWith("household ran saveNote", await tools.RunAsync("saveNote", Input(new { text = "the wifi name", workspace = "household" }), CancellationToken.None));
+        tools.Hear("Save the wifi name for the whole house");
+        Assert.StartsWith("Failed: not done", await tools.RunAsync("saveNote", Input(new { text = "the wifi name", workspace = "household" }), CancellationToken.None));
+        Assert.StartsWith("household ran saveNote", await tools.RunAsync("saveNote", Input(new { text = "the wifi name", workspace = "household", forEveryone = "for the whole house" }), CancellationToken.None));
         Assert.Contains("no personal workspace yet", tools.WorkspacesPrompt());
 
         // Shopping they may see and not change doesn't land in a list only they see.

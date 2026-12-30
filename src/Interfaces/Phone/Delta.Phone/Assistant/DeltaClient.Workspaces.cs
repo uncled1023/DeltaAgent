@@ -68,6 +68,12 @@ public sealed partial class DeltaClient
     public string? ChosenWorkspace =>
         Preferences.Get(ChosenKey, "") is { Length: > 0 } chosen && _places?.List.Any(p => p.Name == chosen) == true ? chosen : _places?.Default;
 
+    /// <summary>
+    /// Where something saved from outside the notes page goes (shared from another app): the chosen one, but never the house's
+    /// for having been looked at last. Others see what's there, and nothing here says so. Null: Delta's default.
+    /// </summary>
+    public string? OwnWorkspace => ChosenWorkspace is { } chosen && chosen != _places?.House ? chosen : _places?.Default;
+
     public void ChooseWorkspace(string name)
     {
         Preferences.Set(ChosenKey, name);

@@ -456,16 +456,16 @@ public static class NoteUi
         ["at"] = (at ?? DateTimeOffset.Now).ToString("o"),
     };
 
-    public static async Task<JsonObject> SendAsync(DeltaClient delta, FileResult file, string? note = null)
+    public static async Task<JsonObject> SendAsync(DeltaClient delta, FileResult file, string? note = null, string? workspace = null)
     {
         var type = file.ContentType ?? "";
         if (type.StartsWith("image/", StringComparison.Ordinal) && await Attachments.FromImageAsync(file, file.FileName) is { Data: { } data })
         {
             var bytes = Convert.FromBase64String(data);
-            return await delta.AddNoteFileAsync(new MemoryStream(bytes), bytes.Length, Path.ChangeExtension(file.FileName, ".jpg"), "image/jpeg", note);
+            return await delta.AddNoteFileAsync(new MemoryStream(bytes), bytes.Length, Path.ChangeExtension(file.FileName, ".jpg"), "image/jpeg", note, workspace: workspace);
         }
         await using var stream = await file.OpenReadAsync();
         var length = stream.CanSeek ? stream.Length : 0;
-        return await delta.AddNoteFileAsync(stream, length, file.FileName, type.Length > 0 ? type : null, note);
+        return await delta.AddNoteFileAsync(stream, length, file.FileName, type.Length > 0 ? type : null, note, workspace: workspace);
     }
 }

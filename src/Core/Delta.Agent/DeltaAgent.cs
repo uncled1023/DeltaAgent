@@ -208,6 +208,7 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
         // every request, so the cache holds); locally, the core ones plus what this request's words and the open topic call for.
         // On both, up front: the groups this request's words (and the question before) call for, and what the topic already used.
         var said = side is null ? thread.TopicMessages(topicId, MaxTopicMessagesInContext) : thread.SideMessages(side.Key, MaxTopicMessagesInContext);
+        tools.HearBefore([.. said.Where(m => m.Role == MessageRole.User).TakeLast(3).Select(m => m.Text)]);
         given.AddRange(said.Select(m => Withholding.Parse(m.Label) ?? Label.None));
         var asked = $"{said.LastOrDefault(m => m.Role == MessageRole.User)?.Text}\n{text}";
         var topicTools = said.SelectMany(m => m.Tools).ToList();

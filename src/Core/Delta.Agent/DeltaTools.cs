@@ -370,6 +370,15 @@ public sealed partial class DeltaTools
     /// <summary>The user's message for this ask: a correction keeps it, so a summary that gets the specifics wrong can't lose them.</summary>
     public void Hear(string? text) => Heard.Value = text;
 
+    // What the user said just before in the same conversation: "yes" answers an offer, and "our list" may be a message back.
+    private static readonly AsyncLocal<IReadOnlyList<string>?> HeardBefore = new();
+
+    /// <summary>The user's last messages before this one, for whether they said something is for everyone (<see cref="WhereThingsGo.Said"/>).</summary>
+    public void HearBefore(IReadOnlyList<string> messages) => HeardBefore.Value = messages;
+
+    /// <summary>Whether the user said this themself, now or just before. Outside a chat turn there's nobody's word to go by: false.</summary>
+    private static bool UserSaid(string? quote) => WhereThingsGo.Said(quote, [Heard.Value, .. HeardBefore.Value ?? []]);
+
     // What came with the user's message (pictures, PDFs, files), for saveNote.
     private static readonly AsyncLocal<IReadOnlyList<AskAttachment>?> Attachments = new();
 

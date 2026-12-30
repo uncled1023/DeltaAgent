@@ -3,7 +3,7 @@
 // decided, what you owe and what you're waiting on (to Loops), and it can be searched by meaning later.
 // #notes is the list (and search); #notes/<id> is one note, #notes/<id>/<workspace> one of another workspace's (a link from
 // its loop). The list is the chosen workspace's (each keeps its own notes).
-import { api, engineApi, workspacePicker, withIn, chosenWorkspace, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, autogrow, placeholder, SignedOut, askSharing, sharePlace, whereIs, ownerOf } from './ui.js';
+import { api, engineApi, workspacePicker, withIn, chosenWorkspace, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, autogrow, placeholder, SignedOut, askSharing, sharePlace, sharedWith, whereIs, ownerOf } from './ui.js';
 import { canShare, shareItem, stopSharing, sharedByMe, notePage } from './share.js';
 
 const KINDS = { meeting: 'Meeting', conversation: 'Conversation', note: 'Note', document: 'Document', photo: 'Photo' };
@@ -179,6 +179,7 @@ function addDialog(files) {
         field('Title', title), field('What is it?', kindSelect),
         field('When it happened', at, { hint: 'For a meeting: when it was, so Delta finds it on your calendar.' }),
         field('Anything Delta should know?', note), targetField),
+      sharedWith(here ?? chosenWorkspace(), 'lists').length ? h('p', { class: 'hint', text: `${whereIs(here ?? chosenWorkspace(), 'lists')}, once it’s saved here.` }) : null,
       progress,
     ],
     actions: [

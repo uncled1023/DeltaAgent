@@ -94,6 +94,11 @@ public sealed partial class DeltaTools
                 var tool = (Str(i, "tool") ?? "").Trim();
                 var input = i.TryGetValue("input", out var given) && given.ValueKind == System.Text.Json.JsonValueKind.Object
                     ? given.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone()) : [];
+                if (WhereThingsGo.NeedsWords(_options, tool, name, Str(input, "list")))
+                {
+                    input[WorkspaceInput] = JsonSerializer.SerializeToElement(name);
+                    return await RunInWorkspaceAsync(tool, input, ct);  // the same rule for what others at home see
+                }
                 // As any tool run there: the user's words and attached files go with it, and its cards come back.
                 var ran = await CallToolAsync(name, ToolCall(tool, input), ct);
                 if (ran.Output is null)
@@ -190,6 +195,7 @@ public sealed partial class DeltaTools
             "what it came from stays the user's. To add something new for everyone, use trackLoop or saveNote in the house's workspace instead.",
             [("item", "string", "Words from the to-do or the note's title, or its id (workspace:kind:id)", true),
              ("who", "string", "For a to-do, who does it: either (the default), both, me, or a name", false),
+             ("said", "string", "To share it: the user's own words, exactly as they said them, that ask for it, or their yes to your offer", false),
              ("stop", "boolean", "true to stop sharing it: it's only the user's again", false)],
             async (i, ct) =>
             {
@@ -198,6 +204,10 @@ public sealed partial class DeltaTools
                     return "There's nobody at home to share with.";
                 }
                 var stop = i.TryGetValue("stop", out var asked) && asked.ValueKind == JsonValueKind.True;
+                if (!stop && !UserSaid(Str(i, "said")))
+                {
+                    return "Failed: not shared. Others see it at once, so it takes the user's own words: ask them, then give what they answer in said.";
+                }
                 var found = s.Find(Str(i, "item") ?? "", stop);
                 foreach (var f in found.Take(10))
                 {

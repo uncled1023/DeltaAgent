@@ -199,6 +199,24 @@ How it works now (H4, to-dos and notes):
    - The kind has a default: shopping is shared, a personal reminder isn't.
    - Still unclear: it's private, and the answer offers to share it.
 
+How it works now (H4):
+
+- Something new that isn't shared by its kind goes to Household only with the
+  person's own words for it. The model quotes them (`forEveryone`), and Delta
+  checks that they said them, in this message or one of the three before
+  (`WhereThingsGo.Said`). What an email or page says doesn't count, nor does
+  the thing's own title: "dinner with Robin" doesn't share the dinner.
+- Without them it's kept in the person's own workspace. The answer says so and,
+  for a to-do or note, offers to share it.
+- When it can't be kept there (a list only Household has, or no workspace of
+  their own), nothing is done and Delta asks.
+- "Share this" in chat needs the person's words too, or their yes to an offer.
+- Changing something that's already in Household needs none.
+- On the phone, what's shared to Delta from another app is saved privately,
+  even if the notes page was last on Household.
+- **Limit:** the check is that they said the words. Whether the words mean "for
+  everyone" is the model's judgement.
+
 The model may suggest sharing. Only a rule the person set, their own words or
 their tap shares something. Everything shared shows who it's shared with
 wherever it appears, and the confirmation says so: "Added to the household
@@ -469,7 +487,7 @@ would be nearly empty.
   to-do that came from mail; Robin sees the task and nothing of the email.*
   - [x] Who does it: one person, either, or both.
   - [x] Moving and mirroring to-dos and notes.
-  - [ ] Private when it's unclear whose something is.
+  - [x] Private when it's unclear whose something is.
   - [ ] "Hide from".
 - [ ] **H5. Robin's own sources.** Their mail and calendars; shared trips,
   deliveries, people, goals and money.

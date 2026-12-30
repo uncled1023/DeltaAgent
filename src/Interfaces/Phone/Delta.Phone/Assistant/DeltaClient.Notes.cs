@@ -45,13 +45,13 @@ public sealed partial class DeltaClient
 
     /// <summary>
     /// Sends a file in pieces and saves it. <paramref name="at"/>: when it happened (a recording: when it started).
-    /// <paramref name="progress"/> gets the share sent so far (0–1).
+    /// <paramref name="progress"/> gets the share sent so far (0–1). <paramref name="workspace"/>: whose notes; none: the chosen one's.
     /// </summary>
     public async Task<JsonObject> AddNoteFileAsync(Stream file, long length, string fileName, string? mediaType, string? note = null,
-        DateTimeOffset? at = null, IProgress<double>? progress = null, CancellationToken ct = default)
+        DateTimeOffset? at = null, IProgress<double>? progress = null, string? workspace = null, CancellationToken ct = default)
     {
         await GetPagePlacesAsync(false, ct);
-        var where = ChosenWorkspace;
+        var where = workspace ?? ChosenWorkspace;
         var upload = await UploadAsync("/api/captures/uploads", file, length, progress, ct, where);
         return (JsonObject)(await SendLiveAsync(HttpMethod.Post, In("/api/captures", where), new JsonObject
         {

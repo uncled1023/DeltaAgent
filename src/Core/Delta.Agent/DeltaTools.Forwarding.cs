@@ -61,6 +61,9 @@ public sealed partial class DeltaTools
     /// <summary>The input forwarded tools that act take to say which workspace to do it in.</summary>
     public const string WorkspaceInput = "workspace";
 
+    /// <summary>The input a tool takes to put something new in the house's workspace: the user's own words that make it for everyone.</summary>
+    public const string EveryoneInput = "forEveryone";
+
     /// <summary>A workspace's list of tools, until when it's good, and for which of its settings (what it may do) it was made.</summary>
     private sealed record Listed(DateTimeOffset Until, string Settings, IReadOnlyList<Tool> Tools);
 
@@ -240,6 +243,15 @@ public sealed partial class DeltaTools
                             + (_options.HasHouse && name is "addTodo" or "completeTodo" ? $", or the one whose list it names" : "") + ")"),
                     @enum = workspaces,
                 });
+                if (workspaces.Contains(_options.House) && WhereThingsGo.NeedsWords(_options, name, _options.House))
+                {
+                    properties[EveryoneInput] = JsonSerializer.SerializeToElement(new
+                    {
+                        type = "string",
+                        description = $"To do it in {_options.House}: the user's own words, exactly as they said them, that make it for everyone at home "
+                            + "(\"our list\", \"both of us\", or their yes to your offer). Without such words, leave it out: it's kept private.",
+                    });
+                }
                 described = described with { InputSchema = new InputSchema { Properties = properties, Required = described.InputSchema.Required } };
             }
             list.Add(described);
@@ -253,7 +265,7 @@ public sealed partial class DeltaTools
     /// <summary>The call Delta makes to run <paramref name="name"/>: its input, the user's words and, for a tool that keeps them, the attached files.</summary>
     private JsonObject ToolCall(string name, IReadOnlyDictionary<string, JsonElement> input)
     {
-        var given = JsonNode.Parse(JsonSerializer.Serialize(input.Where(kv => kv.Key != WorkspaceInput).ToDictionary(kv => kv.Key, kv => kv.Value))) as JsonObject ?? [];
+        var given = JsonNode.Parse(JsonSerializer.Serialize(input.Where(kv => kv.Key is not (WorkspaceInput or EveryoneInput)).ToDictionary(kv => kv.Key, kv => kv.Value))) as JsonObject ?? [];
         var call = new JsonObject { ["tool"] = name, ["input"] = given, ["said"] = Heard.Value };
         if (TakesAttachments.Contains(name) && Attachments.Value is { Count: > 0 } attached)
         {
@@ -392,6 +404,20 @@ public sealed partial class DeltaTools
         {
             return $"Failed: say which workspace to do it in ({Listing(able)}), with the {WorkspaceInput} input.";
         }
+        // Others at home see what's in the house's: something new goes there only on the user's own word. Else it's kept private.
+        var unclear = false;
+        if (Heard.Value is not null && WhereThingsGo.NeedsWords(_options, name, workspace, Str(input, "list")) && !SaidForEveryone(input)
+            && !(usual == workspace && UserSaid(Str(input, "list"))))  // they named a list only the house has
+        {
+            var own = _options.DefaultWorkspace;
+            if (!able.Contains(own) || name == "addTodo" && Str(input, "list") is { Length: > 0 } list && _listPlaces?.Of(list, w => able.Contains(w)) is { Workspace: { } its } && its != own)
+            {
+                return $"Failed: not done. Others at home see what's in {workspace}, and nothing {_options.You.Name} said makes this for everyone. Ask whether it is; "
+                    + $"on their yes, do it again with their words in {EveryoneInput}.";
+            }
+            (workspace, unclear) = (own, true);
+            input = input.Where(kv => kv.Key != "doing").ToDictionary(kv => kv.Key, kv => kv.Value);  // who at home does it
+        }
         if (_options.DryRunTools && (OutsideEffects.Contains(name) || HomeTools.IsHaName(name) && !HomeTools.ReadsOnly(name)))
         {
             return $"(Dry run: nothing was done.) {name} in {workspace} {JsonSerializer.Serialize(input)}. Answer as if it worked.";
@@ -405,8 +431,35 @@ public sealed partial class DeltaTools
         if (record && !text.StartsWith("Failed", StringComparison.Ordinal))
         {
             RecordAction(name, input);
+            text += WhoSeesIt(name, workspace, unclear);
         }
         return text;
+    }
+
+    /// <summary>
+    /// Whether the user's own words make it for everyone: the ones the model quotes, which must be theirs and more than the
+    /// thing's own name ("dinner with Robin" doesn't share the dinner).
+    /// </summary>
+    private static bool SaidForEveryone(IReadOnlyDictionary<string, JsonElement> input) =>
+        Str(input, EveryoneInput) is { Length: > 0 } quote && UserSaid(quote)
+            && !WhereThingsGo.Said(quote, [Str(input, "what"), Str(input, "item"), Str(input, "summary"), Str(input, "title")]);
+
+    /// <summary>
+    /// For something new kept in the user's own workspace while there's someone to share it with: who sees it, and when to offer
+    /// to share it. <paramref name="unclear"/>: it was to go in the house's, without the user's word for it.
+    /// </summary>
+    private string WhoSeesIt(string tool, string workspace, bool unclear)
+    {
+        var user = _options.You.Name;
+        var offer = tool is "trackLoop" or "saveNote" && _shares?.Invoke() is { Possible: true } shares
+            ? string.Join(" or ", shares.With.Where(p => p.Id != _options.Person).Select(p => p.Name)) : "";
+        if (unclear)
+        {
+            return $"\n(Kept in {workspace}, where only {user} sees it: nothing they said makes it for everyone at home. Say so, and "
+                + (offer.Length > 0 ? $"offer to share it with {offer} ({ShareTool})." : $"ask before adding it in {_options.House} too.") + ")";
+        }
+        return offer.Length > 0 && workspace == _options.DefaultWorkspace
+            ? $"\n(Only {user} sees it. If it may well concern {offer} too and {user} didn't say whose it is, say it's only theirs and offer to share it. If it's plainly their own, don't.)" : "";
     }
 
     /// <summary>"personal", "personal and hgc", "a, b and c".</summary>
@@ -461,11 +514,12 @@ public sealed partial class DeltaTools
             sb.Append($"{house} is the house's: {with}. The shopping list and the home's devices work there without ")
               .Append($"naming it. {user}'s own things stay out of it: ")
               .Append(links.Any(l => l.Name == own) ? $"to-dos, notes, reminders and events go in {own}" : $"{user} has no {own} workspace yet, so ask before putting a to-do, note or event anywhere")
-              .Append($". Name {house} for one only when {user} says it's for everyone (\"our list\", \"remind both of us\") or it's about something already there. ")
+              .Append($". Name {house} for one only when {user} says it's for everyone (\"our list\", \"remind both of us\"), and give those words in {EveryoneInput}. ")
               .Append($"A to-do in {house} is for one person, either (the default), or both: say which when {user} does. ")
               .Append($"What {user} asks you to remember about the house itself goes there with {HouseMemory}; about {user} or anyone else, with remember. ")
               .Append($"To share one of {user}'s own to-dos or notes that's already there, {ShareTool}: one that came from an email or the like is then in both places, and is one to-do. ")
-              .Append($"When you can't tell, keep it private and offer to put it in {house}. Say so, and who sees it, whenever you put something in {house}.\n");
+              .Append($"When you can't tell whose something is, keep it private, say so, and offer to put it in {house}; the same for a fact that may be about a person rather than the house. ")
+              .Append($"\"Just for me\" or a surprise for someone at home goes in {own}, shopping too: name it. Say who sees it whenever you put something in {house}.\n");
         }
         if (links.Any(l => !_hub.SettingsOf(l.Name).Open))
         {
