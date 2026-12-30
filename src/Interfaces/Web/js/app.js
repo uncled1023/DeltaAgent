@@ -66,7 +66,10 @@ async function start() {
   try {
     if (location.hash.startsWith('#join/')) {
       // An invitation to a Delta of one's own (docs/architecture/household.md). It's only in the link: out of the address bar now.
-      invitation = { 'X-Delta-Invitation': location.hash.slice('#join/'.length) };
+      // Behind it, the house's workspace and its fingerprint, when that's shared with them (household.js).
+      const [token, house, print] = location.hash.slice('#join/'.length).split('/');
+      invitation = { 'X-Delta-Invitation': token };
+      invitedTo = house && print ? { house, print } : null;
       history.replaceState(null, '', location.pathname);
       if ((await api('GET', '/setup', undefined, invitation)).needsSetup) { showAuth('setup'); return; }
       invitation = {};
@@ -109,7 +112,12 @@ async function showApp() {
   // This browser's key, so it's on the list to approve as soon as it's signed in; and the match key reaches every workspace
   // (quietly, on an approved browser).
   (window.requestIdleCallback ?? (f => setTimeout(f, 3000)))(() => import('./seal.js')
-    .then(async seal => { await seal.registerNow(); await seal.shareMatchKey(); }).catch(() => {}));
+    .then(async seal => {
+      await seal.registerNow();
+      // Before the match key: the house's workspace gets it too.
+      if (!session.app && !session.me.runsInstall) await import('./household.js').then(m => m.connectQuietly()).catch(e => console.warn('Household:', e.message));
+      await seal.shareMatchKey();
+    }).catch(() => {}));
 }
 
 // ---- pages ----------------------------------------------------------------------------------------
@@ -237,6 +245,7 @@ async function refreshBadge() {
 let authOrb = null;
 /** The invitation this page was opened with, as the header it goes in. */
 let invitation = {};
+let invitedTo = null;
 
 function browserName() {
   const ua = navigator.userAgent;
@@ -291,6 +300,11 @@ async function signIn(path, body, button, status) {
     const before = session.me?.username;
     session.me = await api('POST', path, { ...body, browser: browserName() }, path === '/setup' ? invitation : {});
     invitation = {};
+    if (path === '/setup' && invitedTo) {
+      const { house, print } = invitedTo;
+      invitedTo = null;
+      (await import('./household.js')).expect(session.me.username, house, print);
+    }
     passkeys.stop();
     // Someone else now, and what was loaded is who was here before's: start afresh. The same person keeps what they were doing.
     if (shown && session.me.username !== before) { location.hash = ''; location.reload(); return true; }

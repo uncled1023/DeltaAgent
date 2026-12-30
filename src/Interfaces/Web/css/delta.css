@@ -470,7 +470,7 @@ details.card[open] > summary { margin-bottom: 4px; }
 .breadcrumb [aria-current] { color: var(--text2); }
 .settings-main .row { flex-wrap: wrap; }
 .settings-main .row .text { min-width: 160px; }
-.settings-main .row-actions { flex-wrap: wrap; }
+.settings-main .row .row-actions { flex: 0 1 auto; flex-wrap: wrap; }
 .settings-grid h3.label { margin: 14px 0 2px; color: var(--text2); font: 700 12px/16px var(--font); letter-spacing: .06em; text-transform: uppercase; }
 .card { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: 18px; background: var(--surface); box-shadow: var(--lit); }
 .card > .btn, .stack > .btn { align-self: flex-start; }

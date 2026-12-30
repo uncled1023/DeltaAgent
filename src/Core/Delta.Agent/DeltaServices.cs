@@ -428,6 +428,8 @@ public static class DeltaServices
         services.AddSingleton<EngineForward>();
         services.AddSingleton<ListPlaces>();
         services.AddSingleton<DeltaSettings>();
+        services.AddSingleton<Delta.Door.HouseholdInvite>();
+        services.AddSingleton<Delta.Door.HouseholdShare>();
         services.AddSingleton<IChangeReverter, SettingsReverter>();
         services.AddSingleton<SpokeApi>();
         services.AddSingleton<Delta.Agent.Compartments.ICompartmentDirectory>(sp => sp.GetRequiredService<WorkspaceHub>());
@@ -468,6 +470,7 @@ public static class DeltaServices
     /// </summary>
     public static void AddBackground(IServiceCollection services)
     {
+        services.AddHostedService(sp => sp.GetRequiredService<Delta.Door.HouseholdShare>());
         services.AddHostedService(sp => sp.GetRequiredService<RoutineRunner>());
 
         services.AddHostedService(sp => sp.GetRequiredService<ActionDispatcher>());

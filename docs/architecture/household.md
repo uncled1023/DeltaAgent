@@ -331,7 +331,7 @@ would be nearly empty.
     The server command does the same as a last resort
     (`--Delta:Person=<id>` for another person). The app's page builds; not
     yet tried on a phone.
-- [ ] **H2. Household has members.** One link, position and set of
+- [x] **H2. Household has members.** One link, position and set of
   permissions per member; the two default workspaces. *Try: both Deltas show
   the same list, and turning off an area removes it from one.*
   - [x] A link, a position and a set of permissions per member, enforced by
@@ -339,17 +339,25 @@ would be nearly empty.
     two Deltas and the workspace they share). The permissions are in the
     workspace's signed settings (`members`), so only a device of whoever runs
     it can let a member into more. A member's Delta gets nothing until a
-    device of theirs has set the workspace to Open there too. For now a member
-    is connected with `workspace --name household pair --member <id> --hub
-    <their Delta>`; `members` lists them and `remove-member <id>` ends one.
+    device of theirs has set the workspace to Open there too. A member
+    can also be connected by hand, with `workspace --name household pair --member <id> --hub
+    <their Delta>` when Household isn't on their Delta's server; `members` lists them and `remove-member <id>` ends one.
   - [x] The two default workspaces: your own things (`DefaultWorkspace`),
     and the house (`HouseWorkspace`, chosen in Settings → Delta → Where things
     go; until it is, they're one). `WhereThingsGo` says which is whose:
     shopping and home control are the house's, and everything else is the
     person's own and never goes to the house unasked. Nothing moves when it's
     chosen: that's H3.
-  - [ ] The permissions in Settings → People, and Household connected by
-    itself when someone is invited.
+  - [x] The permissions in Settings → People, signed by Jordan's browser into
+    Household's settings, and Household connected by itself when someone is
+    invited (`HouseholdShare`, `household.js`). Robin's browser makes the
+    pairing code once their encryption is set up; Jordan's Delta collects it
+    from Robin's, at the address in the front door's plan, and gives it to
+    Household, which takes it only for someone its signed settings name. The
+    invitation carries Household's fingerprint, so Robin's browser approves
+    that workspace and no other. Without it (another browser, or shared later)
+    Robin compares it in Settings. Household has to be on the same server;
+    one elsewhere is still connected with `pair --member`.
 - [ ] **H3. The home moves in.** Home Assistant, shopping, lists, shared
   calendars and house facts; "shared" shown on items; who a notification is
   for. *Try: Robin adds milk, and Jordan checks it off at the store with no

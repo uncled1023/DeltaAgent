@@ -22,14 +22,14 @@ namespace Delta.Workspaces.Spoke;
 public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity identity, WorkspaceStore store, DeltaTools tools, Captures? captures,
     MailTriage? mail, ILogger log, Corrections? corrections = null, SelfTuning? tuner = null, EnginePages? pages = null,
     HomeAssistant? ha = null, Errands? errands = null, LiveRoutes? routes = null, HomeTools? homeTools = null,
-    Member? member = null)
+    Member? member = null, WorkspaceSecrets? secrets = null)
 {
     /// <summary>With what the engine has; null when it isn't running.</summary>
     public static WorkspaceCalls? From(IServiceProvider engine, WorkspaceInstance instance, WorkspaceIdentity identity, WorkspaceStore store, ILogger log,
-        Member? member = null) => engine.GetService<DeltaTools>() is { } tools
+        Member? member = null, WorkspaceSecrets? secrets = null) => engine.GetService<DeltaTools>() is { } tools
         ? new WorkspaceCalls(instance, identity, store, tools, engine.GetService<Captures>(), engine.GetService<MailTriage>(), log,
             engine.GetService<Corrections>(), engine.GetService<SelfTuning>(), engine.GetService<EnginePages>(), engine.GetService<HomeAssistant>(),
-            engine.GetService<Errands>(), engine.GetService<LiveRoutes>(), engine.GetService<HomeTools>(), member)
+            engine.GetService<Errands>(), engine.GetService<LiveRoutes>(), engine.GetService<HomeTools>(), member, secrets)
         : null;
 
     /// <summary>The most corrections judged in one call, and the most guidance texts each is judged with.</summary>
@@ -192,6 +192,16 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
                 case "route" or "directions":
                     problem = "Its engine isn't running, so it has no Maps key to use.";
                     break;
+                // Whoever runs the install shares it with someone else there (HouseholdShare). Only their own Delta asks (a member's
+                // is refused above), and only for someone the signed settings let in.
+                case "member-pair" when member is null && secrets is not null:
+                    problem = await PairMemberAsync(call.Input, settings, secrets, ct) ?? "";
+                    result = problem.Length == 0 ? new JsonObject { ["ok"] = true } : null;
+                    break;
+                case "member-keep" when member is null && secrets is not null && call.Input["ids"] is JsonArray here:
+                    KeepMembers([.. here.Select(i => (string?)i ?? "")], secrets);
+                    result = new JsonObject { ["ok"] = true };
+                    break;
                 default:
                     problem = $"It doesn't know \"{call.Op}\".";
                     break;
@@ -205,7 +215,8 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
         }
         var text = result?.ToJsonString();
         // A page call is written as what was asked and how it went (a note's audio isn't kept twice in the log).
-        var asked = call.Op == "page" ? $"page: {(string?)call.Input["method"]} {(string?)call.Input["path"]}{(string?)call.Input["query"]}" : $"{call.Op}: {Asked(call.Input)}";
+        var asked = call.Op == "member-pair" ? $"member-pair: {(string?)call.Input["id"]}"  // not the code
+            : call.Op == "page" ? $"page: {(string?)call.Input["method"]} {(string?)call.Input["path"]}{(string?)call.Input["query"]}" : $"{call.Op}: {Asked(call.Input)}";
         var answered = call.Op == "page" && result is JsonObject page
             ? $"{(int?)page["status"]}{(page["data"] is { } d ? $", {((string?)d)?.Length * 3 / 4} bytes of a file" : "")}"
             : call.Op == "directions" && result?["image"] is not null ? "a map"  // Google's pictures aren't kept
@@ -216,6 +227,38 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
         return new SpokeAnswer(ask.Id, at, problem, envelope,
             identity.Sign(SealFormat.SpokeStatement(instance.Name, "answer", ask.Id, at, SpokeAnswer.Body(problem, envelope?.Ref, text))), text);
     }
+
+    /// <summary>Connects the Delta of someone on the same server, with the code their browser made. Null when it worked, else why not.</summary>
+    private async Task<string?> PairMemberAsync(JsonObject input, WorkspaceSettings settings, WorkspaceSecrets with, CancellationToken ct)
+    {
+        var (id, name) = ((string?)input["id"] ?? "", (string?)input["name"] ?? "");
+        if (!WorkspaceHub.NamePattern().IsMatch(id) || !settings.AccessOf(id).Any)
+        {
+            return $"{instance.Name}'s settings don't let {id} in yet.";
+        }
+        if ((string?)input["hub"] is not { } hub || !OnThisServer(hub))
+        {
+            return "Their Delta has to be on this server.";
+        }
+        return await WorkspaceHost.PairAsync(instance, with, hub, (string?)input["code"] ?? "", ct, id, name.Length > 0 ? name : SettingsCheck.Title(id));
+    }
+
+    /// <summary>Lets go of those on this server who aren't there any more. One paired by hand with a Delta elsewhere stays.</summary>
+    private void KeepMembers(HashSet<string> ids, WorkspaceSecrets with)
+    {
+        var gone = instance.Config.Members.Where(m => OnThisServer(m.Hub) && !ids.Contains(m.Id)).Select(m => m.Id).ToHashSet();
+        if (gone.Count == 0)
+        {
+            return;
+        }
+        instance.Update(c => c with { Members = [.. c.Members.Where(m => !gone.Contains(m.Id))] });
+        foreach (var id in gone)
+        {
+            with.Remove(WorkspaceSecrets.HubTokenOf(id));
+        }
+    }
+
+    private static bool OnThisServer(string hub) => Uri.TryCreate(hub, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback;
 
     private JsonNode? By(WorkspaceCall call) => member is null ? call.Input["by"] : member.Stamp(call.Input["by"]);
 

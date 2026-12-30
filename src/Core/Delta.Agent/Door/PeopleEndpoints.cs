@@ -18,7 +18,7 @@ public static class PeopleEndpoints
     public const string Client = "people";
 
     public static void MapPeople(this RouteGroupBuilder api) =>
-        api.MapGet("/install/people", async (DeltaOptions options, IHttpClientFactory http, HttpContext context, CancellationToken ct) =>
+        api.MapGet("/install/people", async (DeltaOptions options, IHttpClientFactory http, HouseholdShare share, HttpContext context, CancellationToken ct) =>
         {
             if (!options.RunsInstall || context.Items[DeviceAuth.CallerKey] is not Caller { Device: { } d } || d.Kind == Devices.WorkspaceKind)
             {
@@ -35,9 +35,11 @@ public static class PeopleEndpoints
                     state = host?.People?.FirstOrDefault(x => x.Id == p.Id)?.State,
                     answers = today is not null,
                     today?.Joined, today?.UsedToday,
+                    // Whether their Delta has the house's workspace, and why it didn't connect the last time they tried.
+                    household = share.Of(p.Id),
                 };
             }));
-            return Results.Ok(new { hostRunning = host is not null, people });
+            return Results.Ok(new { hostRunning = host is not null, people, house = options.HasHouse ? options.House : null });
         });
 
     /// <summary>Null when their Delta doesn't answer.</summary>

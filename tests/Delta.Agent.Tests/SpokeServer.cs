@@ -47,7 +47,7 @@ internal sealed class SpokeServer : IAsyncDisposable
     /// <param name="webSockets">False: a Delta (or a proxy in front of it) that doesn't take WebSockets.</param>
     /// <param name="engineApi">Also the engine's pages, forwarded to the workspace they're for (as Delta: EngineForward).</param>
     public static async Task<SpokeServer> StartAsync(DeltaOptions options, Action<IServiceCollection>? add = null, bool webSockets = true,
-        bool engineApi = false)
+        bool engineApi = false, Action<WebApplication, Microsoft.AspNetCore.Routing.RouteGroupBuilder>? map = null)
     {
         Directory.CreateDirectory(options.DataDirectory);
         if (!File.Exists(options.DataPath("anthropic-key.txt")))
@@ -85,6 +85,7 @@ internal sealed class SpokeServer : IAsyncDisposable
             return await next(context);
         });
         api.MapSpoke();
+        map?.Invoke(app, api);
         Delta.Updates.UpdateEndpoints.MapUpdates(api);
         if (engineApi)
         {

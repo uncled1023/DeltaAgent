@@ -314,6 +314,13 @@ async function shareMatchKeyNow() {
   }
 }
 
+/** The fingerprint of a workspace this browser knows is approved; null for any other. */
+export async function trustedFingerprint(name) {
+  const s = await status();
+  const ws = s.workspaces.find(w => w.name === name);
+  return s.approved && ws && await core.workspaceApproved(ws, s.valid, s.ownerPub) ? core.workspaceFingerprint(name, ws.signPub) : null;
+}
+
 /** A workspace's fingerprint, worked out here (not taken from Delta) to compare with what the workspace shows. */
 export const workspaceFingerprint = (name, signPub) => core.workspaceFingerprint(name, signPub);
 

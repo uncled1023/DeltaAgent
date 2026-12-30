@@ -351,7 +351,7 @@ public static class WorkspaceHost
                     ? () => WorkspaceAgent.LearnedText(kept.Lessons().Select(l => l.Text), thread.ProfileFacts().Select(f => f.Text))
                     : null,
                 KnownNames = names is null ? null : names.Words,
-                Calls = engine ? WorkspaceCalls.From(sp, instance, identity, store, log) : null,
+                Calls = engine ? WorkspaceCalls.From(sp, instance, identity, store, log, secrets: secrets) : null,
                 Changed = sp.GetRequiredService<MemberLinks>().Poke,
                 Context = new ContextSink(received, engine ? sp.GetService<Contacts>() : null, () => instance.Config.LocalModel is not null,
                     engine ? sp.GetService<Tuning>() : null),

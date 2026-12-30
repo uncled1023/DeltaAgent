@@ -1093,6 +1093,8 @@ Delta.Agent.SettingsCheck.MapSettingsCheck(api);
 Delta.Host.HostEndpoints.MapHost(api);
 // Who else has a Delta on this server, for whoever runs it (Settings → People).
 Delta.Door.PeopleEndpoints.MapPeople(api);
+// The house, for someone it's shared with: what they're offered, and taking it.
+Delta.Door.HouseholdInvite.Map(app, api);
 
 // ---- A workspace's own endpoints: its pairing reaches only these, and only a workspace reaches them (DeviceAuth) ----
 api.MapSpoke();

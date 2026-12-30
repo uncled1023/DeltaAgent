@@ -187,6 +187,25 @@ public sealed class DoorProcessTests(Household home) : IClassFixture<Household>
     }
 
     [Fact]
+    public async Task TheHouseIsOfferedOnlyByWhoeverRunsTheInstall()
+    {
+        // Nothing is shared, so there's nothing to take; and Jordan's own Delta has nobody to take it from.
+        var robins = await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/household", home.RobinsToken));
+        Assert.Null(robins["workspace"]);
+        var none = await home.SendAsync(home.Door, HttpMethod.Post, "/api/household/join", home.RobinsToken, new { check = "ABCDE-FGHJK" });
+        Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+        Assert.Contains("Nothing is shared", await none.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, (await home.SendAsync(home.Door, HttpMethod.Post, "/api/household/join", home.JordansToken, new { check = "ABCDE-FGHJK" })).StatusCode);
+
+        // A made-up offer, or a code asked for, gets nowhere through the door, and nowhere without its key.
+        var offer = new { workspace = "household", ready = true };
+        Assert.Equal(HttpStatusCode.NotFound, (await home.SendAsync(home.Door, HttpMethod.Post, "/door/household", home.JordansToken, offer)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await home.SendAsync(home.Robins, HttpMethod.Post, "/door/household", body: offer)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await home.SendAsync(home.Robins, HttpMethod.Post, "/door/household", body: offer,
+            headers: [(FromDoor.KeyHeader, "a guess"), (FromDoor.PeerHeader, "127.0.0.1")])).StatusCode);
+    }
+
+    [Fact]
     public async Task ATokenIsRefusedByTheOthersDelta()
     {
         // Straight to each Delta, as if the door had sent it to the wrong one.

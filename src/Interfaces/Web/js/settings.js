@@ -76,6 +76,7 @@ export function mount(section, ctx) {
     caps: h('div', { class: 'stack' }),
     checks: h('div', { class: 'stack' }),
     house: h('div', { class: 'stack' }),
+    household: h('div', {}),
     morning: h('input', { type: 'time' }),
     evening: h('input', { type: 'time' }),
     briefStatus: h('p', { class: 'secondary' }),
@@ -120,7 +121,7 @@ export function mount(section, ctx) {
 
   els.pages = {
     // The overview: is everything right, and each workspace at a glance.
-    index: h('div', { class: 'stack' }, els.indexCheck, h('h2', { class: 'section-label', text: 'Your workspaces' }), els.workspaces, els.wsCode),
+    index: h('div', { class: 'stack' }, els.indexCheck, els.household, h('h2', { class: 'section-label', text: 'Your workspaces' }), els.workspaces, els.wsCode),
     devices: grid(...[
       inApp()
         ? card('This computer', els.me,
@@ -214,6 +215,8 @@ export function show(rest = []) {
     devicesPage();
   } else if (where === 'index') {
     guard(loadWorkspaces, els.workspaces);
+    // The house, when whoever runs this server shares it.
+    if (!runsInstall() && !inApp()) import('./household.js').then(m => m.show(els.household, () => { if (here.where === 'index') loadWorkspaces(); })).catch(() => {});
   } else if (where === 'workspace') {
     guard(() => workspacePage(name), els.wsPage);
   } else if (where === 'delta') {
@@ -560,6 +563,7 @@ async function setUpSeal() {
   try { recovery = await seal.setUp(); } catch (e) { toast(`Couldn't set it up: ${e.message}`); return; }
   await showRecovery(recovery);
   devicesPage();
+  if (!runsInstall()) import('./household.js').then(m => m.connectQuietly()).catch(e => toast(`Couldn't connect the house: ${e.message}`));
 }
 
 function showRecovery(recovery) {

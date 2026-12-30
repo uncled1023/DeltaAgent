@@ -24,7 +24,8 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
     private readonly SemaphoreSlim _poked = new(0, 1);
 
     /// <summary>What one member's link was started with: a change starts it again.</summary>
-    private sealed record Started(string Name, string Hub, string? OwnerCheck);
+    /// <param name="Token">Paired again, it's another: the old one is refused, and a link that was waits a minute to try again.</param>
+    private sealed record Started(string Name, string Hub, string? OwnerCheck, string? Token);
 
     private sealed record Running(Started With, HubConnection Connection, HubLink Link, Publisher? Records, Action? Unhook)
     {
@@ -81,7 +82,7 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
         try
         {
             now = instance.Config.Members.Where(m => WorkspaceHub.NamePattern().IsMatch(m.Id)).DistinctBy(m => m.Id)
-                .ToDictionary(m => m.Id, m => new Started(m.Name, m.Hub, m.OwnerCheck), StringComparer.Ordinal);
+                .ToDictionary(m => m.Id, m => new Started(m.Name, m.Hub, m.OwnerCheck, secrets.Get(WorkspaceSecrets.HubTokenOf(m.Id))), StringComparer.Ordinal);
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {

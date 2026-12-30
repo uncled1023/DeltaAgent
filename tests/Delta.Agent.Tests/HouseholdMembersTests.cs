@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Delta.Agent;
 using Delta.Agent.Compartments;
 using Delta.Agent.Picture;
+using Delta.Door;
 using Delta.Sealing;
 using Delta.Workspaces;
 using Delta.Workspaces.Spoke;
@@ -234,13 +235,12 @@ public sealed class HouseholdMembersTests : IDisposable
         household.Services.GetRequiredService<MailTriage>().EnsureReady();
 
         jordan.Pairs(new HubPairing(instance, secrets), "");
-        robin.Pairs(new HubPairing(instance, secrets, "robin"), "Robin");
         var store = new WorkspaceStore(instance);
         using var members = new MemberLinks(instance, secrets, identity, household.Services, NullLoggerFactory.Instance);
         using var link = new HubLink(instance, secrets, identity, store, () => null, [], NullLogger<HubLink>.Instance, connection)
         {
             Commands = household.Services.GetRequiredService<CommandApplier>(),
-            Calls = WorkspaceCalls.From(household.Services, instance, identity, store, NullLogger<HubLink>.Instance),
+            Calls = WorkspaceCalls.From(household.Services, instance, identity, store, NullLogger<HubLink>.Instance, secrets: secrets),
             Changed = members.Poke,
         };
         var own = household.Services.GetRequiredService<Publisher>();
@@ -248,7 +248,18 @@ public sealed class HouseholdMembersTests : IDisposable
         await own.StartAsync(ct);
         await link.StartAsync(ct);
         await members.StartAsync(ct);
-        await Until(() => jordan.Hub.Online("household") && robin.Hub.Online("household"), ct);
+        await Until(() => jordan.Hub.Online("household"), ct);
+
+        // Jordan's Delta offers it to nobody until Jordan's phone has let them in; then to them alone, and connects whoever takes it.
+        var share = new HouseholdShare(jordan.Options, jordan.Hub, jordan.Http, NullLogger<HouseholdShare>.Instance);
+        DoorPerson[] people = [new("robin", "Robin", robin.Url)];
+        var (invite, check) = (robin.Invite, SealFormat.OwnerCheck(robin.OwnerPub, "household"));
+        await share.PassAsync(people, "", ct);
+        Assert.Null(invite.Offered().Workspace);
+        Assert.NotNull(invite.Join("robin", check));
+        var early = await jordan.Hub.CallAsync("household", "member-pair", new JsonObject { ["id"] = "robin", ["hub"] = robin.Url, ["code"] = "123456-" + check }, ct);
+        Assert.Null(early.Result);
+        Assert.Contains("don't let robin in", early.ForDelta + early.Problem);
 
         var loops = household.Services.GetRequiredService<Loops>();
         var bins = loops.Add(Loops.Mine, LoopSource.Manual, "", "", null, "Take the bins out", null, DateTimeOffset.Now, "manual:1")!.Value;
@@ -260,6 +271,25 @@ public sealed class HouseholdMembersTests : IDisposable
         jordan.Approve(identity);
         jordan.Sign(instance, Settings(Areas.Change));
         await Until(() => jordan.Picture.Get(gid) is not null && instance.Settings.AccessOf("robin").May(Areas.Lists, change: true), ct);
+        await share.PassAsync(people, "", ct);
+        Assert.Equal(("household", false), invite.Offered());
+        Assert.NotNull(invite.Join("robin", "not a check"));
+        Assert.Null(invite.Join("robin", check));
+        await share.PassAsync(people, "", ct);
+        Assert.Equal(new HouseholdShare.State(false, null), share.Of("robin"));
+        Assert.Equal("robin", Assert.Single(instance.Config.Members).Id);
+        Assert.DoesNotContain(store.RecentAudit(200), e => e.Question.Contains(check, StringComparison.Ordinal));
+        await Until(() => robin.Hub.Online("household"), ct);
+
+        // Taken off by Robin and taken again: connected with the new pairing at once, not when the old one is next tried.
+        robin.Unpair();
+        await Task.Delay(1000, ct);
+        await share.PassAsync(people, "", ct);
+        Assert.Null(invite.Join("robin", check));
+        var again = System.Diagnostics.Stopwatch.StartNew();
+        await share.PassAsync(people, "", ct);
+        await Until(() => robin.Hub.Link("household") is not null && robin.Hub.Online("household"), ct);
+        Assert.True(again.Elapsed < TimeSpan.FromSeconds(30), $"It took {again.Elapsed}.");
         Assert.Null(robin.Picture.Get(gid));
         robin.Approve(identity);
         robin.Sign(null, new WorkspaceSettings { Out = "full", Members = new Dictionary<string, IReadOnlyDictionary<string, string>>
@@ -268,6 +298,14 @@ public sealed class HouseholdMembersTests : IDisposable
         } });
         own.Poke();
         await Until(() => robin.Picture.Get(gid) is not null, ct);
+        await share.PassAsync(people, "", ct);
+        Assert.True(share.Of("robin")!.Connected);
+        // A member's own Delta can't bring anyone in, or put anyone out.
+        foreach (var op in new[] { "member-pair", "member-keep" })
+        {
+            Assert.Null((await robin.Hub.CallAsync("household", op, new JsonObject { ["ids"] = new JsonArray(), ["id"] = "robin", ["hub"] = robin.Url }, ct)).Result);
+        }
+        Assert.Single(instance.Config.Members);
         Assert.Equal("Take the bins out", (string?)robin.Picture.Get(gid)!.Content!["what"]);
         Assert.False(instance.Settings.AccessOf("robin").May(Areas.Money));
 
@@ -322,7 +360,9 @@ public sealed class HouseholdMembersTests : IDisposable
         Assert.DoesNotContain(store.RecentAudit(200), e => e.Question.Contains("bins", StringComparison.Ordinal) || e.Question.Contains("owe", StringComparison.Ordinal));
 
         // No longer a member: the link ends, and nothing of theirs is kept.
-        instance.Update(c => c with { Members = [] });
+        await share.PassAsync([], "", ct);
+        Assert.Empty(instance.Config.Members);
+        Assert.Null(secrets.Get(WorkspaceSecrets.HubTokenOf("robin")));
         await Until(() => new WorkspaceStore(instance, WorkspaceInstance.MemberFolder("robin")).RecentAudit(1).Count == 0, ct);
         Assert.True(jordan.Hub.Online("household"));
         await members.StopAsync(CancellationToken.None);
@@ -390,6 +430,14 @@ public sealed class HouseholdMembersTests : IDisposable
     {
         public string OwnerPub => ownerPub;
 
+        public string Url => server.Url;
+
+        public DeltaOptions Options => server.Get<DeltaOptions>();
+
+        public IHttpClientFactory Http => server.Get<IHttpClientFactory>();
+
+        public HouseholdInvite Invite => server.Get<HouseholdInvite>();
+
         public ECDsa Owner => owner;
 
         public WorkspaceHub Hub => server.Get<WorkspaceHub>();
@@ -404,7 +452,12 @@ public sealed class HouseholdMembersTests : IDisposable
 
         public static async Task<APersonsDelta> StartAsync(string folder)
         {
-            var server = await SpokeServer.StartAsync(new DeltaOptions { DataDirectory = folder, Engine = false, HouseWorkspace = "household" }, engineApi: true);
+            var server = await SpokeServer.StartAsync(new DeltaOptions { DataDirectory = folder, Engine = false, HouseWorkspace = "household" }, engineApi: true, map: (app, api) =>
+            {
+                HouseholdInvite.Map(app, api);
+                app.MapPost("/api/pair", (PairRequest r, Devices devices) => devices.Pair(r.Code!, r.Name!, r.Kind!) is { Token: { } token }
+                    ? Microsoft.AspNetCore.Http.Results.Ok(new { token }) : Microsoft.AspNetCore.Http.Results.BadRequest(new { error = "No." }));
+            });
             var phone = new SealingTests.TestDevice("Pixel");
             var keys = server.Get<KeyDirectory>();
             var at = SealFormat.Now();
@@ -418,6 +471,8 @@ public sealed class HouseholdMembersTests : IDisposable
         /// <summary>With a code made on their phone, which carries the check of their own owner key.</summary>
         public void Pairs(HubPairing pairing, string name) =>
             pairing.Paired(server.Url, server.Pair("household"), SealFormat.OwnerCheck(ownerPub, "household"), name);
+
+        public void Unpair() => server.Get<Devices>().Revoke(Hub.Remove("household")!.Value);
 
         public void Approve(WorkspaceIdentity identity)
         {
