@@ -105,7 +105,11 @@ public sealed class Devices
         {
             _seenWritten[device.Id] = now;
             using var db = Db();
-            db.Devices.Where(d => d.Id == device.Id).ExecuteUpdate(s => s.SetProperty(d => d.LastSeen, now));
+            if (db.Devices.Where(d => d.Id == device.Id && d.Revoked == null).ExecuteUpdate(s => s.SetProperty(d => d.LastSeen, now)) == 0)
+            {
+                _byHash.TryRemove(Hash(token), out _);  // removed by another process (reset-password on the server's console)
+                return null;
+            }
         }
         return device;
     }
@@ -280,6 +284,9 @@ public sealed class Devices
         _log.LogInformation("Device {Id} unpaired.", id);
         return true;
     }
+
+    /// <summary>Signs every browser out; how many there were.</summary>
+    public int EndSessions() => List().Count(d => d.Kind == SessionKind && Revoke(d.Id));
 
     // ---- helpers --------------------------------------------------------------------------
 

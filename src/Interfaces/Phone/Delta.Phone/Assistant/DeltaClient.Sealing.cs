@@ -24,6 +24,11 @@ public sealed partial class DeltaClient
         SendLiveAsync(HttpMethod.Post, "/api/keys/register",
             new JsonObject { ["name"] = name, ["agreePub"] = agreePub, ["signPub"] = signPub, ["at"] = at, ["proof"] = proof }, ct);
 
+    /// <summary>A new password for this person's account on Delta's website; the username it's for.</summary>
+    /// <param name="signature">By this phone's approved key, once encryption is set up (null before).</param>
+    public async Task<string> ResetPasswordAsync(string password, JsonObject? signature, CancellationToken ct = default) =>
+        (string?)(await SendLiveAsync(HttpMethod.Post, "/api/account/reset", new JsonObject { ["new"] = password, ["signature"] = signature }, ct))?["username"] ?? "";
+
     public Task SetUpKeysAsync(string ownerPub, string keyId, JsonObject approval, CancellationToken ct = default) =>
         SendLiveAsync(HttpMethod.Post, "/api/keys/setup", new JsonObject { ["ownerPub"] = ownerPub, ["keyId"] = keyId, ["approval"] = approval }, ct);
 

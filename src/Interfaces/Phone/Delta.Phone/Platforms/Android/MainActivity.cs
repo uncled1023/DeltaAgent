@@ -55,6 +55,12 @@ public class MainActivity : MauiAppCompatActivity
         Handle(intent);
     }
 
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        ScreenLock.Answered(requestCode, resultCode);
+    }
+
     private static void Handle(Intent? intent)
     {
         if (intent?.Action is Intent.ActionAssist or Intent.ActionSend or Intent.ActionSendMultiple)

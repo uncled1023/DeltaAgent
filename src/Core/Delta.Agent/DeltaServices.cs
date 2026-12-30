@@ -410,6 +410,7 @@ public static class DeltaServices
         services.AddSingleton<DeviceAuth>();
 
         services.AddSingleton<KeyDirectory>();
+        services.AddSingleton<PasswordReset>();
 
         services.AddSingleton<SealedStore>();
         services.AddSingleton<MatchKeyShare>();

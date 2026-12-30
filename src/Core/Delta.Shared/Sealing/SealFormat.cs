@@ -155,6 +155,13 @@ public static class SealFormat
     public static byte[] SettingsStatement(string workspace, string settingsJson, string at, string by) =>
         Encoding.UTF8.GetBytes($"delta-ws-settings-v1\n{workspace}\n{B64u(SHA256.HashData(Encoding.UTF8.GetBytes(settingsJson)))}\n{at}\n{by}");
 
+    /// <summary>
+    /// A phone setting a new password for its person's account: a hash of the password (only what's signed over; it isn't
+    /// kept), and the paired device it's sent from. A stolen token alone can't make one.
+    /// </summary>
+    public static byte[] PasswordStatement(string password, long deviceId, string at, string by) =>
+        Encoding.UTF8.GetBytes($"delta-password-v1\n{B64u(SHA256.HashData(Encoding.UTF8.GetBytes(password)))}\n{deviceId}\n{at}\n{by}");
+
     /// <summary>What a device signs to have Delta Host act on the server's workspaces (seal-core.js hostStatement).</summary>
     public static byte[] HostStatement(string requestJson, string at, string by) =>
         Encoding.UTF8.GetBytes($"delta-host-v1\n{B64u(SHA256.HashData(Encoding.UTF8.GetBytes(requestJson)))}\n{at}\n{by}");

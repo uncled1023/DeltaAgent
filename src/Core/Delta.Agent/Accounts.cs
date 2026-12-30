@@ -9,7 +9,7 @@ namespace Delta.Agent;
 /// The admin account for Delta's website. The first visit creates it (like Home Assistant's onboarding),
 /// after that the website asks to sign in. Only signed-in website sessions can pair devices, see and remove
 /// them, and manage the service. Passwords are kept as PBKDF2-SHA256 hashes in delta.db; a forgotten one is
-/// reset on the server with <c>Delta.Agent.exe reset-password</c>.
+/// reset from the person's own phone (<see cref="PasswordReset"/>).
 /// </summary>
 public sealed class Accounts
 {
@@ -74,7 +74,7 @@ public sealed class Accounts
         return HashMatches(password, account.PasswordHash) ? account.Username : null;
     }
 
-    /// <summary>Sets a new password (from the website with the current one, or from the server console).</summary>
+    /// <summary>Sets a new password (from the website with the current one, or by <see cref="PasswordReset"/>).</summary>
     public string? SetPassword(string username, string password)
     {
         if (Problem(username, password) is { } problem)

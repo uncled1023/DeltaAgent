@@ -65,6 +65,7 @@ public sealed class SettingsHomePage : ContentPage
                     Group(
                         DeltaTheme.Row(Icons.Bolt, "Connection", "Delta's address and pairing", _connectionStatus, () => Section("connection")),
                         DeltaTheme.Row(Icons.Lock, "Devices and encryption", "Your devices, and which can open workspace content", onTap: () => Navigation.PushAsync(new Sealing.EncryptionPage())),
+                        DeltaTheme.Row(Icons.Refresh, "Reset your password", "For Delta's website, when you've forgotten it", onTap: () => Navigation.PushAsync(new ResetPasswordPage())),
                         DeltaTheme.Row(Icons.Watch, "Watch", "Pair your watch with this phone", onTap: () => Section("watch"))),
                     DeltaTheme.SectionLabel("Workspaces"),
                     DeltaTheme.Card(_workspaces),

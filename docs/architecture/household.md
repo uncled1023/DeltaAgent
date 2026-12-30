@@ -324,6 +324,12 @@ would be nearly empty.
     (`DailyLimit.cs`, `ModelSelection`), once a turn, so the turn that reaches
     it finishes. People sharing a browser have separate keys in it. Tried in a
     browser with processes in place of services.
+  - [x] A forgotten password is reset from the person's own phone
+    (`PasswordReset.cs`): behind the phone's screen lock, and signed by its
+    approved key once encryption is set up, so a stolen token isn't enough.
+    The server command does the same as a last resort
+    (`--Delta:Person=<id>` for another person). The app's page builds; not
+    yet tried on a phone.
 - [ ] **H2. Household has members.** One link, position and set of
   permissions per member; the two default workspaces. *Try: both Deltas show
   the same list, and turning off an area removes it from one.*

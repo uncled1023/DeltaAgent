@@ -29,9 +29,13 @@ Delta serves its own website at its address (`https://delta.example.com`, or
   - **Chat:** the orb and the conversation.
   - **Settings:** the account (sign out, change password), paired devices and codes for new ones,
     signed-in browsers, Delta's model, briefing times, message bridges, mail, and today's usage.
-- **Forgot the password?** On the server, in an administrator PowerShell, run
-  `<apps>\app\Delta.Agent.exe reset-password` and type a new password. Only administrators can
-  write Delta's data directory.
+- **Forgot the password?** In the Delta app on your phone, open **Settings → Reset your password**. It
+  asks for the phone's screen lock, then sets a new one. With encryption set up, the phone has to be
+  approved (your recovery key can approve it). Every browser is signed out, and your devices are told.
+- **No paired phone?** On the server, in an administrator PowerShell, run
+  `<apps>\app\Delta.Agent.exe reset-password` and type a new password. For another person's account add
+  `--Delta:Person=<id>`. It signs their browsers out and tells their devices too. Only administrators
+  can write Delta's data directory.
 
 How a sign-in is protected:
 - The password is stored as a PBKDF2-SHA256 hash (600,000 iterations) in `delta.db`.
@@ -41,8 +45,8 @@ How a sign-in is protected:
 - Ten failed sign-ins, pairing codes or tokens from one address lock it out for 15 minutes.
 - The pages are served with a strict Content-Security-Policy and can't be framed.
 
-Only signed-in website sessions can pair devices, list them, remove them, or change the password.
-A paired phone can only unpair itself.
+Only signed-in website sessions can pair devices, or change the password with the current one. Your own
+devices can also list, rename and remove devices, and your own phone or tablet can reset the password.
 
 ## Phone (or another device) ↔ Delta
 

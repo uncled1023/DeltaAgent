@@ -119,7 +119,8 @@ catch (Delta.Agent.Data.Conversion.ConversionException ex)
 }
 
 // `Delta.Agent.exe reset-password [username]`, run on the server as an administrator (only they can write the
-// data directory): sets a new password for the website's account when the old one is lost.
+// data directory): the last resort when the password is lost and there's no paired phone to reset it from (PasswordReset).
+// Another person's account: with --Delta:Person=<id>.
 if (args is ["reset-password", ..])
 {
     var accounts = new Accounts(options);
@@ -136,7 +137,11 @@ if (args is ["reset-password", ..])
         Console.WriteLine("They don't match; nothing changed.");
         return;
     }
-    Console.WriteLine(accounts.SetPassword(user, password) ?? $"Password changed for {user}. Signed-in browsers stay signed in; remove them in Settings if needed.");
+    using var quiet = LoggerFactory.Create(_ => { });
+    var reset = new PasswordReset(accounts, new Devices(options, quiet.CreateLogger<Devices>()), new KeyDirectory(options, quiet.CreateLogger<KeyDirectory>()),
+        new Outbox(options), quiet.CreateLogger<PasswordReset>());
+    Console.WriteLine(reset.OnServer(user, password)
+        ?? $"Password changed for {user}. Every browser signed in to that account is signed out within a minute, and its devices are told.");
     return;
 }
 
@@ -634,6 +639,17 @@ api.MapPost("/logout", (Devices devices, HttpContext http) =>
     }
     DeviceAuth.EndSession(http);
     return Results.Ok(new { ok = true });
+});
+
+// A forgotten password, set anew from the person's own phone (Settings → Reset your password in the app).
+api.MapPost("/account/reset", (PasswordResetRequest request, PasswordReset reset, HttpContext http) =>
+{
+    if ((http.Items[DeviceAuth.CallerKey] as Caller)?.Device is not { } device || !PasswordReset.May(device))
+    {
+        return Results.Json(new { error = "A password is reset in the Delta app on your own phone." }, statusCode: StatusCodes.Status403Forbidden);
+    }
+    var (username, problem) = reset.FromPhone(device, request.New ?? "", request.Signature);
+    return problem is null ? Results.Ok(new { ok = true, username }) : Results.BadRequest(new { error = problem });
 });
 
 api.MapPost("/account/password", (PasswordRequest request, Accounts accounts, HttpContext http) =>
@@ -2142,6 +2158,9 @@ public sealed record MonarchExpect(string? State);
 public sealed record SignInRequest(string? Username, string? Password, string? Browser);
 
 public sealed record PasswordRequest(string? Current, string? New);
+
+/// <summary>A new password from the person's own phone, signed by its key once encryption is set up.</summary>
+public sealed record PasswordResetRequest(string? New, Delta.Sealing.KeySignature? Signature);
 
 public sealed record HomeRemindRequest(string? Task, string? When);
 

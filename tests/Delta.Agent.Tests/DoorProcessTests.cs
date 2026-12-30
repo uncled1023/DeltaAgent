@@ -27,7 +27,7 @@ public sealed class Household : IAsyncLifetime
 
     /// <summary>The sign-ins each made, through the door.</summary>
     public string JordansToken { get; private set; } = "";
-    public string RobinsToken { get; private set; } = "";
+    public string RobinsToken { get; set; } = "";
     public string RobinsInvitation { get; private set; } = "";
 
     public HttpClient Http { get; } = new(new SocketsHttpHandler { UseCookies = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(60) };
@@ -209,6 +209,49 @@ public sealed class DoorProcessTests(Household home) : IClassFixture<Household>
             Assert.Equal(person, PersonId.Of(phone));
             Assert.Equal("Pixel", (string?)(await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/me", bearer: phone)))["device"]!["name"]);
             Assert.False((await home.SendAsync(home.Door, HttpMethod.Post, "/api/pair", body: new { code, name = "Again", kind = "phone" })).IsSuccessStatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task AForgottenPasswordIsResetFromThePersonsOwnPhone()
+    {
+        async Task<string> Pair(string kind)
+        {
+            var code = (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/pairing/code", home.RobinsToken, new { })))["code"]!;
+            return (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/pair", body: new { code, name = "Robin's " + kind, kind })))["token"]!;
+        }
+        Task<HttpResponseMessage> SignIn(string password) =>
+            home.SendAsync(home.Door, HttpMethod.Post, "/api/login", body: new { username = "robin", password });
+        var (phone, computer, browser) = (await Pair("phone"), await Pair("pc"), home.RobinsToken);
+
+        // Not a browser, a computer or nobody; and never the other person's Delta.
+        foreach (var refused in new[]
+        {
+            await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/reset", browser, new { @new = "robins new password" }),
+            await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/reset", bearer: computer, body: new { @new = "robins new password" }),
+        })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/reset", body: new { @new = "robins new password" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await home.SendAsync(home.Jordans, HttpMethod.Post, "/api/account/reset", bearer: phone, body: new { @new = "robins new password" })).StatusCode);
+
+        try
+        {
+            var reset = await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/reset", bearer: phone, body: new { @new = "robins new password" }));
+            Assert.Equal("robin", (string?)reset["username"]);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await home.SendAsync(home.Door, HttpMethod.Get, "/api/me", browser)).StatusCode);
+            Assert.True((await home.SendAsync(home.Door, HttpMethod.Get, "/api/me", bearer: phone)).IsSuccessStatusCode);
+            Assert.True((await home.SendAsync(home.Door, HttpMethod.Get, "/api/me", home.JordansToken)).IsSuccessStatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await SignIn("robins password")).StatusCode);
+            Household.Session(await SignIn("robins new password"));
+            Assert.Contains("password was changed", (await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/events?after=0", bearer: phone))).ToJsonString());
+        }
+        finally
+        {
+            // As the other tests know it.
+            await home.SendAsync(home.Door, HttpMethod.Post, "/api/account/reset", bearer: phone, body: new { @new = "robins password" });
+            home.RobinsToken = Household.Session(await SignIn("robins password"));
         }
     }
 

@@ -116,6 +116,26 @@ public static class Sealed
         return recovery;
     }
 
+    /// <summary>
+    /// Sets a new password for the person's account on Delta's website; returns its username. Once encryption is set up this
+    /// phone signs it, and has to be approved.
+    /// </summary>
+    public static async Task<string> ResetPasswordAsync(string password)
+    {
+        if (!PhoneDeviceKey.Supported || await StatusAsync() is not { SetUp: true } status)
+        {
+            return await Client.ResetPasswordAsync(password, null);
+        }
+        if (!status.Approved)
+        {
+            throw new InvalidOperationException("This phone isn't approved yet. Approve it under Settings → Devices and encryption (your recovery key works there), then try again.");
+        }
+        var key = PhoneDeviceKey.Get();
+        var at = SealFormat.Now();
+        var sig = SealFormat.B64u(key.Sign(SealFormat.PasswordStatement(password, Client.DeviceId, at, key.KeyId)));
+        return await Client.ResetPasswordAsync(password, ToJson(new KeySignature(key.KeyId, at, sig)));
+    }
+
     /// <summary>Approves another device's key (after the person compared the fingerprints).</summary>
     public static async Task ApproveAsync(DirectoryKey k)
     {

@@ -2504,6 +2504,7 @@ only a signed-in website session may call it (others get 403).
 | `POST /api/login` `{username, password, browser}` · `POST /api/logout` | Website sign-in (sets the session cookie) / sign out |
 | `GET /api/me` | The caller: its device, and the username for a website session |
 | `POST /api/account/password` `{current, new}` | *Website.* Change the password |
+| `POST /api/account/reset` `{new, signature}` | *The person's own phone or tablet.* Set a forgotten password anew; `{username}`. `signature` (`by`, `at`, `sig` over `PasswordStatement`) is needed once encryption is set up. Signs every browser out and tells the devices |
 | `POST /api/pair` `{code, name, kind}` | Trades a one-time pairing code for a device token: `{token, device}` (not for browsers) |
 | `GET /api/devices` · `POST /api/devices/{id}/name` · `DELETE /api/devices/{id}` | *Website, or one of the user's own devices (phone, computer).* Paired devices and sessions (`current` marks the caller) / rename one (kept over the names Delta gives) / remove one. A device may rename or delete itself |
 | `POST /api/pairing/code` | *Website.* A code for pairing a new device: `{code, expires}` |
@@ -2888,8 +2889,9 @@ The **chat** (`ChatPage.cs`):
   client gets its own revocable token. The website has an admin account,
   created on the first visit. Phones and other devices pair with a one-time
   code from the website. The bridge uses the key it shares with Delta. A Home
-  Assistant token gets nothing. A lost password is reset on the server with
-  `Delta.Agent.exe reset-password`. See [pairing.md](../operations/pairing.md).
+  Assistant token gets nothing. A forgotten password is reset from
+  the person's own phone (`PasswordReset.cs`), or as a last resort on the
+  server with `Delta.Agent.exe reset-password`. See [pairing.md](../operations/pairing.md).
 - **Secrets:** `<data>\anthropic-key.txt`, Delta's own model
   key, saved from the setup guide or Settings → Delta. (`ha-token.txt` and
   the rest of the connectors' secrets belong to a workspace: Delta reads no
