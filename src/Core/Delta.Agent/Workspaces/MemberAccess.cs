@@ -89,7 +89,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
     public static string? AreaOf(string recordKind) => recordKind switch
     {
         RecordKinds.Loop or RecordKinds.Note or RecordKinds.HouseFact => Areas.Lists,
-        RecordKinds.Event or RecordKinds.Shared or RecordKinds.Booking => Areas.Calendars,
+        RecordKinds.Event or RecordKinds.Shared or RecordKinds.Booking or RecordKinds.SharedPerson => Areas.Calendars,
         RecordKinds.Package => Areas.Shopping,
         RecordKinds.Transaction => Areas.Money,
         _ => null,
@@ -202,6 +202,9 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
     /// <summary>The same for the packages someone shared.</summary>
     public const string SharedDeliveriesPage = "/api/shared-deliveries";
 
+    /// <summary>The same for the people someone shared from their contacts: birthdays are for whoever may see calendars.</summary>
+    public const string SharedPeoplePage = "/api/shared-people";
+
     /// <summary>The page with every list at once: only theirs are shown (<see cref="Lists"/>).</summary>
     public const string ListsPage = "/api/offline/lists";
 
@@ -234,6 +237,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         (SharedCalendarsPage, Areas.Calendars),
         (SharedTripsPage, Areas.Calendars),
         (SharedDeliveriesPage, Areas.Shopping),
+        (SharedPeoplePage, Areas.Calendars),
     ];
 
     /// <summary>Why they may not open a page or send it something; null when they may.</summary>
@@ -245,11 +249,11 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         {
             return NotYours(null, change);
         }
-        if (plain is SharedMoneyPage or SharedCalendarsPage or SharedTripsPage or SharedDeliveriesPage && method.Equals("DELETE", StringComparison.OrdinalIgnoreCase))
+        if (plain is SharedMoneyPage or SharedCalendarsPage or SharedTripsPage or SharedDeliveriesPage or SharedPeoplePage && method.Equals("DELETE", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
-        if (new[] { SharedCalendarsPage, SharedTripsPage, SharedDeliveriesPage }.Any(p => plain == p || plain.StartsWith($"{p}/", StringComparison.Ordinal)))
+        if (new[] { SharedCalendarsPage, SharedTripsPage, SharedDeliveriesPage, SharedPeoplePage }.Any(p => plain == p || plain.StartsWith($"{p}/", StringComparison.Ordinal)))
         {
             change = false;
         }

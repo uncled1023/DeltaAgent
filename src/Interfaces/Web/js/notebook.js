@@ -10,6 +10,7 @@ import * as seal from './seal.js';
 import { historyButton, openHistory } from './history.js';
 import { mountDesks, loadDesks } from './desks.js';
 import * as personParts from './person.js';
+import { sharePerson, shareSeveral, theirPeople } from './person-sharing.js';
 import { TIER_NAMES } from './tiers.js';
 
 const TABS = [['memories', 'Memories'], ['about', 'About you'], ['how', 'How I work'], ['desks', 'Desks'], ['people', 'People'], ['patterns', 'Patterns']];
@@ -66,9 +67,11 @@ export function mount(section) {
   els.peopleList = h('div', { class: 'person-chips' });
   els.person = h('div', { class: 'person-profile' });
   els.matches = h('div', { class: 'suggested', hidden: true });
+  els.theirPeople = h('div', { class: 'their-people' });
+  els.sharePeople = h('div', { class: 'people-share', hidden: true }, button('Share from your contacts', { icon: 'people', kind: 'ghost', onclick: () => shareSeveral(loadPeople) }));
   els.people = h('div', { class: 'about', hidden: true },
     h('p', { class: 'hint', text: 'What Delta has learned about the people you deal with, from your texts and email, in every workspace. It uses this when you talk to them, when you plan something with them, and for birthdays. Facts it notices wait for your OK.' }),
-    els.matches, els.peopleList, els.person);
+    els.sharePeople, els.matches, els.peopleList, els.person, els.theirPeople);
   els.patternList = h('div', { class: 'list facts' });
   els.routinePicker = workspacePicker(() => loadRoutines());
   els.patterns = h('div', { class: 'about', hidden: true }, workspacePicker(() => loadPatterns()),
@@ -403,6 +406,8 @@ async function loadPeople() {
     people = r.people;
     peoplePending = r.pending.length + (r.matches ?? 0) + (r.relations ?? 0);
     loadMatches(r.matches ?? 0);
+    els.sharePeople.hidden = !r.sharing;
+    els.theirPeople.replaceChildren(...theirPeople(r.theirs));
     renderPeople();
     renderTabs();
     if (person) loadPerson(person);
@@ -503,6 +508,8 @@ async function loadPerson(name) {
   const typing = els.person.contains(document.activeElement) ? document.activeElement : null;
   els.person.replaceChildren(...[
     h('h2', { class: 'person-name', text: p.person + (p.relation ? ` · your ${p.relation.replace('_', ' ')}` : '') }),
+    entry?.gid ? h('div', { class: 'review-actions' }, entry.seen ? h('span', { class: 'hint', text: entry.seen }) : null,
+      button(entry.seen ? 'Change who sees them' : 'Share', { icon: 'people', kind: 'ghost small', onclick: () => sharePerson(entry.gid, loadPeople) })) : null,
     choices.length > 1 ? h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': 'What each workspace knows' } }, ...choices.map(w => h('button', {
       class: `chip-button${w === where ? ' on' : ''}`, type: 'button', text: workspaceTitle(w), attrs: { 'aria-pressed': String(w === where) },
       onclick: () => { personIn = w; loadPerson(name); },

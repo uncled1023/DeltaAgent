@@ -49,6 +49,10 @@ public sealed class PeoplePage : ContentPage
         _content.Children.Clear();
         _content.Children.Add(TripUi.Note("What Delta has learned about the people you deal with, from your texts and email, in every workspace. It uses " +
             "this when you talk to them, when you plan something with them, and for birthdays. Facts it notices wait for your OK."));
+        if ((bool?)data?["sharing"] == true)
+        {
+            _content.Children.Add(DeltaTheme.SheetButton(Icons.People, "Share from your contacts", false, () => Navigation.PushAsync(new PeopleSharePage(_delta))));
+        }
         var offered = matches.OfType<JsonObject>().ToList();
         if (offered.Count > 0)
         {
@@ -98,6 +102,7 @@ public sealed class PeoplePage : ContentPage
                 (int?)p["facts"] is > 0 and var f ? $"{f} known" : null,
                 (int?)p["now"] is > 0 and var n ? $"{n} going on" : null,
                 pending > 0 ? $"{pending} new to check" : null,
+                (string?)p["seen"],
                 p["workspaces"] is JsonArray ws && ws.Count > 0 ? string.Join(", ", ws.Select(w => Workspaces.Name((string?)w ?? ""))) : null,
             }.OfType<string>());
             var grid = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star)], ColumnSpacing = 12 };
@@ -113,7 +118,18 @@ public sealed class PeoplePage : ContentPage
                 },
             }, 1, 0);
             IReadOnlyList<string>? where = p["workspaces"] is JsonArray known ? [.. known.Select(w => (string?)w).OfType<string>()] : null;
-            _content.Children.Add(DeltaTheme.Card(grid, () => Navigation.PushAsync(new PersonPage(_delta, name, where))));
+            _content.Children.Add(DeltaTheme.Card(grid, () => Navigation.PushAsync(new PersonPage(_delta, name, where, (string?)p["gid"]))));
+        }
+        // The people others at home share with the user, as much as they were given.
+        if (PersonSharing.Theirs(data) is { Count: > 0 } theirs)
+        {
+            _content.Children.Add(DeltaTheme.SectionLabel("Shared with you"));
+            foreach (var (name, lines) in theirs)
+            {
+                var stack = new VerticalStackLayout { Spacing = 2, Children = { new Label { Text = name, FontSize = 15, FontAttributes = FontAttributes.Bold }.Themed(Label.TextColorProperty, DeltaTheme.Text) } };
+                lines.ForEach(l => stack.Children.Add(DeltaTheme.Secondary(l, 13)));
+                _content.Children.Add(DeltaTheme.Card(stack));
+            }
         }
     }
 }
@@ -129,12 +145,15 @@ public sealed class PersonPage : ContentPage
     private readonly DeltaClient _delta;
     private readonly string _name;
     private readonly IReadOnlyList<string>? _workspaces;
+    private readonly string? _gid;
     private string? _where;
     private readonly VerticalStackLayout _content = new() { Padding = new Thickness(16, 8, 16, 28), Spacing = 10 };
 
     /// <param name="workspaces">The workspaces that know them (the people list's); null: Delta's own engine's.</param>
-    public PersonPage(DeltaClient delta, string name, IReadOnlyList<string>? workspaces = null)
+    /// <param name="gid">Their global id, when they're the user's to share at home.</param>
+    public PersonPage(DeltaClient delta, string name, IReadOnlyList<string>? workspaces = null, string? gid = null)
     {
+        _gid = gid;
         _delta = delta;
         _name = name;
         _workspaces = workspaces;
@@ -159,6 +178,7 @@ public sealed class PersonPage : ContentPage
     private async Task LoadAsync()
     {
         JsonObject? p;
+        JsonObject? share;
         IReadOnlyList<string> choices;
         try
         {
@@ -170,6 +190,7 @@ public sealed class PersonPage : ContentPage
             {
                 p["elsewhere"] = await _delta.GetPersonElsewhereAsync(_name, _where);
             }
+            share = _gid is null ? null : await _delta.GetPersonShareAsync(_gid);
         }
         catch (Exception ex)
         {
@@ -185,6 +206,14 @@ public sealed class PersonPage : ContentPage
         var relation = (string?)p["relation"];
         _content.Children.Add(new Label { Text = (string?)p["person"] + (relation is { Length: > 0 } r ? $" · your {Words.Of(r)}" : ""), FontSize = 21, FontAttributes = FontAttributes.Bold }
             .Themed(Label.TextColorProperty, DeltaTheme.Text));
+        if (share is not null && PersonSharing.With(share).Count > 0)
+        {
+            if (PersonSharing.Seen(share) is { } seen)
+            {
+                _content.Children.Add(DeltaTheme.Secondary($"{seen}.", 13));
+            }
+            _content.Children.Add(PersonShareUi.Button(_delta, _gid!, share, LoadAsync));
+        }
         if (choices.Count > 1)
         {
             var chips = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };

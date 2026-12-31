@@ -190,6 +190,7 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
         services.GetService<HouseCalendars>()?.Forget(id);
         services.GetService<HouseTrips>()?.Forget(id);
         services.GetService<HouseDeliveries>()?.Forget(id);
+        services.GetService<HousePeople>()?.Forget(id);
         if (services.GetService<DeltaOptions>() is { } options)
         {
             using var sent = PublishDb.Open(options, folder);
@@ -209,6 +210,7 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
             services.GetService<HouseCalendars>()?.Keep([.. instance.Config.Members.Select(m => m.Id)]);
             services.GetService<HouseTrips>()?.Keep([.. instance.Config.Members.Select(m => m.Id)]);
             services.GetService<HouseDeliveries>()?.Keep([.. instance.Config.Members.Select(m => m.Id)]);
+            services.GetService<HousePeople>()?.Keep([.. instance.Config.Members.Select(m => m.Id)]);
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {

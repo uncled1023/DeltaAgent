@@ -444,6 +444,99 @@ public sealed partial class DeltaTools
                         + (moving ? " It's on its way; that goes on by itself." : "");
             });
 
+    /// <summary>Shares people in the user's own contacts at home (<see cref="Picture.PersonShares"/>). Offered only while there's someone to share with.</summary>
+    public const string SharePersonTool = "sharePerson";
+
+    private void AddSharePersonTool(Func<Picture.PersonShares?> shares) =>
+        Add(SharePersonTool,
+            "Share people in the user's own contacts with someone at home (a birthday, or how to reach them too), change what they see, or stop. Only when the user asks for that: they see it at once. " +
+            "Something Delta keeps about one of them can be told too, when the user names it.",
+            [("person", "string", "Who, by name, nickname or what they are to the user (several: \"Paige, my nephew\")", true),
+             ("with", "string", "Who at home sees them, by name (several: \"Robin, Sam\"); leave out for everyone else at home", false),
+             ("level", "string", "birthday (the default: their name, what they are to the user, and their birthday) or contact (also phone numbers, email addresses, city and work): contact only when the user says so", false),
+             ("tell", "string", "Something Delta keeps about them to tell too, in words from it (with one person only), only when the user asks for it", false),
+             ("said", "string", "To share: the user's own words, exactly as they said them, that ask for it, or their yes to your offer", false),
+             ("stop", "boolean", "true to stop sharing them", false)],
+            async (i, ct) =>
+            {
+                if (shares() is not { With.Count: > 0 } s)
+                {
+                    return "There's nobody at home to share people with.";
+                }
+                var stop = i.TryGetValue("stop", out var asked) && asked.ValueKind == JsonValueKind.True;
+                if (!stop && !UserSaid(Str(i, "said")))
+                {
+                    return "Failed: not shared. They see it at once, so it takes the user's own words: ask them, then give what they answer in said.";
+                }
+                var level = Str(i, "level")?.Trim().ToLowerInvariant();
+                if (level is { Length: > 0 } && !PersonLevels.All.Contains(level))
+                {
+                    return "Failed: level is birthday or contact.";
+                }
+                var people = s.With;
+                if (Str(i, "with") is { Length: > 0 } with)
+                {
+                    if (Named(with, people) is not { } named)
+                    {
+                        return $"Failed: \"{with}\" isn't who's at home. Who is: {Doing.And([.. people.Select(p => p.Said)])}.";
+                    }
+                    people = named;
+                }
+                var who = new List<(string Gid, string Name, List<string> Facts)>();
+                foreach (var said in (Str(i, "person") ?? "").Split([",", ";", " and "], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    var found = s.Find(said);
+                    found.ForEach(f => CarriedFrom(f.Gid, false));
+                    if (found.Count != 1)
+                    {
+                        return found.Count == 0 ? $"Failed: nothing was changed. \"{said}\" isn't in the user's own contacts."
+                            : $"Nothing was changed. Which \"{said}\"? Ask the user, then give the id:\n" + string.Join("\n", found.Take(10).Select(f => $"- {f.Gid}: {f.Name}"));
+                    }
+                    who.Add(found[0]);
+                }
+                if (who.Count == 0)
+                {
+                    return "Failed: say who.";
+                }
+                string? fact = null;
+                if (!stop && Str(i, "tell")?.Trim() is { Length: > 0 } tell)
+                {
+                    var facts = who.Count == 1 ? who[0].Facts.Where(f => f.Contains(tell, StringComparison.OrdinalIgnoreCase)).ToList() : [];
+                    if (facts.Count != 1)
+                    {
+                        return who.Count > 1 ? "Failed: nothing was changed. Tell something about one person at a time."
+                            : $"Failed: nothing was changed. {(facts.Count == 0 ? $"Delta keeps nothing like \"{tell}\" about {who[0].Name}." : "That fits more than one thing Delta keeps about them.")}"
+                                + (who[0].Facts.Count > 0 ? $" It keeps:\n{string.Join("\n", who[0].Facts.Select(f => $"- {f}"))}" : "");
+                    }
+                    fact = facts[0];
+                }
+                Carried(Label.Of(_options.House));
+                var moving = false;
+                var sees = PersonLevels.Birthday;
+                foreach (var x in who)
+                {
+                    // Whoever isn't named keeps what they have, and so does whoever is, where nothing else was asked.
+                    var now = (s.State(x.Gid)?["with"] as JsonArray ?? []).OfType<JsonObject>().ToDictionary(p => (string?)p["id"] ?? "",
+                        p => new Picture.PersonShareChoice((string?)p["level"], [.. (p["facts"] as JsonArray ?? []).Select(f => (string?)f).OfType<string>()]));
+                    foreach (var p in people)
+                    {
+                        var had = now.GetValueOrDefault(p.Id);
+                        sees = level is { Length: > 0 } ? level : had?.Level is { Length: > 0 } same ? same : PersonLevels.Birthday;
+                        now[p.Id] = stop ? new Picture.PersonShareChoice("") : new Picture.PersonShareChoice(sees, [.. (had?.Facts ?? []).Append(fact).OfType<string>().Distinct()]);
+                    }
+                    var (error, late) = await s.ChooseAsync(x.Gid, new Picture.PersonShareRequest(now.ToDictionary(p => p.Key, p => (Picture.PersonShareChoice?)p.Value)), ct);
+                    if (error is not null)
+                    {
+                        return $"Failed at {x.Name}: {error}";
+                    }
+                    moving |= late;
+                }
+                var (whom, names, verb) = (Doing.And([.. who.Select(w => w.Name)]), Doing.And([.. people.Select(p => p.Said)]), who.Count == 1 ? "is" : "are");
+                return (stop ? $"{whom} {verb}n't shared with {names} any more."
+                        : $"{whom} {verb} shared with {names}: name, relationship and birthday{(sees == PersonLevels.Contact ? ", and how to reach them" : "")}{(fact is null ? "" : $", and \"{fact}\"")}.")
+                    + (moving ? " It's on its way; that goes on by itself." : "");
+            });
+
     /// <summary>Changes a calendar someone at home shares with the user to change (<see cref="Picture.CalendarShares"/>). Offered only while someone does.</summary>
     public const string TheirCalendarTool = "changeTheirCalendar";
 

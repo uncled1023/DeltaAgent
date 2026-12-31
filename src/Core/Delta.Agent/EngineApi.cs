@@ -443,6 +443,7 @@ public static class EngineApi
         HouseCalendars.Map(api);
         HouseTrips.Map(api);
         HouseDeliveries.Map(api);
+        HousePeople.Map(api);
         Hiding.Map(api);
 
         // Something the user adds by hand from the app.

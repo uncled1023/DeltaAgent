@@ -11,7 +11,8 @@ namespace Delta.Agent;
 public sealed class OfflineData(DeltaOptions options, Shopping shopping, ThreadStore thread, Suggestions suggestions, Loops loops, Contacts contacts, ScheduleView schedule,
     TripPlanner trips, HomeAssistant ha, ILogger<OfflineData> log, Delta.Agent.Picture.LoopsView? view = null,
     Delta.Agent.Picture.PeopleIndex? index = null, Delta.Workspaces.WorkspaceHub? hub = null, Delta.Workspaces.EngineForward? forward = null,
-    ListPlaces? places = null, Delta.Agent.Picture.HouseFactsView? houseFacts = null)
+    ListPlaces? places = null, Delta.Agent.Picture.HouseFactsView? houseFacts = null,
+    Delta.Agent.Picture.Others? others = null)
 {
     /// <summary>How long the snapshot waits for a workspace's lists.</summary>
     public static readonly TimeSpan ListsWait = TimeSpan.FromSeconds(20);
@@ -117,6 +118,18 @@ public sealed class OfflineData(DeltaOptions options, Shopping shopping, ThreadS
                 ["nextBirthdayDays"] = days <= 60 ? days : null,
                 ["city"] = Field("city"),
                 ["notes"] = notes is { Length: > 300 } n ? n[..300] : notes,
+            });
+        }
+        // And those that others at home share with the user. What they are is in the notes: "relation" is what someone is to the user.
+        foreach (var p in (others?.PeopleOfOthers() ?? []).Take(300))
+        {
+            var next = PeopleOfOthers.Next(p.Birthday, today);
+            var notes = string.Join("; ", new[] { $"{p.Who}, shared by {p.Whose}" }.Concat(p.Phones.Select(x => $"phone {x}")).Concat(p.Emails.Select(x => $"email {x}")).Concat(p.Facts));
+            people.Add(new JsonObject
+            {
+                ["name"] = p.Name, ["nicknames"] = new JsonArray([.. p.Nicknames.Select(x => (JsonNode)x)]), ["relation"] = null, ["birthday"] = p.Birthday,
+                ["nextBirthdayDays"] = next is { } day && (day - today.Date).TotalDays is <= 60 and var days ? (int)days : null, ["city"] = p.City,
+                ["notes"] = notes.Length > 300 ? notes[..300] : notes, ["whose"] = p.Whose,
             });
         }
         return people;

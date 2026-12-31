@@ -122,6 +122,8 @@ public sealed class EngineDb(string path) : LocalDb(path)
 
     public DbSet<SharedPackage> SharedPackages => Set<SharedPackage>();
 
+    public DbSet<SharedContact> SharedContacts => Set<SharedContact>();
+
     public DbSet<SendAllowlist> SendAllowlist => Set<SendAllowlist>();
 
     public DbSet<OutboundMessageLog> OutboundMessages => Set<OutboundMessageLog>();

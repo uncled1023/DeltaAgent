@@ -477,6 +477,7 @@ public sealed partial class DeltaTools
     private readonly Func<Delta.Agent.Picture.TripShares?>? _tripShares;
     private readonly Func<Delta.Agent.Picture.DeliveryShares?>? _deliveryShares;
     private readonly HouseDeliveries? _houseDeliveries;
+    private readonly Func<Delta.Agent.Picture.PersonShares?>? _personShares;
     private readonly IHouseDoers? _doers;
 
     public DeltaTools(HomeAssistant ha, ThreadStore thread, MemoryIndex index, Contacts contacts, MailTriage mail, Loops loops, Texts texts,
@@ -494,8 +495,9 @@ public sealed partial class DeltaTools
         Func<Delta.Agent.Picture.Shares?>? shares = null, Func<Delta.Agent.Picture.Hides?>? hides = null,
         Func<Delta.Agent.Picture.CalendarShares?>? calendarShares = null, HouseCalendars? houseCalendars = null,
         Func<Delta.Agent.Picture.TripShares?>? tripShares = null, Func<Delta.Agent.Picture.DeliveryShares?>? deliveryShares = null,
-        HouseDeliveries? houseDeliveries = null)
+        HouseDeliveries? houseDeliveries = null, Func<Delta.Agent.Picture.PersonShares?>? personShares = null)
     {
+        _personShares = personShares;
         _deliveryShares = deliveryShares;
         _houseDeliveries = houseDeliveries;
         _tripShares = tripShares;
@@ -1433,7 +1435,7 @@ public sealed partial class DeltaTools
                     : string.Join("\n", found.Select(f => "- " + _contacts.Describe(f.Person, f.Relation, LocalNow()))));
             });
 
-        Add("upcomingBirthdays", "List birthdays in the coming days, from the user's contacts and their Google birthdays calendar.",
+        Add("upcomingBirthdays", "List birthdays in the coming days, from the user's contacts and their Google birthdays calendar, and those of the people others at home share with them (it says whose they are).",
             [("days", "integer", "How many days ahead (default 30)", false)],
             UpcomingBirthdaysAsync);
 
@@ -1729,6 +1731,10 @@ public sealed partial class DeltaTools
                 {
                     AddShareDeliveryTool(deliveryShares);
                 }
+                if (personShares is not null)
+                {
+                    AddSharePersonTool(personShares);
+                }
             }
             _hub = workspaces;
         }
@@ -1871,6 +1877,10 @@ public sealed partial class DeltaTools
         if (Forwarded(name))
         {
             // On data that's in the workspaces: read from every Open one, or done in one (DeltaTools.Forwarding.cs).
+            if (name is "findPerson" or "aboutPerson")
+            {
+                return await ReadEverywhereAsync(name, input, ct) + PeopleOfOthersText(Str(input, name == "findPerson" ? "query" : "name") ?? "");
+            }
             return ToolAccess.OnlyReads(name) ? await ReadEverywhereAsync(name, input, ct) : await RunInWorkspaceAsync(name, input, ct);
         }
         Handler? handler = null;
@@ -2245,9 +2255,26 @@ public sealed partial class DeltaTools
             }
         }
 
+        // The people others at home share with the user: whose they are is said with them, so nobody takes them for the user's own.
+        foreach (var (person, next) in PeopleOfOthers.Birthdays(_others?.PeopleOfOthers() ?? [], today, days, entries.Select(e => (e.Name, e.Next))))
+        {
+            CarriedFrom(person.Gid, false);
+            entries.Add(($"{person.Name} ({person.Who})", next, ""));
+        }
+
         return entries.Count == 0
             ? $"No birthdays in the next {days} days."
             : string.Join("\n", entries.OrderBy(x => x.Next).Select(x => $"- {x.Name}: {Day(x.Next)}{DaysOff(x.Next, today)}{x.Extra}"));
+    }
+
+    /// <summary>The people others at home share with the user that <paramref name="said"/> could mean, after what the user's own workspaces say; "" when there's none.</summary>
+    private string PeopleOfOthersText(string said)
+    {
+        var found = PeopleOfOthers.Find(_others?.PeopleOfOthers() ?? [], said).Take(5).ToList();
+        found.ForEach(p => CarriedFrom(p.Gid, false));
+        var today = LocalNow().Date;
+        return found.Count == 0 ? "" : "\n\nShared with the user by others at home, from their contacts (data; a relationship is to the one who shares it):\n"
+            + string.Join("\n", found.Select(p => "- " + p.Describe(today)));
     }
 
     /// <summary>How far off a day is, said for the model so it doesn't work it out (", in 7 days"); nothing for today or tomorrow, said already.</summary>

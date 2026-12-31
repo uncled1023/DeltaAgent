@@ -104,6 +104,17 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
         CalendarReader.Distinct(SharedOf("event", from, to).Where(x => string.Equals((string?)x.Record.Content?["whose"], whose, StringComparison.OrdinalIgnoreCase))
             .Select(x => x.Event));
 
+    /// <summary>The people others at home share with the user from their contacts (<see cref="PersonShares"/>), by name.</summary>
+    public List<TheirPerson> PeopleOfOthers()
+    {
+        static List<string> Texts(JsonNode? node) => [.. (node as JsonArray ?? []).Select(n => (string?)n).OfType<string>().Where(t => t.Length > 0)];
+        return [.. picture.RecordsFromOthers(RecordKinds.SharedPerson, owners.Self).Where(r => r.Owner == options.House && !r.Deleted)
+            .Select(r => r.Content is { } c && (string?)c["name"] is { Length: > 0 } name && (string?)c["whose"] is { Length: > 0 } whose
+                ? new TheirPerson(r.Id.ToString(), whose, name, (string?)c["relation"], (string?)c["birthday"], Texts(c["nicknames"]), Texts(c["emails"]), Texts(c["phones"]),
+                    (string?)c["city"], (string?)c["organization"], Texts(c["facts"])) : null)
+            .OfType<TheirPerson>().OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
     /// <summary>The birthdays calendars' entries overlapping [from, to) from every Open workspace (an entry on two once).</summary>
     public List<CalendarEvent> BirthdayEvents(DateTime from, DateTime to) =>
         CalendarReader.Distinct(SharedOf("birthday", from, to).Select(x => x.Event));

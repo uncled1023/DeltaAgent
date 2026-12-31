@@ -134,6 +134,45 @@ public class SharingTests
     }
 
     [Fact]
+    public void WhoSeesSomeoneInTheContactsIsPickedPersonByPerson()
+    {
+        static JsonObject Read(string json) => (JsonObject)JsonNode.Parse(json)!;
+        var state = Read("""
+            { "name": "Paige Vale", "relation": "half_sister", "facts": [{ "topic": "food", "text": "Likes tea" }, { "topic": "other", "text": "Has a cat" }],
+              "with": [{ "id": "", "name": "Jordan", "level": "contact", "facts": ["Likes tea"] }, { "id": "sam", "name": "Sam", "level": "", "facts": [] }] }
+            """);
+        Assert.Equal([("", "contact"), ("sam", "")], PersonSharing.With(state).Select(p => (p.Id, p.Level)));
+        Assert.Equal(["Likes tea"], PersonSharing.With(state)[0].Facts);
+        Assert.Equal(["Likes tea", "Has a cat"], PersonSharing.Facts(state));
+        Assert.Equal("Shared with Jordan", PersonSharing.Seen(state));
+        Assert.Null(PersonSharing.Seen(null));  // an older Delta
+        Assert.Contains("they're your half sister", PersonSharing.Hint(state));
+        Assert.Equal("""{"people":{"":{"level":"birthday","facts":["Has a cat"]}}}""", PersonSharing.Request([("", "birthday", ["Has a cat"]), ("sam", "", ["Likes tea"])]).ToJsonString());
+        Assert.Equal(("/api/person-shares", "/api/person-shares/personal%3Aperson%3Ap1"), (PersonSharing.Page(null), PersonSharing.Page("personal:person:p1")));
+    }
+
+    [Fact]
+    public void SeveralPeopleAreSharedAtOnceAndThoseOfOthersSayWhoseTheyAre()
+    {
+        var all = PersonSharing.All((JsonObject)JsonNode.Parse("""
+            { "people": [{ "gid": "a", "name": "Paige Vale", "relation": "sister", "birthday": "02-29", "to": { "": "contact" } }, { "gid": "b", "name": "Dana Vale", "relation": null, "birthday": "05-12", "to": {} },
+              { "gid": "c", "name": "Coach Ray", "relation": null, "birthday": null, "to": {} }] }
+            """)!, "");
+        Assert.Equal([("a", "sister · Feb 29", "contact", true), ("b", "May 12", "", true), ("c", "", "", false)], all.Select(p => (p.Gid, p.Sub, p.Level, p.Shown)));
+        Assert.Equal((false, true, true), (PersonSharing.InSight(all[2], "", ""), PersonSharing.InSight(all[2], "", "contact"), PersonSharing.InSight(all[2], "ray", "")));
+        Assert.Empty(PersonSharing.Changes("", all.Select(p => (p, p.Level))));
+        Assert.Equal(["""{"person":"sam","remove":["a"]}""", """{"person":"sam","level":"birthday","add":["b"]}"""],
+            PersonSharing.Changes("sam", [(all[0], ""), (all[1], "birthday"), (all[2], "")]).Select(r => r.ToJsonString()));
+
+        var (name, lines) = Assert.Single(PersonSharing.Theirs((JsonObject)JsonNode.Parse("""
+            { "theirs": [{ "name": "Lee Vale", "who": "Robin's brother", "birthday": "02-25", "phones": ["555-0142"], "emails": [], "city": "Ridgeview", "organization": null, "facts": ["Likes tea"] }] }
+            """)!));
+        Assert.Equal("Lee Vale", name);
+        Assert.Equal(["Robin's brother · birthday Feb 25 · Ridgeview", "555-0142", "Likes tea"], lines);
+        Assert.Empty(PersonSharing.Theirs([]));
+    }
+
+    [Fact]
     public void OnlyAClearCommandTakesANotificationBack()
     {
         Assert.Equal("ws-household-leak", Withdrawn.Tag("command", "clear", """{"tag":"ws-household-leak"}"""));

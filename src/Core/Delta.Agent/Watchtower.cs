@@ -1290,6 +1290,11 @@ public sealed partial class Watchtower(DeltaOptions options, Insights insights, 
                 birthdays.Add((name, relation, next));
             }
         }
+        // And those of the people others at home share with the user: "Robin's sister".
+        foreach (var (person, next) in PeopleOfOthers.Birthdays(others?.PeopleOfOthers() ?? [], now.Date, 14, birthdays.Select(b => (b.Name, b.Next))))
+        {
+            birthdays.Add((person.Name, person.Who, next));
+        }
         if (birthdays.Count > 0)
         {
             sb.Append("\nBirthdays, next 14 days:\n");

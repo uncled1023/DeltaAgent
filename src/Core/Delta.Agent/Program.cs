@@ -178,6 +178,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Pictur
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.CalendarShares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.TripShares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.DeliveryShares>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.PersonShares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.OwnDirectory>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.Publisher>());
 // Only Delta notifies: workspaces' candidates, through the same caps.
@@ -1567,6 +1568,9 @@ Delta.Agent.Picture.TripShares.Map(api);
 // The user's own packages, shared at home all together or one by one.
 Delta.Agent.Picture.DeliveryShares.Map(api);
 
+// People in the user's own contacts, shared at home one by one.
+Delta.Agent.Picture.PersonShares.Map(api);
+
 // Hiding a delivery or a plan at home from someone else there.
 Delta.Agent.Picture.Hides.Map(api);
 
@@ -1828,15 +1832,20 @@ api.MapGet("/packages/{gid}", (string gid, Delta.Agent.Picture.PackagesView view
 // ---- People: what Delta learned about the people the user deals with ----
 
 // Everyone Delta has something on, and the facts waiting for the user's OK.
-api.MapGet("/people", (People people, Delta.Agent.Picture.PeopleIndex index) =>
+api.MapGet("/people", (People people, Delta.Agent.Picture.PeopleIndex index, Delta.Agent.Picture.PersonShares shares, Delta.Agent.Picture.Others others) =>
 {
-    var own = people.Everyone();
+    var (own, shared) = (people.Everyone(), shares.Sayer());
     // And the people only the other workspaces have learned something about (their profiles are put together here too).
     var elsewhere = index.Learned().Where(p => !own.Any(o => p.Of.Called(o.Person)));
     return Results.Ok(new
     {
-        people = own.Select(p => new { p.Person, p.Facts, p.Pending, p.Now, Last = (DateTimeOffset?)p.Last, Workspaces = (IReadOnlyList<string>?)null })
-            .Concat(elsewhere.Select(p => new { p.Person, p.Facts, p.Pending, p.Now, p.Last, Workspaces = (IReadOnlyList<string>?)p.Workspaces })),
+        people = own.Select(p => new { p.Person, p.Facts, p.Pending, p.Now, Last = (DateTimeOffset?)p.Last, Workspaces = (IReadOnlyList<string>?)null, Gid = (string?)null, Seen = (string?)null })
+            // Gid: the user's to share at home; Seen: who sees them there.
+            .Concat(elsewhere.Select(p => (P: p, Shared: shared(p.Of))).Select(x => new { x.P.Person, x.P.Facts, x.P.Pending, x.P.Now, x.P.Last, Workspaces = (IReadOnlyList<string>?)x.P.Workspaces,
+                x.Shared.Gid, x.Shared.Seen })),
+        // Whether there's anyone at home to share them with, and the people others there share with the user.
+        sharing = shares.With.Count > 0,
+        theirs = others.PeopleOfOthers(),
         // Its own engine's, then the other workspaces' (kept or dropped by POST /api/items/{person's gid}/keep-note, {"note": id}).
         pending = people.Pending().Select(n => (object)n).Concat(index.PendingNotes()),
         // The relations waiting for an answer (on the page of the one whose messages said so).

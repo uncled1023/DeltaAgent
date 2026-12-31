@@ -59,7 +59,7 @@ public sealed class QuestionCleaner(Quarantine quarantine) : IQuestionCleaner
 /// directory, already knows them, or has them among its own names. A question that can't be cleaned isn't sent.
 /// </summary>
 public sealed class WorkspaceIngress(WorkspaceHub hub, PeopleIndex people, IQuestionCleaner cleaner, DeltaOptions options,
-    ILogger<WorkspaceIngress> log)
+    ILogger<WorkspaceIngress> log, Others? others = null)
 {
     /// <summary>The parts of In a question can carry, each with what it means for the cleaner when it may not go in.</summary>
     public static readonly (string Part, string WhenNot)[] Carried =
@@ -149,6 +149,14 @@ public sealed class WorkspaceIngress(WorkspaceHub hub, PeopleIndex people, IQues
                 }
                 names.UnionWith(Words(name).Where(w => !mine.Contains(w) && !allowed.Contains(w)));
             }
+        }
+        // Nor the people others at home share with the user, unless the workspace knows someone of that name itself.
+        var known = people.Everyone().Where(p => p.Workspaces.Contains(workspace)).SelectMany(p => p.Names.Concat(p.Nicknames)).SelectMany(Words).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var person in others?.PeopleOfOthers() ?? [])
+        {
+            from |= Label.Of(options.House);
+            names.UnionWith(person.Nicknames.Append(person.Name).SelectMany(n => Words(n).Append(n.Trim()))
+                .Where(n => n.Length >= 3 && !allowed.Contains(n) && !known.Contains(n) && !Words(n).All(known.Contains)));
         }
         return ([.. names.Where(n => !mine.Contains(n)).Order(StringComparer.OrdinalIgnoreCase)], from);
     }

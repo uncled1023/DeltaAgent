@@ -70,7 +70,7 @@ public sealed class HomeMoveTests : IDisposable
         var box = await Pack(own, house, All());
         // On the way it's sealed: neither Delta nor the browser reads the token, the address or the list.
         var sent = box.ToJsonString();
-        Assert.All(new[] { Token, "Thistledown", "ha.test", "ilk" }, secret => Assert.DoesNotContain(secret, sent));
+        Assert.All(new[] { Token, "Thistledown", "ha.test", "Milk", "milk" }, secret => Assert.DoesNotContain(secret, sent));  // whole words: three letters turn up in sealed text by chance
         var receipt = await Take(house, own, box);
         Assert.DoesNotContain("Thistledown", receipt.ToJsonString());
 

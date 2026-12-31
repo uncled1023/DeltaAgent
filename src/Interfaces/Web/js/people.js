@@ -14,7 +14,7 @@ const AREAS = [
   ['locks', 'Locks and doors', 'Locks, garage and covers, and whatever else a guest may not touch. Needs home control too', 'off'],
   ['shopping', 'Shopping', 'The shopping list, and packages', 'change'],
   ['lists', 'Lists', 'Lists, to-dos, notes and facts about the house', 'change'],
-  ['calendars', 'Calendars', 'Calendars, bookings and trips', 'off'],
+  ['calendars', 'Calendars', 'Calendars, bookings and trips, and the birthdays others share', 'off'],
   ['money', 'Money', 'Spending, budgets and cards', 'off'],
 ];
 const LEVELS = [['off', 'Off'], ['see', 'See'], ['change', 'See and change']];

@@ -240,6 +240,7 @@ public static class WorkspaceEngine
             person => NameOf(instance, person), () => sp.GetService<Delta.Agent.Picture.Publisher>()?.Poke()));
         services.AddSingleton(sp => new Delta.Agent.HouseTrips(options, person => NameOf(instance, person), () => sp.GetService<Delta.Agent.Picture.Publisher>()?.Poke()));
         services.AddSingleton(sp => new Delta.Agent.HouseDeliveries(options, person => NameOf(instance, person), () => sp.GetService<Delta.Agent.Picture.Publisher>()?.Poke()));
+        services.AddSingleton(sp => new Delta.Agent.HousePeople(options, person => NameOf(instance, person), () => sp.GetService<Delta.Agent.Picture.Publisher>()?.Poke()));
         services.AddSingleton<Delta.Agent.IHouseDoers>(sp => sp.GetRequiredService<Delta.Agent.HouseDoers>());
         services.AddSingleton<Delta.Agent.Picture.IProjector>(sp => new Delta.Agent.Picture.SharingProjector(instance,
             sp.GetRequiredService<Delta.Agent.Compartments.Owners>(), sp.GetRequiredService<Delta.Agent.Picture.RecordShape>()));

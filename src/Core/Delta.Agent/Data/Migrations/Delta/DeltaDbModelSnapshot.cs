@@ -1086,6 +1086,37 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.ToTable("PackageShares");
                 });
 
+            modelBuilder.Entity("Delta.Agent.Picture.StoredPersonShare", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.PrimitiveCollection<string>("Facts")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Gid")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Person")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PersonShares");
+                });
+
             modelBuilder.Entity("Delta.Agent.Picture.StoredShare", b =>
                 {
                     b.Property<string>("Key")

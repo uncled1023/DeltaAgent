@@ -527,6 +527,41 @@ chat (`shareDelivery`, which needs their own words).
   carrier writes on its own about a package that's kept from someone, with
   nothing to tell it's the same one, that one may still show as coming.
 
+### Sharing people
+
+Someone in a person's own contacts can be shared at home: on the Notebook's
+People page ("Share from your contacts" for all of them in one list, "Share" on
+one person), or by asking in chat (`sharePerson`, which needs their own words). It's
+picked for each person at home.
+
+| They see | What reaches Household |
+| --- | --- |
+| Nothing (the default, for someone new at home too) | Nothing |
+| Their birthday | Their name, what they are to whoever shares them, and the day |
+| How to reach them too | Phone numbers, email addresses, nicknames, city and work as well |
+
+- **What Delta keeps about them** can be told too, one thing at a time, and
+  picked for each person at home. It's shared word for word: when it's changed or
+  forgotten, it isn't shared any more until it's picked again.
+- **Never shared:** the notes on their card, what Delta only noticed and hasn't
+  been kept, what's going on with them lately, what they need, and how the two
+  are in touch.
+- **They stay the sharer's people.** For Jordan, Paige is "Robin's sister". They're
+  records of their own kind (`shared-person`), so they aren't joined to Jordan's
+  own people, "my sister" never finds them, and Jordan's other workspaces aren't
+  told who they are. A question to one of those may not name them either.
+- **Where they show:** under "Shared with you" on the People page, in Delta's
+  answers about birthdays and people, in the phone's offline answers, and in the
+  daily review. A birthday someone has in their own contacts too, with
+  the same name and day, is said once.
+- **Household has a copy** (`PersonShares` sends it, `HousePeople` gives each
+  person their part). It follows the contacts, and goes when the sharer stops
+  or leaves.
+- **Limits:** the others need permission to see calendars in Household. A work
+  (Sealed) workspace's people can't be shared. Nobody is notified when someone is
+  shared, and a shared birthday isn't a reminder on its own: that comes from
+  one's own contacts. New contacts aren't shared by themselves.
+
 ### Giving someone a connector
 
 A mailbox, a calendar by its iCal address, a Google account, Google Calendar,
@@ -763,7 +798,8 @@ would be nearly empty.
   - [x] Sharing their own calendars with Household, one by one.
   - [x] Sharing a trip or a plan, with who's going too.
   - [x] Sharing deliveries, all together or one by one.
-  - [ ] Shared people and goals.
+  - [x] Sharing people and birthdays, one by one or several at once.
+  - [ ] Shared goals.
   - [x] Money: accounts one by one, and the budget.
   - [x] Hiding one transaction from someone, with totals that say some are
     hidden.

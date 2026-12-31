@@ -919,6 +919,10 @@ mark { background: rgba(143, 157, 255, .28); color: var(--text); border-radius: 
 .money-share { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
 .money-share > span { display: grid; gap: 2px; min-width: 0; }
 .check-line { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.share-list .item-row select { flex: none; width: auto; max-width: 55%; }
+.share-facts { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0 4px; }
+.share-facts .hint { margin: 0; }
+.their-people:not(:empty) { margin-top: 28px; }
 .people-picker { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .view-actions .item-row > .i { flex: none; color: var(--chip-ink); }
 .view-actions .item-row select { width: auto; flex: none; }
