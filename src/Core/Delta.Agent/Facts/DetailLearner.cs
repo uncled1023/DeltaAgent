@@ -44,7 +44,7 @@ public sealed class DetailLearner(DeltaOptions options, Suggestions suggestions,
             try
             {
                 Learn(DateTimeOffset.Now);
-                if (monarch.Ready && cards.LearnDueDays(notices.Recent(MailNotices.LookbackDays), monarch.Accounts(), DateTimeOffset.Now) is > 0 and var n)
+                if (monarch.Own && cards.LearnDueDays(notices.Recent(MailNotices.LookbackDays), monarch.OwnAccounts(), DateTimeOffset.Now) is > 0 and var n)
                 {
                     log.LogInformation("Learned {Count} cards' due days from their emails.", n);
                 }

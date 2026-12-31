@@ -185,6 +185,9 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
     /// <summary>The page a device's offline changes go to: each change is checked by itself (<see cref="MaySync"/>).</summary>
     public const string SyncPage = "/api/sync/engine";
 
+    /// <summary>What someone shared of their money: whoever they are and whatever they may see now, they may take back their own.</summary>
+    public const string SharedMoneyPage = "/api/shared-money";
+
     /// <summary>The page with every list at once: only theirs are shown (<see cref="Lists"/>).</summary>
     public const string ListsPage = "/api/offline/lists";
 
@@ -210,6 +213,8 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         ("/api/spending", Areas.Money),
         ("/api/cashplan", Areas.Money),
         ("/api/cards", Areas.Money),
+        ("/api/budget", Areas.Money),
+        (SharedMoneyPage, Areas.Money),
     ];
 
     /// <summary>Why they may not open a page or send it something; null when they may.</summary>
@@ -220,6 +225,10 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         if (plain.Contains('%') || plain.Contains("..", StringComparison.Ordinal) || plain.Contains("//", StringComparison.Ordinal) || plain.Contains('\\'))
         {
             return NotYours(null, change);
+        }
+        if (plain == SharedMoneyPage && method.Equals("DELETE", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
         }
         if (plain == SyncPage && change)
         {

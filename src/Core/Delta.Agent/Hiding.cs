@@ -117,7 +117,10 @@ public sealed class HiddenSet
 
     private HiddenSet(List<HiddenThing> things, HashSet<string> mail) => (_things, _mail) = (things, mail);
 
-    public bool Any => _things.Count > 0;
+    /// <summary>All the money here is what they shared: what the checks find in it, their own workspace tells them (<see cref="SharedMoney.AllFrom"/>).</summary>
+    private bool _ownMoney;
+
+    public bool Any => _things.Count > 0 || _ownMoney;
 
     /// <summary>What's hidden from <paramref name="viewer"/>; null: from whom the workspace is answering now (<see cref="Viewer"/>).</summary>
     public static HiddenSet Of(DeltaOptions options, string? viewer = null)
@@ -128,11 +131,12 @@ public sealed class HiddenSet
         }
         using var db = EngineDb.Open(options);
         var things = Hiding.Now(db).Where(h => h.HidesFrom(who)).ToList();
+        var ownMoney = SharedMoney.AllFrom(db, who);
         if (things.Count == 0)
         {
-            return None;
+            return ownMoney ? new HiddenSet([], []) { _ownMoney = true } : None;
         }
-        var set = new HiddenSet(things, []);
+        var set = new HiddenSet(things, []) { _ownMoney = ownMoney };
         // Those it is now, and the emails that tell of them: a finding or a notification names them by number.
         foreach (var p in db.Packages.AsNoTracking().Select(p => new { p.Id, p.Tracking, p.Store, p.OrderRef, p.Items }).AsEnumerable()
             .Where(p => things.Any(h => h.Is(p.Id, p.Tracking, p.Store, p.OrderRef, p.Items))))
@@ -189,6 +193,10 @@ public sealed class HiddenSet
         if (!Any)
         {
             return false;
+        }
+        if (_ownMoney && SharedMoney.IsFinding(key))
+        {
+            return true;
         }
         var parts = key.Split(':');
         return parts is [("pickup" or "package-problem" or "package-address"), var package, ..] && long.TryParse(package, out var id) && _packages.Contains(id)

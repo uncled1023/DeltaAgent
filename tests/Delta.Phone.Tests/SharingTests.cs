@@ -52,6 +52,27 @@ public class SharingTests
     }
 
     [Fact]
+    public void TheMoneyPageSaysWhichAccountsAreSharedAndWhose()
+    {
+        var sharing = (JsonObject)JsonNode.Parse("""
+            { "house": "household", "with": ["Robin"], "workspaces": [{ "workspace": "personal", "budget": { "available": true, "shared": true },
+              "accounts": [{ "id": "a1", "name": "Checking", "shared": true }, { "id": "a2", "name": "Ring fund", "shared": false }] }] }
+            """)!;
+        var plan = (JsonObject)JsonNode.Parse("""{ "shared": [{ "id": "a1", "name": "Checking", "by": "" }, { "id": "r1", "name": "Topas Visa", "by": "robin" }] }""")!;
+        Workspaces.TakePeople(JsonNode.Parse("""{ "household": { "money": [{ "id": "robin", "name": "Robin" }] } }"""));
+        Assert.Equal("Only accounts shared at home count here: Checking (from you); Topas Visa (from Robin).", MoneySharing.Counted(sharing, plan, "household"));
+        Assert.Null(MoneySharing.Counted(sharing, plan, null));
+        Assert.Equal("Shared with Robin: Checking and the budget", Assert.Single(MoneySharing.Mine(sharing, null)).Title);
+        Assert.Empty(MoneySharing.Mine(sharing, "work"));
+        sharing["with"] = new JsonArray();
+        Assert.StartsWith("Shared at home, where nobody else", Assert.Single(MoneySharing.Mine(sharing, "household")).Title);
+        sharing["workspaces"] = new JsonArray();
+        Assert.Empty(MoneySharing.Mine(sharing, null));
+        Assert.Empty(MoneySharing.Mine(null, null));
+        Workspaces.TakePeople(null);
+    }
+
+    [Fact]
     public void OnlyAClearCommandTakesANotificationBack()
     {
         Assert.Equal("ws-household-leak", Withdrawn.Tag("command", "clear", """{"tag":"ws-household-leak"}"""));

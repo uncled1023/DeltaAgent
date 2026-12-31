@@ -72,6 +72,8 @@ public sealed class MonarchData(DeltaOptions options, Monarch monarch, ILogger<M
     /// </summary>
     public static readonly TimeSpan PaydayEvery = TimeSpan.FromHours(1);
 
+    private readonly SharedMoney _shared = new(options);
+
     private EngineDb Db() => EngineDb.Open(options);
 
     /// <summary>What a read finds: the engine's, or <paramref name="none"/> in Delta's process.</summary>
@@ -96,11 +98,26 @@ public sealed class MonarchData(DeltaOptions options, Monarch monarch, ILogger<M
         db.SaveChanges();
     }
 
-    /// <summary>When it last synced; null if never.</summary>
-    public DateTimeOffset? LastSync => State()?.Synced;
+    /// <summary>When Monarch was last synced here; null if never.</summary>
+    public DateTimeOffset? Synced => State()?.Synced;
 
-    /// <summary>Whether Delta has Monarch's numbers to go by (connected and synced at least once).</summary>
-    public bool Ready => monarch.Connected && LastSync is not null;
+    /// <summary>Whether Monarch is connected here itself, and has synced at least once.</summary>
+    public bool Own => monarch.Connected && Synced is not null;
+
+    /// <summary>
+    /// Whether there are numbers to go by: Monarch's own, or accounts people at home shared with the house
+    /// (<see cref="SharedMoney"/>). Everything below counts both.
+    /// </summary>
+    public bool Ready => Own || Shared().Count > 0;
+
+    /// <summary>How old the numbers are: the oldest of what they're made of.</summary>
+    public DateTimeOffset? LastSync => Shared().Select(a => (DateTimeOffset?)a.Row.Synced).Append(Own ? Synced : null).Min();
+
+    /// <summary>Whether they're recent enough to warn by. Its own always are: a sync that fails says so itself.</summary>
+    public bool Current => Own || LastSync > DateTimeOffset.Now - SharedMoney.OldAfter;
+
+    /// <summary>The accounts shared with the house, each once, beside its own.</summary>
+    public List<SharedMoney.Kept> Shared() => _shared.Accounts(Own ? OwnAccounts() : []);
 
     /// <summary>
     /// Syncs if connected and it's been <see cref="SyncEvery"/> (or <paramref name="force"/>); on payday, until the paycheck
@@ -108,20 +125,25 @@ public sealed class MonarchData(DeltaOptions options, Monarch monarch, ILogger<M
     /// </summary>
     public async Task<bool> SyncIfDueAsync(CancellationToken ct, bool force = false)
     {
-        var age = LastSync is { } last ? DateTimeOffset.Now - last : TimeSpan.MaxValue;
+        var age = Synced is { } last ? DateTimeOffset.Now - last : TimeSpan.MaxValue;
         var payday = !force && age >= PaydayEvery && age < SyncEvery && AwaitingPaycheck(DateTime.Now);
         if (!monarch.Connected || (!force && age < SyncEvery && !payday))
         {
             return false;
         }
         var accounts = ParseAccounts(await monarch.CallAsync("GetAccounts", new JsonObject { ["intent"] = "cash_flow_planning" }, ct));
-        if (options.MonarchAccounts is { } chosen)
+        // A transaction names its account, not its id. One that another account, not chosen, has the same name as can't be told
+        // from it: none of either's are kept.
+        var others = options.MonarchAccounts is { } chosen ? accounts.Where(a => !chosen.Contains(a.Id)).Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase) : [];
+        if (options.MonarchAccounts is { } picked)
         {
-            accounts = [.. accounts.Where(a => chosen.Contains(a.Id))];
+            accounts = [.. accounts.Where(a => picked.Contains(a.Id))];
         }
+        // For the same reason, an account that's called something else now, or by a name another one had: the history is read again.
+        var renamed = Renamed(OwnAccounts(), accounts) || others.Count > 0 && OwnTransactions(DateOnly.MinValue).Any(t => others.Contains(t.Account));
         // A different choice of accounts: their history is fetched again, and what's no longer chosen goes.
         var choice = options.MonarchAccounts is { } ids ? string.Join(",", ids.Order(StringComparer.Ordinal)) : "all";
-        if ((State()?.Accounts ?? "all") != choice)  // never set: everything was read
+        if (renamed || (State()?.Accounts ?? "all") != choice)  // never set: everything was read
         {
             using (var db = Db())
             {
@@ -130,7 +152,7 @@ public sealed class MonarchData(DeltaOptions options, Monarch monarch, ILogger<M
             }
             SetState(s => (s.HistoryFrom, s.Accounts) = (null, choice));
         }
-        _accountNames = options.MonarchAccounts is null ? null : [.. accounts.Select(a => a.Name)];
+        _accountNames = options.MonarchAccounts is null ? null : [.. accounts.Select(a => a.Name).Where(n => !others.Contains(n))];
         // Not Monarch's recurring list (it misses transfers, autopay minimums and bills it hasn't matched): what recurs is
         // worked out from the transactions (RecurringFinder).
         Save(accounts);
@@ -154,6 +176,14 @@ public sealed class MonarchData(DeltaOptions options, Monarch monarch, ILogger<M
         SaveBudget(month, budget);
         log.LogInformation("Monarch: {Accounts} accounts, {Transactions} transactions, {Budget} budget lines", accounts.Count, transactions, budget.Count);
         return true;
+    }
+
+    /// <summary>Whether a name says another account than it did: one has a new name, or a new one has the name of one that's gone.</summary>
+    public static bool Renamed(IReadOnlyList<MonarchAccount> before, IReadOnlyList<MonarchAccount> now)
+    {
+        static bool Called(MonarchAccount a, MonarchAccount b) => a.Name.Equals(b.Name, StringComparison.OrdinalIgnoreCase);
+        return now.Any(a => before.FirstOrDefault(b => b.Id == a.Id) is { } same ? !Called(a, same)
+            : before.Any(b => Called(a, b) && !now.Any(n => n.Id == b.Id && Called(n, b))));
     }
 
     /// <summary>How far back transactions are kept: a year and a bit, so what comes yearly or every few months is seen recurring.</summary>
@@ -222,18 +252,27 @@ public sealed class MonarchData(DeltaOptions options, Monarch monarch, ILogger<M
                 EnumText.Parse<BudgetVariability>(Text(b["variability"]))))];
 
     /// <summary>Transactions from <paramref name="from"/> on, oldest first.</summary>
-    public List<MonarchTransaction> Transactions(DateOnly from) =>
+    public List<MonarchTransaction> Transactions(DateOnly from) => Shared() is { Count: > 0 } shared
+        ? [.. (Own ? OwnTransactions(from) : []).Concat(_shared.Transactions(shared, from)).OrderBy(t => t.Date)] : OwnTransactions(from);
+
+    /// <summary>The same of the accounts connected here, without what's shared with the house.</summary>
+    public List<MonarchTransaction> OwnTransactions(DateOnly from) =>
         Read(db => db.MonarchTransactions.AsNoTracking().Where(t => t.Date >= from).OrderBy(t => t.Date).AsEnumerable().Select(t => t.ToTransaction()).ToList(), []);
 
-    /// <summary>This month's budget lines (from the last sync).</summary>
-    public List<MonarchBudgetLine> Budget() =>
+    /// <summary>This month's budget lines (from the last sync): its own, else the one someone shared.</summary>
+    public List<MonarchBudgetLine> Budget() => OwnBudget() is { Count: > 0 } own && Own ? own : _shared.Budget() is { Count: > 0 } shared ? shared : OwnBudget();
+
+    public List<MonarchBudgetLine> OwnBudget() =>
         Read(db => db.MonarchBudget.AsNoTracking().OrderBy(b => b.Category).AsEnumerable().Select(b => b.ToLine()).ToList(), []);
 
     /// <summary>Whether transactions have been synced (so the checks below can replace the ones from emails).</summary>
-    public bool HasTransactions => Ready && State()?.TransactionsThrough is not null;
+    public bool HasTransactions => Own && State()?.TransactionsThrough is not null || Shared().Count > 0;
 
     /// <summary>The accounts from the last sync, by balance.</summary>
-    public List<MonarchAccount> Accounts() =>
+    public List<MonarchAccount> Accounts() => Shared() is { Count: > 0 } shared
+        ? [.. (Own ? OwnAccounts() : []).Concat(shared.Select(a => a.Account)).OrderByDescending(a => a.Balance)] : OwnAccounts();
+
+    public List<MonarchAccount> OwnAccounts() =>
         Read(db => db.MonarchAccounts.AsNoTracking().OrderByDescending(a => a.Balance).AsEnumerable().Select(a => a.ToAccount()).ToList(), []);
 
     /// <summary>

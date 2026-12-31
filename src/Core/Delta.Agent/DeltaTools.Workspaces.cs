@@ -192,7 +192,7 @@ public sealed partial class DeltaTools
         Add(ShareTool,
             "Share one of the user's own to-dos or notes that's already there with everyone at home, or only some of them, or stop sharing one they shared. Only when the " +
             "user asks for that one: others see it at once. A to-do that came from an email or a meeting is shared as the task and its days alone; " +
-            "what it came from stays the user's. To add something new for everyone, use trackLoop or saveNote in the house's workspace instead.",
+            "what it came from stays the user's. To add something new for everyone, use trackLoop or saveNote in the house's workspace instead. Not for bank accounts or the budget: the user picks those themselves on the Money page.",
             [("item", "string", "Words from the to-do or the note's title, or its id (workspace:kind:id)", true),
              ("who", "string", "For a to-do, who does it: either (the default), both, me, or a name", false),
              ("with", "string", "Who to share it with, by name, when it isn't for everyone at home (several: \"Robin, Sam\"); leave out for everyone", false),

@@ -925,6 +925,32 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.ToTable("AppliedCommands");
                 });
 
+            modelBuilder.Entity("Delta.Agent.Picture.StoredMoneyShare", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AccountId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Workspace")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Workspace", "AccountId")
+                        .IsUnique();
+
+                    b.ToTable("MoneyShares");
+                });
+
             modelBuilder.Entity("Delta.Agent.Picture.StoredShare", b =>
                 {
                     b.Property<string>("Key")

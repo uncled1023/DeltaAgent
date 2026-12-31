@@ -229,9 +229,43 @@ public sealed partial class DeltaTools
             + $"(Monarch's transactions since {from:MMM d, yyyy}, synced {_monarchData.LastSync:ddd MMM d h:mm tt}: data.)";
     }
 
+    /// <summary>
+    /// A money tool's answer. In the house, with accounts people shared: to whoever shared all of them, their own workspace
+    /// has them and more, so only that is said (chat asks every workspace, and would count them twice); to anyone else, the
+    /// answer and what it covers.
+    /// </summary>
+    private string Money(Func<string> answer)
+    {
+        if (_monarchData?.Shared() is not { Count: > 0 } shared || Viewer.Current is not { } who)
+        {
+            return answer();
+        }
+        var theirs = shared.Where(a => a.Row.Person == who).Select(a => a.Name).ToList();
+        if (theirs.Count == _monarchData.Accounts().Count)
+        {
+            return $"Nothing more here: these are copies of accounts the user shared with the others at home ({string.Join(", ", theirs)}). Answer from the user's own workspace, which has them.";
+        }
+        var from = string.Join("; ", shared.GroupBy(a => a.Row.Person).Select(p => $"{string.Join(", ", p.Select(a => a.Name))} (shared by {(p.Key == who ? "the user" : p.First().Row.PersonName is { Length: > 0 } name ? name : "someone at home")})"));
+        return $"{answer()}\nOnly accounts shared at home count here, not everything anyone has: {from}."
+            + (theirs.Count > 0 ? $" The user's own workspace has {string.Join(" and ", theirs)} too: don't count {(theirs.Count == 1 ? "it" : "them")} twice." : "");
+    }
+
+    /// <summary>This month's budget, line by line, from the daily copy.</summary>
+    private string BudgetAnswer()
+    {
+        var lines = _monarchData!.Budget().Where(b => b.Budget > 0 || b.Actual > 0).ToList();
+        return lines.Count == 0 ? "No budget here." : "This month's budget, spent of planned:\n" + string.Join("\n", lines.Select(b =>
+            $"- {(b.Category.Length > 0 ? b.Category : b.Group.Length > 0 ? $"{b.Group} (all of it)" : "Flexible spending overall")}: {MonarchData.Dollars(b.Actual)} of {MonarchData.Dollars(b.Budget)}{(b.Type is { } t && t != BudgetLineType.Expense ? $" ({t.Name()})" : "")}"))
+            + "\n(From Monarch: data.)";
+    }
+
     /// <summary>The finances tool's answer from the daily Monarch copy.</summary>
     private string Finances(string about)
     {
+        if (about.Equals("budget", StringComparison.OrdinalIgnoreCase) && _monarchData?.Budget().Count > 0)
+        {
+            return BudgetAnswer();
+        }
         if (_monarchData?.Ready != true)
         {
             return "Monarch isn't connected (or hasn't synced yet).";
@@ -1022,34 +1056,34 @@ public sealed partial class DeltaTools
                       .Append(x.Change is { } c ? $", was {Patterns.Money(c.From)} until {c.When:MMM d}" : "").Append('\n');
                 }
                 sb.Append(CultureInfo.InvariantCulture, $"Per month: subscriptions {Patterns.Money(s.MonthlySubscriptions)}, bills {Patterns.Money(s.MonthlyBills)}, payments {Patterns.Money(s.MonthlyPayments)}.");
-                return Task.FromResult(sb.ToString() + (fromMonarch ? "\n(From Monarch's recurring list, synced daily: data.)" : "\n(From emails, last 6 months: data.)"));
+                return Task.FromResult(Money(() => sb.ToString()) + (fromMonarch ? "\n(From Monarch's recurring list, synced daily: data.)" : "\n(From emails, last 6 months: data.)"));
             });
 
         if (_monarchData is not null && _monarch is not null)
         {
-            Add("finances", "The user's money from Monarch (synced daily): every account with its balance (checking, savings, cards, loans, investments), and what's coming up regularly (paychecks, bills, subscriptions) with amounts, accounts and next dates. Use for \"how much is in checking\", \"what's due this week\", \"when do I get paid\", \"what's my net worth\".",
-                [("about", "string", "Optional: an account, a company, or \"upcoming\" for the next 14 days", false)],
-                (i, ct) => Task.FromResult(Finances(Str(i, "about")?.Trim() ?? "")));
+            Add("finances", "The user's money from Monarch (synced daily): every account with its balance (checking, savings, cards, loans, investments), and what's coming up regularly (paychecks, bills, subscriptions) with amounts, accounts and next dates. Use for \"how much is in checking\", \"what's due this week\", \"when do I get paid\", \"what's my net worth\", \"how's the budget\".",
+                [("about", "string", "Optional: an account, a company, \"upcoming\" for the next 14 days, or \"budget\" for this month's budget", false)],
+                (i, ct) => Task.FromResult(Money(() => Finances(Str(i, "about")?.Trim() ?? ""))));
 
             Add("cashPlan", "How much of the user's cash can go to the credit cards, and how much has to stay for what's coming: the spending accounts' balance, walked forward day by day through the next 5 weeks with each paycheck, bill, loan and card payment (from Monarch and the cards' emails); the lowest point plus a cushion is what stays, the rest is free, and it's split across the cards highest rate first. Use for \"how much can I put on my cards\", \"how much do I need to keep in checking\", \"can I afford to pay off X\". It returns the day-by-day walk with the balance after each item, so any later day's balance can be read or worked out; " +
                 "for \"and on the 15th?\" or \"what if I pay $1,500 now\" pass on and/or payNow.",
                 [("on", "string", "A later day to look at, YYYY-MM-DD (\"and then on the 15th\"): its balance, the low after it, and what's free for the cards then", false),
                  ("payNow", "number", "What-if: this much goes to the cards today (with on, the default is what's free today)", false),
                  ("monthlyChange", "number", "What-if: this much more (negative: less) left each month than lately, e.g. a raise, a new job, a cut bill. Only the change, against the same months as lately (the answer lists what came in over them; not another period's average): lately's income is already counted, so a paycheck that averaged $995 then and is $2,284 now is +1289", false)],
-                (i, ct) => Task.FromResult(CashPlanAnswer(Str(i, "on"), Num(i, "payNow"), Num(i, "monthlyChange"))));
+                (i, ct) => Task.FromResult(Money(() => CashPlanAnswer(Str(i, "on"), Num(i, "payNow"), Num(i, "monthlyChange")))));
 
             Add("cardPayoff", "How long the credit cards take to pay off at a set amount a month, worked out month by month with each card's interest and promotions ending: when each card and all of them are paid off, how many payments, and the interest. Use for \"if we put $1,000 a month on the cards, how long until they're paid off\", \"when would we be debt free at $X a month\", \"how much interest would that cost\". Answer from it; don't work the months out yourself. Cards paid in full every month aren't in it.",
                 [("monthly", "number", "What goes to the cards each month, minimums included (\"$1,000 a month\")", true),
                  ("payNow", "number", "Also this much today, on top (\"plus the $2,000 we have now\")", false),
                  ("oneTime", "string", "Later one-time payments on top, each as YYYY-MM-DD amount, separated by ; (\"2027-04-15 3000; 2027-12-20 5000\" for a tax refund in April and a bonus in December)", false),
                  ("leaveOut", "string", "Cards or debts to leave out, by name or bank, comma separated (\"not including the loan\" is already so: loans aren't cards)", false)],
-                (i, ct) => Task.FromResult(CardPayoffAnswer(Num(i, "monthly") ?? 0, Num(i, "payNow") ?? 0, Str(i, "leaveOut"), Str(i, "oneTime"))));
+                (i, ct) => Task.FromResult(Money(() => CardPayoffAnswer(Num(i, "monthly") ?? 0, Num(i, "payNow") ?? 0, Str(i, "leaveOut"), Str(i, "oneTime")))));
 
             Add("moneyHistory", "What actually happened to the money, from Monarch's transactions (checking, savings and the cards, everyone's accounts, a partner's too): income by source and month (whose pay, from where, into which account), spending by category and month, or the transactions matching words. Use it to check the facts a money question rests on before working it out: what someone's paychecks have been and whether one is new, whether a deposit is pay or a transfer between your own accounts, what's driving the monthly gap, what was spent at a place.",
                 [("view", "string", "income (by source and month), spending (by category and month), or transactions (matching search)", true),
                  ("search", "string", "For transactions: words matched against the merchant, category or account (\"Robin\", \"paycheck\", \"Costco\")", false),
                  ("months", "number", "How many months back, this one included (default 6, at most 13)", false)],
-                (i, ct) => Task.FromResult(MoneyHistoryAnswer(Str(i, "view") ?? "", Str(i, "search"), Num(i, "months"))));
+                (i, ct) => Task.FromResult(Money(() => MoneyHistoryAnswer(Str(i, "view") ?? "", Str(i, "search"), Num(i, "months")))));
 
             if (_cards is not null)
             {
@@ -1067,6 +1101,10 @@ public sealed partial class DeltaTools
                     (i, ct) =>
                     {
                         var card = Str(i, "card")?.Trim() ?? "";
+                        if (card.Length > 0 && (i.Count > 1) && _monarchData?.Shared().FirstOrDefault(a => CreditCard.NameMatches(card, a.Account) && !a.Account.IsCash) is { } shared)
+                        {
+                            return Task.FromResult($"Not changed: {new SharedMoney(_options).Follows(shared.Row.Id)}");
+                        }
                         if (card.Length > 0 && i.TryGetValue("remove", out var rm) && rm.ValueKind == JsonValueKind.True)
                         {
                             return Task.FromResult(_cards.Remove(card) ? $"Forgot {card}'s terms." : $"Nothing saved for {card}.");

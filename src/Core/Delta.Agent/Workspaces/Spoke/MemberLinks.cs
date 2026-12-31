@@ -185,6 +185,7 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
             db.ReceivedNotes.ExecuteDelete();
             db.SealedAuditDays.ExecuteDelete();
         }
+        services.GetService<SharedMoney>()?.Forget(id);
         if (services.GetService<DeltaOptions>() is { } options)
         {
             using var sent = PublishDb.Open(options, folder);
@@ -198,6 +199,14 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
     /// <summary>As it starts, before any is open: the folders of those removed since.</summary>
     private void Tidy()
     {
+        try
+        {
+            services.GetService<SharedMoney>()?.Keep([.. instance.Config.Members.Select(m => m.Id)]);
+        }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
+        {
+            _log.LogWarning("Couldn't check whose accounts are shared here: {Why}", ex.Message);
+        }
         var root = instance.PathOf("members");
         if (!Directory.Exists(root))
         {

@@ -102,11 +102,13 @@ public sealed partial class CreditCard : Fact
     {
         MonarchAccountId = a.Id;
         Issuer = a.Institution.Trim();
-        var digits = LastDigits().Match(a.Name);
-        Last4 = digits.Success ? digits.Groups[1].Value : "";
+        Last4 = LastFour(a.Name);
         Product = ProductName(a.Name);
         Network = Networks.FirstOrDefault(n => n.Words.Any(w => Regex.IsMatch(a.Name, $@"\b{w}\b", RegexOptions.IgnoreCase))).Name ?? "";
     }
+
+    /// <summary>The last four digits in an account's name ("(...4821)"); empty when it has none.</summary>
+    public static string LastFour(string monarchName) => LastDigits().Match(monarchName) is { Success: true } digits ? digits.Groups[1].Value : "";
 
     /// <summary>A card's name as Monarch has it, without its last digits or marks ("Market Juniper Visa (...4821)®").</summary>
     public static string ProductName(string monarchName) => LastDigits().Replace(monarchName, "").Replace("®", "").Replace("™", "").Trim();
@@ -179,10 +181,12 @@ public sealed record CardChange(string Name, double? Apr = null, double? PromoAp
 /// <summary>The user's credit cards (<see cref="EngineDb.CreditCards"/>), one row per card.</summary>
 public sealed partial class CreditCards(DeltaOptions options)
 {
+    /// <summary>Every card kept here, and those shared with the house: a shared one's terms are its owner's.</summary>
     public List<CreditCard> All()
     {
+        var shared = new SharedMoney(options).Cards();
         using var db = EngineDb.Open(options);
-        return [.. db.CreditCards.AsNoTracking().OrderBy(c => c.Name)];
+        return [.. db.CreditCards.AsNoTracking().AsEnumerable().Where(c => shared.All(s => s.MonarchAccountId != c.MonarchAccountId)).Concat(shared).OrderBy(c => c.Name, StringComparer.Ordinal)];
     }
 
     /// <summary>

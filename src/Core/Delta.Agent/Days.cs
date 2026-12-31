@@ -13,6 +13,9 @@ public static class Days
     public static DateOnly? Parse(string? text) =>
         DateOnly.TryParseExact(text?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
 
+    /// <summary>The first day of the month "2026-12" names.</summary>
+    public static bool TryMonth(string? text, out DateOnly first) => DateOnly.TryParseExact($"{text}-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out first);
+
     /// <summary>Today on this machine's clock.</summary>
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
 }

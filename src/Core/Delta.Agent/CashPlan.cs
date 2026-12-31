@@ -67,7 +67,11 @@ public sealed class CashPlans(MonarchData monarch, MailNotices notices, CreditCa
         var known = cards.All();
         var left = CashPlanner.MonthlyLeft(monarch.Transactions(new DateOnly(today.Year, today.Month, 1).AddMonths(-3)), accounts, today);
         // 75 days of the cards' emails: one that's only emailed every other month still gives last time's minimum.
-        return CashPlanner.Build(accounts, monarch.Recurring(), CashPlanner.FromEmails(notices.Recent(75), accounts, today, known), today,
+        // A card shared with the house has its payments from its owner's emails, not the house's.
+        var shared = monarch.Shared();
+        var dues = CashPlanner.FromEmails(notices.Recent(75), accounts, today, known);
+        dues = [.. dues.Where(d => CashPlanner.CardOf(d, accounts) is not { } card || shared.All(s => s.Row.Id != card.Id)), .. SharedMoney.Dues(shared, today)];
+        return CashPlanner.Build(accounts, monarch.Recurring(), dues, today,
             days ?? options.CashPlanDays, options.CashCushion, monarch.Transactions(today.AddDays(-10)), known,
             left is null && monthlyChange == 0 ? null : (left?.Average ?? 0) + monthlyChange)
             with { MonthlyLeft = left?.Average, MonthlyChange = monthlyChange, LeftFrom = left?.From, LeftUntil = left?.Until };
@@ -494,7 +498,7 @@ public static class CashPlanner
     public static List<Insight> RunningShort(CashPlan? plan, DateTimeOffset now)
     {
         var today = DateOnly.FromDateTime(now.Date);
-        if (plan is null || plan.Low >= 100 || plan.LowDay > today.AddDays(10))
+        if (plan is null || plan.Spending.Count == 0 || plan.Low >= 100 || plan.LowDay > today.AddDays(10))
         {
             return [];
         }
@@ -672,6 +676,10 @@ public static class CashPlanner
     public static string Describe(CashPlan p)
     {
         var sb = new System.Text.StringBuilder();
+        if (p.Spending.Count == 0)
+        {
+            sb.Append("No checking account is here, so there's no saying what's free for the cards, nor how low the cash gets: only the cards are known.\n");
+        }
         sb.Append(CultureInfo.InvariantCulture, $"Spending accounts ({string.Join(", ", p.Spending.Select(a => $"{a.Name} {MonarchData.Dollars(a.Balance)}"))}): {MonarchData.Dollars(p.Cash)}.\n");
         sb.Append(CultureInfo.InvariantCulture, $"Through {p.Until:MMM d}, with paychecks, bills and card payments on their days, the lowest they get is {MonarchData.Dollars(p.Low)} on {p.LowDay:ddd MMM d}.\n");
         sb.Append(CultureInfo.InvariantCulture, $"Keep {MonarchData.Dollars(p.Reserve)} (that, plus a {MonarchData.Dollars(p.Cushion)} cushion). Free for the cards now: {MonarchData.Dollars(p.Free)}.\n");

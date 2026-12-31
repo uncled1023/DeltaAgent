@@ -259,7 +259,7 @@ How it works now (H4, deliveries and plans):
   runs Household can still search its email in chat. Desks' own reviews are
   checked for the thing's name only. Someone who may see Money still sees
   the charge.
-- Not yet: money, which comes with H5.
+- Not yet: one transaction of a shared account.
 
 How it works now (H4, to-dos, notes and shopping):
 
@@ -290,6 +290,36 @@ How it works now (H4, to-dos, notes and shopping):
   stays visible to whoever runs it. What
   the others' Deltas already said in a chat or a brief stays said. A phone
   that's offline shows what it last had.
+
+### Money
+
+How it works now (H5):
+
+- On the Money page, a person picks which of their accounts the others at home
+  see, and, apart from that, whether they see the budget. Only their tap shares
+  one: chat can't. It takes *change* on Money in Household.
+- **The account stays theirs.** Monarch is still connected to their own
+  workspace, and Household never gets its sign-in. Household gets a copy of the
+  account, its transactions (13 months) and, for a card, its terms and what's
+  due, but nothing of the emails that said so (`SharedMoney`).
+- The copy follows theirs. Their Delta looks every half hour and sends only the
+  months that changed (`MoneyShares`). What's taken back is deleted from
+  Household at once, and so is everything of someone who isn't a member any more.
+  They can always take their own back, whatever they may see.
+- Household's Money page, chat, and checks (double charges, higher prices,
+  running short) work from the shared accounts, and say which ones count and
+  whose they are. The finance desk doesn't review them there: it does that in
+  the workspace each came from.
+- The same joint account shared by two people counts once: by Monarch's id, or
+  by its bank and last four digits.
+- Whoever shared an account hears of what's found in it from their own
+  workspace, not from both.
+- The budget covers all accounts, so it's shared whole or not at all.
+- **Limits:** Monarch's transactions name their account and not its id, so one
+  of two accounts with the same name can't be shared until one is renamed. A
+  joint account without its last digits in its name, connected twice, counts
+  twice. A shared card's terms are changed only by its owner. One transaction
+  can't be hidden from someone yet.
 
 ## Who does what
 
@@ -543,6 +573,9 @@ would be nearly empty.
   - [x] Hide from, and share with, some of the people at home.
 - [ ] **H5. Robin's own sources.** Their mail and calendars; shared trips,
   deliveries, people, goals and money.
+  - [x] Money: accounts one by one, and the budget.
+  - [ ] Hiding one transaction from someone, with totals that say some are
+    hidden.
 - [ ] **H6. Room devices know who's asking.**
 
 H1 and H2 are the largest, and little is visible until H3.
@@ -571,9 +604,9 @@ H1 and H2 are the largest, and little is visible until H3.
    in the house could, visitors included. Suggested: it may add, not read.
 2. **Robin's texts.** The message bridge gives texts to one workspace. Robin's
    phone would need its own bridge, or go without. Decide before H5.
-3. **Money.** Suggested: joint accounts move to Household and everything else
-   stays private. The budget covers all accounts, so it's shared whole or not
-   at all.
+3. **Money.** Decided: Household gets a copy of the accounts each person picks,
+   and everything else stays private. The budget covers all accounts, so it's
+   shared whole or not at all.
 4. **How much an extra Delta costs to run.** Just started and empty, about
    210 MB of memory, and 70 MB for the door. It grows with use. Tokens for its
    background jobs aren't measured yet: that needs a model key and a few days,

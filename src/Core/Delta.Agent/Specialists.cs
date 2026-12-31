@@ -546,7 +546,7 @@ public sealed class SpecialistSources(MonarchData monarch, CashPlans cashPlans, 
     /// whether there's cash to pay a card down; null when it doesn't read the plan. When it moves (<see cref="Specialists.Moved"/>),
     /// the desk looks again.
     /// </summary>
-    public string? Basis(IEnumerable<string> names) => names.Contains("cashPlan") && monarch.Ready && cashPlans.Now() is { } p
+    public string? Basis(IEnumerable<string> names) => names.Contains("cashPlan") && monarch.Own && cashPlans.Now() is { } p
         ? string.Create(CultureInfo.InvariantCulture, $"free={Math.Round(p.Free):0}") : null;
 
     public bool Holds(string condition, DateTimeOffset now) => condition switch
@@ -731,7 +731,7 @@ public sealed class SpecialistSources(MonarchData monarch, CashPlans cashPlans, 
     private string Section(string name, DateOnly today, DateTimeOffset now)
     {
         var needsMonarch = name is not ("moneyEmails" or "moneyInsights" or "cardTerms");
-        if (needsMonarch && !monarch.Ready)
+        if (needsMonarch && !monarch.Own)  // accounts shared with the house are reviewed where they're connected
         {
             return "Monarch isn't connected.\n";
         }
@@ -801,7 +801,7 @@ public sealed class SpecialistSources(MonarchData monarch, CashPlans cashPlans, 
     {
         // The banks of money accounts (not the home's or the car's value: Zillow isn't a bank), and email from them, not from a
         // person who shares a name with one (Chase Holloway).
-        var banks = monarch.Ready ? monarch.Accounts().Where(a => a.IsCash || a.Type is "Credit Card" or "Loan" or "Mortgage")
+        var banks = monarch.Own ? monarch.Accounts().Where(a => a.IsCash || a.Type is "Credit Card" or "Loan" or "Mortgage")
             .Select(a => MailNotices.Key(a.Institution)).Where(k => k.Length > 3).Distinct().ToList() : [];
         bool FromBank(TriagedEmail e) => !Personal(e.FromAddress) && banks.Any(b => MailNotices.Key(e.FromName).Contains(b, StringComparison.Ordinal));
         var emails = mail.Window(45, includeBulk: true)

@@ -315,8 +315,10 @@ public static class EngineApi
         });
 
         // The cash plan: what has to stay in the spending accounts for what's coming, and what's free for the cards (CashPlan.cs).
-        api.MapGet("/cashplan", (CashPlans plans) => plans.Now() is { } p ? Results.Ok(new
+        api.MapGet("/cashplan", (CashPlans plans, MonarchData monarch) => plans.Now() is { } p && monarch.Shared() is var shared ? Results.Ok(new
         {
+            // With accounts people shared with the house: only those count, and each says whose it is (an id).
+            shared = shared.Select(a => new { a.Row.Id, a.Name, a.Row.Institution, by = a.Row.Person }), synced = monarch.LastSync,
             from = p.From, until = p.Until, cash = p.Cash, cushion = p.Cushion, low = p.Low, lowDay = p.LowDay, reserve = p.Reserve, free = p.Free,
             cardsOwed = p.CardsOwed,
             spending = p.Spending.Select(a => new { a.Name, a.Institution, a.Balance }),
@@ -326,6 +328,7 @@ public static class EngineApi
             {
                 c.Name, c.Institution, c.Owed, c.Apr, c.Due, c.Pay, c.AprAfter, c.PromoEnds, c.PromoKind, c.PromoBalance, c.ToClear, c.PayInFull,
                 c.LeftAtEnd, c.PaidOff, c.RateKnown, c.Terms, c.AccountId, c.DueDay, Note = CashPlanner.CardNote(c),
+                Follows = shared.Any(a => a.Row.Id == c.AccountId),  // its terms are its owner's, changed in their own workspace
             }),
             unknown = p.Unknown.Select(u => new { u.Issuer, u.Due, u.Summary }),
             monthlyLeft = p.MonthlyLeft,
@@ -334,12 +337,16 @@ public static class EngineApi
             lately = CashPlanner.Lately(p),
         }) : Results.NotFound(new { error = "Monarch isn't connected yet." }));
 
+        // This month's budget, as of the last sync: its own, or the one someone shared with the house.
+        api.MapGet("/budget", (MonarchData monarch) => Results.Ok(monarch.Budget().Where(b => b.Type == BudgetLineType.Expense && b.Category.Length > 0 && (b.Budget > 0 || b.Actual > 0))
+            .Select(b => new { b.Category, b.Group, b.Budget, b.Actual })));
+
         // The user's cards as Delta knows them (rates and promotions Monarch doesn't have, paid in full): the Money tab's and the
         // phone's card editor, same as the cardTerms chat tool. A card is by its Monarch account when the editor has it, else by
         // name or bank ("Keystone").
         api.MapGet("/cards", (CreditCards cards) => Results.Ok(cards.All()));
 
-        api.MapPut("/cards", (CardRequest r, CreditCards cards, MonarchData monarch) =>
+        api.MapPut("/cards", (CardRequest r, CreditCards cards, MonarchData monarch, SharedMoney shared) =>
         {
             if (string.IsNullOrWhiteSpace(r.Card) || r.Card.Length > 100)
             {
@@ -353,6 +360,10 @@ public static class EngineApi
             {
                 return Results.BadRequest(new { error = "The due day is a day of the month, 1 to 31." });
             }
+            if (shared.Follows(r.AccountId) is { } follows)
+            {
+                return Results.BadRequest(new { error = follows });
+            }
             var account = r.AccountId is { Length: > 0 } id ? monarch.Accounts().FirstOrDefault(a => a.Id == id) : null;
             if (r.AccountId is { Length: > 0 } && account is null)
             {
@@ -363,8 +374,8 @@ public static class EngineApi
                 account, DateTimeOffset.UtcNow));
         });
 
-        api.MapDelete("/cards/{card}", (string card, CreditCards cards) =>
-            cards.Remove(card) ? Results.NoContent() : Results.NotFound(new { error = $"Nothing saved for {card}." }));
+        api.MapDelete("/cards/{card}", (string card, CreditCards cards, SharedMoney shared) =>
+            shared.Follows(card) is { } follows ? Results.BadRequest(new { error = follows }) : cards.Remove(card) ? Results.NoContent() : Results.NotFound(new { error = $"Nothing saved for {card}." }));
 
         // Rewrite a loop (the website's editor): what, who, which way. Null leaves a field; due has its own endpoint.
         api.MapPut("/loops/{id:long}", (long id, LoopEditRequest request, Loops loops, Contacts contacts, Corrections corrections) =>
@@ -399,6 +410,7 @@ public static class EngineApi
         });
 
         Handover.Map(api);
+        MoneySource.Map(api);
         Hiding.Map(api);
 
         // Something the user adds by hand from the app.

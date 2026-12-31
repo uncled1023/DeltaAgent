@@ -1,6 +1,6 @@
 // Money: the cash plan, the cards and their promotions, what's coming, what Delta noticed about money, and what recurs.
 // From Monarch (synced daily) and the cards' emails; card terms Monarch doesn't have are edited here (or told to Delta in chat).
-import { api, engineApi, askSharing, whereIs, workspacePicker, chosenWorkspace, workspaceTitle, h, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, field, day, placeholder, whileSaving, SignedOut } from './ui.js';
+import { api, engineApi, askSharing, whereIs, peopleOf, and, workspacePicker, chosenWorkspace, workspaceTitle, h, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, field, day, placeholder, whileSaving, SignedOut } from './ui.js';
 
 let els;
 
@@ -20,7 +20,9 @@ function row(title, sub, trailing) {
 
 export function mount(section) {
   els = {
+    shared: h('div', { class: 'money-section' }),
     overview: h('div', { class: 'cash-plan' }),
+    budget: h('div', { class: 'money-section' }),
     promos: h('div', { class: 'money-section' }),
     cards: h('div', { class: 'money-section' }),
     noticed: h('div', { class: 'money-section' }),
@@ -30,19 +32,28 @@ export function mount(section) {
   };
   // The cash plan, cards and spending are a workspace's (its Monarch, its cards' emails); what Delta noticed is everyone's.
   section.append(h('header', { class: 'page-head' }, h('h1', { text: 'Money' }), workspacePicker(load, false, 'money')),
-    els.overview, els.promos, els.cards, els.noticed, els.coming, els.recurring, els.foot);
+    els.shared, els.overview, els.budget, els.promos, els.cards, els.noticed, els.coming, els.recurring, els.foot);
 }
 
 export function show() { load(); }
 
 async function load() {
   let plan = null;
+  const sharing = api('GET', '/money-shares').catch(() => null);  // an older Delta, or nothing to share with
   try {
     plan = await engineApi('GET', '/cashplan');
   } catch (e) {
     if (e instanceof SignedOut) return;
   }
-  if (!plan) {
+  const state = await sharing;
+  const atHome = !!state?.house && chosenWorkspace() === state.house;
+  renderShared(state, plan, atHome);
+  loadBudget(atHome);
+  if (!plan && atHome) {
+    placeholder(els.overview, 'No accounts are shared at home yet.');
+    for (const k of ['promos', 'cards', 'coming']) els[k].replaceChildren();
+    els.foot.textContent = '';
+  } else if (!plan) {
     placeholder(els.overview, `Connect Monarch${chosenWorkspace() ? ` to ${workspaceTitle(chosenWorkspace())}` : ''} (Settings) for the cash plan, your cards and their promotions.`);
     for (const k of ['promos', 'cards', 'coming']) els[k].replaceChildren();
   } else {
@@ -55,15 +66,81 @@ async function load() {
   loadRecurring();
 }
 
+// ---- what's shared at home: which accounts count here, and which of the user's own the others see -----------------
+
+function renderShared(state, plan, atHome) {
+  const lines = [];
+  if (atHome && plan?.shared?.length) {
+    const others = peopleOf(state.house, 'money');
+    const whose = by => others.find(p => p.id === by)?.name;
+    const from = Map.groupBy(plan.shared, a => a.by);
+    lines.push(h('p', { class: 'item-sub wrap', text: `Only accounts shared at home count here: ${[...from].map(([by, list]) =>
+      `${and(list.map(a => a.name))} (${whose(by) ? `from ${whose(by)}` : 'from you'})`).join('; ')}.${plan.synced ? ` As of ${day(plan.synced)}.` : ''}` }));
+  }
+  const mine = (state?.workspaces ?? []).filter(w => atHome || w.workspace === (chosenWorkspace() ?? state.workspaces[0].workspace));
+  for (const w of mine) {
+    const picked = [...w.accounts.filter(a => a.shared).map(a => a.name), ...(w.budget.shared ? ['the budget'] : [])];
+    if (!picked.length && !state.with.length) continue;  // nobody to share with
+    const who = state.with.length ? `Shared with ${and(state.with)}` : 'Shared at home, where nobody else may see Money now';
+    const twins = w.accounts.filter(a => a.shared && a.twin).map(a => a.name);
+    lines.push(row(picked.length ? `${who}: ${and(picked)}` : 'None of your accounts are shared at home',
+      [state.problem && picked.length ? `Not up to date there: ${state.problem}` : state.moving ? 'On its way…' : '',
+        twins.length ? `Another account is called ${and(twins)} too, so its transactions aren’t shared until one is renamed in Monarch.` : '',
+        !picked.length ? `Pick what ${and(state.with)} can see. Everything else stays yours.` : ''].filter(Boolean).join(' ') || null,
+      button(picked.length ? 'Change' : 'Share accounts', { icon: 'edit', kind: 'ghost small', onclick: () => pickShared(state, w) })));
+  }
+  els.shared.replaceChildren(...lines);
+}
+
+/** Which of the user's accounts, and whether the budget, the others at home see. */
+async function pickShared(state, w) {
+  const boxes = w.accounts.map(a => ({ id: a.id, box: h('input', { type: 'checkbox', checked: a.shared, disabled: !a.shared && (!!state.why || a.twin) }), a }));
+  const budget = h('input', { type: 'checkbox', checked: w.budget.shared, disabled: !w.budget.shared && !!state.why });
+  const names = state.with.length ? and(state.with) : 'Nobody else for now';
+  const line = (box, name, sub) => h('label', { class: 'money-share' }, box, h('span', {}, h('span', { text: name }), sub ? h('span', { class: 'item-sub wrap', text: sub }) : null));
+  await dialog({
+    title: 'Share accounts at home',
+    body: [
+      h('p', { class: 'hint', text: `${names} can see a shared account’s balance, its transactions of the last year or so, and what’s due on a card. It follows yours; your Monarch sign-in isn’t shared.` }),
+      state.why ? h('p', { class: 'hint tone-warn', text: state.why }) : null,
+      ...boxes.map(({ box, a }) => line(box, a.name, [a.institution, a.balance != null ? exact(a.balance) : '',
+        a.missing ? 'not in Monarch now' : '', a.twin ? 'another account has the same name: rename one in Monarch to share it' : ''].filter(Boolean).join(' · '))),
+      w.budget.available ? line(budget, 'The whole budget', 'It counts spending from all your accounts, also those you don’t share.') : null,
+    ].filter(Boolean),
+    actions: [
+      { label: 'Cancel', kind: 'ghost', onclick: () => true },
+      { label: 'Save', kind: 'primary', onclick: async () => {
+        let r;
+        if (!await attempt("Couldn't change what's shared", async () => { r = await api('PUT', '/money-shares', {
+          workspace: w.workspace, accounts: boxes.filter(b => b.box.checked).map(b => b.id), budget: budget.checked }); })) return false;
+        toast(r.moving ? 'Saved. The accounts are on their way; it can take a minute.' : 'Saved.');
+        load();
+        return true;
+      } },
+    ],
+  });
+}
+
+/** The budget someone shared: only at home, where there's no Monarch page to look at. */
+async function loadBudget(atHome) {
+  const lines = atHome ? await engineApi('GET', '/budget').catch(() => []) : [];
+  els.budget.replaceChildren(...(lines.length ? [
+    h('h2', { class: 'section-title', text: 'This month’s budget' }),
+    h('div', { class: 'list facts' }, ...lines.map(b => row(b.category, b.group,
+      h('span', { class: `chip${b.actual > b.budget ? ' tone-warn' : ''}`, text: `${money(b.actual)} of ${money(b.budget)}` })))),
+  ] : []));
+}
+
 // ---- overview: what's free now, and what's left (or short) each month -----------------------------------------
 
 function renderOverview(p) {
   const accounts = p.spending.map(a => a.name).join(' and ');
   const known = p.cards.filter(c => c.apr != null);
   const interest = known.reduce((s, c) => s + c.owed * c.apr / 1200, 0);
+  const cash = p.spending.length > 0;  // only cards shared at home: nothing to say of what's free
   const tiles = [
-    ['Free for the cards now', exact(p.free), 'good'],
-    p.monthlyLeft != null ? [p.monthlyLeft < 0 ? 'Short each month' : 'Left each month', exact(Math.abs(p.monthlyLeft)), p.monthlyLeft < 0 ? 'warn' : 'good'] : null,
+    cash ? ['Free for the cards now', exact(p.free), 'good'] : null,
+    cash && p.monthlyLeft != null ? [p.monthlyLeft < 0 ? 'Short each month' : 'Left each month', exact(Math.abs(p.monthlyLeft)), p.monthlyLeft < 0 ? 'warn' : 'good'] : null,
     ['Owed on the cards', exact(p.cardsOwed), ''],
     ['Interest a month now', `about ${money(interest)}`, ''],
   ].filter(Boolean);
@@ -71,9 +148,9 @@ function renderOverview(p) {
     h('div', { class: 'money-tiles' }, ...tiles.map(([label, value, tone]) =>
       h('div', { class: 'money-tile' }, h('span', { class: `money-value${tone ? ` tone-${tone}` : ''}`, text: value }), h('span', { class: 'item-sub', text: label })))),
     h('div', { class: 'cash-summary' },
-      h('p', { class: 'item-sub wrap', text: `Keep ${exact(p.reserve)} in ${accounts} (${exact(p.cash)} now) for what’s due through ${date(p.until)}: `
+      !cash ? h('p', { class: 'item-sub wrap', text: 'No checking account is here, so there’s no saying what’s free for the cards.' }) : h('p', { class: 'item-sub wrap', text: `Keep ${exact(p.reserve)} in ${accounts} (${exact(p.cash)} now) for what’s due through ${date(p.until)}: `
         + `with paychecks, bills and card payments on their days it gets as low as ${exact(p.low)} on ${date(p.lowDay)}, and ${exact(p.cushion)} stays as a cushion.` }),
-      p.lately ? h('p', { class: `item-sub wrap${p.monthlyLeft < 0 ? ' tone-warn' : ''}`, text: p.lately }) : null));
+      cash && p.lately ? h('p', { class: `item-sub wrap${p.monthlyLeft < 0 ? ' tone-warn' : ''}`, text: p.lately }) : null));
 }
 
 // ---- promotions: when each ends, what it costs after, what's left on it then --------------------------------------
@@ -109,7 +186,7 @@ function renderCards(p) {
       [c.institution, c.apr != null ? `${c.apr}% APR` : 'rate unknown', c.dueDay ? `due on the ${dayWords(c.dueDay)}` : '', c.due > 0 ? `${exact(c.due)} already due` : '', c.note || ''].filter(Boolean).join(' · '),
       h('div', { class: 'row-actions' },
         c.pay > 0 ? h('span', { class: 'chip tone-good', text: `pay ${exact(c.pay)}` }) : null,
-        button('Terms', { icon: 'edit', kind: 'ghost small', onclick: () => editTerms(c) }))))),
+        c.follows ? null : button('Terms', { icon: 'edit', kind: 'ghost small', onclick: () => editTerms(c) }))))),
     ...p.unknown.map(u => h('p', { class: 'hint', text: `Also due: ${u.issuer} on ${date(u.due)}, amount not in the email.` })));
   els.foot.textContent = p.setAside.length
     ? `Not counted in the plan: ${p.setAside.filter(a => a.balance !== 0).map(a => `${a.name} ${exact(a.balance)}`).join(', ')}. From Monarch and the cards’ emails. A plan, not financial advice.`

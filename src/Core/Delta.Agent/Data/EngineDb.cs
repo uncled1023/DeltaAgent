@@ -108,6 +108,12 @@ public sealed class EngineDb(string path) : LocalDb(path)
 
     public DbSet<HiddenThing> Hidden => Set<HiddenThing>();
 
+    public DbSet<SharedAccount> SharedAccounts => Set<SharedAccount>();
+
+    public DbSet<SharedTransaction> SharedTransactions => Set<SharedTransaction>();
+
+    public DbSet<SharedBudgetLine> SharedBudget => Set<SharedBudgetLine>();
+
     public DbSet<SendAllowlist> SendAllowlist => Set<SendAllowlist>();
 
     public DbSet<OutboundMessageLog> OutboundMessages => Set<OutboundMessageLog>();

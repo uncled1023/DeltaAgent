@@ -742,6 +742,39 @@ public sealed partial class DeltaClient
             ? new JsonObject { ["text"] = text, ["source"] = "app", ["notice"] = id }
             : new JsonObject { ["text"] = text, ["source"] = "app", ["noticeGid"] = notice }, onEvent, ct));
 
+    /// <summary>What the user shares of their accounts at home, and what they could (Delta's MoneyShares); null from an older Delta, or offline.</summary>
+    public async Task<JsonObject?> GetMoneySharesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await SendLiveAsync(HttpMethod.Get, "/api/money-shares", null, ct) as JsonObject;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>All that's shared from one workspace from now on. True: it's still on its way.</summary>
+    public async Task<bool> ShareMoneyAsync(string workspace, IEnumerable<string> accounts, bool budget, CancellationToken ct = default) =>
+        (bool?)(await SendLiveAsync(HttpMethod.Put, "/api/money-shares", new JsonObject
+        {
+            ["workspace"] = workspace, ["accounts"] = new JsonArray([.. accounts.Select(a => (JsonNode)a)]), ["budget"] = budget,
+        }, ct))?["moving"] == true;
+
+    /// <summary>This month's budget in the chosen workspace; none from an older one.</summary>
+    public async Task<JsonArray> GetBudgetAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await SendAsync(HttpMethod.Get, await EngineAsync("/api/budget", ct), null, ct) as JsonArray ?? [];
+        }
+        catch (HttpRequestException)
+        {
+            return [];
+        }
+    }
+
     /// <summary>The cash plan (what's free for the cards, what stays for what's coming); null until Monarch is connected.</summary>
     public async Task<JsonObject?> GetCashPlanAsync(CancellationToken ct = default)
     {

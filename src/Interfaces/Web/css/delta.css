@@ -914,6 +914,9 @@ mark { background: rgba(143, 157, 255, .28); color: var(--text); border-radius: 
 .actions-body, .actions-section { display: flex; flex-direction: column; gap: 10px; }
 .actions-body { gap: 22px; }
 .actions-section > .section-title, .actions-section > .hint { margin: 0; }
+.money-section > p.item-sub { margin: 0 0 10px; }
+.money-share { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
+.money-share > span { display: grid; gap: 2px; min-width: 0; }
 .check-line { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .people-picker { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .view-actions .item-row > .i { flex: none; color: var(--chip-ink); }

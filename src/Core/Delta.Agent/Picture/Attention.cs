@@ -218,7 +218,8 @@ public sealed class Attention : Job
                 continue;
             }
             var tag = $"ws-{r.Owner}-{(string?)r.Content?["tag"] ?? r.Id.Local}";
-            var settled = (bool?)r.Structure["settled"] == true;
+            // One the money checks found in both the house and the user's own workspace, from an account they shared: told once, by theirs.
+            var settled = (bool?)r.Structure["settled"] == true || AlsoTheirs(r);
             // Someone else's to do, or the user's own part is done: theirs to be reminded of.
             var mine = r.Structure["for"] is not JsonArray who || who.Any(id => (string?)id == _options.Person);
             // The house reminds whoever does it of one the user shared: not their own workspace as well.
@@ -344,6 +345,17 @@ public sealed class Attention : Job
     };
 
     private static string Name(string owner) => owner.Length == 0 ? "A workspace" : char.ToUpperInvariant(owner[0]) + owner[1..];
+
+    private bool AlsoTheirs(PictureRecord r)
+    {
+        if (!_options.HasHouse || r.Owner != _options.House || About(r) is not { } about)
+        {
+            return false;
+        }
+        var keys = about.Split(',').Select(a => ItemId.TryParse(a, out var id) && _picture.Get(id) is { Deleted: false } finding ? (string?)finding.Structure["key"] : null).ToList();
+        return keys.All(k => k is not null && SharedMoney.IsFinding(k))
+            && _picture.Records(RecordKinds.Insight).Where(o => !o.Deleted && o.Owner != r.Owner).Select(o => (string?)o.Structure["key"]).ToHashSet() is var theirs && keys.All(theirs.Contains);
+    }
 
     private bool MayChange(PictureRecord r) =>
         _sharing is null || (r.Structure["areas"] as JsonArray ?? []).All(a => _sharing.MayChange(r.Owner, (string?)a ?? ""));

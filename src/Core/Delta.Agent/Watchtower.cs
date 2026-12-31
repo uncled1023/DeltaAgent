@@ -315,20 +315,22 @@ public sealed partial class Watchtower(DeltaOptions options, Insights insights, 
         // Monarch (when connected): its accounts and recurring items, synced daily, and a cash account that may run short of
         // its bills in the next week.
         await Try("Monarch sync", async () => (object)await monarchData.SyncIfDueAsync(ct));
-        var plan = monarchData.Ready ? cashPlan.Now() : null;
+        // Accounts shared with the house that haven't been heard of for days say nothing of today.
+        var current = monarchData.Ready && monarchData.Current;
+        var plan = current ? cashPlan.Now() : null;
         var short_ = CashPlanner.RunningShort(plan, now);
         // With Monarch's transactions, double charges and price increases come from the accounts themselves (every charge,
         // not just the ones that emailed); without, from the emails.
-        var fromAccounts = monarchData.HasTransactions;
+        var fromAccounts = current && monarchData.HasTransactions;
         var transactions = fromAccounts ? monarchData.Transactions(DateOnly.FromDateTime(now.Date).AddDays(-150)) : [];
         fresh.AddRange(insights.Report([InsightKind.Money],
             [.. money, .. short_, .. CashPlanner.PromoWarnings(plan, now),
              .. fromAccounts ? MonarchData.DoubleCharges(transactions, now) : DoubleCharges(recent, now),
              .. fromAccounts ? MonarchData.PriceIncreases(monarchData.Recurring(), transactions, now)
                  : Spending.PriceIncreases(Spending.Build(notices.Recent(MailNotices.LookbackDays, ownOnly: true), learned, now), now)]));
-        if (monarchData.Ready)
+        fresh.AddRange(insights.Report([InsightKind.Budget], MonarchData.BudgetWarnings(monarchData.Budget(), now)));
+        if (current)
         {
-            fresh.AddRange(insights.Report([InsightKind.Budget], MonarchData.BudgetWarnings(monarchData.Budget(), now)));
             fresh.AddRange(insights.Report([InsightKind.CashPlan], CashPlanner.Payday(plan, monarchData.Recurring(), now)));
         }
         fresh.AddRange(insights.Report([InsightKind.ColdThread], ColdThreads(mail.NeedingReply(null, 14), learned, now, e => links.For(e))));

@@ -234,6 +234,8 @@ public static class DeltaServices
         services.AddSingleton<PlaceReminders>();
 
         services.AddSingleton<MonarchData>();
+        services.AddSingleton<SharedMoney>();
+        services.AddSingleton<MoneySource>();
 
         services.AddSingleton<CashPlans>();
 
@@ -444,6 +446,7 @@ public static class DeltaServices
         services.AddSingleton<Delta.Agent.Picture.SharingView>();
         services.AddSingleton<Delta.Agent.Picture.ShareStore>();
         services.AddSingleton<Delta.Agent.Picture.Shares>();
+        services.AddSingleton<Delta.Agent.Picture.MoneyShares>();
         services.AddSingleton<Delta.Agent.Picture.Hides>();
         // Commands go to the owners: Delta's own engine's items here, a workspace's over its link.
         services.AddSingleton<Delta.Agent.Picture.ICommandQueue>(sp => sp.GetRequiredService<WorkspaceHub>());

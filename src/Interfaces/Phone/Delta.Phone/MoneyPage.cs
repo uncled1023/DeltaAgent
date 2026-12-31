@@ -43,16 +43,19 @@ public sealed class MoneyPage : ContentPage
 
     private async Task LoadAsync()
     {
-        JsonObject? s, plan;
-        JsonArray noticed;
+        JsonObject? s, plan, sharing;
+        JsonArray noticed, budget;
         try
         {
             var spending = _delta.GetSpendingAsync();
             var cash = _delta.GetCashPlanAsync();
             var insights = _delta.GetInsightsAsync("finance,money,budget,cashPlan");
+            var shares = _delta.GetMoneySharesAsync();
             s = await spending;
             plan = await cash;
             noticed = await insights.ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : [], TaskScheduler.Default);
+            sharing = await shares;
+            budget = MoneySharing.AtHome(sharing, _delta.ChosenWorkspace) ? await _delta.GetBudgetAsync() : [];
         }
         catch (Exception ex)
         {
@@ -61,7 +64,12 @@ public sealed class MoneyPage : ContentPage
             return;
         }
         _content.Children.Clear();
-        if (plan is null)
+        AddShared(sharing, plan);
+        if (plan is null && MoneySharing.AtHome(sharing, _delta.ChosenWorkspace))
+        {
+            _content.Children.Add(TripUi.Note("No accounts are shared at home yet."));
+        }
+        else if (plan is null)
         {
             _content.Children.Add(TripUi.Note("Connect Monarch (on the Delta website's Settings) for the cash plan, your cards and their promotions."));
         }
@@ -71,6 +79,7 @@ public sealed class MoneyPage : ContentPage
             AddPromotions(plan);
             AddCards(plan);
         }
+        AddBudget(budget);
         AddNoticed(noticed);
         _saving.After(noticed, LoadAsync);  // a reaction on its way to another workspace: looked at again until it's there
         if (plan is not null)
@@ -87,13 +96,106 @@ public sealed class MoneyPage : ContentPage
         }
     }
 
+    // ---- what's shared at home ------------------------------------------------------------------------------------
+
+    /// <summary>At home, which accounts count and whose they are; and which of the user's own the others see, to change it.</summary>
+    private void AddShared(JsonObject? sharing, JsonObject? plan)
+    {
+        if (MoneySharing.Counted(sharing, plan, _delta.ChosenWorkspace) is { } counted)
+        {
+            _content.Children.Add(TripUi.Note(counted));
+        }
+        foreach (var (workspace, title, details) in MoneySharing.Mine(sharing, _delta.ChosenWorkspace))
+        {
+            _content.Children.Add(Row(title, details, null, () =>
+            {
+                Pick(sharing!, workspace);
+                return Task.CompletedTask;
+            }));
+        }
+    }
+
+    private void Pick(JsonObject sharing, JsonObject workspace)
+    {
+        var why = (string?)sharing["why"];
+        var with = MoneySharing.With(sharing);
+        DeltaSheet.ShowContent(close =>
+        {
+            var content = new VerticalStackLayout
+            {
+                Spacing = 10,
+                Children =
+                {
+                    DeltaTheme.Heading("Share accounts at home", 20),
+                    DeltaTheme.Secondary($"{(with.Count > 0 ? Workspaces.And(with) : "Nobody else for now")} can see a shared account's balance, its transactions of the last year or so, " +
+                        "and what's due on a card. It follows yours; your Monarch sign-in isn't shared.", 14),
+                },
+            };
+            if (why is not null)
+            {
+                content.Children.Add(DeltaTheme.Secondary(why, 13));
+            }
+            var accounts = new List<(string Id, Switch On)>();
+            foreach (var a in (workspace["accounts"] as JsonArray ?? []).OfType<JsonObject>())
+            {
+                var (shared, twin) = ((bool?)a["shared"] == true, (bool?)a["twin"] == true);
+                var on = new Switch { IsToggled = shared, IsEnabled = shared || why is null && !twin };
+                accounts.Add(((string?)a["id"] ?? "", on));
+                content.Children.Add(DeltaTheme.SwitchRow(on, (string?)a["name"] ?? ""));
+                if (twin)
+                {
+                    content.Children.Add(DeltaTheme.Secondary("Another account has the same name: rename one in Monarch to share it.", 12));
+                }
+            }
+            var isOn = (bool?)workspace["budget"]?["shared"] == true;
+            var budget = new Switch { IsToggled = isOn, IsEnabled = isOn || why is null };
+            if ((bool?)workspace["budget"]?["available"] == true)
+            {
+                content.Children.Add(DeltaTheme.SwitchRow(budget, "The whole budget"));
+                content.Children.Add(DeltaTheme.Secondary("It counts spending from all your accounts, also those you don't share.", 12));
+            }
+            content.Children.Add(DeltaTheme.SheetButton(Icons.Check, "Save", true, async () =>
+            {
+                close();
+                try
+                {
+                    if (await _delta.ShareMoneyAsync((string?)workspace["workspace"] ?? "", accounts.Where(a => a.On.IsToggled).Select(a => a.Id), budget.IsToggled))
+                    {
+                        await DeltaSheet.NoticeAsync("Saved", "The accounts are on their way; it can take a minute.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    await DeltaSheet.NoticeAsync("Couldn't change what's shared", ex.Message);
+                }
+                await LoadAsync();
+            }));
+            return new ScrollView { Content = content };
+        });
+    }
+
+    private void AddBudget(JsonArray lines)
+    {
+        if (lines.Count == 0)
+        {
+            return;
+        }
+        _content.Children.Add(DeltaTheme.SectionLabel("This month's budget"));
+        foreach (var b in lines.OfType<JsonObject>())
+        {
+            var (spent, planned) = ((double?)b["actual"] ?? 0, (double?)b["budget"] ?? 0);
+            _content.Children.Add(Row((string?)b["category"] ?? "", (string?)b["group"] ?? "", $"{Money(spent)} of {Money(planned)}", chipTone: spent > planned ? DeltaTheme.Warning : DeltaTheme.TextSecondary));
+        }
+    }
+
     // ---- overview -------------------------------------------------------------------------------------------------
 
     private void AddOverview(JsonObject p)
     {
         var cards = Cards(p);
         var interest = cards.Where(c => (double?)c["apr"] is not null).Sum(c => ((double?)c["owed"] ?? 0) * (double)c["apr"]! / 1200);
-        var left = (double?)p["monthlyLeft"];
+        var cash = p["spending"] is JsonArray { Count: > 0 };  // only cards shared at home: nothing to say of what's free
+        var left = cash ? (double?)p["monthlyLeft"] : null;
         var tiles = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, RowSpacing = 10, ColumnSpacing = 10 };
         var items = new List<(string Value, string Label, (Color Light, Color Dark) Tone)>
         {
@@ -101,6 +203,10 @@ public sealed class MoneyPage : ContentPage
             (Exact((double?)p["cardsOwed"] ?? 0), "owed on the cards", DeltaTheme.Text),
             ($"~{Money(interest)}", "interest a month now", DeltaTheme.Text),
         };
+        if (!cash)
+        {
+            items.RemoveAt(0);
+        }
         if (left is { } l)
         {
             items.Insert(1, (Exact(Math.Abs(l)), l < 0 ? "short each month" : "left each month", l < 0 ? DeltaTheme.Warning : DeltaTheme.Success));
@@ -133,14 +239,14 @@ public sealed class MoneyPage : ContentPage
             {
                 new Label
                 {
-                    Text = $"Keep {Exact((double?)p["reserve"] ?? 0)} in {accounts} ({Exact((double?)p["cash"] ?? 0)} now) for what's due through {Day(p["until"])}: " +
+                    Text = !cash ? "No checking account is here, so there's no saying what's free for the cards." : $"Keep {Exact((double?)p["reserve"] ?? 0)} in {accounts} ({Exact((double?)p["cash"] ?? 0)} now) for what's due through {Day(p["until"])}: " +
                         $"with paychecks, bills and card payments on their days it gets as low as {Exact((double?)p["low"] ?? 0)} on {Day(p["lowDay"])}, " +
                         $"and {Exact((double?)p["cushion"] ?? 0)} stays as a cushion.",
                     FontSize = 13, LineBreakMode = LineBreakMode.WordWrap,
                 }.Themed(Label.TextColorProperty, DeltaTheme.TextMuted),
             },
         };
-        if ((string?)p["lately"] is { Length: > 0 } lately)
+        if (cash && (string?)p["lately"] is { Length: > 0 } lately)
         {
             summary.Children.Add(new Label { Text = lately, FontSize = 13, LineBreakMode = LineBreakMode.WordWrap }
                 .Themed(Label.TextColorProperty, left < 0 ? DeltaTheme.Warning : DeltaTheme.TextMuted));
@@ -207,11 +313,11 @@ public sealed class MoneyPage : ContentPage
                 (double?)c["apr"] is { } apr ? $"{apr}% APR" : "rate unknown",
                 due > 0 ? $"{Exact(due)} already due" : null,
                 (string?)c["note"],
-                inFull ? "paid in full" : "tap for its terms",
+                inFull ? "paid in full" : (bool?)c["follows"] == true ? null : "tap for its terms",
             }.Where(x => !string.IsNullOrEmpty(x)));
             _content.Children.Add(Row($"{(string?)c["name"]}: owes {Exact((double?)c["owed"] ?? 0)}", details,
                 pay > 0 ? $"pay {Exact(pay)}" : null,
-                async () => await Navigation.PushAsync(new CardTermsPage(_delta, c, LoadAsync))));
+                (bool?)c["follows"] == true ? null : async () => await Navigation.PushAsync(new CardTermsPage(_delta, c, LoadAsync))));
         }
         foreach (var u in (p["unknown"] as JsonArray ?? []).OfType<JsonObject>())
         {
