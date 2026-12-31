@@ -37,7 +37,7 @@ public sealed partial class DeltaTools
         "setAlarm", "setTimer", "setReminder", "phoneSetting", "remember", "rememberRule", "searchMemory", "mySuggestions",
         "yourDetails", "proposeDetail",
         "answerSuggestions", "myPatterns", "remindAtPlace", "placeReminders", "noticed", "guestsOver",
-        "askWorkspace", "workspaceTools", "workspaceTool", "searchWorkspaces", "workspaceItem", ShareTool, HideTool, TheirCalendarTool, ShareTripTool,
+        "askWorkspace", "workspaceTools", "workspaceTool", "searchWorkspaces", "workspaceItem", ShareTool, HideTool, TheirCalendarTool, ShareTripTool, ShareDeliveryTool,
         // Your calendar and plans from every workspace at once (each one's from the picture), and calendars shared with you.
         "getCalendarEvents", "freeEvenings", "theirCalendar", "trips",
         // Birthdays of everyone every workspace knows (the directory) and every workspace's birthdays calendar.
@@ -194,7 +194,7 @@ public sealed partial class DeltaTools
     /// </summary>
     public IReadOnlyList<ToolUnion> Definitions => WithShared(
         !_options.Engine && _hub is not null
-            ? [.. _own.Where(t => t.TryPickTool(out var tool) && DeltaOwn.Contains(tool.Name) && (tool.Name != HideTool || _hides?.Invoke()?.Possible == true) && (tool.Name != TheirCalendarTool || _calendarShares?.Invoke()?.MayChangeTheirs == true) && (tool.Name != ShareTripTool || _tripShares?.Invoke()?.With.Count > 0) && (tool.Name != ShareTool || _shares?.Invoke()?.Possible == true)), .. Forwardable()]
+            ? [.. _own.Where(t => t.TryPickTool(out var tool) && DeltaOwn.Contains(tool.Name) && (tool.Name != HideTool || _hides?.Invoke()?.Possible == true) && (tool.Name != TheirCalendarTool || _calendarShares?.Invoke()?.MayChangeTheirs == true) && (tool.Name != ShareTripTool || _tripShares?.Invoke()?.With.Count > 0) && (tool.Name != ShareDeliveryTool || _deliveryShares?.Invoke()?.With.Count > 0) && (tool.Name != ShareTool || _shares?.Invoke()?.Possible == true)), .. Forwardable()]
         : _homeTools is { Loaded: true } home
             ? [.. _own.Where(t => !(t.TryPickTool(out var tool) && tool.Name == "homeControl")), .. home.Definitions]
             : _own);
@@ -365,6 +365,13 @@ public sealed partial class DeltaTools
     {
         var open = OpenWorkspaces();
         var able = open.Where(w => ToolsOf(w.Name, w.Settings).Any(t => t.Name == name)).Select(w => w.Name).ToList();
+        // A package someone else at home shares: whoever sees it may say they have it, whatever else they may do there.
+        if (name == "pickedUp" && Str(input, "match") is { } match
+            && (match.Trim(' ', '[').StartsWith(HouseTripProjector.Prefix, StringComparison.Ordinal) || !able.Contains(_options.DefaultWorkspace) && Str(input, WorkspaceInput) is not { Length: > 0 })
+            && await TheirsArrivedAsync(match, ct) is { } said)
+        {
+            return said;
+        }
         var usual = Usual(name, input, able);
         var instead = Instead(name, able);
         string workspace;
@@ -436,12 +443,44 @@ public sealed partial class DeltaTools
             Took(theirs);
             text = $"On the shared list: {(text.StartsWith("Failed: ", StringComparison.Ordinal) ? text["Failed: ".Length..] : text)} On the list only {_options.You.Name} sees: {mine}";
         }
+        // None of the user's own: one the others at home share with them, or the house's.
+        if (name == "pickedUp" && _options.HasHouse && workspace != _options.House && Str(input, WorkspaceInput) is not { Length: > 0 } && text.StartsWith(NoPackage, StringComparison.Ordinal))
+        {
+            if (await TheirsArrivedAsync(Str(input, "match") ?? "", ct) is { } arrived)
+            {
+                return arrived;
+            }
+            if (able.Contains(_options.House) && await CallToolAsync(_options.House, ToolCall(name, input), ct) is { Output: { } there } house)
+            {
+                Took(house);
+                text = there;
+            }
+        }
         if (record && !text.StartsWith("Failed", StringComparison.Ordinal))
         {
             RecordAction(name, input);
             text += WhoSeesIt(name, workspace, unclear);
         }
         return text;
+    }
+
+    /// <summary>What <c>pickedUp</c> says when nothing it knows of was meant.</summary>
+    private const string NoPackage = "No waiting package matched.";
+
+    /// <summary>Marks a package someone else at home shares, by its id or words in it. Null: none of theirs is meant.</summary>
+    private async Task<string?> TheirsArrivedAsync(string said, CancellationToken ct)
+    {
+        if (_deliveryShares?.Invoke() is not { } shares || shares.FindTheirs(said) is not { Count: > 0 } found)
+        {
+            return null;
+        }
+        Carried(Label.Of(_options.House));
+        if (found.Count > 1)
+        {
+            return "Which one? Ask the user, then give its id:\n" + string.Join("\n", found.Select(f => $"- {f.Gid.Local}: {f.Package.What}"));
+        }
+        var (package, gid) = found[0];
+        return await shares.GotTheirsAsync(gid, ct) is { Length: > 0 } problem ? $"Failed: {problem}" : $"Marked picked up: {package.What}. {package.Theirs!.Name}'s Delta knows.";
     }
 
     /// <summary>

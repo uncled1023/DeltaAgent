@@ -28,7 +28,7 @@ public sealed record HideDone(string? Error, string? Now = null, bool Moving = f
 /// buy that's hidden from all of them leaves the house instead (<see cref="Shares.HideAsync"/>). This is the user's side:
 /// what can be hidden, from whom, and asking for it.
 /// </summary>
-public sealed class Hides(DeltaOptions options, PictureStore picture, SharingView sharing, EngineForward forward, Shares shares, ShareStore store, CalendarShares calendars, TripShares trips)
+public sealed class Hides(DeltaOptions options, PictureStore picture, SharingView sharing, EngineForward forward, Shares shares, ShareStore store, CalendarShares calendars, TripShares trips, DeliveryShares deliveries)
 {
     public static void Map(RouteGroupBuilder api)
     {
@@ -47,12 +47,16 @@ public sealed class Hides(DeltaOptions options, PictureStore picture, SharingVie
 
     private static string? AreaOf(string kind) => Leaves(kind) ? Shares.AreaOf(kind) : kind is RecordKinds.Package or RecordKinds.Event or RecordKinds.Booking or RecordKinds.Transaction ? MemberAccess.AreaOf(kind) : null;
 
-    /// <summary>One of the user's own, on a calendar or a trip they share; null when it isn't.</summary>
-    private HideState? Own(ItemId id) => calendars.StateOf(id) ?? trips.StateOf(id);
+    /// <summary>One of the user's own, on a calendar or a trip they share, or a package; null when it isn't.</summary>
+    private HideState? Own(ItemId id) => id.Kind == RecordKinds.Package ? deliveries.StateOf(id) : calendars.StateOf(id) ?? trips.StateOf(id);
 
     /// <summary>The same surprise may be on both: whichever it's hidden on, it goes from the other too.</summary>
     private async Task<string?> OwnAsync(ItemId id, HideAsk ask, CancellationToken ct)
     {
+        if (id.Kind == RecordKinds.Package)
+        {
+            return await deliveries.HideAsync(id, ask, ct);
+        }
         if (calendars.StateOf(id) is null)
         {
             var problem = await trips.HideAsync(id, ask, ct);

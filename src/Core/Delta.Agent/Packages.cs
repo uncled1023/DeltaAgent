@@ -27,7 +27,13 @@ public sealed record Package(long Id, string Key, PackageCarrier Carrier, string
     public bool Waiting => Status == PackageStatus.Held && State == PackageState.Active;
 
     /// <summary>What it is, for a sentence ("the Chewy order", "a package from Parcelhaus").</summary>
-    public string What => Store.Length > 0
+    public string What => Theirs is not { } theirs ? Said
+        : theirs.Details ? $"{theirs.Name}'s {(Said.Split(' ', 2) is ["a" or "the", var rest] ? rest : Said)}" : $"{theirs.Name}'s package";
+
+    /// <summary>Someone else at home's, shared with the user (<see cref="Picture.DeliveryShares"/>); null for the user's own and the house's.</summary>
+    public TheirPackage? Theirs { get; init; }
+
+    private string Said => Store.Length > 0
         ? (Items.Length > 0 ? $"{Store}: {Items}" : $"the {Store} package")
         : Items.Length > 0 ? Items : Carrier != PackageCarrier.Other ? $"a {Packages.CarrierName(Carrier)} package" : "a package";
 }
@@ -715,7 +721,8 @@ public sealed partial class Packages(DeltaOptions options, MailTriage mail, Quar
     // ---- what the user does ---------------------------------------------------------------------------------------
 
     /// <summary>The user picked it up from the post office (or got it some other way). False if there's no such package.</summary>
-    public bool PickedUp(long id)
+    /// <param name="by">Who has it, when that's someone else at home.</param>
+    public bool PickedUp(long id, string? by = null)
     {
         if (!options.Engine)
         {
@@ -735,7 +742,7 @@ public sealed partial class Packages(DeltaOptions options, MailTriage mail, Quar
             p.Updated = now;
             db.PackageEvents.Add(new StoredPackageEvent
             {
-                PackageId = id, At = now, Status = PackageStatus.PickedUp, Detail = "You picked it up", Source = PackageSource.User,
+                PackageId = id, At = now, Status = PackageStatus.PickedUp, Detail = $"{(by is { Length: > 0 } ? by : "You")} picked it up", Source = PackageSource.User,
             });
         }
         db.SaveChanges();
@@ -1005,7 +1012,7 @@ public sealed partial class Packages(DeltaOptions options, MailTriage mail, Quar
         {
             notes.Add(("warn", daysLeft < 0 ? $"It was due back to the sender after {pickupBy:MMM d}. Ask at the post office."
                 : $"Goes back to the sender after {pickupBy:ddd MMM d}{(daysLeft == 0 ? " (today is the last day)" : daysLeft == 1 ? " (tomorrow is the last day)" : $" ({daysLeft} days left)")}."));
-            if (postOffice is { Length: > 0 })
+            if (postOffice is { Length: > 0 } && p.Theirs is null)  // someone else's may wait at another
             {
                 notes.Add(("info", $"Waiting at {postOffice}."));
             }
@@ -1020,6 +1027,11 @@ public sealed partial class Packages(DeltaOptions options, MailTriage mail, Quar
         }
         var title = p.Store.Length > 0 ? p.Store : p.Carrier != PackageCarrier.Other ? CarrierName(p.Carrier) : "Package";
         var subtitle = p.Items.Length > 0 ? p.Items : p.OrderRef.Length > 0 ? $"Order {p.OrderRef}" : p.Tracking.Length > 0 ? $"{CarrierName(p.Carrier)} {p.Tracking}" : "";
+        if (p.Theirs is { } theirs)
+        {
+            (title, subtitle) = theirs.Details ? (title, $"{theirs.Name}'s{(subtitle.Length > 0 ? $" · {subtitle}" : "")}")
+                : ($"{theirs.Name}'s package", p.Carrier != PackageCarrier.Other ? CarrierName(p.Carrier) : "");
+        }
         return new Card(p.Id, title, subtitle, chip, tone, stage,
             ["Ordered", "Shipped", "Out for delivery",
                 p.Status == PackageStatus.Held || p.State == PackageState.PickedUp && p.HeldSince is not null ? "At the post office" : "Delivered"],

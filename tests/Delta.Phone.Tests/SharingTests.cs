@@ -117,6 +117,23 @@ public class SharingTests
     }
 
     [Fact]
+    public void WhoSeesAPackageIsPickedPersonByPerson()
+    {
+        var state = (JsonObject)JsonNode.Parse("""{ "name": "Chewy", "with": [{ "id": "", "name": "Jordan", "level": "coming" }, { "id": "sam", "name": "Sam", "level": "" }] }""")!;
+        Assert.Equal([("", "Jordan", "coming"), ("sam", "Sam", "")], DeliverySharing.With(state));
+        Assert.Equal("""{"people":{"":"coming"}}""", DeliverySharing.Request([("", "coming"), ("sam", "")]).ToJsonString());
+        Assert.Equal(["", "coming", "details"], DeliverySharing.Levels.Select(l => l.Level));
+        Assert.Equal(("/api/delivery-shares", "/api/delivery-shares/personal%3Apackage%3A4"), (DeliverySharing.Page(null), DeliverySharing.Page("personal:package:4")));
+        static JsonObject Card(string json) => (JsonObject)JsonNode.Parse(json)!;
+        Assert.StartsWith("Robin shares this with you. If you have it", DeliverySharing.Note(Card("""{ "whose": "Robin", "state": "active", "status": "inTransit" }""")));
+        Assert.Equal("Robin shares this with you.", DeliverySharing.Note(Card("""{ "whose": "Robin", "state": "pickedUp", "status": "inTransit" }""")));
+        Assert.Equal("Shared with Sam.", DeliverySharing.Note(Card("""{ "seen": "Shared with Sam" }""")));
+        Assert.Null(DeliverySharing.Note(Card("""{ "seen": "Hidden from Sam" }""")));  // the hiding says that itself
+        Assert.Null(DeliverySharing.Note([]));
+        Assert.Equal(("Change who sees it", "Share at home"), (DeliverySharing.Button(Card("""{ "seen": "Shared with Sam" }""")), DeliverySharing.Button([])));
+    }
+
+    [Fact]
     public void OnlyAClearCommandTakesANotificationBack()
     {
         Assert.Equal("ws-household-leak", Withdrawn.Tag("command", "clear", """{"tag":"ws-household-leak"}"""));

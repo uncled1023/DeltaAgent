@@ -71,6 +71,10 @@ public sealed class PackagesPage : ContentPage
             _content.Children.Add(TripUi.Note("Nothing on the way. Packages show up here from shipping emails and USPS Informed Delivery; " +
                 "a notice left in your PO box can be added with the camera button."));
         }
+        if ((bool?)data?["sharing"] == true)
+        {
+            _content.Children.Add(PackageUi.ShareButton(_delta, null, "Who sees your packages", LoadAsync));
+        }
         if (waiting.Count > 0)
         {
             _content.Children.Add(DeltaTheme.SectionLabel("Waiting at the post office"));
@@ -214,7 +218,12 @@ public sealed class PackagePage : ContentPage
                 ? by.ToString("ddd, MMM d") : where.Length > 0 ? where : "—", ""),
             ("Carrier", carrier == "carrier" ? "—" : carrier, (string?)card["tracking"] ?? "")));
         var notes = (card["notes"] as JsonArray ?? []).OfType<JsonObject>().ToList();
-        if (Workspaces.Of(card) is { } workspace && card["id"] is null)
+        var theirs = card["whose"] is not null;
+        if (DeliverySharing.Note(card) is { } shared)
+        {
+            notes.Add(new JsonObject { ["kind"] = "info", ["text"] = shared });
+        }
+        if (!theirs && Workspaces.Of(new JsonObject { ["workspace"] = (string?)card["workspace"] }) is { } workspace && card["id"] is null)
         {
             notes.Add(new JsonObject { ["kind"] = "info", ["text"] = $"{(Workspaces.SharedWith((string?)card["workspace"], "shopping") is { } with ? $"{with}, in" : "In")} {workspace}{((bool?)card["pending"] == true ? " · saving…" : "")}. Its updates stay there." });
         }
@@ -236,13 +245,16 @@ public sealed class PackagePage : ContentPage
         if ((bool?)card["waiting"] == true)
         {
             var po = data["postOffice"] as JsonObject;
-            buttons.Add(DeltaTheme.SheetButton(Icons.Map, "Directions", false, () =>
+            if (!theirs)  // someone else's may wait at another post office
             {
-                var address = (string?)po?["address"] ?? "";
-                var name = (string?)po?["name"] ?? "";
-                SourceLinks.OpenDirections(null, null, address.Length > 0 ? address : name.Length > 0 ? name : "post office");
-                return Task.CompletedTask;
-            }), 0, row);
+                buttons.Add(DeltaTheme.SheetButton(Icons.Map, "Directions", false, () =>
+                {
+                    var address = (string?)po?["address"] ?? "";
+                    var name = (string?)po?["name"] ?? "";
+                    SourceLinks.OpenDirections(null, null, address.Length > 0 ? address : name.Length > 0 ? name : "post office");
+                    return Task.CompletedTask;
+                }), 0, row);
+            }
             buttons.Add(DeltaTheme.SheetButton(Icons.Check, "Picked up", true, async () =>
             {
                 await RunAsync(() => _delta.PackagePickedUpAsync(_id));
@@ -258,15 +270,22 @@ public sealed class PackagePage : ContentPage
         if (active && (bool?)card["waiting"] != true)
         {
             buttons.Add(DeltaTheme.SheetButton(Icons.Check, "Got it", false, () => RunAsync(() => _delta.PackagePickedUpAsync(_id))), 0, row);
-            buttons.Add(DeltaTheme.SheetButton(Icons.Hide, "Not mine", false, async () =>
+            if (!theirs)
             {
-                await RunAsync(() => _delta.HidePackageAsync(_id));
-                await Navigation.PopAsync();
-            }), 1, row);
+                buttons.Add(DeltaTheme.SheetButton(Icons.Hide, "Not mine", false, async () =>
+                {
+                    await RunAsync(() => _delta.HidePackageAsync(_id));
+                    await Navigation.PopAsync();
+                }), 1, row);
+            }
         }
         if (buttons.Children.Count > 0)
         {
             _content.Children.Add(buttons);
+        }
+        if ((bool?)card["shareable"] == true)
+        {
+            _content.Children.Add(PackageUi.ShareButton(_delta, (string?)card["gid"], DeliverySharing.Button(card), LoadAsync));
         }
         await HideUi.AddToAsync(_content, _delta, (string?)card["gid"], (string?)card["title"] ?? "", LoadAsync);
 
@@ -279,7 +298,7 @@ public sealed class PackagePage : ContentPage
             foreach (var ev in events)
             {
                 var when = DateTimeOffset.TryParse((string?)ev["at"], out var at) ? at.LocalDateTime.ToString("ddd MMM d, h:mm tt") : "";
-                var source = (string?)ev["source"] switch { "digest" => "Informed Delivery", "slip" => "Your photo", "user" => "You", "carrier" => "The carrier", _ => "Email" };
+                var source = (string?)ev["source"] switch { "digest" => "Informed Delivery", "slip" => "Your photo", "user" => "Marked by hand", "carrier" => "The carrier", _ => "Email" };
                 var item = new VerticalStackLayout
                 {
                     Spacing = 1,
@@ -341,7 +360,7 @@ internal static class PackageUi
         var text = new VerticalStackLayout { Spacing = 4 };
         text.Children.Add(new Label { Text = (string?)card["title"] ?? "", FontSize = 15, FontAttributes = FontAttributes.Bold }.Themed(Label.TextColorProperty, DeltaTheme.Text));
         // Where it lives (another workspace's) and whether a change is on its way to it.
-        var where = string.Join(" · ", new[] { Workspaces.Of(card, "shopping"), (bool?)card["pending"] == true ? "saving…" : null }.OfType<string>());
+        var where = string.Join(" · ", new[] { card["whose"] is null ? Workspaces.Of(card, "shopping") : null, (bool?)card["pending"] == true ? "saving…" : null }.OfType<string>());
         if (string.Join(" · ", new[] { where, (string?)card["subtitle"] ?? "" }.Where(x => x.Length > 0)) is { Length: > 0 } sub)
         {
             text.Children.Add(new Label { Text = sub, FontSize = 13, MaxLines = 2, LineBreakMode = LineBreakMode.TailTruncation }.Themed(Label.TextColorProperty, DeltaTheme.TextSecondary));
@@ -352,6 +371,58 @@ internal static class PackageUi
         view.Padding = new Thickness(14, 12);
         return view;
     }
+
+    /// <summary>Opens who sees one of the user's own packages at home, or all of them (<paramref name="gid"/> null).</summary>
+    public static View ShareButton(DeltaClient delta, string? gid, string text, Func<Task> changed) => DeltaTheme.SheetButton(Icons.People, text, false, async () =>
+    {
+        if (await delta.GetDeliveryShareAsync(gid) is not { } state)
+        {
+            await DeltaSheet.NoticeAsync("Couldn't look up who sees it", "Delta can't be reached now, or it isn't yours to share any more.");
+            return;
+        }
+        DeltaSheet.ShowContent(close =>
+        {
+            var content = new VerticalStackLayout
+            {
+                Spacing = 10,
+                Children = { DeltaTheme.Heading(gid is null ? "Who sees your packages" : $"Share {(string?)state["name"]}", 20), DeltaTheme.Secondary(DeliverySharing.About(gid is null), 14) },
+            };
+            foreach (var problem in new[] { (string?)state["why"], (string?)state["problem"] is { Length: > 0 } p ? $"Not up to date there: {p}" : null }.OfType<string>())
+            {
+                content.Children.Add(DeltaTheme.Secondary(problem, 13));
+            }
+            var picks = new List<(string Person, Picker Pick)>();
+            foreach (var person in DeliverySharing.With(state))
+            {
+                var pick = new Picker
+                {
+                    Title = $"What {person.Name} sees", ItemsSource = DeliverySharing.Levels.Select(l => l.Text).ToList(),
+                    SelectedIndex = Math.Max(0, DeliverySharing.Levels.ToList().FindIndex(l => l.Level == person.Level)),
+                };
+                picks.Add((person.Id, pick));
+                content.Children.Add(DeltaTheme.Secondary($"What {person.Name} sees", 13));
+                content.Children.Add(DeltaTheme.Field(pick));
+            }
+            content.Children.Add(DeltaTheme.Secondary(DeliverySharing.Hint(gid is null), 12));
+            content.Children.Add(DeltaTheme.SheetButton(Icons.Check, "Save", true, async () =>
+            {
+                close();
+                try
+                {
+                    if (await delta.ShareDeliveryAsync(gid, DeliverySharing.Request(picks.Select(x => (x.Person, DeliverySharing.Levels[Math.Max(0, x.Pick.SelectedIndex)].Level)))))
+                    {
+                        await DeltaSheet.NoticeAsync("Saved", "It's on its way; it can take a minute.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    await DeltaSheet.NoticeAsync("Couldn't change who sees it", ex.Message);
+                }
+                await changed();
+            }));
+            return new ScrollView { Content = content };
+        });
+    });
 
     /// <summary>The page's header: store, items, chip.</summary>
     public static View Head(JsonObject card) => new VerticalStackLayout

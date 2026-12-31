@@ -229,7 +229,7 @@ public sealed class CommandApplier
             (RecordKinds.Booking, "edit") => System.Text.Json.JsonSerializer.Deserialize<BookingEdit>(c.Args, System.Text.Json.JsonSerializerOptions.Web) is { } edit
                 ? Result(_itineraries.Edit(id, edit)) : CommandResult.Refused("edit needs the booking's fields"),
             (RecordKinds.Booking, "remove") => Result(_itineraries.Remove(id)),
-            (RecordKinds.Package, "picked-up") => Result(_packages.PickedUp(id)),
+            (RecordKinds.Package, "picked-up") => Result(_packages.PickedUp(id, Quarantine.Clip(Arg("by"), 60))),
             (RecordKinds.Package, "hide") => Result(_packages.Hide(id)),
             (RecordKinds.Insight, "react") => EnumText.Parse<InsightAction>(Arg("action")) is not { } action
                 ? CommandResult.Refused("action must be useful, notUseful, dismiss, done or mute")

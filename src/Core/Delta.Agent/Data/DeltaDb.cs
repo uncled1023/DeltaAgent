@@ -41,6 +41,8 @@ public sealed class DeltaDb(string path) : LocalDb(path)
 
     public DbSet<Picture.StoredTripChange> TripChanges => Set<Picture.StoredTripChange>();
 
+    public DbSet<Picture.StoredPackageShare> PackageShares => Set<Picture.StoredPackageShare>();
+
     public DbSet<StoredPlace> Places => Set<StoredPlace>();
 
     public DbSet<MapSquare> MapSquares => Set<MapSquare>();

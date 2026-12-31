@@ -232,8 +232,14 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
                 c is null ? Name(r.Owner) : Text("store"), Text("items"), Text("order"),
                 EnumText.Parse<PackageStatus>((string?)s["status"]) ?? PackageStatus.InTransit, Days.Parse((string?)s["expected"]), Text("location"),
                 (bool?)s["signature"] == true, Days.Parse((string?)s["heldSince"]), Days.Parse((string?)s["pickupBy"]), delivered, (bool?)s["poBox"] == true,
-                EnumText.Parse<PackageState>((string?)s["state"]) ?? PackageState.Active, updated, updated, updated, Text("detail")), r.Id, c is null));
+                EnumText.Parse<PackageState>((string?)s["state"]) ?? PackageState.Active, updated, updated, updated, Text("detail"))
+            {
+                Theirs = Text("whose") is { Length: > 0 } whose && r.Id.Local.StartsWith(HouseTripProjector.Prefix, StringComparison.Ordinal)
+                    ? new TheirPackage(Text("person"), whose, Text("key"), (bool?)c?["details"] == true) : null,
+            }, r.Id, c is null));
         }
+        // One the user, or the house, has word of too is there once, as theirs.
+        list.RemoveAll(x => x.Item1.Theirs is not null && list.Any(o => o.Item1.Theirs is null && DeliveryShares.Same(o.Item1, x.Item1)));
         return list;
     }
 

@@ -475,6 +475,8 @@ public sealed partial class DeltaTools
     private readonly Func<Delta.Agent.Picture.Hides?>? _hides;
     private readonly Func<Delta.Agent.Picture.CalendarShares?>? _calendarShares;
     private readonly Func<Delta.Agent.Picture.TripShares?>? _tripShares;
+    private readonly Func<Delta.Agent.Picture.DeliveryShares?>? _deliveryShares;
+    private readonly HouseDeliveries? _houseDeliveries;
     private readonly IHouseDoers? _doers;
 
     public DeltaTools(HomeAssistant ha, ThreadStore thread, MemoryIndex index, Contacts contacts, MailTriage mail, Loops loops, Texts texts,
@@ -491,8 +493,11 @@ public sealed partial class DeltaTools
         HouseFacts? houseFacts = null, Delta.Agent.Picture.SharingView? sharing = null, IHouseDoers? doers = null,
         Func<Delta.Agent.Picture.Shares?>? shares = null, Func<Delta.Agent.Picture.Hides?>? hides = null,
         Func<Delta.Agent.Picture.CalendarShares?>? calendarShares = null, HouseCalendars? houseCalendars = null,
-        Func<Delta.Agent.Picture.TripShares?>? tripShares = null)
+        Func<Delta.Agent.Picture.TripShares?>? tripShares = null, Func<Delta.Agent.Picture.DeliveryShares?>? deliveryShares = null,
+        HouseDeliveries? houseDeliveries = null)
     {
+        _deliveryShares = deliveryShares;
+        _houseDeliveries = houseDeliveries;
         _tripShares = tripShares;
         _calendarShares = calendarShares;
         _shares = shares;
@@ -988,8 +993,9 @@ public sealed partial class DeltaTools
                 var now = new DateTimeOffset(LocalNow(), _zone.GetUtcOffset(DateTime.UtcNow));
                 var today = DateOnly.FromDateTime(now.Date);
                 var about = Str(i, "about")?.Trim() ?? "";
-                var list = _packages.Current(now, recentDays: 7).Where(p => about.Length == 0
-                    || $"{p.Store} {p.Items} {Packages.CarrierName(p.Carrier)} {p.OrderRef} {p.Tracking}".Contains(about, StringComparison.OrdinalIgnoreCase)).ToList();
+                // The house's: with what others there share with the one who asks.
+                var list = _packages.Current(now, recentDays: 7).Concat(TheirPackages(now, 7)).Where(p => about.Length == 0
+                    || $"{p.Theirs?.Name} {p.Store} {p.Items} {Packages.CarrierName(p.Carrier)} {p.OrderRef} {p.Tracking}".Contains(about, StringComparison.OrdinalIgnoreCase)).ToList();
                 var sb = new StringBuilder();
                 // The reply shows them as cards too: the ones asked about, or what's on the way and waiting (not every delivery).
                 var shown = about.Length > 0 ? list : [.. list.Where(p => p.Status != PackageStatus.Delivered)];
@@ -1000,7 +1006,7 @@ public sealed partial class DeltaTools
                 foreach (var p in list.Take(15))
                 {
                     var card = Packages.View(p, today, _options.You.PostOfficeName);
-                    sb.Append(CultureInfo.InvariantCulture, $"- [{p.Id}] {card.Title}{(card.Subtitle.Length > 0 ? $" ({card.Subtitle})" : "")}: {card.Chip}")
+                    sb.Append(CultureInfo.InvariantCulture, $"- [{(p.Theirs is { } theirs ? HouseDeliveryProjector.LocalOf(theirs.Person, theirs.Key) : p.Id)}] {card.Title}{(card.Subtitle.Length > 0 ? $" ({card.Subtitle})" : "")}: {card.Chip}")
                       .Append(p.Carrier != PackageCarrier.Other ? $", {Packages.CarrierName(p.Carrier)}" : "").Append(p.Signature && p.Waiting ? ", needs a signature" : "")
                       .Append(p.Detail.Length > 0 ? $". {p.Detail}" : "").Append('\n');
                 }
@@ -1022,7 +1028,7 @@ public sealed partial class DeltaTools
 
         Add("pickedUp", "Mark a package as picked up from the post office (or otherwise received), so Delta stops reminding the user about it.",
             [("match", "string", "The package's id from the packages tool, or words from its store or items", true)],
-            (i, ct) =>
+            async (i, ct) =>
             {
                 var match = Str(i, "match")?.Trim() ?? "";
                 var waiting = _packages.Current(DateTimeOffset.Now).Where(p => p.State == PackageState.Active && p.Status != PackageStatus.Delivered).ToList();
@@ -1033,7 +1039,19 @@ public sealed partial class DeltaTools
                     hits = [.. waiting.Where(p => p.Waiting)];
                 }
                 var done = hits.Where(p => _packages.PickedUp(p.Id)).Select(p => p.What).ToList();
-                return Task.FromResult(done.Count == 0 ? "No waiting package matched." : "Marked picked up: " + string.Join("; ", done) + ".");
+                // One that someone else at home shares: their Delta marks it. Never several at once by a loose word.
+                var theirs = done.Count > 0 || match.Length == 0 ? [] : TheirPackages(DateTimeOffset.Now, 0).Where(p => p.State == PackageState.Active && p.Status != PackageStatus.Delivered
+                    && (HouseDeliveryProjector.LocalOf(p.Theirs!.Person, p.Theirs.Key) == match.Trim('[', ']') || p.What.Contains(match, StringComparison.OrdinalIgnoreCase))).ToList();
+                if (theirs.Count > 1)
+                {
+                    return "Which one? Ask the user, then give its id:\n" + string.Join("\n", theirs.Select(p => $"- {HouseDeliveryProjector.LocalOf(p.Theirs!.Person, p.Theirs.Key)}: {p.What}"));
+                }
+                if (theirs is [{ } one])
+                {
+                    return await _houseDeliveries!.GotAsync(Viewer.Current ?? "", new DeliveryAskRequest(one.Theirs!.Person, one.Theirs.Key), ct) is { } problem
+                        ? $"Failed: {problem}" : $"Marked picked up: {one.What}. {one.Theirs.Name}'s Delta knows.";
+                }
+                return done.Count == 0 ? NoPackage : "Marked picked up: " + string.Join("; ", done) + ".";
             });
 
         Add("spending", "What the user pays regularly, from bill, receipt and payment emails: subscriptions (with price changes), bills, and card, loan or rent payments, each with its usual amount, how often, what it comes to a month and a year, and when it's next. Use for \"what subscriptions do I have\", \"how much do I spend on…\", \"when does X renew\".",
@@ -1707,6 +1725,10 @@ public sealed partial class DeltaTools
                 {
                     AddShareTripTool(tripShares);
                 }
+                if (deliveryShares is not null)
+                {
+                    AddShareDeliveryTool(deliveryShares);
+                }
             }
             _hub = workspaces;
         }
@@ -1753,6 +1775,9 @@ public sealed partial class DeltaTools
         }
         return CalendarEvent.Join(await _calendar.EventsOfAsync(Viewer.Current, from, to, ct), theirs);
     }
+
+    /// <summary>In the house's workspace, answering someone: the packages others there share with them. None anywhere else.</summary>
+    private List<Package> TheirPackages(DateTimeOffset now, int recentDays) => Viewer.Current is { } viewer ? _houseDeliveries?.Current(viewer, now, recentDays) ?? [] : [];
 
     /// <summary>The user's trips and plans from every workspace, then those others at home share that the user isn't going on.</summary>
     private string TripsText()

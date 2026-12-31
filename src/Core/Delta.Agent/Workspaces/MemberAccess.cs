@@ -199,6 +199,9 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
     /// <summary>The same for the trips and plans someone shared.</summary>
     public const string SharedTripsPage = "/api/shared-trips";
 
+    /// <summary>The same for the packages someone shared.</summary>
+    public const string SharedDeliveriesPage = "/api/shared-deliveries";
+
     /// <summary>The page with every list at once: only theirs are shown (<see cref="Lists"/>).</summary>
     public const string ListsPage = "/api/offline/lists";
 
@@ -230,6 +233,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         (SharedMoneyPage, Areas.Money),
         (SharedCalendarsPage, Areas.Calendars),
         (SharedTripsPage, Areas.Calendars),
+        (SharedDeliveriesPage, Areas.Shopping),
     ];
 
     /// <summary>Why they may not open a page or send it something; null when they may.</summary>
@@ -241,11 +245,11 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         {
             return NotYours(null, change);
         }
-        if (plain is SharedMoneyPage or SharedCalendarsPage or SharedTripsPage && method.Equals("DELETE", StringComparison.OrdinalIgnoreCase))
+        if (plain is SharedMoneyPage or SharedCalendarsPage or SharedTripsPage or SharedDeliveriesPage && method.Equals("DELETE", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
-        if (new[] { SharedCalendarsPage, SharedTripsPage }.Any(p => plain == p || plain.StartsWith($"{p}/", StringComparison.Ordinal)))
+        if (new[] { SharedCalendarsPage, SharedTripsPage, SharedDeliveriesPage }.Any(p => plain == p || plain.StartsWith($"{p}/", StringComparison.Ordinal)))
         {
             change = false;
         }

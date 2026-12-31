@@ -44,6 +44,8 @@ public static class DeltaServices
             services.AddSingleton<Delta.Agent.Picture.IProjector>(sp => new HouseTripProjector(sp.GetRequiredService<HouseTrips>(),
                 sp.GetRequiredService<Delta.Agent.Compartments.Owners>(), sp.GetRequiredService<Delta.Agent.Picture.RecordShape>(), going));
         }
+        services.AddSingleton(new HouseDeliveries(options));
+        services.AddSingleton<Delta.Agent.Picture.IProjector, HouseDeliveryProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.BookingProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.MessageProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.NoticeProjector>();
@@ -238,7 +240,8 @@ public static class DeltaServices
             options.Engine ? null : () => sp.GetService<Delta.Agent.Picture.Shares>(),
             options.Engine ? null : () => sp.GetService<Delta.Agent.Picture.Hides>(),
             options.Engine ? null : () => sp.GetService<Delta.Agent.Picture.CalendarShares>(), sp.GetService<HouseCalendars>(),
-            options.Engine ? null : () => sp.GetService<Delta.Agent.Picture.TripShares>()));
+            options.Engine ? null : () => sp.GetService<Delta.Agent.Picture.TripShares>(),
+            options.Engine ? null : () => sp.GetService<Delta.Agent.Picture.DeliveryShares>(), sp.GetService<HouseDeliveries>()));
 
         services.AddSingleton<HomeTools>();
 
@@ -460,6 +463,7 @@ public static class DeltaServices
         services.AddSingleton<Delta.Agent.Picture.MoneyShares>();
         services.AddSingleton<Delta.Agent.Picture.CalendarShares>();
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<Delta.Agent.Picture.TripShares>(sp, () => sp.GetRequiredService<Delta.Agent.Picture.IItemCommands>()));
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<Delta.Agent.Picture.DeliveryShares>(sp, () => sp.GetRequiredService<Delta.Agent.Picture.IItemCommands>()));
         services.AddSingleton<Delta.Agent.Picture.Hides>();
         // Commands go to the owners: Delta's own engine's items here, a workspace's over its link.
         services.AddSingleton<Delta.Agent.Picture.ICommandQueue>(sp => sp.GetRequiredService<WorkspaceHub>());

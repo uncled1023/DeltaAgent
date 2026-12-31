@@ -378,6 +378,72 @@ public sealed partial class DeltaTools
                         + (moving ? " It's on its way; that goes on by itself." : "");
             });
 
+    /// <summary>Shares the user's own packages at home (<see cref="Picture.DeliveryShares"/>). Offered only while there's someone to share with.</summary>
+    public const string ShareDeliveryTool = "shareDelivery";
+
+    private void AddShareDeliveryTool(Func<Picture.DeliveryShares?> shares) =>
+        Add(ShareDeliveryTool,
+            "Share one of the user's own packages with someone at home, or all of them with those to come, change what they see, or stop. Only when the user asks for that: they see it at once. Whoever sees a package can say they have it. " +
+            "To keep one from someone who sees the rest (a gift), stop sharing that one, or use hideAtHome for until a day. What's found in the house's own email is shared already.",
+            [("package", "string", "Words from its store or items, or its id; \"all\" for every package, with those to come", true),
+             ("with", "string", "Who, by name (several: \"Robin, Sam\"); leave out for everyone else at home", false),
+             ("level", "string", "coming (the default: only that something's coming, who brings it and when) or details (also the store, what's in it and the tracking number): details only when the user says so", false),
+             ("said", "string", "To share it: the user's own words, exactly as they said them, that ask for it, or their yes to your offer", false),
+             ("stop", "boolean", "true to stop sharing it with them", false)],
+            async (i, ct) =>
+            {
+                if (shares() is not { With.Count: > 0 } s)
+                {
+                    return "There's nobody at home to share packages with.";
+                }
+                var stop = i.TryGetValue("stop", out var asked) && asked.ValueKind == JsonValueKind.True;
+                if (!stop && !UserSaid(Str(i, "said")))
+                {
+                    return "Failed: not shared. They see it at once, so it takes the user's own words: ask them, then give what they answer in said.";
+                }
+                var level = Str(i, "level") is { Length: > 0 } l ? l.Trim().ToLowerInvariant() : DeliveryLevels.Coming;
+                if (!DeliveryLevels.All.Contains(level))
+                {
+                    return "Failed: level is coming or details.";
+                }
+                var people = s.With;
+                if (Str(i, "with") is { Length: > 0 } with)
+                {
+                    if (Named(with, people) is not { } named)
+                    {
+                        return $"Failed: \"{with}\" isn't who's at home. Who is: {Doing.And([.. people.Select(p => p.Said)])}.";
+                    }
+                    people = named;
+                }
+                var every = Str(i, "package")?.Trim().ToLowerInvariant() is "all" or "every" or "everything";
+                var (gid, what) = ("", "All of the user's packages");
+                if (!every)
+                {
+                    var found = s.Find(Str(i, "package") ?? "");
+                    found.ForEach(f => CarriedFrom(f.Gid, false));
+                    if (found.Count != 1)
+                    {
+                        return found.Count == 0 ? "None of the user's own packages says that. What's in the house's workspace is shared already."
+                            : "Which one? Ask the user, then give its id:\n" + string.Join("\n", found.Take(10).Select(f => $"- {f.Gid}: {f.What}"));
+                    }
+                    (gid, what) = (found[0].Gid, $"\"{found[0].What}\"");
+                }
+                // Whoever isn't named keeps what they have.
+                var now = ((every ? s.State() : s.State(gid))?["with"] as JsonArray ?? []).OfType<JsonObject>().ToDictionary(p => (string?)p["id"] ?? "", p => (string?)p["level"]);
+                foreach (var p in people)
+                {
+                    now[p.Id] = stop ? "" : level;
+                }
+                Carried(Label.Of(_options.House));
+                var request = new Picture.DeliveryShareRequest(now);
+                var (error, moving) = every ? await s.ChooseAsync(request, ct) : await s.ChooseAsync(gid, request, ct);
+                var (names, verb) = (Doing.And([.. people.Select(p => p.Said)]), every ? "are" : "is");
+                return error is not null ? $"Failed: {error}"
+                    : (stop ? $"{what} {verb}n't shared with {names} any more.{(every ? " Any shared one by one still are." : "")}"
+                        : $"{what} {verb} shared with {names}, {(level == DeliveryLevels.Details ? "with the store, what's in it and the tracking number" : "without saying what it is")}.{(every ? " So is each new one, as soon as Delta reads about it." : "")}")
+                        + (moving ? " It's on its way; that goes on by itself." : "");
+            });
+
     /// <summary>Changes a calendar someone at home shares with the user to change (<see cref="Picture.CalendarShares"/>). Offered only while someone does.</summary>
     public const string TheirCalendarTool = "changeTheirCalendar";
 

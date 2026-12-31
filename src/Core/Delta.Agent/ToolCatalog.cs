@@ -57,7 +57,7 @@ public static class ToolCatalog
             ["spending", "finances", "cashPlan", "cardPayoff", "cardTerms", "monarch", "moneyHistory"],
             ["money", "spend", "subscription", "bill", "card", "budget", "balance", "pay", "account", "apr", "cash", "bank", "afford", "monarch", "debt", "promotion", "interest",
              "credit", " cc", "checking", "income", "earn", "raise", "spent", "savings", "loan", "mortgage", "income", "salary", "net worth", "dollar", "$"]),
-        ("packages", "packages and deliveries", ["packages", "pickedUp"],
+        ("packages", "packages and deliveries, and sharing them with someone at home", ["packages", "pickedUp", DeltaTools.ShareDeliveryTool],
             ["package", "order", "deliver", "shipping", "shipment", "chewy", "amazon", "ups", "fedex", "usps", "tracking", "po box", "picked up"]),
         ("trips", "trips, flights and reservations, and sharing one with someone at home", ["trips", DeltaTools.ShareTripTool],
             ["trip", "flight", "fly", "hotel", "travel", "airport", "vacation", "reservation", "itinerary", "booking"]),

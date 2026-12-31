@@ -177,6 +177,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Pictur
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.MoneyShares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.CalendarShares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.TripShares>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.DeliveryShares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.OwnDirectory>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.Publisher>());
 // Only Delta notifies: workspaces' candidates, through the same caps.
@@ -1528,7 +1529,7 @@ api.MapGet("/loops", (string? direction, bool? all, Delta.Agent.Picture.LoopsVie
 // workspace that owns it (at once for Delta's own engine's items; on the workspace's next poll for the others).
 // Body: the verb's arguments ({"status":"done"}, {"until":"2026-12-20"}, {"action":"dismiss"}...).
 api.MapPost("/items/{gid}/{verb}", async (string gid, string verb, HttpRequest http, Delta.Agent.Picture.WorkspaceCommands commands,
-    Delta.Agent.Picture.LoopGroups groups, CancellationToken ct) =>
+    Delta.Agent.Picture.LoopGroups groups, Delta.Agent.Picture.DeliveryShares deliveries, CancellationToken ct) =>
 {
     if (!Delta.Agent.Picture.ItemId.TryParse(Uri.UnescapeDataString(gid), out var target))
     {
@@ -1538,6 +1539,11 @@ api.MapPost("/items/{gid}/{verb}", async (string gid, string verb, HttpRequest h
     if (verb == "separate" && target.Kind == Delta.Agent.Picture.RecordKinds.Loop && groups.Separate(target.ToString()))
     {
         return Results.Ok(new { ok = true, queued = false, id = target.ToString() });
+    }
+    // A package someone else at home shares: their Delta marks it.
+    if (verb == "picked-up" && await deliveries.GotTheirsAsync(target, ct) is { } theirs)
+    {
+        return theirs.Length == 0 ? Results.Ok(new { ok = true, queued = false, id = target.ToString() }) : Results.BadRequest(new { error = theirs });
     }
     var args = http.ContentLength is > 0 ? await System.Text.Json.Nodes.JsonNode.ParseAsync(http.Body, cancellationToken: ct) as System.Text.Json.Nodes.JsonObject : null;
     var (result, queued) = commands.Send(Delta.Agent.Picture.ItemCommand.New(target, verb, args));
@@ -1557,6 +1563,9 @@ Delta.Agent.Picture.CalendarShares.Map(api);
 
 // The user's own trips and plans, shared at home one by one.
 Delta.Agent.Picture.TripShares.Map(api);
+
+// The user's own packages, shared at home all together or one by one.
+Delta.Agent.Picture.DeliveryShares.Map(api);
 
 // Hiding a delivery or a plan at home from someone else there.
 Delta.Agent.Picture.Hides.Map(api);
@@ -1786,11 +1795,13 @@ api.MapGet("/packages", (int? days, Packages packages, Delta.Agent.Picture.Packa
 {
     var now = TimeZoneInfo.ConvertTime(DateTimeOffset.Now, TimeZoneInfo.FindSystemTimeZoneById(o.You.TimeZone));
     var today = DateOnly.FromDateTime(now.Date);
-    var pending = commands.Pending();
+    var (pending, seen) = (commands.Pending(), view.Seen());
     return Results.Ok(new
     {
+        // Whether there's anyone at home to share the user's own with.
+        sharing = view.Shares,
         // Every workspace's (each with its gid; another workspace's has no id).
-        packages = view.Current(now, Math.Clamp(days ?? 3, 0, 30)).Select(x => view.Card(x, today, pending)),
+        packages = view.Current(now, Math.Clamp(days ?? 3, 0, 30)).Select(x => view.Card(x, today, pending, seen)),
         mail = packages.Mail(Math.Clamp(days ?? 3, 0, 14)).Select(m => new { m.Id, m.Day, m.From, m.Kind, m.Important, m.Summary }),
         postOffice = new { name = o.You.PostOfficeName, address = o.You.PostOffice?.Address?.ToString() ?? "" },
     });

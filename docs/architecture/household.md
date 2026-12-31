@@ -495,6 +495,38 @@ For each person there's also **"is going too"**:
   Household's own background checks don't look at shared trips. On the phone a
   booking can be looked at, not changed.
 
+### Sharing deliveries
+
+What the house's own email says is coming, everybody sees already. For packages
+in a person's own email, they pick who sees them: "Who sees your packages" on the
+Packages page for all of them, "Share" on a package for that one, or by asking in
+chat (`shareDelivery`, which needs their own words).
+
+| They see | What reaches Household |
+| --- | --- |
+| Nothing (the default, for someone new at home too) | Nothing |
+| Only that something's coming | The carrier, how far it is, the day and where it waits. No store, contents, order or tracking number, when nobody sees more than that |
+| What it is too | Those as well |
+
+- **All of them** counts for packages to come too, as soon as Delta reads about
+  one. What's picked for one package goes before it. For someone you buy
+  surprises for, pick "only that something's coming".
+- **Household has a copy**, until a week after it came. The owner's Delta sends it
+  (`DeliveryShares`), and Household gives each person their part
+  (`HouseDeliveries`). It follows the original, and goes when the owner stops
+  sharing it, or leaves.
+- **Whoever sees one can say they have it.** That goes to the owner's Delta,
+  which marks the package and writes who has it in its updates.
+- **Keeping one from someone** who sees the rest works as in
+  [Surprises](#surprises). It's kept by its number, its order, and its store and
+  contents, so its next email doesn't give it away.
+- A package both have word of is shown once.
+- **Limits:** the others need permission to see shopping in Household. A work
+  (Sealed) workspace's packages can't be shared. The emails and the package's
+  updates are never shared. Nobody is notified when one is shared. If the
+  carrier writes on its own about a package that's kept from someone, with
+  nothing to tell it's the same one, that one may still show as coming.
+
 ### Giving someone a connector
 
 A mailbox, a calendar by its iCal address, a Google account, Google Calendar,
@@ -730,7 +762,8 @@ would be nearly empty.
     runs the server connected.
   - [x] Sharing their own calendars with Household, one by one.
   - [x] Sharing a trip or a plan, with who's going too.
-  - [ ] Shared deliveries, people and goals.
+  - [x] Sharing deliveries, all together or one by one.
+  - [ ] Shared people and goals.
   - [x] Money: accounts one by one, and the budget.
   - [x] Hiding one transaction from someone, with totals that say some are
     hidden.

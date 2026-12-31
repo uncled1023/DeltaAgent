@@ -8,7 +8,7 @@ namespace Delta.Agent.Picture;
 /// global id. What's done to one goes to the workspace that holds it (<c>POST /api/items/{gid}/picked-up</c>); a change on
 /// its way shows as pending until that workspace has it. Another workspace's history stays there: its page has the card only.
 /// </summary>
-public sealed class PackagesView(DeltaOptions options, Packages packages, Owners owners, Others others, IPendingCommands commands)
+public sealed class PackagesView(DeltaOptions options, Packages packages, Owners owners, Others others, IPendingCommands commands, DeliveryShares? shares = null)
 {
     /// <summary>Every workspace's packages worth showing now (as <see cref="Packages.Current"/>), most pressing first.</summary>
     public List<(Package Package, ItemId Gid, bool Sealed)> Current(DateTimeOffset now, int recentDays = 3)
@@ -31,12 +31,21 @@ public sealed class PackagesView(DeltaOptions options, Packages packages, Owners
     /// for Delta's own, else the global id), <c>workspace</c>, <c>sealed</c> and <c>pending</c>. Another workspace's has no
     /// number (id null).
     /// </summary>
-    public JsonObject Card((Package Package, ItemId Gid, bool Sealed) x, DateOnly today, HashSet<string>? pending = null)
+    public JsonObject Card((Package Package, ItemId Gid, bool Sealed) x, DateOnly today, HashSet<string>? pending = null,
+        Func<Package, ItemId, (bool Shareable, string? Seen)>? seen = null)
     {
         var card = Plain(x.Package, x.Gid, x.Sealed, today, options.You.PostOfficeName, (pending ?? commands.Pending()).Contains(x.Gid.ToString()));
         card["hidden"] = others.HiddenFrom(x.Gid);
+        card["whose"] = x.Package.Theirs?.Name;
+        (card["shareable"], card["seen"]) = (seen ?? Seen())(x.Package, x.Gid);
         return card;
     }
+
+    /// <summary>Whether there's anyone at home to share the user's own packages with.</summary>
+    public bool Shares => shares?.With.Count > 0;
+
+    /// <summary>What each card says of who else sees it, for several at once.</summary>
+    public Func<Package, ItemId, (bool Shareable, string? Seen)> Seen() => shares?.Sayer() ?? ((_, _) => (false, null));
 
     /// <summary>The card from the package alone (an engine's page: its own package, by its number).</summary>
     public static JsonObject Plain(Package package, ItemId gid, bool @sealed, DateOnly today, string? postOffice, bool pending = false)

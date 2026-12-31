@@ -6,6 +6,7 @@ import { api, engineApi, askSharing, whereIs, sharedWith, chosenWorkspace, h, ic
 import { shrink } from './attach.js';
 import { hideState, hideButton } from './hide.js';
 import { workspaceName } from './loops.js';
+import { shareDeliveryButton, shareDeliveries } from './delivery-sharing.js';
 
 let els, data = null;
 
@@ -25,10 +26,13 @@ export function show([id] = []) {
 
 async function showList() {
   els.head.replaceChildren(h('h1', { text: 'Packages' }), h('div', { class: 'page-actions' },
+    els.who = button('Who sees your packages', { icon: 'people', kind: 'ghost', onclick: () => shareDeliveries(null, showList) }),
     button('Pickup slip', { icon: 'camera', onclick: () => els.slip.click() })));
+  els.who.hidden = !data?.sharing;
   if (!data) placeholder(els.body, 'Loading…');
   try {
     [data] = await Promise.all([api('GET', '/packages?days=3'), askSharing()]);
+    els.who.hidden = !data.sharing;
     renderList();
     whileSaving('packages', data.packages, () => { if (!location.hash.startsWith('#packages/')) showList(); }, els.body);
   } catch (e) {
@@ -59,7 +63,7 @@ function renderList() {
 const chip = p => h('span', { class: `chip tone-${p.tone}`, text: p.chip });
 
 // Where it lives and whether a change is on its way to it ("HGC · saving…"); nothing for Delta's own.
-const where = p => [p.workspace && p.workspace !== 'personal' ? whereIs(p.workspace, 'shopping', p.hidden) : null, p.pending ? 'saving…' : null].filter(Boolean).join(' · ');
+const where = p => [p.whose ? null : p.seen ? p.seen : p.workspace && p.workspace !== 'personal' ? whereIs(p.workspace, 'shopping', p.hidden) : null, p.pending ? 'saving…' : null].filter(Boolean).join(' · ');
 
 export function summary(p) {
   const sub = [where(p), p.subtitle].filter(Boolean).join(' · ');
@@ -94,24 +98,28 @@ async function showPackage(id, quiet = false) {
     tile('Expected', date(c.expected)),
     c.waiting ? tile('Pick up by', date(c.pickupBy)) : tile('Where', c.where || '—'),
     tile('Carrier', c.carrierName === 'carrier' ? '—' : c.carrierName, c.tracking));
-  const notes = [...c.notes, ...(hidden?.text ? [{ kind: 'info', text: `${hidden.text}.` }] : []), ...(c.id == null ? [{ kind: 'info', text: `${sharedWith(c.workspace, 'shopping').length ? `${whereIs(c.workspace, 'shopping', c.hidden)}, in` : 'In'} ${workspaceName(c.workspace)}${c.pending ? ' · saving…' : ''}. Its updates stay there.` }] : [])].map(n => h('div', { class: `note ${n.kind === 'bad' ? 'warn' : n.kind}` }, icon(n.kind === 'info' ? 'info' : 'warning', 18), h('span', { text: n.text })));
+  const notes = [...c.notes, ...(hidden?.text ? [{ kind: 'info', text: `${hidden.text}.` }] : []), ...(c.whose ? [{ kind: 'info', text: `${c.whose} shares this with you.${c.state === 'active' && c.status !== 'delivered' ? ' If you have it, say so here: it’s marked for them too.' : ''}` }] : []),
+    ...(c.seen?.startsWith('Shared') ? [{ kind: 'info', text: `${c.seen}.` }] : []),
+    ...(c.id == null && !c.whose ? [{ kind: 'info', text: `${sharedWith(c.workspace, 'shopping').length ? `${whereIs(c.workspace, 'shopping', c.hidden)}, in` : 'In'} ${workspaceName(c.workspace)}${c.pending ? ' · saving…' : ''}. Its updates stay there.` }] : [])].map(n => h('div', { class: `note ${n.kind === 'bad' ? 'warn' : n.kind}` }, icon(n.kind === 'info' ? 'info' : 'warning', 18), h('span', { text: n.text })));
 
   const actions = [];
   if (c.waiting) {
     const po = p.postOffice;
     const q = po.address || po.name || 'post office';
-    actions.push(h('a', { class: 'btn', href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, target: '_blank', rel: 'noopener' }, icon('open', 18), h('span', { text: 'Directions' })));
+    if (!c.whose) actions.push(h('a', { class: 'btn', href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, target: '_blank', rel: 'noopener' }, icon('open', 18), h('span', { text: 'Directions' })));
     actions.push(button('Picked up', { icon: 'check', kind: 'primary', onclick: () => act(c, id, 'picked-up', 'Marked picked up.') }));
   }
   if (c.trackUrl) actions.push(h('a', { class: 'btn', href: c.trackUrl, target: '_blank', rel: 'noopener' }, icon('open', 18), h('span', { text: `Track with ${c.carrierName}` })));
   if (c.state === 'active' && c.status !== 'delivered' && !c.waiting) {
     actions.push(button('Got it', { icon: 'check', onclick: () => act(c, id, 'picked-up', 'Marked as received.') }));
-    actions.push(button('Not mine', { icon: 'close', kind: 'ghost', onclick: async () => {
+    if (!c.whose) actions.push(button('Not mine', { icon: 'close', kind: 'ghost', onclick: async () => {
       if (!await confirmDialog('Hide this package?', 'Delta stops showing and reminding you about it.', { ok: 'Hide' })) return;
       if (await attempt("Couldn't hide it", () => api('POST', path(c, 'hide')))) location.hash = '#packages';
     } }));
   }
 
+  const share = shareDeliveryButton(c, () => showPackage(id, true));
+  if (share) actions.push(share);
   const hide = hideButton(hidden, { gid: c.gid, name: c.title }, () => showPackage(id, true));
   if (hide) actions.push(hide);
 
@@ -139,7 +147,7 @@ const STATUS = {
   held: 'Waiting at the post office', attempted: 'Delivery attempted', exception: 'Delayed', returned: 'Going back to the sender',
   cancelled: 'Cancelled', pickedUp: 'Picked up',
 };
-const SOURCE = { digest: 'Informed Delivery', slip: 'Your photo', user: 'You', email: 'Email', carrier: 'The carrier' };
+const SOURCE = { digest: 'Informed Delivery', slip: 'Your photo', user: 'Marked by hand', email: 'Email', carrier: 'The carrier' };
 
 // Delta's own by number; another workspace's by its global id, sent on to that workspace.
 const path = (c, what) => c.id != null ? `/packages/${c.id}/${what}` : `/items/${encodeURIComponent(c.gid)}/${what}`;
