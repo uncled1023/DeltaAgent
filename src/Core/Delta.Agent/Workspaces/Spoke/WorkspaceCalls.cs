@@ -22,7 +22,7 @@ namespace Delta.Workspaces.Spoke;
 public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity identity, WorkspaceStore store, DeltaTools tools, Captures? captures,
     MailTriage? mail, ILogger log, Corrections? corrections = null, SelfTuning? tuner = null, EnginePages? pages = null,
     HomeAssistant? ha = null, Errands? errands = null, LiveRoutes? routes = null, HomeTools? homeTools = null,
-    Member? member = null, WorkspaceSecrets? secrets = null, DeltaOptions? options = null)
+    Member? member = null, WorkspaceSecrets? secrets = null, DeltaOptions? options = null, Shopping? shopping = null)
 {
     /// <summary>With what the engine has; null when it isn't running.</summary>
     public static WorkspaceCalls? From(IServiceProvider engine, WorkspaceInstance instance, WorkspaceIdentity identity, WorkspaceStore store, ILogger log,
@@ -30,7 +30,7 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
         ? new WorkspaceCalls(instance, identity, store, tools, engine.GetService<Captures>(), engine.GetService<MailTriage>(), log,
             engine.GetService<Corrections>(), engine.GetService<SelfTuning>(), engine.GetService<EnginePages>(), engine.GetService<HomeAssistant>(),
             engine.GetService<Errands>(), engine.GetService<LiveRoutes>(), engine.GetService<HomeTools>(), member, secrets,
-            engine.GetService<DeltaOptions>())
+            engine.GetService<DeltaOptions>(), engine.GetService<Shopping>())
         : null;
 
     /// <summary>The most corrections judged in one call, and the most guidance texts each is judged with.</summary>
@@ -172,8 +172,12 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
                     break;
                 // Someone Delta doesn't know, at a voice device: what of the house a guest may see and change, nothing else here.
                 case "guest" when settings.Open && homeTools is not null:
-                    (result, problem) = await GuestHouse.AnswerAsync(homeTools, call.Input,
-                        settings.Actions == ToolAccess.Act && access?.May(Areas.Home, change: true) != false, ct);
+                    var acts = settings.Actions == ToolAccess.Act;
+                    using (Delta.Agent.ChangeScope.From(By(call)))
+                    {
+                        (result, problem) = await GuestHouse.AnswerAsync(homeTools, acts && access?.May(Areas.Shopping, change: true) != false ? shopping : null,
+                            call.Input, acts && access?.May(Areas.Home, change: true) != false, ct);
+                    }
                     break;
                 case "errands" when settings.Open && errands is not null:
                     var today = DateTime.TryParse((string?)call.Input["today"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : DateTime.Today;

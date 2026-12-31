@@ -141,7 +141,7 @@ export function mount(section, ctx) {
         h('p', { class: 'hint', text: 'Download directly from your Delta server. On Windows, Delta Setup installs the desktop app or the workspace for another computer: you choose where, and they keep themselves up to date after that.' }),
         els.downloads),
       els.bodyCard = card('Shared devices',
-        h('p', { class: 'hint', text: 'A voice device is used by whoever is in the room, so Delta answers as it would a guest: the house, the weather, general questions, and nothing of yours. Ask it for something of yours and your phone gets a quiet notification with “It’s me”. Tap that, or the button here, and it’s you there until it’s been quiet for 5 minutes.' }),
+        h('p', { class: 'hint', text: 'A voice device is used by whoever is in the room, so Delta answers as it would a guest: the house, the weather, general questions, and nothing of yours. Anyone there can add to the shopping list, but not hear what’s on it. Ask it for something of yours and your phone gets a quiet notification with “It’s me”. Tap that, or the button here, and it’s you there until it’s been quiet for 5 minutes.' }),
         els.bodyHouse, els.bodyRules, els.bodies),
       card('Encryption',
         h('p', { class: 'hint', text: "Workspaces send what they find encrypted for your devices only. Delta passes it on without being able to read it, so Delta's model never sees it. Which devices can open it is in Your devices." }),

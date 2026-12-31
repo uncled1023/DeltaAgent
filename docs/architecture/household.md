@@ -882,8 +882,8 @@ H1 and H2 are the largest, and little is visible until H3.
 
 ## To decide
 
-1. **Can an unclaimed room device read or add to the shopping list?** Anyone
-   in the house could, visitors included. Suggested: it may add, not read.
+1. **Can an unclaimed room device read or add to the shopping list?** Decided:
+   it may add, not read, as anyone in the house could ask, visitors included.
 2. **Robin's texts.** The message bridge gives texts to one workspace. Robin's
    phone would need its own bridge, or go without. For now it goes without.
 3. **Money.** Decided: Household gets a copy of the accounts each person picks,

@@ -112,6 +112,55 @@ public sealed class Shopping(DeltaOptions options, Activity activity, ILogger<Sh
         return (Get(id)!, false);
     }
 
+    /// <summary>
+    /// Puts something on the list for a guest (<see cref="GuestHouse"/>). What's there already stays as those who live here
+    /// wrote it: only what's blank is filled in, and another amount goes in the note. Nothing is said of what was there, and
+    /// it's no habit of theirs. False when there's nothing to add.
+    /// </summary>
+    public bool AddForGuest(string text, string? quantity, string? note)
+    {
+        text = Quarantine.Clip(text, 80);
+        quantity = Quarantine.Clip(quantity, 40);
+        note = Quarantine.Clip(note, 120);
+        var (name, amount) = quantity.Length == 0 ? ShoppingText.Parse(text) : (Cap(text.TrimEnd('.', ',')), quantity);
+        var key = TodoMatch.Normalize(name);
+        if (key.Length == 0)
+        {
+            return false;
+        }
+        using var db = Db();
+        if (Same(db, key) is not { } item)
+        {
+            db.ShoppingItems.Add(new StoredShoppingItem
+            {
+                Name = name, Key = key, Quantity = amount, Note = note, Added = DateTimeOffset.Now, Source = ShoppingSource.Guest, Status = ShoppingStatus.Open,
+            });
+        }
+        else
+        {
+            if (item.Quantity.Length == 0)
+            {
+                item.Quantity = amount;
+            }
+            else if (amount.Length > 0 && !amount.Equals(item.Quantity, StringComparison.OrdinalIgnoreCase))
+            {
+                AddNote(item, $"a guest asked for {amount}");
+            }
+            AddNote(item, note);
+        }
+        db.SaveChanges();
+        return true;
+    }
+
+    /// <summary>Adds to an item's note what isn't in it, up to a length: asking again and again doesn't fill it.</summary>
+    private static void AddNote(StoredShoppingItem item, string note)
+    {
+        if (note.Length > 0 && !item.Note.Contains(note, StringComparison.OrdinalIgnoreCase) && item.Note.Length + note.Length < 400)
+        {
+            item.Note = item.Note.Length == 0 ? note : $"{item.Note}; {note}";
+        }
+    }
+
     /// <summary>Changes an item's name, quantity, note or store (null leaves it; "" clears quantity, note or store).</summary>
     public bool Edit(long id, string? name, string? quantity, string? note, string? store)
     {

@@ -81,7 +81,8 @@ On a shared body you become known by:
 | | Guest (not known) | Household | You |
 | --- | --- | --- | --- |
 | Home control, timers, weather, general questions | yes | yes | yes |
-| Shared lists, the house's calendar | no | yes | yes |
+| The shopping list | add only | yes | yes |
+| Other shared lists, the house's calendar | no | yes | yes |
 | A conversation and memory of their own | forgotten afterwards | kept, theirs | kept |
 | Your workspaces, About you, How I work, desks | no | no | yes |
 | Locks, doors, the alarm | no | if you allow it | yes |
@@ -113,8 +114,12 @@ can't use up yours.
   whoever has Home Assistant (your default workspace) applies it. Each command
   tells Home Assistant which kinds of device it may touch, so "turn on the
   front door" can't reach a lock. A script you expose to Assist is yours only.
+- **A guest can add to the shopping list, not hear it.** Delta says the same
+  whether or not the thing was there. It keeps the amount, note and store you
+  wrote, and puts a different amount in the note. History says a guest added it.
 - **What a guest says isn't kept:** in memory for 5 minutes, then gone. It's
-  not in your conversation, the database, your habits or the log.
+  not in your conversation, the database, your habits or the log. What they add
+  to the shopping list stays on it.
 - **Claiming** (`Bodies.cs`): when a guest asks for something of yours, your
   phone gets a quiet notification with "It's me". It isn't one of the 3 a day,
   comes at most every 10 minutes per device and 10 times a day. Or use

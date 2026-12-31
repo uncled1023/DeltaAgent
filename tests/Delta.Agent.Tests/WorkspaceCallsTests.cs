@@ -86,7 +86,7 @@ public sealed class WorkspaceCallsTests : IDisposable
         {
             Calls = new WorkspaceCalls(instance, identity, store, engine.GetRequiredService<DeltaTools>(), captures, null, NullLogger<HubLink>.Instance,
                 engine.GetRequiredService<Corrections>(), engine.GetRequiredService<SelfTuning>(), ha: engine.GetRequiredService<HomeAssistant>(),
-                errands: engine.GetRequiredService<Errands>(), homeTools: engine.GetRequiredService<HomeTools>()),
+                errands: engine.GetRequiredService<Errands>(), homeTools: engine.GetRequiredService<HomeTools>(), shopping: engine.GetRequiredService<Shopping>()),
         };
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var hub = server.Get<WorkspaceHub>();
@@ -201,6 +201,28 @@ public sealed class WorkspaceCallsTests : IDisposable
         Assert.Contains("Order the chairs", shared.Label.Item);
         var judged = await learning.JudgeAsync("board", [loop + 1000], ["• one rule", "• another"], cts.Token);
         Assert.Equal([null, null], judged[loop + 1000]);
+
+        // A guest adds to its shopping list only once it may act, and its history says a guest did.
+        var towels = new Dictionary<string, System.Text.Json.JsonElement>
+        {
+            ["items"] = System.Text.Json.JsonDocument.Parse("""[{"name":"paper towels"},{"name":"oat milk","quantity":"2"}]""").RootElement,
+        };
+        async Task<string> AddAsync()
+        {
+            using var guest = ChangeScope.Begin(ChangeBy.Guest, "chat", "Kitchen");  // as a guest's turn does
+            return (await guests.RunAsync(GuestHouse.ShoppingTool, towels, "5:kitchen", cts.Token)).Value;
+        }
+        Assert.StartsWith("Failed", await AddAsync());
+        Assert.Single(engine.GetRequiredService<Shopping>().OpenItems());
+        Sign(new WorkspaceSettings { Out = "full", Actions = ToolAccess.Act });
+        while (instance.Settings.Actions != ToolAccess.Act)
+        {
+            await Task.Delay(50, cts.Token);
+        }
+        Assert.Equal("Added to the shopping list: paper towels, oat milk.", await AddAsync());
+        Assert.Equal(["Paper towels", "Oat milk"], engine.GetRequiredService<Shopping>().OpenItems().Select(i => i.Name));
+        var change = Assert.Single(engine.GetRequiredService<ChangeLog>().List(new ChangeQuery(Kind: "shopping", By: ChangeBy.Guest)));
+        Assert.Equal(("Kitchen", "Oat milk"), (change.Device, Assert.Single(change.Changes).Name));
 
         // Sealed (both sides say so): no tools or fetch; gather sends kinds, times and scores, and the passages sealed.
         instance.Update(c => c with { Settings = WorkspaceSettings.Default.ToJson() });

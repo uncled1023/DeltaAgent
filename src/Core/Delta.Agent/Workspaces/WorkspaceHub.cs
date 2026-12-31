@@ -271,7 +271,7 @@ public sealed partial class WorkspaceHub : Delta.Agent.Compartments.ICompartment
     /// <summary>A call on a workspace (<see cref="WorkspaceCall"/>): its result, or why there isn't one.</summary>
     public Task<WorkspaceAnswer> CallAsync(string name, string op, System.Text.Json.Nodes.JsonObject input, CancellationToken ct, TimeSpan? wait = null)
     {
-        if (op is "page" or "tool" && ChangeScope.ToJson() is { } by)
+        if (op is "page" or "tool" or "guest" && ChangeScope.ToJson() is { } by)
         {
             input["by"] = by;  // who's asking, for the workspace's own change log
         }

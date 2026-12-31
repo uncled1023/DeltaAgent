@@ -37,6 +37,9 @@ public enum ShoppingSource
 
     /// <summary>What the activity log saw bought before Delta kept the list.</summary>
     History,
+
+    /// <summary>Someone Delta didn't know, at a shared device (<see cref="Shopping.AddForGuest"/>).</summary>
+    Guest,
 }
 
 /// <summary>A shopping list item as kept (<see cref="Shopping"/>, an engine's); <see cref="ShoppingItem"/> is what's shown of it.</summary>

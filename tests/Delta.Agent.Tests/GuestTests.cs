@@ -440,7 +440,7 @@ public sealed class GuestTests : IDisposable
     {
         var (tools, house) = await HouseAsync();
         async Task<(JsonNode? Result, string Problem)> Guest(string call, bool mayAct = true) =>
-            await GuestHouse.AnswerAsync(tools, JsonNode.Parse(call)!.AsObject(), mayAct, CancellationToken.None);
+            await GuestHouse.AnswerAsync(tools, null, JsonNode.Parse(call)!.AsObject(), mayAct, CancellationToken.None);
 
         string[] Names((JsonNode? Result, string Problem) a) => [.. a.Result!["tools"]!.AsArray().Select(t => (string)t!["name"]!)];
         Assert.Equal(["homeGetLiveContext", "homeTurnOn"], Names(await Guest("""{"what":"tools"}""")));
@@ -456,6 +456,41 @@ public sealed class GuestTests : IDisposable
 
         house.Down = true;
         Assert.StartsWith("Failed", (string?)(await Guest("""{"what":"run","tool":"homeTurnOn","input":{"name":"Small lamp"}}""")).Result!["output"]);
+    }
+
+    [Fact]
+    public async Task AGuestAddsToTheShoppingListAndHearsNothingOfIt()
+    {
+        var (tools, house) = await HouseAsync();
+        var shopping = new Shopping(_options, new Activity(_options), NullLogger<Shopping>.Instance);
+        shopping.Add("Milk", "1 gallon", "the oat kind", "Costco", ShoppingSource.Web);
+        shopping.Add("Eggs", null, null, null, ShoppingSource.Web);
+        var habits = new Activity(_options).Since(DateTimeOffset.MinValue).Count;
+
+        async Task<string> Run(string input, Shopping? list) => (await GuestHouse.AnswerAsync(tools, list,
+            JsonNode.Parse($$"""{"what":"run","tool":"addShopping","input":{{input}} }""")!.AsObject(), false, CancellationToken.None)) is var (result, problem)
+            ? (string?)result?["output"] ?? problem : "";
+        var offered = (await GuestHouse.AnswerAsync(tools, shopping, new JsonObject { ["what"] = "tools" }, true, CancellationToken.None)).Result!["tools"]!.AsArray();
+        Assert.Equal(["addShopping", "homeGetLiveContext", "homeTurnOn"], offered.Select(t => (string)t!["name"]!));
+        Assert.All(new[] { "shoppingList", "gotShopping", "removeShopping" }, t => Assert.False(GuestHouse.May(t)));
+
+        // The same words whether or not it was there.
+        Assert.Equal("Added to the shopping list: bread.", await Run("""{"items":[{"name":"bread"}]}""", shopping));
+        Assert.Equal("Added to the shopping list: milk.", await Run("""{"items":[{"name":"milk","quantity":"3 gallons"}]}""", shopping));
+        Assert.Equal("Added to the shopping list: milk.", await Run("""{"items":[{"name":"milk","quantity":"3 gallons"}]}""", shopping));
+        Assert.Equal("Added to the shopping list: eggs.", await Run("""{"items":[{"name":"eggs","quantity":"a dozen","note":"brown ones"}]}""", shopping));
+        Assert.StartsWith("Failed", await Run("""{"items":[{"name":"  "}]}""", shopping));
+        Assert.StartsWith("Failed", await Run("{}", shopping));
+        Assert.Equal("A guest has no tool addShopping.", await Run("""{"items":[{"name":"jam"}]}""", null));  // where they may not
+
+        var list = shopping.OpenItems();
+        Assert.Equal(["Milk", "Eggs", "Bread"], list.Select(i => i.Name));
+        // What those who live here wrote stays; what was blank is filled in.
+        Assert.Equal(("1 gallon", "the oat kind; a guest asked for 3 gallons", "Costco"), (list[0].Quantity, list[0].Note, list[0].Store));
+        Assert.Equal(("a dozen", "brown ones"), (list[1].Quantity, list[1].Note));
+        Assert.Equal(ShoppingSource.Guest, list[2].Source);
+        Assert.Equal(habits, new Activity(_options).Since(DateTimeOffset.MinValue).Count);
+        Assert.Empty(house.Asked);
     }
 
     // ---- the gate -------------------------------------------------------------------------------

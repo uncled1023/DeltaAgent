@@ -18,10 +18,11 @@ public interface IGuestTools
 
 /// <summary>
 /// A guest's tools, all of them: the house (<see cref="GuestHouse"/>, from whoever holds Home Assistant: the default
-/// workspace, or Delta's own engine), the weather at the house, and asking the phones of those who live here whether it's them. None of
+/// workspace, or Delta's own engine), adding to its shopping list, the weather at the house, and asking the phones of those who live here whether it's them. None of
 /// Delta's other tools is reachable from here, and nothing a guest does is kept as one of your habits.
 /// </summary>
-public sealed class GuestTools(Home house, HomeTools own, Weather weather, Geo geo, Delta.Door.RoomPhones phones, DeltaOptions options, ILogger<GuestTools> log)
+public sealed class GuestTools(Home house, HomeTools own, Weather weather, Geo geo, Delta.Door.RoomPhones phones, Shopping shopping, DeltaOptions options,
+    ILogger<GuestTools> log)
     : IGuestTools
 {
     public const string WeatherTool = "getWeather";
@@ -42,7 +43,7 @@ public sealed class GuestTools(Home house, HomeTools own, Weather weather, Geo g
     {
         Name = AskOwnerTool,
         Description = "Asks the owner's phone whether it's them talking here. Use it when they ask for something only the owner can have "
-            + "(mail, messages, calendar, lists, reminders, money, notes, anything about the owner, locks and doors) or say they are the owner or live here. "
+            + "(mail, messages, calendar, what's on a list, reminders, money, notes, anything about the owner, locks and doors) or say they are the owner or live here. "
             + "Then tell them in a sentence what to do, as it says.",
         InputSchema = new InputSchema { Properties = new Dictionary<string, JsonElement>() },
     };
@@ -84,7 +85,7 @@ public sealed class GuestTools(Home house, HomeTools own, Weather weather, Geo g
         {
             return await house.AskAsync("guest", call, ct);
         }
-        var (result, problem) = await GuestHouse.AnswerAsync(own, call, mayAct: true, ct);
+        var (result, problem) = await GuestHouse.AnswerAsync(own, shopping, call, mayAct: true, ct);
         if (result is null)
         {
             log.LogDebug("No answer from the house for a guest: {Problem}", problem);
