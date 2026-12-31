@@ -192,7 +192,7 @@ public sealed partial class DeltaTools
         Add(ShareTool,
             "Share one of the user's own to-dos or notes that's already there with everyone at home, or only some of them, or stop sharing one they shared. Only when the " +
             "user asks for that one: others see it at once. A to-do that came from an email or a meeting is shared as the task and its days alone; " +
-            "what it came from stays the user's. To add something new for everyone, use trackLoop or saveNote in the house's workspace instead. Not for bank accounts or the budget: the user picks those themselves on the Money page.",
+            "what it came from stays the user's. To add something new for everyone, use trackLoop or saveNote in the house's workspace instead. Not for trips and plans (shareTrip), nor bank accounts or the budget: the user picks those themselves on the Money page.",
             [("item", "string", "Words from the to-do or the note's title, or its id (workspace:kind:id)", true),
              ("who", "string", "For a to-do, who does it: either (the default), both, me, or a name", false),
              ("with", "string", "Who to share it with, by name, when it isn't for everyone at home (several: \"Robin, Sam\"); leave out for everyone", false),
@@ -312,6 +312,70 @@ public sealed partial class DeltaTools
                 return done.Error is { } problem ? $"Failed: {problem}"
                     : done.Moving ? $"\"{what}\" is on its way; that goes on by itself."
                     : show ? $"\"{what}\" is shown to them again." : $"\"{what}\": {(await h.OfAsync(done.Now ?? id.ToString(), ct))?.Text ?? "only the user's now"}. Only in Delta.";
+            });
+
+    /// <summary>Shares one of the user's own trips or plans at home (<see cref="Picture.TripShares"/>). Offered only while there's someone to share with.</summary>
+    public const string ShareTripTool = "shareTrip";
+
+    private void AddShareTripTool(Func<Picture.TripShares?> shares) =>
+        Add(ShareTripTool,
+            "Share one of the user's own trips (all its bookings, and those added later) or a single plan with someone at home, change what they see of it, or stop sharing it. Only when the user asks for that one: they see it at once. " +
+            "Whether they're going too matters: then it joins their own trips, and their Delta reminds them of it. When the user hasn't said, ask.",
+            [("trip", "string", "Words from the trip's place or the plan's title, or its key", true),
+             ("with", "string", "Who, by name (several: \"Robin, Sam\"); leave out for everyone else at home", false),
+             ("going", "boolean", "Whether those are going too. Needed to share it", false),
+             ("level", "string", "plan (the default: what, when and where), details (confirmation numbers and notes too, enough to change or cancel a booking) or change (all of it, and they may change it): more than plan only when the user says so", false),
+             ("said", "string", "To share it: the user's own words, exactly as they said them, that ask for it, or their yes to your offer", false),
+             ("stop", "boolean", "true to stop sharing it with them", false)],
+            async (i, ct) =>
+            {
+                if (shares() is not { With.Count: > 0 } s)
+                {
+                    return "There's nobody at home to share a trip with.";
+                }
+                var stop = i.TryGetValue("stop", out var asked) && asked.ValueKind == JsonValueKind.True;
+                if (!stop && !UserSaid(Str(i, "said")))
+                {
+                    return "Failed: not shared. They see it at once, so it takes the user's own words: ask them, then give what they answer in said.";
+                }
+                bool? going = i.TryGetValue("going", out var g) && g.ValueKind is JsonValueKind.True or JsonValueKind.False ? g.ValueKind == JsonValueKind.True : null;
+                if (!stop && going is null)
+                {
+                    return "Failed: not shared. Ask the user whether they're going too, then give that in going.";
+                }
+                var level = Str(i, "level") is { Length: > 0 } l ? l.Trim().ToLowerInvariant() : TripLevels.Plan;
+                if (!TripLevels.All.Contains(level))
+                {
+                    return "Failed: level is plan, details or change.";
+                }
+                var people = s.With;
+                if (Str(i, "with") is { Length: > 0 } with)
+                {
+                    if (Named(with, people) is not { } named)
+                    {
+                        return $"Failed: \"{with}\" isn't who's at home. Who is: {Doing.And([.. people.Select(p => p.Said)])}.";
+                    }
+                    people = named;
+                }
+                var found = s.Find(Str(i, "trip") ?? "", stop);
+                if (found.Count != 1)
+                {
+                    return found.Count == 0 ? stop ? "The user shares no trip or plan like that." : "None of the user's own trips or plans coming up says that. What's in the house's workspace is shared already."
+                        : "Which one? Ask the user, then give its key:\n" + string.Join("\n", found.Take(10).Select(f => $"- {f.Key}: {f.What}"));
+                }
+                var (key, what) = found[0];
+                // Whoever isn't named keeps what they have.
+                var now = (s.State(key)?["with"] as JsonArray ?? []).OfType<JsonObject>().ToDictionary(p => (string?)p["id"] ?? "", p => new Picture.TripFor((string?)p["level"], (bool?)p["going"] == true));
+                foreach (var p in people)
+                {
+                    now[p.Id] = stop ? new Picture.TripFor(null) : new Picture.TripFor(level, going == true);
+                }
+                Carried(Label.Of(_options.House));
+                var (error, moving) = await s.ChooseAsync(key, new Picture.TripShareRequest(now), ct);
+                var names = Doing.And([.. people.Select(p => p.Said)]);
+                return error is not null ? $"Failed: {error}"
+                    : (stop ? $"\"{what}\" isn't shared with {names} any more." : $"\"{what}\" is shared with {names}{(going == true ? ", going too" : "")}{level switch { TripLevels.Details => ", with confirmation numbers and notes", TripLevels.Change => ", who may change it", _ => ", without confirmation numbers or notes" }}.")
+                        + (moving ? " It's on its way; that goes on by itself." : "");
             });
 
     /// <summary>Changes a calendar someone at home shares with the user to change (<see cref="Picture.CalendarShares"/>). Offered only while someone does.</summary>

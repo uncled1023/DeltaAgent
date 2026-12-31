@@ -97,6 +97,26 @@ public class SharingTests
     }
 
     [Fact]
+    public void WhoSeesATripAndWhoIsGoingIsPickedPersonByPerson()
+    {
+        var state = (JsonObject)JsonNode.Parse("""
+            { "name": "Trip to Seattle", "trip": true, "bookings": 2, "others": 1, "with": [{ "id": "", "name": "Jordan", "level": "plan", "going": true }, { "id": "sam", "name": "Sam", "level": "", "going": false }] }
+            """)!;
+        Assert.Equal([("", "Jordan", "plan", true), ("sam", "Sam", "", false)], TripSharing.With(state));
+        Assert.Contains("All 2 of your bookings", TripSharing.About(state));
+        Assert.Contains("isn't yours to share from here", TripSharing.About(state));
+        Assert.Equal("""{"people":{"sam":{"level":"details","going":true}}}""", TripSharing.Request([("", "", true), ("sam", "details", true)]).ToJsonString());
+        Assert.Equal(["", "plan", "details", "change"], TripSharing.Levels.Select(l => l.Level));
+
+        var list = (JsonObject)JsonNode.Parse("""{ "theirs": [{ "whose": "Robin", "title": "A" }, { "whose": "Sam", "title": "B" }, { "whose": "Robin", "title": "C" }] }""")!;
+        Assert.Equal([("Robin", 2), ("Sam", 1)], TripSharing.Theirs(list).Select(t => (t.Whose, t.Trips.Count)));
+        Assert.Empty(TripSharing.Theirs(new JsonObject()));  // an older Delta
+        Assert.Equal("Robin's", TripSharing.Of(new JsonObject { ["whose"] = "Robin" }));
+        Assert.Equal("Shared with Sam", TripSharing.Of(new JsonObject { ["seen"] = "Shared with Sam" }));
+        Assert.Equal(("Change who sees it", "Share at home"), (TripSharing.Button(new JsonObject { ["seen"] = "Shared with Sam" }), TripSharing.Button([])));
+    }
+
+    [Fact]
     public void OnlyAClearCommandTakesANotificationBack()
     {
         Assert.Equal("ws-household-leak", Withdrawn.Tag("command", "clear", """{"tag":"ws-household-leak"}"""));

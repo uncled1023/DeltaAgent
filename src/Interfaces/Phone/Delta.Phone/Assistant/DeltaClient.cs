@@ -779,6 +779,23 @@ public sealed partial class DeltaClient
     public async Task<bool> ShareCalendarsAsync(JsonObject request, CancellationToken ct = default) =>
         (bool?)(await SendLiveAsync(HttpMethod.Put, "/api/calendar-shares", request, ct))?["moving"] == true;
 
+    /// <summary>Who sees a trip (its key) or a plan (its booking's) of the user's own, and who could; null from an older Delta, offline, or when it isn't theirs to share.</summary>
+    public async Task<JsonObject?> GetTripShareAsync(string key, CancellationToken ct = default)
+    {
+        try
+        {
+            return await SendLiveAsync(HttpMethod.Get, $"/api/trip-shares/{Uri.EscapeDataString(key)}", null, ct) as JsonObject;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Who sees it from now on (<see cref="TripSharing.Request"/>). True: it's still on its way.</summary>
+    public async Task<bool> ShareTripAsync(string key, JsonObject request, CancellationToken ct = default) =>
+        (bool?)(await SendLiveAsync(HttpMethod.Put, $"/api/trip-shares/{Uri.EscapeDataString(key)}", request, ct))?["moving"] == true;
+
     /// <summary>This month's budget in the chosen workspace; none from an older one.</summary>
     public async Task<JsonArray> GetBudgetAsync(CancellationToken ct = default)
     {

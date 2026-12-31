@@ -120,7 +120,8 @@ public sealed partial class HouseholdMembersTests
         robin.Approve(household.Identity);
         robin.Sign(null, new WorkspaceSettings { Out = "full", Actions = "act" });
         await Until(() => robin.Sharing.Among("household", Areas.Calendars).Count > 0, ct);
-        robins.Poke();
+        // It started before Robin's Delta had its settings, which may have left out the events of its first batch: all of it again.
+        robins.Get<Publisher>().Resend();
         await Until(() => robin.Picture.Records(RecordKinds.Event, mine).Count(r => !r.Deleted) == 3, ct);  // every page of it
 
         var shares = robin.Get<CalendarShares>();
@@ -316,17 +317,17 @@ public sealed partial class HouseholdMembersTests
         Assert.Contains("isn't there", await house.AskAsync("", Remove("k2"), default));
 
         var asked = house.AskAsync("", Remove("k1"), default);
-        var id = Assert.Single(house.Asked("robin"));
-        Assert.Null(house.Start("sam", id));  // not Sam's to take
+        var id = Assert.Single(house.Asks.Asked("robin"));
+        Assert.Null(house.Asks.Start("sam", id));  // not Sam's to take
         Assert.Contains("nothing was changed", await asked);
-        Assert.Null(house.Start("robin", id));
+        Assert.Null(house.Asks.Start("robin", id));
 
         // Taken, it's made once, and whoever asked hears how it went.
         asked = house.AskAsync("", Remove("k1"), default);
-        id = Assert.Single(house.Asked("robin"));
-        Assert.Equal("Jordan", house.Start("robin", id)!.ByName);
-        Assert.Null(house.Start("robin", id));
-        Assert.True(house.Answer("robin", id, "No."));
+        id = Assert.Single(house.Asks.Asked("robin"));
+        Assert.Equal("Jordan", house.Asks.Start("robin", id)!.ByName);
+        Assert.Null(house.Asks.Start("robin", id));
+        Assert.True(house.Asks.Answer("robin", id, "No."));
         Assert.Equal("No.", await asked);
     }
 

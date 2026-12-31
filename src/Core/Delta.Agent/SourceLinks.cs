@@ -55,6 +55,10 @@ public sealed class SourceLinks(DeltaOptions options, Texts texts, Delta.Agent.P
     /// <summary>Where a booking came from: its email, the calendar on its day, the conversation or voicemail.</summary>
     public string? For(Booking b)
     {
+        if (b.Theirs is not null)
+        {
+            return null;  // where it came from is its owner's
+        }
         try
         {
             return b.Source switch

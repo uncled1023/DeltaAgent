@@ -441,6 +441,7 @@ public static class EngineApi
         Handover.Map(api);
         MoneySource.Map(api);
         HouseCalendars.Map(api);
+        HouseTrips.Map(api);
         Hiding.Map(api);
 
         // Something the user adds by hand from the app.

@@ -28,7 +28,7 @@ public sealed record HideDone(string? Error, string? Now = null, bool Moving = f
 /// buy that's hidden from all of them leaves the house instead (<see cref="Shares.HideAsync"/>). This is the user's side:
 /// what can be hidden, from whom, and asking for it.
 /// </summary>
-public sealed class Hides(DeltaOptions options, PictureStore picture, SharingView sharing, EngineForward forward, Shares shares, ShareStore store, CalendarShares calendars)
+public sealed class Hides(DeltaOptions options, PictureStore picture, SharingView sharing, EngineForward forward, Shares shares, ShareStore store, CalendarShares calendars, TripShares trips)
 {
     public static void Map(RouteGroupBuilder api)
     {
@@ -47,8 +47,25 @@ public sealed class Hides(DeltaOptions options, PictureStore picture, SharingVie
 
     private static string? AreaOf(string kind) => Leaves(kind) ? Shares.AreaOf(kind) : kind is RecordKinds.Package or RecordKinds.Event or RecordKinds.Booking or RecordKinds.Transaction ? MemberAccess.AreaOf(kind) : null;
 
+    /// <summary>One of the user's own, on a calendar or a trip they share; null when it isn't.</summary>
+    private HideState? Own(ItemId id) => calendars.StateOf(id) ?? trips.StateOf(id);
+
+    /// <summary>The same surprise may be on both: whichever it's hidden on, it goes from the other too.</summary>
+    private async Task<string?> OwnAsync(ItemId id, HideAsk ask, CancellationToken ct)
+    {
+        if (calendars.StateOf(id) is null)
+        {
+            var problem = await trips.HideAsync(id, ask, ct);
+            await calendars.NowAsync(ct);
+            return problem;
+        }
+        var why = await calendars.HideAsync(id, ask, ct);
+        await trips.NowAsync(ct);
+        return why;
+    }
+
     /// <summary>Who else sees something of the house's, by its kind; none when it can't be hidden, or the user may only look at it.</summary>
-    private List<HousePerson> Others(ItemId id) => id.Owner == options.House && options.HasHouse && AreaOf(id.Kind) is { } area && sharing.MayChange(id.Owner, area)
+    private List<HousePerson> Others(ItemId id) => id.Owner == options.House && options.HasHouse && !id.Local.StartsWith(HouseTripProjector.Prefix, StringComparison.Ordinal) && AreaOf(id.Kind) is { } area && sharing.MayChange(id.Owner, area)
         ? sharing.Among(id.Owner, area) : [];
 
     /// <summary>Whether anything at home could be hidden from someone now.</summary>
@@ -59,7 +76,7 @@ public sealed class Hides(DeltaOptions options, PictureStore picture, SharingVie
     public HideState? Of(string gid) => !ItemId.TryParse(gid, out var id) ? null
         : store.Hidden().GetValueOrDefault(id.ToString()) is { } share && id.Owner != options.House && sharing.Among(options.House, Shares.AreaOf(id.Kind)) is var all
             ? new HideState(true, Until(gid, share), all, true, [.. all.Select(p => p.Id)], share.Until.Iso())
-        : calendars.StateOf(id) is { } own ? own  // one of the user's own, on a calendar they share
+        : Own(id) is { } own ? own
         : Others(id) is { Count: > 0 } others && picture.Get(id) is { Deleted: false } r ? State(id, r.Structure["hidden"] as JsonObject, others) : null;
 
     /// <summary>The same, for something to buy or a transaction too: there's no record of it, so the house is asked.</summary>
@@ -150,7 +167,7 @@ public sealed class Hides(DeltaOptions options, PictureStore picture, SharingVie
                 ask = ask with { From = null };
             }
         }
-        return new HideDone(ItemId.TryParse(gid, out var mine) && calendars.StateOf(mine) is not null ? await calendars.HideAsync(mine, ask, ct) : await InPlaceAsync(gid, ask, ct), gid);
+        return new HideDone(ItemId.TryParse(gid, out var mine) && Own(mine) is not null ? await OwnAsync(mine, ask, ct) : await InPlaceAsync(gid, ask, ct), gid);
     }
 
     /// <summary>Asks the house to hide it, or to show it again. Why not, for the user; null when it's done.</summary>
@@ -232,7 +249,7 @@ public sealed class Hides(DeltaOptions options, PictureStore picture, SharingVie
         var words = said.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var now = DateTimeOffset.UtcNow.AddDays(-1);
         return [.. new[] { RecordKinds.Package, RecordKinds.Booking, RecordKinds.Event }.SelectMany(kind => picture.Records(kind))
-            .Where(r => !r.Deleted && r.Content is not null && (r.Owner == options.House ? Others(r.Id).Count > 0 : calendars.StateOf(r.Id) is not null))
+            .Where(r => !r.Deleted && r.Content is not null && (r.Owner == options.House ? Others(r.Id).Count > 0 : Own(r.Id) is not null))
             .Where(r => r.Kind != RecordKinds.Event || r.Structure["endUtc"] is not { } ms || DateTimeOffset.FromUnixTimeMilliseconds((long)ms) >= now)
             .Select(r => (r.Id, What: r.Kind == RecordKinds.Package ? $"{(string?)r.Content!["items"]} from {(string?)r.Content["store"]}"
                 : $"{(string?)r.Content!["title"]} ({(string?)r.Structure["start"]})"))

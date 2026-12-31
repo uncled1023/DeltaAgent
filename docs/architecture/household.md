@@ -386,7 +386,8 @@ How it works now (H3):
 - A notification says which areas it's about (`OutboxProjector`), and goes to
   everyone who may see all of them. One that doesn't say, or is about something
   in no area (mail, a trip), goes to whoever runs Household. One about a to-do
-  goes only to who still has to do it (H4); trips come with H5.
+  goes only to who still has to do it (H4). A shared trip isn't one of these:
+  whoever is going gets it from their own Delta ([Sharing a trip](#sharing-a-trip)).
 - Someone who may only see an area is told without buttons: Household would
   refuse them.
 - Once someone marks it done, or not a thing, it's marked settled. A Delta that
@@ -456,6 +457,43 @@ tab, or "Your calendars at home" on the phone's Connectors page.
   address is read only. An all-day event can be renamed or removed, but not
   moved. Hiding goes by the event's title, so every repeat of it is hidden too,
   and renaming it can show it again. The description of an event is never shared.
+
+### Sharing a trip
+
+Someone whose bookings are in a workspace of their own picks who sees each trip,
+or a plan that's on no trip: "Share" on the Trips page, "Share at home" on the
+phone, or by asking in chat (`shareTrip`, which needs their own words).
+
+| They see | What reaches Household |
+| --- | --- |
+| Nothing (the default, for someone new at home too) | Nothing |
+| What, when and where | No confirmation number, notes or airline message, when nobody sees more than that |
+| All of it | The confirmation number and notes too: enough to change or cancel a booking |
+| All of it, and may change it | The same |
+
+For each person there's also **"is going too"**:
+
+- **Going:** the bookings are on that person's own trips. Their Delta uses them
+  like their own, for leave-by times, conflicts and the morning brief. A booking
+  both of them have is shown once, as their own.
+- **Not going:** they're listed apart, as "Robin's trips and plans". Delta never
+  uses them to work out where that person will be or what they have on.
+
+- **A shared trip** is all of the owner's own bookings on it, with those added
+  later. A dinner is shared alone, and stays alone if it later joins a trip.
+- **Household has a copy**, until 30 days after the trip. The owner's Delta sends
+  it (`TripShares`), and Household gives each person their part (`HouseTrips`).
+  It works as for a calendar: it follows the original, and goes when the owner
+  stops sharing it, or leaves.
+- **Changing it** goes to the owner's Delta, as for a calendar. The change is
+  made on the owner's booking and written in their change log.
+- **Hiding one booking** on a shared trip works as in [Surprises](#surprises).
+  An event with the same title and time on a shared calendar is hidden with it.
+- **Limits:** the others need permission to see calendars in Household. A work
+  (Sealed) workspace's bookings can't be shared. The booking's email or text is
+  never shared, nor a link to it. Nobody is notified when a trip is shared.
+  Household's own background checks don't look at shared trips. On the phone a
+  booking can be looked at, not changed.
 
 ### Giving someone a connector
 
@@ -691,7 +729,8 @@ would be nearly empty.
   - [x] Giving someone a calendar, or a mailbox or other connector, that whoever
     runs the server connected.
   - [x] Sharing their own calendars with Household, one by one.
-  - [ ] Shared trips, deliveries, people and goals.
+  - [x] Sharing a trip or a plan, with who's going too.
+  - [ ] Shared deliveries, people and goals.
   - [x] Money: accounts one by one, and the budget.
   - [x] Hiding one transaction from someone, with totals that say some are
     hidden.

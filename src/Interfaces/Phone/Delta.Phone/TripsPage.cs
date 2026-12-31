@@ -63,7 +63,8 @@ public sealed class TripsPage : ContentPage
         }
         var trips = data?["trips"] as JsonArray ?? [];
         var plans = data?["plans"] as JsonArray ?? [];
-        if (trips.Count == 0 && plans.Count == 0)
+        var theirs = TripSharing.Theirs(data);
+        if (trips.Count == 0 && plans.Count == 0 && theirs.Count == 0)
         {
             _content.Children.Add(TripUi.Note("No trips yet. Delta finds them in confirmation emails (flights, hotels, cars, tickets, tables)."));
             return;
@@ -80,6 +81,22 @@ public sealed class TripsPage : ContentPage
             foreach (var plan in plans.OfType<JsonObject>())
             {
                 _content.Children.Add(TripUi.BookingRow(plan, () => OpenBooking(plan), card: true));
+            }
+        }
+        // What others at home share that the user isn't going on.
+        foreach (var (whose, shared) in theirs)
+        {
+            _content.Children.Add(DeltaTheme.SectionLabel($"{whose}'s trips and plans"));
+            foreach (var trip in shared)
+            {
+                if ((bool?)trip["trip"] == true)
+                {
+                    _content.Children.Add(DeltaTheme.Secondary($"{(string?)trip["title"]} · {(string?)trip["dates"]}", 13).Apply(l => l.Margin = new Thickness(4, 4, 0, 0)));
+                }
+                foreach (var b in (trip["bookings"] as JsonArray ?? []).OfType<JsonObject>())
+                {
+                    _content.Children.Add(TripUi.BookingRow(b, () => OpenBooking(b), card: true));
+                }
             }
         }
     }
@@ -110,6 +127,10 @@ public sealed class TripsPage : ContentPage
             pills.Children.Add(TripUi.Pill(TripUi.KindIcon(b), (string?)b["short"] ?? (string?)b["title"] ?? "", () => OpenBooking(b)));
         }
         stack.Children.Add(pills);
+        if ((string?)trip["seen"] is { Length: > 0 } seen)
+        {
+            stack.Children.Add(DeltaTheme.Secondary(seen, 12));
+        }
         if (trip["note"] is JsonObject note)
         {
             stack.Children.Add(TripUi.NoteBox(note));
@@ -143,6 +164,11 @@ public sealed class TripPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
         JsonObject? trip;
         try
         {
@@ -193,6 +219,14 @@ public sealed class TripPage : ContentPage
             {
                 top.Children.Add(sealedView);
             }
+        }
+        if ((string?)trip["seen"] is { Length: > 0 } seen)
+        {
+            top.Children.Add(DeltaTheme.Secondary(seen, 12));
+        }
+        if ((bool?)trip["shareable"] == true)
+        {
+            top.Children.Add(TripUi.ShareButton(_delta, _key, trip, LoadAsync));
         }
         var card = DeltaTheme.Card(top);
         card.Padding = new Thickness(16);
@@ -312,7 +346,14 @@ public sealed class BookingPage : ContentPage
             return;
         }
         Render(b);
-        await HideUi.AddToAsync(_content, _delta, _id, (string?)b["title"] ?? "", LoadAsync);
+        if ((bool?)b["shareable"] == true)
+        {
+            _content.Children.Add(TripUi.ShareButton(_delta, _id, b, LoadAsync));
+        }
+        if (b["whose"] is null)
+        {
+            await HideUi.AddToAsync(_content, _delta, _id, (string?)b["title"] ?? "", LoadAsync);
+        }
     }
 
     private void Render(JsonObject b)
@@ -332,6 +373,14 @@ public sealed class BookingPage : ContentPage
             },
         }, 1, 0);
         top.Children.Add(titleRow);
+        if ((string?)b["whose"] is { Length: > 0 } whose)
+        {
+            top.Children.Add(TripUi.NoteBox(new JsonObject { ["kind"] = "info", ["text"] = $"{whose} shares this with you.{((bool?)b["mayChange"] == true ? " You can change it on Delta's website: the change is made on their trips too." : "")}" }));
+        }
+        else if ((string?)b["seen"] is { Length: > 0 } seen)
+        {
+            top.Children.Add(DeltaTheme.Secondary(seen, 12));
+        }
         if ((string?)b["status"] == "cancelled")
         {
             top.Children.Add(TripUi.NoteBox(new JsonObject { ["kind"] = "warn", ["icon"] = "warning", ["text"] = "This booking was cancelled." }));
@@ -395,7 +444,7 @@ public sealed class BookingPage : ContentPage
             _content.Children.Add(details);
         }
 
-        if (DeltaClient.Parts((string?)b["key"] ?? _id) is { } at && _delta.Places?.List.Any(p => p.Name == at.Owner) != false)
+        if (b["whose"] is null && DeltaClient.Parts((string?)b["key"] ?? _id) is { } at && _delta.Places?.List.Any(p => p.Name == at.Owner) != false)
         {
             _content.Children.Add(HistoryPage.Button(this, _delta, "booking", at.Local, (string?)b["title"] ?? "", at.Owner));
         }
@@ -495,6 +544,65 @@ public sealed class BookingPage : ContentPage
 internal static class TripUi
 {
     public static readonly Color Inset = Color.FromArgb("#222A5A");
+
+    /// <summary>Opens who sees a trip or plan at home, and whether they're going too.</summary>
+    public static View ShareButton(DeltaClient delta, string key, JsonObject item, Func<Task> changed) => DeltaTheme.SheetButton(Icons.People, TripSharing.Button(item), false, async () =>
+    {
+        if (await delta.GetTripShareAsync(key) is not { } state)
+        {
+            await DeltaSheet.NoticeAsync("Couldn't look up who sees it", "Delta can't be reached now, or it isn't yours to share any more.");
+            return;
+        }
+        DeltaSheet.ShowContent(close =>
+        {
+            var content = new VerticalStackLayout
+            {
+                Spacing = 10,
+                Children = { DeltaTheme.Heading($"Share {(string?)state["name"]}", 20), DeltaTheme.Secondary(TripSharing.About(state), 14) },
+            };
+            foreach (var problem in new[] { (string?)state["why"], (string?)state["problem"] is { Length: > 0 } p ? $"Not up to date there: {p}" : null }.OfType<string>())
+            {
+                content.Children.Add(DeltaTheme.Secondary(problem, 13));
+            }
+            var picks = new List<(string Person, Picker Pick, Switch Going)>();
+            foreach (var person in TripSharing.With(state))
+            {
+                var pick = new Picker
+                {
+                    Title = $"What {person.Name} sees", ItemsSource = TripSharing.Levels.Select(l => l.Text).ToList(),
+                    SelectedIndex = Math.Max(0, TripSharing.Levels.ToList().FindIndex(l => l.Level == person.Level)),
+                };
+                var going = new Switch { IsToggled = person.Going };
+                var line = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)], IsVisible = pick.SelectedIndex > 0 };
+                line.Add(DeltaTheme.Secondary($"{person.Name} is going too", 14).Apply(l => l.VerticalOptions = LayoutOptions.Center), 0, 0);
+                line.Add(going, 1, 0);
+                pick.SelectedIndexChanged += (_, _) => line.IsVisible = pick.SelectedIndex > 0;
+                picks.Add((person.Id, pick, going));
+                content.Children.Add(DeltaTheme.Secondary($"What {person.Name} sees", 13));
+                content.Children.Add(DeltaTheme.Field(pick));
+                content.Children.Add(line);
+            }
+            content.Children.Add(DeltaTheme.Secondary("Someone who's going has it on their own trips, and their Delta reminds them of it. For someone who isn't, it's kept apart, as yours. " +
+                "A confirmation number is enough to change or cancel a booking.", 12));
+            content.Children.Add(DeltaTheme.SheetButton(Icons.Check, "Save", true, async () =>
+            {
+                close();
+                try
+                {
+                    if (await delta.ShareTripAsync(key, TripSharing.Request(picks.Select(x => (x.Person, TripSharing.Levels[Math.Max(0, x.Pick.SelectedIndex)].Level, x.Going.IsToggled)))))
+                    {
+                        await DeltaSheet.NoticeAsync("Saved", "It's on its way; it can take a minute.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    await DeltaSheet.NoticeAsync("Couldn't change who sees it", ex.Message);
+                }
+                await changed();
+            }));
+            return new ScrollView { Content = content };
+        });
+    });
 
     public static string KindIcon(JsonObject b) => TodayPage.KindIcon((string?)b["kind"]);
 
@@ -616,7 +724,7 @@ internal static class TripUi
             Children =
             {
                 new Label { Text = (string?)b["title"] ?? "", FontSize = 14, FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.TailTruncation }.Themed(Label.TextColorProperty, DeltaTheme.Text),
-                new Label { Text = string.Join(" · ", new[] { (string?)b["start"] ?? "", (string?)b["provider"] ?? "" }.Where(s => s.Length > 0)), FontSize = 12 }.Themed(Label.TextColorProperty, DeltaTheme.TextMuted),
+                new Label { Text = string.Join(" · ", new[] { TripSharing.Of(b), (string?)b["start"] ?? "", (string?)b["provider"] ?? "" }.Where(s => s.Length > 0)), FontSize = 12 }.Themed(Label.TextColorProperty, DeltaTheme.TextMuted),
             },
         }, 1, 0);
         grid.Add(DeltaTheme.Icon(Icons.Chevron, 20, DeltaTheme.TextMuted), 2, 0);
@@ -633,7 +741,7 @@ internal static class TripUi
     /// <summary>One item in a trip's day: icon square, title, time and detail, travel from the stay, ⚠ if flagged.</summary>
     public static View ScheduleRow(JsonObject item, Func<Task> onTap)
     {
-        var sub = string.Join(" · ", new[] { (string?)item["time"] ?? "", (string?)item["sub"] ?? "" }.Where(s => s.Length > 0));
+        var sub = string.Join(" · ", new[] { (string?)item["time"] ?? "", TripSharing.Of(item), (string?)item["sub"] ?? "" }.Where(s => s.Length > 0));
         var text = new VerticalStackLayout
         {
             Spacing = 1,

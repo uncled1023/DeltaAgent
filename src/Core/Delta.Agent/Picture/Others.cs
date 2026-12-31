@@ -135,12 +135,23 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
     }
 
     /// <summary>Other workspaces' bookings ending on or after <paramref name="from"/>.</summary>
-    public List<Booking> Bookings(DateTimeOffset from)
+    public List<Booking> Bookings(DateTimeOffset from) => Read(picture.RecordsFromOthers(RecordKinds.Booking, owners.Self), "kind", from);
+
+    public List<Booking> NotGoing(DateTimeOffset from) =>
+        Read(picture.RecordsFromOthers(RecordKinds.Shared, owners.Self).Where(r => (string?)r.Structure["kind"] == HouseTripProjector.Theirs), "booking", from);
+
+    /// <summary>A booking someone else at home shares with the user, by its global id; null when it isn't one.</summary>
+    public Booking? Theirs(string gid) => !ItemId.TryParse(gid, out var id) || id.Owner != options.House || !id.Local.StartsWith(HouseTripProjector.Prefix, StringComparison.Ordinal)
+        || picture.Get(id) is not { Deleted: false } r ? null
+        : Read([r], id.Kind == RecordKinds.Booking ? "kind" : "booking", DateTimeOffset.MinValue).FirstOrDefault(b => b.Theirs is not null);
+
+    /// <param name="kindIn">Where the record says what kind of booking it is.</param>
+    private List<Booking> Read(IEnumerable<PictureRecord> records, string kindIn, DateTimeOffset from)
     {
         var list = new List<Booking>();
         static DateTimeOffset? At(JsonNode? node) =>
             DateTimeOffset.TryParse((string?)node, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : null;
-        foreach (var r in picture.RecordsFromOthers(RecordKinds.Booking, owners.Self))
+        foreach (var r in records)
         {
             var s = r.Structure;
             var startsAt = At(s["startsAt"]);
@@ -151,7 +162,7 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
             {
                 continue;
             }
-            var kind = EnumText.Parse<BookingKind>((string?)s["kind"]) ?? BookingKind.Event;
+            var kind = EnumText.Parse<BookingKind>((string?)s[kindIn]) ?? BookingKind.Event;
             var c = r.Content;
             string Text(string key) => (string?)c?[key] ?? "";
             // An Open workspace's mail can be opened from here (it's the user's); a Sealed one's can't.
@@ -164,6 +175,8 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
                 Source = source,
                 Gid = r.Id.ToString(),
                 Hidden = s["hidden"] as JsonObject,
+                Theirs = (string?)c?["whose"] is { Length: > 0 } whose && r.Id.Local.StartsWith(HouseTripProjector.Prefix, StringComparison.Ordinal)
+                    ? new TheirBooking(Text("person"), whose, Text("key"), Text("trip"), (bool?)c["change"] == true, r.Kind == RecordKinds.Booking) : null,
                 Card = c is null ? r.Card : null,
                 Flight = s["flightStatus"] is JsonObject f && At(f["updated"]) is { } updated
                     ? new FlightState(EnumText.Parse<FlightStage>((string?)f["status"]) ?? FlightStage.Unknown, (string?)f["gate"] ?? "",

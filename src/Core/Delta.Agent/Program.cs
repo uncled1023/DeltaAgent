@@ -176,6 +176,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Pictur
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.Shares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.MoneyShares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.CalendarShares>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.TripShares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.OwnDirectory>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.Publisher>());
 // Only Delta notifies: workspaces' candidates, through the same caps.
@@ -1445,21 +1446,26 @@ api.MapGet("/bookings/{key}", async (string key, TripPlanner planner, Cancellati
 
 // Another workspace's booking in the editor: an Open one's fields from Delta's picture (a Sealed one's can't be edited here).
 api.MapGet("/bookings/{gid}/edit", (string gid, Delta.Agent.Picture.Others others) =>
-    others.Bookings(DateTimeOffset.Now.AddYears(-1)).FirstOrDefault(b => b.Gid == gid && b.Source != BookingSource.Workspace) is { } b
+    (others.Theirs(gid) ?? others.Bookings(DateTimeOffset.Now.AddYears(-1)).FirstOrDefault(b => b.Gid == gid && b.Source != BookingSource.Workspace)) is { } b
         ? Results.Ok(new
         {
             id = (long?)null, key = b.Key, gid = b.Gid, b.Kind, b.Status, b.Provider, b.Title, b.Confirmation, b.FlightNumber, b.FromPlace, b.ToPlace, b.Address,
             b.Details, b.Source, start = b.Start?.ToString() ?? "", end = b.End?.ToString() ?? "", yours = Array.Empty<string>(),
+            whose = b.Theirs?.Name, mayChange = b.Theirs is not { MayChange: false },  // someone else's at home
             kinds = BookingKinds.Names(), statuses = Itineraries.EditableStatuses.Select(s => s.Name()),
         })
         : Results.NotFound());
 
 // Another workspace's booking changed or taken off: a command to that workspace, which applies it as Delta does its own.
-api.MapPut("/bookings/{gid}", (string gid, BookingEdit edit, Delta.Agent.Picture.IItemCommands commands) =>
+// One that someone else at home shares: their Delta makes the change, if they let the user.
+api.MapPut("/bookings/{gid}", async (string gid, BookingEdit edit, Delta.Agent.Picture.IItemCommands commands, Delta.Agent.Picture.TripShares trips, CancellationToken ct) =>
     EngineApi.BookingProblem(edit, adding: false) is { } problem ? Results.BadRequest(new { error = problem })
+        : await trips.ChangeTheirsAsync(gid, "change", edit, ct) is { } theirs ? theirs.Length == 0 ? Results.Ok(new { ok = true, queued = true }) : Results.BadRequest(new { error = theirs })
         : BookingCommand(commands, gid, "edit", System.Text.Json.JsonSerializer.SerializeToNode(edit, System.Text.Json.JsonSerializerOptions.Web) as System.Text.Json.Nodes.JsonObject));
 
-api.MapDelete("/bookings/{gid}", (string gid, Delta.Agent.Picture.IItemCommands commands) => BookingCommand(commands, gid, "remove", null));
+api.MapDelete("/bookings/{gid}", async (string gid, Delta.Agent.Picture.IItemCommands commands, Delta.Agent.Picture.TripShares trips, CancellationToken ct) =>
+    await trips.ChangeTheirsAsync(gid, "remove", null, ct) is { } theirs ? theirs.Length == 0 ? Results.Ok(new { ok = true, queued = true }) : Results.BadRequest(new { error = theirs })
+        : BookingCommand(commands, gid, "remove", null));
 
 // ---- Message bridges (DeltaBridge service: Google Messages + Messenger) ----
 
@@ -1548,6 +1554,9 @@ Delta.Agent.Picture.MoneyShares.Map(api);
 
 // The user's own calendars, shared at home one by one.
 Delta.Agent.Picture.CalendarShares.Map(api);
+
+// The user's own trips and plans, shared at home one by one.
+Delta.Agent.Picture.TripShares.Map(api);
 
 // Hiding a delivery or a plan at home from someone else there.
 Delta.Agent.Picture.Hides.Map(api);

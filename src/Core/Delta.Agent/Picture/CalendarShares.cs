@@ -1,7 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Delta.Agent.Data;
@@ -38,7 +36,7 @@ public sealed class StoredCalendarShare
 }
 
 /// <summary>
-/// An event on a shared calendar that some or all of the others don't see. It never reaches the house for them. Kept by what it
+/// An event on a shared calendar, or a booking on a shared trip, that some or all of the others don't see. It never reaches their Delta. Kept by what it
 /// is, like <see cref="HiddenThing"/>, and not in the change log.
 /// </summary>
 public sealed class PrivateEvent
@@ -47,6 +45,7 @@ public sealed class PrivateEvent
 
     public string Title { get; set; } = "";
 
+    /// <summary>1970 for a ticket with no date yet: it's known by its title.</summary>
     public DateTimeOffset Start { get; set; }
 
     /// <summary>From whom, by id; null: everyone at home.</summary>
@@ -55,7 +54,7 @@ public sealed class PrivateEvent
     /// <summary>The day they see it again; null: until the user shows it.</summary>
     public DateOnly? Until { get; set; }
 
-    public bool Is(string title, DateTimeOffset start) => new HiddenThing { Kind = RecordKinds.Event, Title = Title, Start = Start }.Is(title, start);
+    public bool Is(string title, DateTimeOffset? start) => new HiddenThing { Kind = RecordKinds.Event, Title = Title, Start = Start }.Is(title, start);
 }
 
 /// <summary>Something another person at home changed on the user's own calendar, for the change log.</summary>
@@ -86,23 +85,10 @@ public sealed record CalendarShareRequest(string? Workspace, List<CalendarChoice
 /// </summary>
 public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, EngineForward forward, SharingView sharing, PictureStore picture, ILogger<CalendarShares> log) : Job
 {
-    /// <summary>How often the user's own is looked at for something new. It's the picture that's looked at, not the calendar.</summary>
-    public static readonly TimeSpan Every = TimeSpan.FromSeconds(15);
-
-    /// <summary>How soon a change that's asked for is seen: someone waits for it.</summary>
-    public static readonly TimeSpan Listen = TimeSpan.FromSeconds(1);
-
-    /// <summary>The house is told again after this even when nothing is new: it may have been put back to an earlier day.</summary>
-    public static readonly TimeSpan Again = TimeSpan.FromHours(6);
-
     private static readonly JsonSerializerOptions Web = JsonSerializerOptions.Web;
 
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
-    private readonly SemaphoreSlim _one = new(1, 1);
-    private string? _told;
-    private DateTimeOffset _toldAt;
-    private DateTimeOffset _looked;
-    private string? _problem;
+    private readonly HouseCopy _copy = new(options, hub, forward, log, MemberAccess.SharedCalendarsPage);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -127,7 +113,7 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
             {
                 log.LogWarning(ex, "Keeping shared calendars the same failed; trying again shortly.");
             }
-            await Task.Delay(Listen, stoppingToken);
+            await Task.Delay(HouseCopy.Listen, stoppingToken);
         }
     }
 
@@ -177,7 +163,7 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
         {
             ["house"] = options.HasHouse ? options.House : null,
             ["with"] = new JsonArray([.. With.Select(p => (JsonNode)new JsonObject { ["id"] = p.Id, ["name"] = p.Said })]),
-            ["why"] = WhyNot(), ["workspaces"] = workspaces, ["problem"] = _problem,
+            ["why"] = WhyNot(), ["workspaces"] = workspaces, ["problem"] = _copy.Problem,
         };
     }
 
@@ -252,58 +238,17 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
     }
 
     /// <summary>Carries it over at once, while the user waits a little. Whether it's there.</summary>
-    private async Task<bool> NowAsync(CancellationToken ct)
-    {
-        var run = Task.Run(() => PassAsync(CancellationToken.None, force: true), CancellationToken.None);
-        _ = run.ContinueWith(t => log.LogWarning(t.Exception, "Sharing calendars stopped; it's carried on with shortly."), TaskContinuationOptions.OnlyOnFaulted);
-        return await Task.WhenAny(run, Task.Delay(Shares.Patience, ct)) == run && run.IsCompletedSuccessfully && run.Result;
-    }
+    public Task<bool> NowAsync(CancellationToken ct) => _copy.NowAsync(ToHouse, ct);
 
     // ---- the copy at home ------------------------------------------------------------------------------------------------
 
     /// <summary>What the house calls one of the user's calendars: always the same, and saying nothing of where it is.</summary>
-    private static string At(string workspace, string calendar) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{workspace}\n{calendar}")))[..16];
+    private static string At(string workspace, string calendar) => HouseCopy.NameOf($"{workspace}\n{calendar}");
 
     /// <summary>One round: what's at home is what's picked, and as it is now. Whether the house has it so.</summary>
-    public async Task<bool> PassAsync(CancellationToken ct, bool force = false)
-    {
-        await _one.WaitAsync(ct);
-        try
-        {
-            var now = DateTimeOffset.UtcNow;
-            if (!options.HasHouse || !force && now - _looked < Every)
-            {
-                return false;
-            }
-            _looked = now;
-            if (!hub.Online(options.House))
-            {
-                return false;
-            }
-            var given = Given();
-            var sent = JsonSerializer.SerializeToNode(new SharedCalendarsRequest(given), Web)!;
-            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sent.ToJsonString())));
-            if (hash == _told && now - _toldAt < Again)
-            {
-                return true;
-            }
-            // Told once each time Delta starts too: what was stopped while the house was off goes.
-            var (status, answer, problem) = given.Count == 0 ? await forward.SendAsync(options.House, "DELETE", MemberAccess.SharedCalendarsPage, null, ct)
-                : await forward.SendAsync(options.House, "PUT", MemberAccess.SharedCalendarsPage, sent, ct);
-            if (status == 200 || given.Count == 0 && status == 404)
-            {
-                (_told, _toldAt, _problem) = (hash, now, null);
-                return true;
-            }
-            _problem = problem ?? (string?)(answer as JsonObject)?["error"] ?? (status == 404 ? "The house's workspace doesn't know how to do this yet: update it first." : $"The house wouldn't take it (HTTP {status}).");
-            log.LogInformation("Shared calendars aren't up to date at home: {Why}", _problem);
-            return false;
-        }
-        finally
-        {
-            _one.Release();
-        }
-    }
+    public Task<bool> PassAsync(CancellationToken ct, bool force = false) => _copy.PassAsync(ToHouse, force, ct);
+
+    private JsonNode? ToHouse() => Given() is { Count: > 0 } given ? JsonSerializer.SerializeToNode(new SharedCalendarsRequest(given), Web) : null;
 
     /// <summary>Everything that's shared, as the house gets it: no title, place or event that nobody there may see.</summary>
     private List<HandedCalendar> Given()
@@ -311,7 +256,7 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
         var with = With.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         var shares = All().Where(s => with.Contains(s.Person)).ToList();
         var sources = shares.Count > 0 ? Sources() : [];
-        var hidden = shares.Count > 0 ? Private() : [];
+        var hidden = shares.Count > 0 ? PrivatePlans.Now(options) : [];
         var given = new List<HandedCalendar>();
         foreach (var source in shares.Where(s => sources.Contains(s.Workspace)).GroupBy(s => s.Workspace))
         {
@@ -363,17 +308,9 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
 
     // ---- one event that some of them don't see ---------------------------------------------------------------------------
 
-    private List<PrivateEvent> Private()
-    {
-        var today = Days.Today;
-        using var db = DeltaDb.Open(options);
-        return [.. db.PrivateEvents.AsNoTracking().Where(e => e.Until == null || e.Until > today)];
-    }
-
     /// <summary>Who of <paramref name="people"/> doesn't see an event.</summary>
     private static List<string> From(List<PrivateEvent> hidden, PictureRecord r, List<string> people) =>
-        hidden.Count == 0 || StartOf(r) is not { } at ? []
-            : [.. people.Where(p => hidden.Any(h => h.From?.Contains(p) != false && h.Is((string?)r.Content?["title"] ?? "", at)))];
+        StartOf(r) is { } at ? PrivatePlans.From(hidden, (string?)r.Content?["title"] ?? "", at, people) : [];
 
     private static DateTimeOffset? StartOf(PictureRecord r) => (long?)r.Structure["startUtc"] is { } ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
 
@@ -400,14 +337,7 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
         {
             return null;
         }
-        var hidden = Private();
-        var from = From(hidden, r, [.. others.Select(p => p.Id)]);
-        if (from.Count == 0)
-        {
-            return new HideState(false, null, others);
-        }
-        var until = StartOf(r) is { } at ? hidden.FirstOrDefault(h => h.Is((string?)r.Content["title"] ?? "", at))?.Until : null;
-        return new HideState(true, Hides.Say(others.Where(p => from.Contains(p.Id)).Select(p => p.Name), until), others, false, from, until.Iso());
+        return StartOf(r) is { } at ? PrivatePlans.StateOf(options, (string?)r.Content["title"] ?? "", at, others) : new HideState(false, null, others);
     }
 
     /// <summary>Keeps one of the user's events from some or all of them, or shows it again. Why not, for the user.</summary>
@@ -417,26 +347,8 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
         {
             return "Nobody else sees that one.";
         }
-        var until = Days.Parse(ask.Until);
-        if (!ask.Show && ask.Until is { Length: > 0 } && (until is null || until <= Days.Today))
-        {
-            return "Give a day after today (YYYY-MM-DD).";
-        }
-        if (ask.From?.Any(p => state.Others.All(o => o.Id != p)) == true)
-        {
-            return "That isn't someone who sees it.";
-        }
-        var title = (string?)r.Content?["title"] ?? "";
-        using (var db = DeltaDb.Open(options))
-        {
-            db.PrivateEvents.RemoveRange(db.PrivateEvents.AsEnumerable().Where(h => h.Is(title, at)).ToList());
-            if (!ask.Show)
-            {
-                db.PrivateEvents.Add(new PrivateEvent { Title = title, Start = at, From = ask.From is { Count: > 0 } from ? [.. from.Distinct()] : null, Until = until });
-            }
-            db.SaveChanges();
-        }
-        return await NowAsync(ct) ? null : "Saved, but the house can't be reached now: it's done there as soon as it can be.";
+        return PrivatePlans.Hide(options, (string?)r.Content?["title"] ?? "", at, state, ask, [.. With.Select(p => p.Id)])
+            ?? (await NowAsync(ct) ? null : "Saved, but the house can't be reached now: it's done there as soon as it can be.");
     }
 
     /// <summary>What to say of each of the user's own events, by its global id: who sees it at home. Null for one nobody does.</summary>
@@ -448,7 +360,7 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
         {
             return _ => null;
         }
-        var hidden = Private();
+        var hidden = PrivatePlans.Now(options);
         return gid =>
         {
             if (!ItemId.TryParse(gid, out var id) || id.Kind != RecordKinds.Event || shares.All(s => s.Workspace != id.Owner)
@@ -482,35 +394,8 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
     // ---- changes the others ask for --------------------------------------------------------------------------------------
 
     /// <summary>Makes the changes to the user's calendars that wait at home, each once.</summary>
-    public async Task ChangesAsync(CancellationToken ct)
-    {
-        if (!options.HasHouse || picture.Get(ItemId.Of(options.House, RecordKinds.Shared, HouseCalendarProjector.AskedLocal)) is not { Deleted: false, Content: { } asked }
-            || !hub.Online(options.House))
-        {
-            return;
-        }
-        foreach (var id in (asked["ids"] as JsonArray ?? []).Select(n => (string?)n).OfType<string>())
-        {
-            // Started there first: stopped after this, it's never made twice.
-            var page = $"{MemberAccess.SharedCalendarsPage}/asked/{Uri.EscapeDataString(id)}";
-            var (status, body, _) = await forward.SendAsync(options.House, "POST", $"{page}/start", null, ct);
-            if (status != 200 || body.Deserialize<CalendarAsk>(Web) is not { } ask)
-            {
-                continue;  // done already, or nobody waits for it any more
-            }
-            string? error;
-            try
-            {
-                error = await MakeAsync(ask, ct);
-            }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
-            {
-                log.LogWarning(ex, "A change to a shared calendar failed.");
-                error = "It may not have been done. Look at the calendar before asking again.";
-            }
-            await forward.SendAsync(options.House, "POST", $"{page}/done", JsonSerializer.SerializeToNode(new CalendarAskDone(error), Web), ct);
-        }
-    }
+    public Task ChangesAsync(CancellationToken ct) => _copy.ChangesAsync<CalendarAsk>(
+        options.HasHouse ? picture.Get(ItemId.Of(options.House, RecordKinds.Shared, HouseCalendarProjector.AskedLocal)) : null, ask => MakeAsync(ask, ct), ct);
 
     private async Task<string?> MakeAsync(CalendarAsk ask, CancellationToken ct)
     {
@@ -527,7 +412,7 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
         if (ask.Do != "add")
         {
             if (ask.Key is null || picture.Get(ItemId.Of(share.Workspace, RecordKinds.Event, ask.Key)) is not { Deleted: false, Content: not null } r || !On(r).Contains(share.Calendar)
-                || When(r) is not { } when || (string?)r.Content["id"] is not { Length: > 0 } its || From(Private(), r, [ask.By]).Count > 0)
+                || When(r) is not { } when || (string?)r.Content["id"] is not { Length: > 0 } its || From(PrivatePlans.Now(options), r, [ask.By]).Count > 0)
             {
                 return "That event isn't there any more, or can't be changed from here.";
             }

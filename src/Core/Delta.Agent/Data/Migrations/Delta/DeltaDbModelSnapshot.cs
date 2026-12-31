@@ -1097,6 +1097,78 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.ToTable("Shares");
                 });
 
+            modelBuilder.Entity("Delta.Agent.Picture.StoredTripChange", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("At")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("What")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("TripChanges");
+                });
+
+            modelBuilder.Entity("Delta.Agent.Picture.StoredTripShare", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Going")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Person")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Trip")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Whole")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Trip", "Person")
+                        .IsUnique();
+
+                    b.ToTable("TripShares");
+                });
+
+            modelBuilder.Entity("Delta.Agent.Picture.TripShareBooking", b =>
+                {
+                    b.Property<string>("Trip")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Gid")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Trip", "Gid");
+
+                    b.ToTable("TripShareBookings");
+                });
+
             modelBuilder.Entity("Delta.Agent.PlaceNudge", b =>
                 {
                     b.Property<long>("PlaceId")

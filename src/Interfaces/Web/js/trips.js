@@ -6,6 +6,7 @@ import * as seal from './seal.js';
 import { cardsNode } from './chat.js';
 import { openHistory } from './history.js';
 import { hideState, hideLabel, hideItem } from './hide.js';
+import { shareTripButton } from './trip-sharing.js';
 
 const KINDS = {
   flight: 'Flight', hotel: 'Hotel', car: 'Car rental', train: 'Train', bus: 'Bus', restaurant: 'Restaurant', event: 'Event',
@@ -50,7 +51,7 @@ async function showList() {
 }
 
 function renderList() {
-  const { trips, plans } = list;
+  const { trips, plans, theirs = [] } = list;
   const parts = [];
   parts.push(h('h2', { class: 'section-title', text: 'Upcoming trips' }));
   if (trips.length === 0) parts.push(h('p', { class: 'empty', text: 'No trips coming up. Delta finds them in booking emails.' }));
@@ -58,6 +59,17 @@ function renderList() {
   parts.push(h('h2', { class: 'section-title', text: 'Plans' }));
   if (plans.length === 0) parts.push(h('p', { class: 'empty', text: 'No other plans. Dinners, shows and the like show up here.' }));
   else parts.push(h('div', { class: 'list' }, plans.map(bookingRow)));
+  // What others at home share that the user isn't going on, by whose it is.
+  for (const whose of new Set(theirs.map(t => t.whose))) {
+    parts.push(h('h2', { class: 'section-title', text: `${whose}’s trips and plans` }));
+    parts.push(h('p', { class: 'hint', text: `${whose} shares these with you. Delta doesn’t count them as yours.` }));
+    for (const t of theirs.filter(x => x.whose === whose && x.trip)) {
+      parts.push(h('p', { class: 'secondary' }, h('strong', { text: t.title }), ` · ${t.dates}`), h('div', { class: 'list' }, t.bookings.map(bookingRow)));
+    }
+    const single = theirs.filter(x => x.whose === whose && !x.trip).flatMap(t => t.bookings);
+    if (single.length && theirs.some(x => x.whose === whose && x.trip)) parts.push(h('p', { class: 'secondary' }, h('strong', { text: 'Other plans' })));
+    if (single.length) parts.push(h('div', { class: 'list' }, single.map(bookingRow)));
+  }
   els.body.replaceChildren(...parts);
 }
 
@@ -69,6 +81,7 @@ function tripCard(t) {
       t.weather ? h('span', { class: 'hint', text: `${t.weather.condition}, ${t.weather.high}°${t.weather.typical ? ' (typical)' : ''}` }) : null),
     h('h3', { text: t.destination }),
     h('p', { class: 'secondary', text: `${t.dates}${t.nights ? ` · ${t.nights} night${t.nights === 1 ? '' : 's'}` : ''}` }),
+    t.seen ? h('p', { class: 'hint', text: t.seen }) : null,
     t.note ? h('p', { class: `note ${t.note.kind}` }, icon(NOTE_ICONS[t.note.kind] ?? 'info', 16), h('span', { text: t.note.text })) : null,
     h('div', { class: 'trip-kinds' }, t.bookings.slice(0, 8).map(b => h('span', { class: 'chip', attrs: { title: b.title } }, kindIcon(b.kind), b.short))));
 }
@@ -77,6 +90,9 @@ function tripCard(t) {
 // workspace's is only its times ("Work flight"): nothing to edit here.
 const bookingKey = b => b.key ?? b.bookingKey ?? b.id ?? b.bookingId;
 
+/** Whose a booking is, or who sees it: "Robin's", "Shared with Robin", "in Household, shared with Robin". */
+const about = b => b.whose ? `${b.whose}’s` : b.seen || (b.workspace ? whereIs(b.workspace, 'calendars', b.hidden) : '');
+
 function bookingRow(b) {
   const cancelled = b.status === 'cancelled';
   return h('article', { class: `item${cancelled ? ' closed' : ''}` },
@@ -84,10 +100,11 @@ function bookingRow(b) {
       h('span', { class: 'kind-icon' }, kindIcon(b.kind)),
       h('button', { class: 'item-main', type: 'button', disabled: !!b.sealed, onclick: () => editBooking(bookingKey(b)) },
         h('span', { class: 'item-title', text: b.title }),
-        h('span', { class: 'item-sub', text: [b.workspace ? whereIs(b.workspace, 'calendars', b.hidden) : '', b.start, b.sub].filter(Boolean).join(' · ') })),
+        h('span', { class: 'item-sub', text: [about(b), b.start, b.sub].filter(Boolean).join(' · ') })),
       cancelled ? h('span', { class: 'pill bad', text: 'Cancelled' }) : null,
       b.link ? h('a', { class: 'btn ghost icon-only', href: b.link, target: '_blank', rel: 'noopener noreferrer', attrs: { 'aria-label': 'Open where it came from', title: 'Open where it came from' } }, icon('open', 18)) : null,
-      b.sealed ? null : button('Edit', { icon: 'edit', iconOnly: true, kind: 'ghost', onclick: () => editBooking(bookingKey(b)) })));
+      shareTripButton({ ...b, key: bookingKey(b) }, refresh, { iconOnly: true }),
+      b.sealed || b.mayChange === false ? null : button('Edit', { icon: 'edit', iconOnly: true, kind: 'ghost', onclick: () => editBooking(bookingKey(b)) })));
 }
 
 // ---- one trip --------------------------------------------------------------------------------------------
@@ -113,8 +130,10 @@ async function showTrip(tripKey) {
   }
   if (key !== tripKey) return;
   els.head.querySelector('h1').textContent = trip.destination;
+  const share = shareTripButton({ key: tripKey, seen: trip.seen, shareable: trip.shareable }, refresh);
+  if (share) els.head.querySelector('.page-actions').prepend(share);
   const sub = els.head.querySelector('.title-block p') ?? els.head.querySelector('.title-block').appendChild(h('p', { class: 'secondary' }));
-  sub.textContent = [trip.dates, trip.nights ? `${trip.nights} night${trip.nights === 1 ? '' : 's'}` : '', trip.leaveBy ? `leave by ${trip.leaveBy}` : ''].filter(Boolean).join(' · ');
+  sub.textContent = [trip.dates, trip.nights ? `${trip.nights} night${trip.nights === 1 ? '' : 's'}` : '', trip.leaveBy ? `leave by ${trip.leaveBy}` : '', trip.seen ?? ''].filter(Boolean).join(' · ');
 
   const parts = [];
   if (trip.notes.length) {
@@ -142,7 +161,7 @@ async function showTrip(tripKey) {
         h('span', { class: 'kind-icon' }, kindIcon(item.kind)),
         h('button', { class: 'item-main', type: 'button', disabled: !!item.sealed, onclick: () => editBooking(bookingKey(item)) },
           h('span', { class: 'item-title', text: item.title }),
-          item.sub || item.workspace ? h('span', { class: 'item-sub', text: [item.workspace ? whereIs(item.workspace, 'calendars', item.hidden) : '', item.sub].filter(Boolean).join(' · ') }) : null),
+          item.sub || about(item) ? h('span', { class: 'item-sub', text: [about(item), item.sub].filter(Boolean).join(' · ') }) : null),
         item.sealed ? null : button('Edit', { icon: 'edit', iconOnly: true, kind: 'ghost', onclick: () => editBooking(bookingKey(item)) }))))));
   }
   // Open-dated tickets and passes aren't on a day.
@@ -214,8 +233,10 @@ async function editBooking(id) {
   kind.addEventListener('change', showRoute);
   showRoute();
 
+  const readOnly = b.mayChange === false;
   const body = [
-    !adding ? h('p', { class: 'hint' }, SOURCES[b.source] ?? `From ${b.source}`,
+    b.whose ? h('p', { class: 'hint', text: readOnly ? `${b.whose} shares this with you. Only they can change it.` : `${b.whose} shares this with you, and lets you change it: the change is made on their trips too.` })
+      : !adding ? h('p', { class: 'hint' }, SOURCES[b.source] ?? `From ${b.source}`,
       b.source !== 'manual' ? '. What you change here stays as you set it, even when Delta reads it again.' : '.',
       b.id == null && b.key ? ` It's in ${workspaceName(b.key.split(':')[0])}: the change goes there.` : '') : null,
     h('div', { class: 'grid' },
@@ -240,31 +261,33 @@ async function editBooking(id) {
     if (edit.end && edit.start && edit.end < edit.start) { toast("It can't end before it starts."); return false; }
     const ok = await attempt("Couldn't save", () => adding ? api('POST', '/bookings', edit) : api('PUT', `/bookings/${encodeURIComponent(id)}`, edit));
     if (!ok) return false;
-    toast(adding ? 'Added.' : 'Saved.');
+    toast(adding ? 'Added.' : b.whose ? 'Saved. It can take a minute to show here.' : 'Saved.');
     refresh();
   };
   const remove = async () => {
-    const question = b.source === 'manual' ? `"${b.title}" is deleted.` : `"${b.title}" comes off your trips, and stays off when Delta reads its ${b.source === 'email' ? 'email' : b.source} again.`;
+    const question = b.whose ? `“${b.title}” comes off ${b.whose}’s trips, not only yours.` : b.source === 'manual' ? `"${b.title}" is deleted.` : `"${b.title}" comes off your trips, and stays off when Delta reads its ${b.source === 'email' ? 'email' : b.source} again.`;
     if (!await confirmDialog('Remove this?', question, { ok: 'Remove', danger: true })) return false;
     const before = b.status;
     if (!await attempt("Couldn't remove it", () => api('DELETE', `/bookings/${encodeURIComponent(id)}`))) return false;
     refresh();
-    if (b.source !== 'manual') {
+    if (b.whose) toast('Removed. It can take a minute to go from here.');
+    else if (b.source !== 'manual') {
       toast('Removed.', { action: 'Undo', onAction: async () => { if (await attempt("Couldn't undo", () => api('PUT', `/bookings/${encodeURIComponent(id)}`, { status: before === 'removed' ? 'confirmed' : before }))) refresh(); } });
     } else toast('Deleted.');
   };
 
-  const hidden = adding ? null : await hideState(b.gid);
+  const hidden = adding || b.whose ? null : await hideState(b.gid);
+  if (readOnly) body.at(-1).querySelectorAll('input, select, textarea').forEach(x => { x.disabled = true; });
   if (hidden?.text) body.unshift(h('p', { class: 'hint', text: `${hidden.text}.` }));
   dialog({
-    title: adding ? 'Add a plan' : 'Change booking',
+    title: adding ? 'Add a plan' : readOnly ? b.title : 'Change booking',
     wide: true,
     body,
-    left: adding ? [] : [{ label: 'Remove', icon: 'delete', kind: 'ghost danger-text', onclick: remove },
-      ...(b.key?.split(':').length === 3 ? [{ label: 'History', icon: 'history', kind: 'ghost', onclick: () => {
+    left: adding || readOnly ? [] : [{ label: 'Remove', icon: 'delete', kind: 'ghost danger-text', onclick: remove },
+      ...(!b.whose && b.key?.split(':').length === 3 ? [{ label: 'History', icon: 'history', kind: 'ghost', onclick: () => {
         openHistory({ kind: 'booking', item: b.key.split(':')[2], name: b.title, place: b.key.split(':')[0], onchange: refresh });
       } }] : []),
       ...(hidden && (!hidden.text || hidden.mine) ? [{ label: hideLabel(hidden), icon: 'close', kind: 'ghost', onclick: () => { hideItem(hidden, { gid: b.gid, name: b.title }, refresh); } }] : [])],
-    actions: [{ label: 'Cancel', kind: 'ghost', onclick: close => close() }, { label: adding ? 'Add' : 'Save', kind: 'primary', onclick: save }],
+    actions: readOnly ? [{ label: 'Close', kind: 'ghost', onclick: close => close() }] : [{ label: 'Cancel', kind: 'ghost', onclick: close => close() }, { label: adding ? 'Add' : 'Save', kind: 'primary', onclick: save }],
   });
 }

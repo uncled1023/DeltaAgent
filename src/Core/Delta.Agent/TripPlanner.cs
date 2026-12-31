@@ -23,10 +23,8 @@ namespace Delta.Agent;
 /// </summary>
 public sealed partial class TripPlanner(DeltaOptions options, Itineraries itineraries, Geo geo, Weather weather, FlightStatus flights,
     Quarantine quarantine, SourceLinks links, SpecialistNotes notes, ILogger<TripPlanner> log,
-    Delta.Agent.Picture.WorkspaceJobs? jobs = null) : Job
+    Delta.Agent.Picture.WorkspaceJobs? jobs = null, Delta.Agent.Picture.TripShares? shares = null) : Job
 {
-
-
     /// <summary>How takes are written (the prompt and the facts). Bump it when that changes: every take is rewritten.</summary>
     private const int TakeVersion = 5;  // 5: notes name their booking by key (bookings are numbered in the prompt)
     public static readonly string[] NoteIcons =
@@ -38,6 +36,7 @@ public sealed partial class TripPlanner(DeltaOptions options, Itineraries itiner
     public async Task<JsonObject> ListAsync(CancellationToken ct)
     {
         var all = itineraries.Trips(DateTimeOffset.Now.AddDays(-1));
+        var seen = shares?.Seen();
         var trips = new JsonArray();
         foreach (var trip in all.Where(t => t.Title != "Plans"))
         {
@@ -67,14 +66,30 @@ public sealed partial class TripPlanner(DeltaOptions options, Itineraries itiner
                 ["days"] = Math.Max(0, (Day(trip.Start).DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber)),
                 ["weather"] = glance,
                 ["note"] = notes?.FirstOrDefault(n => n.Kind == TripNoteKind.Warn) is { } warning ? TripNote.Json(warning) : null,
-                ["bookings"] = new JsonArray(trip.Bookings.Select(b => (JsonNode)BookingJson(b)).ToArray()),
+                ["seen"] = seen?.Of(trip.Bookings),  // who else at home sees it
+                ["shareable"] = seen?.Could(trip.Bookings) == true,
+                ["bookings"] = new JsonArray(trip.Bookings.Select(b => (JsonNode)BookingJson(b, seen?.Hidden(b))).ToArray()),
             });
         }
         var plans = all.FirstOrDefault(t => t.Title == "Plans")?.Bookings ?? [];
         return new JsonObject
         {
             ["trips"] = trips,
-            ["plans"] = new JsonArray(plans.Select(b => (JsonNode)BookingJson(b)).ToArray()),
+            ["plans"] = new JsonArray(plans.Select(b =>
+            {
+                var plan = BookingJson(b, seen?.One(b));
+                plan["shareable"] = seen?.Could([b]) == true;
+                return (JsonNode)plan;
+            }).ToArray()),
+            // What others at home share that the user isn't going on.
+            ["theirs"] = new JsonArray([.. itineraries.OfOthers(DateTimeOffset.Now.AddDays(-1)).Select(t => (JsonNode)new JsonObject
+            {
+                ["whose"] = t.Name,
+                ["title"] = t.Trip.Title,
+                ["trip"] = t.Trip.Bookings.Any(b => b.Kind.IsTravel()),
+                ["dates"] = t.Trip.Start < DateTimeOffset.MaxValue ? Dates(t.Trip) : "Any day",
+                ["bookings"] = new JsonArray([.. t.Trip.Bookings.Select(b => (JsonNode)BookingJson(b))]),
+            })]),
         };
     }
 
@@ -88,6 +103,7 @@ public sealed partial class TripPlanner(DeltaOptions options, Itineraries itiner
         }
         var facts = await FactsAsync(trip, ct);
         var take = await TakeAsync(trip, facts, ct);
+        var seen = shares?.Seen();
 
         var days = new JsonArray();
         foreach (var group in facts.Stops.GroupBy(s => s.When.Date).OrderBy(g => g.Key))
@@ -101,6 +117,8 @@ public sealed partial class TripPlanner(DeltaOptions options, Itineraries itiner
                     ["bookingKey"] = stop.Booking.Key,
                     ["workspace"] = Workspace(stop.Booking),
                     ["hidden"] = stop.Booking.Hidden?.DeepClone(),
+                    ["whose"] = stop.Booking.Theirs?.Name,
+                    ["seen"] = seen?.Hidden(stop.Booking),
                     ["sealed"] = stop.Booking.Source == BookingSource.Workspace,
                     ["kind"] = stop.Booking.Kind.Name(),
                     ["title"] = stop.Label,
@@ -121,6 +139,8 @@ public sealed partial class TripPlanner(DeltaOptions options, Itineraries itiner
             ["days"] = Math.Max(0, (Day(trip.Start).DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber)),
             ["fromHome"] = facts.FromHome is { } fh ? new JsonObject { ["minutes"] = fh.Minutes, ["km"] = fh.Km } : null,
             ["leaveBy"] = facts.LeaveBy,
+            ["seen"] = seen?.Of(trip.Bookings),
+            ["shareable"] = seen?.Could(trip.Bookings) == true,
             ["notes"] = new JsonArray([.. (take ?? []).Select(TripNote.Json)]),
             ["workspaceNotes"] = WorkspaceNotes(trip, jobs),
             ["weather"] = new JsonArray(facts.Weather.Select(w => (JsonNode)new JsonObject
@@ -140,13 +160,16 @@ public sealed partial class TripPlanner(DeltaOptions options, Itineraries itiner
         var trip = itineraries.Trips(DateTimeOffset.Now.AddDays(-1)).FirstOrDefault(t => t.Bookings.Any(b => b.Key == key));
         var booking = trip?.Bookings.First(b => b.Key == key)
             ?? (long.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var own)
-                ? itineraries.Bookings(DateTimeOffset.Now.AddYears(-1), includeCancelled: true).FirstOrDefault(b => b.Id == own) : null);
+                ? itineraries.Bookings(DateTimeOffset.Now.AddYears(-1), includeCancelled: true).FirstOrDefault(b => b.Id == own) : null)
+            ?? itineraries.OfOthers(DateTimeOffset.Now.AddDays(-1)).SelectMany(t => t.Trip.Bookings).FirstOrDefault(b => b.Key == key);
         var id = booking?.Id ?? 0;
         if (booking is null)
         {
             return null;
         }
-        var json = BookingJson(booking);
+        var seen = shares?.Seen();
+        var json = BookingJson(booking, trip is { Title: not "Plans" } ? seen?.Hidden(booking) : seen?.One(booking));
+        json["shareable"] = trip is { Title: "Plans" } && seen?.Could([booking]) == true;  // one on a trip is shared with the trip
         json["details"] = booking.Details;
         json["confirmation"] = booking.Confirmation;
         json["address"] = booking.Address;
@@ -192,7 +215,7 @@ public sealed partial class TripPlanner(DeltaOptions options, Itineraries itiner
                     ["minutesToGo"] = live.MinutesToGo, ["kmToGo"] = live.KmToGo,
                 },
             };
-            json["leaveBy"] = await AirportLeaveByAsync(booking, ct);
+            json["leaveBy"] = booking.Theirs is { Going: false } ? null : await AirportLeaveByAsync(booking, ct);
         }
         return json;
     }
@@ -568,12 +591,16 @@ public sealed partial class TripPlanner(DeltaOptions options, Itineraries itiner
     private static string? Workspace(Booking b) => b.Gid is { } gid && Delta.Agent.Picture.ItemId.TryParse(gid, out var id) ? id.Owner : null;
 
     /// <remarks>Another workspace's has no id: <c>key</c> is its global id, <c>sealed</c> when only its times are known ("Work flight").</remarks>
-    private JsonObject BookingJson(Booking b) => new()
+    /// <param name="seen">For one of the user's own: who else at home sees it, or doesn't.</param>
+    private JsonObject BookingJson(Booking b, string? seen = null) => new()
     {
         ["id"] = b.Id == 0 ? null : b.Id,
         ["key"] = b.Key,
         ["workspace"] = Workspace(b),
         ["hidden"] = b.Hidden?.DeepClone(),
+        ["whose"] = b.Theirs?.Name,  // someone else's at home, shared with the user
+        ["mayChange"] = b.Theirs is not { MayChange: false },
+        ["seen"] = seen,
         ["sealed"] = b.Source == BookingSource.Workspace,
         ["card"] = b.Card,  // a Sealed workspace's: the device opens it for the title
         ["kind"] = b.Kind.Name(),

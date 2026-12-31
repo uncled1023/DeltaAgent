@@ -11,7 +11,8 @@ namespace Delta.Agent;
 /// what's next. Days with nothing on them, today included, aren't shown.
 /// </summary>
 public sealed class ScheduleView(CalendarReader calendar, Itineraries itineraries, SourceLinks links, DeltaOptions options,
-    Delta.Agent.Picture.Others? others = null, Delta.Agent.Picture.MatchTokens? tokens = null, Delta.Agent.Picture.CalendarShares? shares = null)
+    Delta.Agent.Picture.Others? others = null, Delta.Agent.Picture.MatchTokens? tokens = null, Delta.Agent.Picture.CalendarShares? shares = null,
+    Delta.Agent.Picture.TripShares? trips = null)
 {
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
 
@@ -25,10 +26,10 @@ public sealed class ScheduleView(CalendarReader calendar, Itineraries itinerarie
         var entries = new List<Entry>();
 
         // Every workspace's (a Sealed one's read "Work flight" and "Busy (Work)").
-        var bookings = itineraries.Bookings(calendar.Instant(today))
-            .Concat(others?.Bookings(calendar.Instant(today)) ?? [])
+        var bookings = itineraries.Once(itineraries.Bookings(calendar.Instant(today)).Concat(others?.Bookings(calendar.Instant(today)) ?? []))
             .Where(b => b.StartsAt is not null || b.EndsAt is not null)
             .ToList();
+        var seenAt = trips?.Seen();
         foreach (var b in bookings)
         {
             var start = Local(b.StartsAt ?? b.EndsAt!.Value);
@@ -124,6 +125,7 @@ public sealed class ScheduleView(CalendarReader calendar, Itineraries itinerarie
             ["source"] = b.Source.Name(),
             ["bookingId"] = b.Id == 0 ? null : b.Id,
             ["bookingKey"] = b.Key,  // another workspace's: its global id
+            ["seen"] = b.Theirs is { } theirs ? $"{theirs.Name}'s, shared with you" : seenAt?.One(b),  // one of the user's own: who sees it at home
             ["time"] = at is { } t ? Clock(t) : "All day",
             ["end"] = until is { } u && at is { } s && u > s && u.Date == s.Date ? Clock(u) : "",
             ["location"] = location,

@@ -222,7 +222,7 @@ public sealed class WorkspaceEngineTests : IDisposable
         Assert.Contains(provider.GetServices<Delta.Agent.Picture.IProjector>(), p => p is Delta.Agent.Picture.HouseFactProjector);
         Assert.Contains(provider.GetServices<Delta.Agent.Picture.IProjector>(), p => p is Delta.Agent.Picture.SharingProjector);
         Assert.Contains(provider.GetServices<Delta.Agent.Picture.IProjector>(), p => p is HouseCalendarProjector);
-        Assert.Equal(21, provider.GetServices<Delta.Agent.Picture.IProjector>().Count());
+        Assert.Equal(23, provider.GetServices<Delta.Agent.Picture.IProjector>().Count());
         var loops = provider.GetRequiredService<Loops>();
         var id = loops.Add(Loops.Mine, LoopSource.Email, "board", "Pat", "pat@board.org", "Send the minutes", null, DateTimeOffset.Now, "m1@board.org")!.Value;
         var applier = provider.GetRequiredService<Delta.Agent.Picture.CommandApplier>();
@@ -604,7 +604,7 @@ public sealed class WorkspaceEngineTests : IDisposable
         Assert.Contains(outbox, i => i.Kind == NotificationKind.Interrupt && i.Message.Contains("Delayed 40 minutes"));  // leaving soon
 
         // Its booking record carries the status, so Delta's trip pages show it.
-        var projector = provider.GetServices<Delta.Agent.Picture.IProjector>().Single(p => p.Kind == Delta.Agent.Picture.RecordKinds.Booking);
+        var projector = provider.GetServices<Delta.Agent.Picture.IProjector>().OfType<Delta.Agent.Picture.BookingProjector>().Single();
         var record = (await projector.ProjectAsync(CancellationToken.None))!.Single();
         Assert.Equal(("delayed", "B12"), ((string?)record.Structure["flightStatus"]!["status"], (string?)record.Structure["flightStatus"]!["gate"]));
     }

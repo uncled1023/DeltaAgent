@@ -59,7 +59,7 @@ public static class ToolCatalog
              "credit", " cc", "checking", "income", "earn", "raise", "spent", "savings", "loan", "mortgage", "income", "salary", "net worth", "dollar", "$"]),
         ("packages", "packages and deliveries", ["packages", "pickedUp"],
             ["package", "order", "deliver", "shipping", "shipment", "chewy", "amazon", "ups", "fedex", "usps", "tracking", "po box", "picked up"]),
-        ("trips", "trips, flights and reservations", ["trips"],
+        ("trips", "trips, flights and reservations, and sharing one with someone at home", ["trips", DeltaTools.ShareTripTool],
             ["trip", "flight", "fly", "hotel", "travel", "airport", "vacation", "reservation", "itinerary", "booking"]),
         ("travel", "travel times with live traffic: how long or far somewhere is, when to leave, the way there", ["travelTime"],
             ["how long", "how far", "drive", "driving", "traffic", "directions", "commute", "leave", "get to", "get there", "get home", " eta", "route", "miles", "walk to",

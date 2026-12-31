@@ -43,9 +43,20 @@ public sealed record Booking(long Id, BookingKind Kind, BookingStatus Status, st
     /// <summary>What pages and trip notes name it by: this engine's own by number, another workspace's by global id.</summary>
     public string Key => Gid ?? Id.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>Someone else at home's, shared with the user (<see cref="Picture.TripShares"/>); null for the user's own and the house's.</summary>
+    public TheirBooking? Theirs { get; init; }
+
     /// <summary>When it ends, else when it starts.</summary>
     public DateTimeOffset? Until => EndsAt ?? StartsAt;
 }
+
+/// <summary>Whose a shared booking is.</summary>
+/// <param name="Person">Who shared it, by id; "" for whoever runs the install.</param>
+/// <param name="Name">What they're called.</param>
+/// <param name="Key">What the house calls the booking.</param>
+/// <param name="Trip">What it's part of there: those of one trip say the same.</param>
+/// <param name="Going">The user is going too: it's on their own trips.</param>
+public sealed record TheirBooking(string Person, string Name, string Key, string Trip, bool MayChange, bool Going);
 
 /// <summary>What a booking is.</summary>
 [JsonConverter(typeof(CamelCaseEnum<BookingKind>))]
@@ -244,6 +255,9 @@ public sealed record BookingEdit(BookingKind? Kind, BookingStatus? Status, strin
 public interface IOtherBookings
 {
     List<Booking> Bookings(DateTimeOffset from);
+
+    /// <summary>Those someone else at home shares with the user that the user isn't going on: that person's plans, never the user's.</summary>
+    List<Booking> NotGoing(DateTimeOffset from) => [];
 }
 
 /// <summary>Bookings close together in time; Title names where it goes.</summary>
@@ -1073,10 +1087,39 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
     /// booking from two places once (the fuller), oldest first. For what's shown and checked; a change goes by its own id or gid.
     /// </summary>
     public List<Booking> Everywhere(DateTimeOffset from) =>
-        [.. Bookings(from).Concat(elsewhere?.Bookings(from) ?? [])
+        [.. Once(Bookings(from).Concat(elsewhere?.Bookings(from) ?? []))
             .GroupBy(b => (b.Kind, b.StartsAt, NormTitle(b.Title)))
             .Select(g => g.OrderByDescending(b => b.Address.Length + b.ToPlace.Length + b.Details.Length).First())
             .OrderBy(b => b.StartsAt)];
+
+    /// <summary>
+    /// Without what someone else at home shares that the user has too (both are on the flight, and both got its email): the
+    /// user's own stays, which they can change and which may say more.
+    /// </summary>
+    public List<Booking> Once(IEnumerable<Booking> bookings)
+    {
+        var all = bookings.ToList();
+        var own = all.Where(b => b.Theirs is null).ToList();
+        return [.. all.Where(b => b.Theirs is null || !own.Any(o => Same(o, b)))];
+
+        bool Same(Booking a, Booking b) => NormTitle(a.Title) == NormTitle(b.Title) && a.Kind == b.Kind && a.StartsAt == b.StartsAt || (a.Kind is BookingKind.Flight or BookingKind.Train or BookingKind.Bus || b.Kind is BookingKind.Flight or BookingKind.Train or BookingKind.Bus
+            ? a.Kind == b.Kind && a.StartsAt is not null && a.StartsAt == b.StartsAt && (a.FlightNumber is not { Length: > 0 } x || b.FlightNumber is not { Length: > 0 } y || Flight(x) == Flight(y))
+            : SameThing(a, b));
+
+        static string Flight(string number) => number.Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
+    }
+
+    /// <summary>
+    /// The trips and plans others at home share with the user that the user isn't going on, by whose they are, oldest first. A
+    /// plan on no trip is named by itself. For showing only: they say nothing of where the user will be.
+    /// </summary>
+    public List<(string Name, Trip Trip)> OfOthers(DateTimeOffset from) =>
+        [.. (elsewhere?.NotGoing(from) ?? []).GroupBy(b => (b.Theirs!.Person, b.Theirs.Name, b.Theirs.Trip)).Select(g =>
+        {
+            var its = g.OrderBy(b => b.StartsAt ?? DateTimeOffset.MaxValue).ToList();
+            var trip = new Trip("", its[0].StartsAt ?? DateTimeOffset.MaxValue, its.Max(b => b.Until) ?? DateTimeOffset.MaxValue, its);
+            return (g.Key.Name, trip with { Title = its.Any(b => b.Kind.IsTravel()) ? TripTitle(trip) : its[0].Title });
+        }).OrderBy(t => t.Item2.Start)];
 
     // ---- other sources: calendar, texts, voicemail -------------------------------------------
 
@@ -1204,7 +1247,7 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
         more ??= elsewhere?.Bookings(from);
         // The same booking from two emails (the theater and the ticket site): same kind and start,
         // titles equal once "(2026)"-style brackets and punctuation are ignored. Keep the fuller one.
-        var all = Bookings(from).Concat(more ?? []).Where(b => !b.IsSchedule)
+        var all = Once(Bookings(from).Concat(more ?? [])).Where(b => !b.IsSchedule)
             .GroupBy(b => (b.Kind, b.StartsAt, NormTitle(b.Title)))
             .Select(g => g.OrderByDescending(b => b.Address.Length + b.ToPlace.Length + b.Details.Length).First())
             .OrderBy(b => b.StartsAt)
@@ -1306,6 +1349,10 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
         if (b.Status == BookingStatus.Cancelled)
         {
             parts.Add("CANCELLED");
+        }
+        if (b.Theirs is { } theirs)
+        {
+            parts.Add($"{theirs.Name}'s booking{(theirs.Going ? ", and the user is going too" : "")}");
         }
         return string.Join("; ", parts);
     }

@@ -196,6 +196,9 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
     /// </summary>
     public const string SharedCalendarsPage = "/api/shared-calendars";
 
+    /// <summary>The same for the trips and plans someone shared.</summary>
+    public const string SharedTripsPage = "/api/shared-trips";
+
     /// <summary>The page with every list at once: only theirs are shown (<see cref="Lists"/>).</summary>
     public const string ListsPage = "/api/offline/lists";
 
@@ -226,6 +229,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         ("/api/budget", Areas.Money),
         (SharedMoneyPage, Areas.Money),
         (SharedCalendarsPage, Areas.Calendars),
+        (SharedTripsPage, Areas.Calendars),
     ];
 
     /// <summary>Why they may not open a page or send it something; null when they may.</summary>
@@ -237,11 +241,11 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         {
             return NotYours(null, change);
         }
-        if (plain is SharedMoneyPage or SharedCalendarsPage && method.Equals("DELETE", StringComparison.OrdinalIgnoreCase))
+        if (plain is SharedMoneyPage or SharedCalendarsPage or SharedTripsPage && method.Equals("DELETE", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
-        if (plain == SharedCalendarsPage || plain.StartsWith($"{SharedCalendarsPage}/", StringComparison.Ordinal))
+        if (new[] { SharedCalendarsPage, SharedTripsPage }.Any(p => plain == p || plain.StartsWith($"{p}/", StringComparison.Ordinal)))
         {
             change = false;
         }

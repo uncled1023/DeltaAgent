@@ -1828,6 +1828,23 @@ namespace Delta.Agent.Data.Migrations.Engine
                     b.ToTable("SharedAccounts");
                 });
 
+            modelBuilder.Entity("Delta.Agent.SharedBooking", b =>
+                {
+                    b.Property<string>("Person")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Key")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Given")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Person", "Key");
+
+                    b.ToTable("SharedBookings");
+                });
+
             modelBuilder.Entity("Delta.Agent.SharedBudgetLine", b =>
                 {
                     b.Property<long>("Id")
