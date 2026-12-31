@@ -84,8 +84,8 @@ public static class Workspaces
         return names.Count == 0 ? $"Hidden from {And(not)}" : $"Shared with {And(names)}{(not.Count > 0 ? $", not {And(not)}" : "")}";
     }
 
-    /// <summary>Where an item is, as it's said on the item: who it's shared with, else its workspace's name; null as with <see cref="Of(JsonObject)"/>.</summary>
-    public static string? Of(JsonObject item, string? area) => Of(item) is { } name ? SharedWith((string?)item["workspace"], area, item["hidden"]) ?? name : null;
+    /// <summary>Where an item is, as it's said on the item: who it's shared with (Delta says it of the user's own events, on a calendar they share), else its workspace's name; null as with <see cref="Of(JsonObject)"/>.</summary>
+    public static string? Of(JsonObject item, string? area) => (string?)item["seen"] is { Length: > 0 } seen ? seen : Of(item) is { } name ? SharedWith((string?)item["workspace"], area, item["hidden"]) ?? name : null;
 
     /// <summary>An item's workspace's name ("HGC", "Work"); null for Delta's own (Personal) or when it doesn't say.</summary>
     public static string? Of(JsonObject item) => (string?)item["workspace"] is { Length: > 0 } w && w != "personal" ? Name(w) : null;

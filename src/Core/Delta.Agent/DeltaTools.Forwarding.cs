@@ -37,7 +37,7 @@ public sealed partial class DeltaTools
         "setAlarm", "setTimer", "setReminder", "phoneSetting", "remember", "rememberRule", "searchMemory", "mySuggestions",
         "yourDetails", "proposeDetail",
         "answerSuggestions", "myPatterns", "remindAtPlace", "placeReminders", "noticed", "guestsOver",
-        "askWorkspace", "workspaceTools", "workspaceTool", "searchWorkspaces", "workspaceItem", ShareTool, HideTool,
+        "askWorkspace", "workspaceTools", "workspaceTool", "searchWorkspaces", "workspaceItem", ShareTool, HideTool, TheirCalendarTool,
         // Your calendar and plans from every workspace at once (each one's from the picture), and calendars shared with you.
         "getCalendarEvents", "freeEvenings", "theirCalendar",
         // Birthdays of everyone every workspace knows (the directory) and every workspace's birthdays calendar.
@@ -194,7 +194,7 @@ public sealed partial class DeltaTools
     /// </summary>
     public IReadOnlyList<ToolUnion> Definitions => WithShared(
         !_options.Engine && _hub is not null
-            ? [.. _own.Where(t => t.TryPickTool(out var tool) && DeltaOwn.Contains(tool.Name) && (tool.Name != HideTool || _hides?.Invoke()?.Possible == true) && (tool.Name != ShareTool || _shares?.Invoke()?.Possible == true)), .. Forwardable()]
+            ? [.. _own.Where(t => t.TryPickTool(out var tool) && DeltaOwn.Contains(tool.Name) && (tool.Name != HideTool || _hides?.Invoke()?.Possible == true) && (tool.Name != TheirCalendarTool || _calendarShares?.Invoke()?.MayChangeTheirs == true) && (tool.Name != ShareTool || _shares?.Invoke()?.Possible == true)), .. Forwardable()]
         : _homeTools is { Loaded: true } home
             ? [.. _own.Where(t => !(t.TryPickTool(out var tool) && tool.Name == "homeControl")), .. home.Definitions]
             : _own);

@@ -73,6 +73,30 @@ public class SharingTests
     }
 
     [Fact]
+    public void WhatSomeoneSeesOfAnOwnCalendarIsPickedPersonByPerson()
+    {
+        var sharing = (JsonObject)JsonNode.Parse("""
+            { "house": "household", "with": [{ "id": "", "name": "Jordan" }, { "id": "sam", "name": "Sam" }], "workspaces": [{ "workspace": "personal", "calendars": [
+              { "id": "google:primary", "name": "Google Calendar", "adds": true, "edits": true, "missing": false, "levels": { "": "busy", "tam": "details" } },
+              { "id": "ical:club", "name": "club", "adds": false, "edits": false, "missing": false, "levels": {} },
+              { "id": "calendar.old", "name": "Old", "adds": false, "edits": false, "missing": true, "levels": { "sam": "details" } }] }] }
+            """)!;
+        Assert.StartsWith("Google Calendar with Jordan (busy times); Old with Sam (all of it).", CalendarSharing.Said(sharing, "personal"));
+        Assert.Empty(CalendarSharing.Of(sharing, "household"));
+        var (google, club, old) = (CalendarSharing.Of(sharing, "personal")[0], CalendarSharing.Of(sharing, "personal")[1], CalendarSharing.Of(sharing, "personal")[2]);
+        Assert.Equal(["", "busy", "details", "change"], CalendarSharing.Choices(google, "busy").Select(c => c.Level));
+        Assert.Equal(["", "busy", "details"], CalendarSharing.Choices(club, "").Select(c => c.Level));
+        Assert.Equal(["", "details"], CalendarSharing.Choices(old, "details").Select(c => c.Level));
+        // Jordan's stops, Sam's starts; Tam, who may not see calendars now, keeps theirs.
+        var asked = CalendarSharing.Request(sharing, "personal", new Dictionary<(string, string), string>
+        {
+            [("google:primary", "")] = "", [("google:primary", "sam")] = "change", [("ical:club", "")] = "", [("calendar.old", "sam")] = "",
+        });
+        Assert.Equal("""{"workspace":"personal","calendars":[{"id":"google:primary","levels":{"tam":"details","sam":"change"}}]}""", asked.ToJsonString());
+        Assert.Equal("Shared with Jordan", Workspaces.Of(new JsonObject { ["workspace"] = "personal", ["seen"] = "Shared with Jordan" }, "calendars"));
+    }
+
+    [Fact]
     public void OnlyAClearCommandTakesANotificationBack()
     {
         Assert.Equal("ws-household-leak", Withdrawn.Tag("command", "clear", """{"tag":"ws-household-leak"}"""));

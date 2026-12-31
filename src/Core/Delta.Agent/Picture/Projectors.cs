@@ -25,14 +25,14 @@ public sealed class EventProjector(DeltaOptions options, Owners owners, Calendar
     /// <summary>With the calendars given to them here, which nobody else has as plans.</summary>
     public async Task<IReadOnlyList<PictureRecord>?> ProjectForAsync(string person, CancellationToken ct)
     {
-        if (options.CalendarsOf(person).Length == 0)
+        if (!calendar.Reads(person))
         {
             return [];
         }
         List<CalendarEvent> events;
         try
         {
-            events = await calendar.EventsOfAsync(person, DateTime.Today.AddDays(-45), DateTime.Today.AddDays(120), ct);
+            events = await calendar.EventsOfAsync(person, DateTime.Today.AddDays(-45), DateTime.Today.AddDays(120), ct, whole: true);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
@@ -61,6 +61,7 @@ public sealed class EventProjector(DeltaOptions options, Owners owners, Calendar
                 ["title"] = e.Title,
                 ["location"] = e.Location,
                 ["calendar"] = e.Calendar,
+                ["id"] = e.Gid,  // Google's own, where that's read directly: what a change to it names
                 ["description"] = Quarantine.Clip(e.Description, 500),
             };
             list.Add(shape.Make(ItemId.Of(owner, Kind, local), structure, content));

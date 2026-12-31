@@ -187,6 +187,7 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
             db.SealedAuditDays.ExecuteDelete();
         }
         services.GetService<SharedMoney>()?.Forget(id);
+        services.GetService<HouseCalendars>()?.Forget(id);
         if (services.GetService<DeltaOptions>() is { } options)
         {
             using var sent = PublishDb.Open(options, folder);
@@ -203,10 +204,11 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
         try
         {
             services.GetService<SharedMoney>()?.Keep([.. instance.Config.Members.Select(m => m.Id)]);
+            services.GetService<HouseCalendars>()?.Keep([.. instance.Config.Members.Select(m => m.Id)]);
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {
-            _log.LogWarning("Couldn't check whose accounts are shared here: {Why}", ex.Message);
+            _log.LogWarning("Couldn't check whose accounts and calendars are shared here: {Why}", ex.Message);
         }
         var root = instance.PathOf("members");
         if (!Directory.Exists(root))

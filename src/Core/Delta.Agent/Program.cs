@@ -175,6 +175,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Pictur
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.CrossRules>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.Shares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.MoneyShares>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.CalendarShares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.OwnDirectory>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.Publisher>());
 // Only Delta notifies: workspaces' candidates, through the same caps.
@@ -1544,6 +1545,9 @@ Delta.Agent.Picture.Shares.Map(api);
 
 // The user's accounts, and their budget, shared with the house.
 Delta.Agent.Picture.MoneyShares.Map(api);
+
+// The user's own calendars, shared at home one by one.
+Delta.Agent.Picture.CalendarShares.Map(api);
 
 // Hiding a delivery or a plan at home from someone else there.
 Delta.Agent.Picture.Hides.Map(api);

@@ -15,7 +15,7 @@ public sealed class TodaySummary(DeltaOptions options, Geo geo, Loops loops, Mai
     DeltaTools tools, ILogger<TodaySummary> log, Delta.Agent.Picture.LoopsView? view = null, Delta.Agent.Picture.Others? others = null,
     Delta.Agent.Picture.PackagesView? packagesView = null, Delta.Agent.Picture.InsightsView? insightsView = null,
     Delta.Agent.Picture.MatchTokens? tokens = null, Delta.Workspaces.WorkspaceHub? hub = null, LocalModelWatch? models = null,
-    Goals? goals = null)
+    Goals? goals = null, Delta.Agent.Picture.CalendarShares? shares = null)
 {
     /// <summary>How long a workspace may be out of touch before Today says so (a restart or an update is shorter).</summary>
     public static readonly TimeSpan OutOfTouch = TimeSpan.FromMinutes(15);
@@ -112,6 +112,7 @@ public sealed class TodaySummary(DeltaOptions options, Geo geo, Loops loops, Mai
             // Every workspace's calendar: the others' from Delta's picture ("Busy (Work)" for a Sealed one's).
             var calendarEvents = CalendarEvent.Join(await calendar.EventsAsync(now.DateTime, today.AddDays(2), ct),
                 others?.Events(now.DateTime, today.AddDays(2)) ?? [], tokens is null ? null : tokens.Title);
+            var seen = shares?.Seen();
             foreach (var e in calendarEvents)
             {
                 var elsewhere = e.Calendar.StartsWith("workspace:", StringComparison.Ordinal);
@@ -121,6 +122,7 @@ public sealed class TodaySummary(DeltaOptions options, Geo geo, Loops loops, Mai
                 {
                     item["workspace"] = e.InWorkspace(options.House);
                     item["hidden"] = e.Hidden?.DeepClone();
+                    item["seen"] = seen?.Invoke(e.Gid);  // one of the user's own, on a calendar they share: what the others see of it
                     item["card"] = e.Card;  // a Sealed workspace's: the device opens it for the title
                 }
                 events.Add((e.Start, item));

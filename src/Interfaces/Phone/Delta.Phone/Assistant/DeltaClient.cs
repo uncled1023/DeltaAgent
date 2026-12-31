@@ -762,6 +762,23 @@ public sealed partial class DeltaClient
             ["workspace"] = workspace, ["accounts"] = new JsonArray([.. accounts.Select(a => (JsonNode)a)]), ["budget"] = budget,
         }, ct))?["moving"] == true;
 
+    /// <summary>What the user shares of their own calendars at home, and what they could (Delta's CalendarShares); null from an older Delta, or offline.</summary>
+    public async Task<JsonObject?> GetCalendarSharesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await SendLiveAsync(HttpMethod.Get, "/api/calendar-shares", null, ct) as JsonObject;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>All that's shared from one workspace from now on (<see cref="CalendarSharing.Request"/>). True: it's still on its way.</summary>
+    public async Task<bool> ShareCalendarsAsync(JsonObject request, CancellationToken ct = default) =>
+        (bool?)(await SendLiveAsync(HttpMethod.Put, "/api/calendar-shares", request, ct))?["moving"] == true;
+
     /// <summary>This month's budget in the chosen workspace; none from an older one.</summary>
     public async Task<JsonArray> GetBudgetAsync(CancellationToken ct = default)
     {

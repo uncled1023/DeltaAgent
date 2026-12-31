@@ -94,8 +94,9 @@ public sealed record FreeSlot(DateOnly Day, List<string> Mine, List<string> Thei
 /// what they publish (<paramref name="shared"/>), whatever Delta's own settings still name.
 /// </summary>
 /// <param name="http">How iCal addresses are read (tests); the shared client by default.</param>
+/// <param name="house">In a shared workspace: the calendars people there shared with each other.</param>
 public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, ISharedCalendars? shared = null, HttpClient? http = null,
-    GoogleCalendar? googleCalendar = null)
+    GoogleCalendar? googleCalendar = null, HouseCalendars? house = null)
 {
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
 
@@ -104,25 +105,32 @@ public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, IShar
     /// Calendars by default. Delta without an engine reads no calendar of its own: your calendars are a workspace's connector.
     /// Reads direct personal Google Calendar OAuth when connected, retaining Home Assistant calendar as seamless fallback.
     /// </summary>
-    public async Task<List<CalendarEvent>> EventsAsync(DateTime from, DateTime to, CancellationToken ct, string[]? calendars = null)
+    /// <param name="whole">Fail when any of them can't be read, rather than leave its events out.</param>
+    public async Task<List<CalendarEvent>> EventsAsync(DateTime from, DateTime to, CancellationToken ct, string[]? calendars = null, bool whole = false) =>
+        Seen(await ReadAsync(from, to, ct, calendars, whole));
+
+    /// <summary>Without what's hidden from whoever is answered now.</summary>
+    private List<CalendarEvent> Seen(List<CalendarEvent> events)
     {
-        var events = await ReadAsync(from, to, ct, calendars);
         var hidden = HiddenSet.Of(options);
         return hidden.Any ? [.. events.Where(e => !hidden.HidesPlan(e.Title, Instant(e.Start)))] : events;
     }
+
+    /// <summary>Whether this process reads any calendar of <paramref name="person"/>'s own.</summary>
+    public bool Reads(string? person) => options.CalendarsOf(person).Length > 0 || options.Engine && googleCalendar is { Connected: true };
 
     /// <summary>
     /// The events that are <paramref name="person"/>'s own plans here: everyone's, and those on the calendars given to them
     /// (<see cref="DeltaOptions.GivenCalendars"/>). Only for what goes to that person: <see cref="EventsAsync"/> never has them.
     /// </summary>
-    public async Task<List<CalendarEvent>> EventsOfAsync(string? person, DateTime from, DateTime to, CancellationToken ct)
+    public async Task<List<CalendarEvent>> EventsOfAsync(string? person, DateTime from, DateTime to, CancellationToken ct, bool whole = false)
     {
-        var all = await EventsAsync(from, to, ct);
+        var all = await EventsAsync(from, to, ct, whole: whole);
         var given = options.Engine && person is not null ? options.GivenCalendars.Where(g => g.Person == person).Select(g => g.Calendar).ToArray() : [];
         return given.Length == 0 ? all : Distinct([.. all, .. await EventsAsync(from, to, ct, given)]);
     }
 
-    private async Task<List<CalendarEvent>> ReadAsync(DateTime from, DateTime to, CancellationToken ct, string[]? calendars)
+    private async Task<List<CalendarEvent>> ReadAsync(DateTime from, DateTime to, CancellationToken ct, string[]? calendars, bool whole)
     {
         var list = new List<CalendarEvent>();
         var defaultMine = calendars is null;
@@ -134,6 +142,10 @@ public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, IShar
             }
             catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException && !ct.IsCancellationRequested)
             {
+                if (whole)
+                {
+                    throw new HttpRequestException($"Google Calendar can't be read now: {ex.Message}", ex);
+                }
                 // Fall back to configured iCal / Home Assistant calendars below.
             }
         }
@@ -190,6 +202,7 @@ public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, IShar
             {
                 Calendar = string.Join(',', g.SelectMany(e => e.Calendar.Split(',', StringSplitOptions.RemoveEmptyEntries))
                     .Distinct(StringComparer.OrdinalIgnoreCase)),
+                Gid = g.Select(e => e.Gid).FirstOrDefault(id => id is not null),  // Google's, whichever copy says where it is
             })
             .OrderBy(e => e.Start)];
 
@@ -199,7 +212,7 @@ public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, IShar
     /// </summary>
     public IReadOnlyList<string> SharedNames =>
         [.. (options.Engine ? options.SharedCalendarsFor(Viewer.Current).Where(x => x.Value.Length > 0).Select(x => x.Key) : [])
-            .Concat(shared?.SharedNames() ?? []).Distinct(StringComparer.OrdinalIgnoreCase)];
+            .Concat(house?.Names(Viewer.Current) ?? []).Concat(shared?.SharedNames() ?? []).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>
     /// Whose shared calendar this is, as <see cref="SharedNames"/> names them, for a name as the user or the contacts say it
@@ -243,7 +256,7 @@ public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, IShar
         }
         var own = options.Engine && options.SharedCalendarsFor(Viewer.Current).FirstOrDefault(x => x.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value is { Length: > 0 } calendars
             ? await EventsAsync(from, to, ct, calendars) : [];
-        return Distinct([.. own, .. shared?.SharedEvents(key, from, to) ?? []]);
+        return Distinct([.. own, .. Seen(house?.EventsOf(Viewer.Current, key, from, to) ?? []), .. shared?.SharedEvents(key, from, to) ?? []]);
     }
 
     /// <summary>

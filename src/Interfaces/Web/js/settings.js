@@ -907,6 +907,22 @@ async function workspaceConnectors(w, parts) {
   };
   const again = () => workspaceConnectors(w, parts);
 
+  // Sharing your own calendars at home (calendar-sharing.js): from any workspace but the shared one.
+  const ownCalendars = !!house && house !== w.name;
+  const shareOwn = () => ownCalendars ? button('Share at home', { kind: 'soft small', onclick: async () => {
+    if (await (await import('./calendar-sharing.js')).shareCalendars(w.name)) again();
+  } }) : null;
+  // Who sees them, filled in when it's known: the calendars may be slow to answer.
+  const seenBy = [];
+  const whoSees = those => { if (!ownCalendars) return null; const line = h('p', { class: 'secondary', hidden: true }); seenBy.push({ line, those }); return line; };
+  const showSeenBy = async () => {
+    const lines = seenBy.splice(0);
+    if (!lines.length) return;
+    const { calendarShares, sharedText } = await import('./calendar-sharing.js');
+    const state = await calendarShares();
+    for (const { line, those } of lines) { const text = sharedText(state, w.name, those); if (text) { line.textContent = text; line.hidden = false; } }
+  };
+
   const draw = d => {
     const ha = d.homeAssistant;
     const haSummary = ha && [
@@ -934,7 +950,8 @@ async function workspaceConnectors(w, parts) {
         button(up.mode === 'auto' ? 'Ask me first' : 'Update by itself', { kind: 'ghost small', onclick: async () => {
           try { redraw(await ask({ op: 'update-mode', mode: up.mode === 'auto' ? 'ask' : 'auto' })); } catch (e) { toast(e.message); }
         } })].filter(Boolean)) : null,
-      ha ? connectorCard('home', 'Home Assistant', [ha.url, haSummary], [
+      ha ? connectorCard('home', 'Home Assistant', [ha.url, haSummary, ha.calendars.length ? whoSees(id => ha.calendars.includes(id)) : null], [
+        ha.calendars.length ? shareOwn() : null,
         button('Change', { kind: 'soft small', onclick: () => homeAssistant(ha) }),
         d.others && (ha.calendars.length || Object.keys(ha.shared ?? {}).length || ha.birthdays?.length) ? button('Whose calendars', { kind: 'soft small', onclick: whoseCalendars }) : null,
         button('Remove', { kind: 'ghost small', onclick: () => remove('Home Assistant', { op: 'ha-remove' }) })].filter(Boolean)) : null,
@@ -948,7 +965,9 @@ async function workspaceConnectors(w, parts) {
         button('Sign out', { kind: 'ghost small', onclick: () => remove('the Google account', { op: 'google-remove' }) })].filter(Boolean)) : null,
       d.googleCalendar ? connectorCard('event', 'Google Calendar', [d.googleCalendar.account,
         'Read, create, update, RSVP and let Delta block prep/travel time directly on your calendar.',
-        d.googleCalendar.kind === 'web' ? 'Signed in from your devices (a Web client)' : `Signed in on ${w.name}'s computer (a Desktop client)`], [
+        d.googleCalendar.kind === 'web' ? 'Signed in from your devices (a Web client)' : `Signed in on ${w.name}'s computer (a Desktop client)`,
+        whoSees(id => id.startsWith('google:'))], [
+        shareOwn(),
         button('Sign in again', { kind: 'soft small', onclick: () => gcalAgain(d) }),
         button('Change client', { kind: 'ghost small', onclick: () => gcalSignIn(d) }),
         canGive ? button('Give to someone', { kind: 'soft small', onclick: () => giveAway('googleCalendar', d.googleCalendar.account, d.googleCalendar.account) }) : null,
@@ -958,7 +977,9 @@ async function workspaceConnectors(w, parts) {
         button('Reconnect / tokens', { kind: 'soft small', onclick: () => garminSignIn(d) }),
         canGive ? button('Give to someone', { kind: 'soft small', onclick: () => giveAway('garmin', d.garmin.account, 'Garmin Connect') }) : null,
         button('Disconnect', { kind: 'ghost small', onclick: () => remove('Garmin Connect', { op: 'garmin-remove' }) })].filter(Boolean)) : null,
-      ...(d.ical ?? []).map(c => connectorCard('event', `${workspaceTitle(c.name)} calendar`, [`From its iCal address, read only · ${whoseText(c.whose)}`], [
+      ...(d.ical ?? []).map(c => connectorCard('event', `${workspaceTitle(c.name)} calendar`, [`From its iCal address, read only · ${whoseText(c.whose)}`,
+        c.whose === 'mine' ? whoSees(id => id === `ical:${c.name}`) : null], [
+        c.whose === 'mine' ? shareOwn() : null,
         button('Change', { kind: 'soft small', onclick: () => icalCalendar(d, c) }),
         d.others ? button('Whose calendars', { kind: 'soft small', onclick: whoseCalendars }) : null,
         canGive ? button('Give to someone', { kind: 'soft small', onclick: () => giveAway('ical', c.name, `the ${c.name} calendar`) }) : null,
@@ -1001,6 +1022,7 @@ async function workspaceConnectors(w, parts) {
     drawModel(d);
     drawDesks(d);
     showWaiting(d);
+    showSeenBy();
   };
 
   // What waits for someone: for whoever it's for, on their own workspace; and for whoever runs the shared one, there.
@@ -1113,7 +1135,7 @@ async function workspaceConnectors(w, parts) {
   function connectorCard(kind, title, lines, actions) {
     return h('section', { class: 'card connector' },
       h('div', { class: 'connector-head' }, h('span', { class: 'row-icon' }, icon(kind, 20)), h('h2', { text: title })),
-      ...lines.filter(Boolean).map(t => h('p', { class: 'secondary', text: t })),
+      ...lines.filter(Boolean).map(t => t instanceof Node ? t : h('p', { class: 'secondary', text: t })),
       h('div', { class: 'row-actions' }, actions));
   }
 

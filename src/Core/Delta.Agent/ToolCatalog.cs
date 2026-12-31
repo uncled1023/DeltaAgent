@@ -32,7 +32,7 @@ public static class ToolCatalog
             ["setAlarm", "setTimer", "setReminder", "phoneSetting"],
             ["alarm", "timer", "remind", "wake", "disturb", "dnd", "volume", "flashlight", "wifi", "bluetooth", "setting", "silent", "ringer"]),
         ("calendar", "calendars: yours, shared ones (a partner's, a group's), free evenings, adding, updating, deleting and blocking events",
-            ["getCalendarEvents", "createCalendarEvent", "updateCalendarEvent", "deleteCalendarEvent", "blockTime", "theirCalendar", "freeEvenings"],
+            ["getCalendarEvents", "createCalendarEvent", "updateCalendarEvent", "deleteCalendarEvent", "blockTime", "theirCalendar", "freeEvenings", DeltaTools.TheirCalendarTool],
             ["calendar", "schedule", "meeting", "appointment", "event", "free", "busy", "evening", "plans", "council", "block time", "reschedule", "cancel event"]),
         ("lists", "to-do lists (notes, reminders): adding, reading, checking items off", ["addTodo", "getTodos", "completeTodo"],
             ["list", "todo", "to-do", "to do", "note", "reminders list", "check off", "done", "finished"]),

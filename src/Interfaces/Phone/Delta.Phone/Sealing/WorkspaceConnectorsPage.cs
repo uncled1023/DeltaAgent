@@ -131,6 +131,11 @@ public sealed class WorkspaceConnectorsPage : ContentPage
         list.Children.Add(Small("Add a calendar (its iCal address)", () => IcalAsync(null)));
         list.Children.Add(DeltaTheme.Divider());
 
+        // The user's own calendars, shared at home: filled in when Delta says there are any (they may be slow to answer).
+        var sharing = new VerticalStackLayout { Spacing = 0 };
+        list.Children.Add(sharing);
+        _ = AddSharingAsync(sharing);
+
         foreach (var m in (d["mail"] as JsonArray ?? []).OfType<JsonObject>())
         {
             var mailbox = (string?)m["name"] ?? "";
@@ -259,6 +264,86 @@ public sealed class WorkspaceConnectorsPage : ContentPage
         {
             await DisplayAlertAsync("Updates", ex.Message, "OK");
         }
+    }
+
+    private static DeltaClient Delta => IPlatformApplication.Current!.Services.GetRequiredService<DeltaClient>();
+
+    private async Task AddSharingAsync(VerticalStackLayout place)
+    {
+        try
+        {
+            if (await Delta.GetCalendarSharesAsync() is not { } shares || CalendarSharing.Of(shares, _workspace).Count == 0
+                || CalendarSharing.With(shares).Count == 0)
+            {
+                return;
+            }
+            place.Children.Clear();
+            place.Children.Add(DeltaTheme.Row(Icons.Event, "Your calendars at home", CalendarSharing.Said(shares, _workspace), onTap: () =>
+            {
+                ShareCalendars(shares, place);
+                return Task.CompletedTask;
+            }));
+            place.Children.Add(DeltaTheme.Divider());
+        }
+        catch (Exception ex)
+        {
+            Android.Util.Log.Warn("Delta", $"Shared calendars: {ex.Message}");
+        }
+    }
+
+    /// <summary>What each of the others sees of each calendar.</summary>
+    private void ShareCalendars(JsonObject shares, VerticalStackLayout place)
+    {
+        var with = CalendarSharing.With(shares);
+        DeltaSheet.ShowContent(close =>
+        {
+            var content = new VerticalStackLayout
+            {
+                Spacing = 10,
+                Children =
+                {
+                    DeltaTheme.Heading("Share calendars at home", 20),
+                    DeltaTheme.Secondary($"Pick what {Workspaces.And([.. with.Select(p => p.Name)])} can see of your calendars. What they see follows yours, and stops when you stop it. " +
+                        "You can still hide a single event from someone, on the Schedule page.", 14),
+                },
+            };
+            var picks = new List<(string Calendar, string Person, Picker Pick, List<(string Level, string Text)> Choices)>();
+            foreach (var c in CalendarSharing.Of(shares, _workspace))
+            {
+                var (id, name) = ((string?)c["id"] ?? "", (string?)c["name"] ?? "");
+                foreach (var person in with)
+                {
+                    var now = (string?)c["levels"]?[person.Id] ?? "";
+                    var choices = CalendarSharing.Choices(c, now);
+                    var pick = new Picker { Title = $"What {person.Name} sees", ItemsSource = choices.Select(x => x.Text).ToList(), SelectedIndex = Math.Max(0, choices.FindIndex(x => x.Level == now)) };
+                    picks.Add((id, person.Id, pick, choices));
+                    content.Children.Add(Label($"{name}: what {person.Name} sees"));
+                    content.Children.Add(DeltaTheme.Field(pick));
+                }
+                if (CalendarSharing.Hint(c) is { } hint)
+                {
+                    content.Children.Add(DeltaTheme.Secondary(hint, 12));
+                }
+            }
+            content.Children.Add(DeltaTheme.SheetButton(Icons.Check, "Save", true, async () =>
+            {
+                close();
+                try
+                {
+                    var picked = picks.ToDictionary(p => (p.Calendar, p.Person), p => p.Choices[Math.Max(0, p.Pick.SelectedIndex)].Level);
+                    if (await Delta.ShareCalendarsAsync(CalendarSharing.Request(shares, _workspace, picked)))
+                    {
+                        await DeltaSheet.NoticeAsync("Saved", "It's on its way; it can take a minute.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    await DeltaSheet.NoticeAsync("Couldn't change what's shared", ex.Message);
+                }
+                await AddSharingAsync(place);
+            }));
+            return new ScrollView { Content = content };
+        });
     }
 
     private static View Small(string text, Func<Task> onTap)

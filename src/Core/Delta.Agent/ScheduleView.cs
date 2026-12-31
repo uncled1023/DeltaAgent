@@ -11,7 +11,7 @@ namespace Delta.Agent;
 /// what's next. Days with nothing on them, today included, aren't shown.
 /// </summary>
 public sealed class ScheduleView(CalendarReader calendar, Itineraries itineraries, SourceLinks links, DeltaOptions options,
-    Delta.Agent.Picture.Others? others = null, Delta.Agent.Picture.MatchTokens? tokens = null)
+    Delta.Agent.Picture.Others? others = null, Delta.Agent.Picture.MatchTokens? tokens = null, Delta.Agent.Picture.CalendarShares? shares = null)
 {
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
 
@@ -59,6 +59,7 @@ public sealed class ScheduleView(CalendarReader calendar, Itineraries itinerarie
             }
         }
 
+        var seen = shares?.Seen();
         foreach (var e in CalendarEvent.Join(await calendar.EventsAsync(today, end, ct), others?.Events(today, end) ?? [], tokens is null ? null : tokens.Title))
         {
             var start = calendar.Instant(e.Start);
@@ -79,6 +80,7 @@ public sealed class ScheduleView(CalendarReader calendar, Itineraries itinerarie
                 ["workspace"] = e.InWorkspace(options.House),
                 ["gid"] = e.Gid,
                 ["hidden"] = e.Hidden?.DeepClone(),
+                ["seen"] = seen?.Invoke(e.Gid),  // one of the user's own, on a calendar they share: what the others see of it
                 ["card"] = e.Card,  // a Sealed workspace's: the device opens it for the title
                 ["past"] = !e.AllDay && (e.End > e.Start ? e.End : e.Start) < now,
             };

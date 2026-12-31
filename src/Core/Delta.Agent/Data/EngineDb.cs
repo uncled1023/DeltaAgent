@@ -114,6 +114,10 @@ public sealed class EngineDb(string path) : LocalDb(path)
 
     public DbSet<SharedBudgetLine> SharedBudget => Set<SharedBudgetLine>();
 
+    public DbSet<SharedCalendar> SharedCalendars => Set<SharedCalendar>();
+
+    public DbSet<SharedCalendarEvent> SharedCalendarEvents => Set<SharedCalendarEvent>();
+
     public DbSet<SendAllowlist> SendAllowlist => Set<SendAllowlist>();
 
     public DbSet<OutboundMessageLog> OutboundMessages => Set<OutboundMessageLog>();

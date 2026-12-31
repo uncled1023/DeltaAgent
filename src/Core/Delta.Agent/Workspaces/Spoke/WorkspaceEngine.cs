@@ -235,6 +235,9 @@ public static class WorkspaceEngine
         options.NotifiesThroughDelta = true;
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.OutboxProjector>();
         services.AddSingleton(sp => new Delta.Agent.HouseDoers(instance, sp.GetRequiredService<Delta.Agent.Loops>(), sp.GetRequiredService<Delta.Agent.DeltaOptions>()));
+        services.AddSingleton(sp => new Delta.Agent.HouseCalendars(options,
+            () => instance.Settings is { Open: true } now ? [.. instance.Config.Members.Select(m => m.Id).Where(id => now.AccessOf(id).May(Areas.Calendars))] : [],
+            person => NameOf(instance, person), () => sp.GetService<Delta.Agent.Picture.Publisher>()?.Poke()));
         services.AddSingleton<Delta.Agent.IHouseDoers>(sp => sp.GetRequiredService<Delta.Agent.HouseDoers>());
         services.AddSingleton<Delta.Agent.Picture.IProjector>(sp => new Delta.Agent.Picture.SharingProjector(instance,
             sp.GetRequiredService<Delta.Agent.Compartments.Owners>(), sp.GetRequiredService<Delta.Agent.Picture.RecordShape>()));

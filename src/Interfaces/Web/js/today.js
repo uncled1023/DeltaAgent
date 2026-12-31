@@ -277,7 +277,7 @@ function weatherCard(w) {
 // ---- up next and the next two weeks ----------------------------------------------------------------------
 
 function eventRow(e, day) {
-  const sub = [e.workspace ? whereIs(e.workspace, 'calendars', e.hidden) : '', e.end ? `until ${e.end}` : '', e.location ?? ''].filter(Boolean).join(' · ');
+  const sub = [e.seen || (e.workspace ? whereIs(e.workspace, 'calendars', e.hidden) : ''), e.end ? `until ${e.end}` : '', e.location ?? ''].filter(Boolean).join(' · ');
   return linked(e.link, 'today-event',
     h('span', { class: 'today-event-time' }, h('span', { class: 'item-title', text: e.time }), day ? h('span', { class: 'hint', text: day }) : null),
     h('span', { class: 'today-event-bar' }),
@@ -295,7 +295,7 @@ function upNext(events) {
 
 /** An event others at home see: with a button to hide it from them, or show it again. A booking has it in its editor (Trips). */
 function hideable(e, row) {
-  if (!e.gid || !sharedWith(e.workspace, 'calendars').length) return row;
+  if (!e.gid || !e.seen && !sharedWith(e.workspace, 'calendars').length) return row;
   return h('div', { class: 'today-hideable' }, row, button(`Who sees ${e.title}`, { icon: 'person', iconOnly: true, kind: 'ghost', onclick: async () => {
     const state = await hideState(e.gid);
     if (!state) toast('You can’t hide this one.');

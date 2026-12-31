@@ -473,6 +473,7 @@ public sealed partial class DeltaTools
     private readonly Delta.Agent.Picture.SharingView? _sharing;
     private readonly Func<Delta.Agent.Picture.Shares?>? _shares;
     private readonly Func<Delta.Agent.Picture.Hides?>? _hides;
+    private readonly Func<Delta.Agent.Picture.CalendarShares?>? _calendarShares;
     private readonly IHouseDoers? _doers;
 
     public DeltaTools(HomeAssistant ha, ThreadStore thread, MemoryIndex index, Contacts contacts, MailTriage mail, Loops loops, Texts texts,
@@ -487,8 +488,10 @@ public sealed partial class DeltaTools
         GoogleCalendar? googleCalendar = null, MailOutbox? mailOutbox = null, Playbooks? playbooks = null,
         Goals? goals = null, HealthStore? health = null, Directions? directions = null, ListPlaces? listPlaces = null,
         HouseFacts? houseFacts = null, Delta.Agent.Picture.SharingView? sharing = null, IHouseDoers? doers = null,
-        Func<Delta.Agent.Picture.Shares?>? shares = null, Func<Delta.Agent.Picture.Hides?>? hides = null)
+        Func<Delta.Agent.Picture.Shares?>? shares = null, Func<Delta.Agent.Picture.Hides?>? hides = null,
+        Func<Delta.Agent.Picture.CalendarShares?>? calendarShares = null, HouseCalendars? houseCalendars = null)
     {
+        _calendarShares = calendarShares;
         _shares = shares;
         _hides = hides;
         _sharing = sharing;
@@ -537,7 +540,7 @@ public sealed partial class DeltaTools
         _mail = mail;
         _options = options;
         _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
-        _calendar = new CalendarReader(ha, options, others);
+        _calendar = new CalendarReader(ha, options, others, googleCalendar: googleCalendar, house: houseCalendars);
         var lists = string.Join(", ", options.TodoLists.Keys);
 
         // Things on the phone are done by the Delta app itself (PhoneCommands).
@@ -1693,6 +1696,10 @@ public sealed partial class DeltaTools
                 {
                     AddHideTool(hides);
                 }
+                if (calendarShares is not null)
+                {
+                    AddTheirCalendarTool(calendarShares);
+                }
             }
             _hub = workspaces;
         }
@@ -1810,7 +1817,7 @@ public sealed partial class DeltaTools
 
     /// <summary>Tools that change something outside Delta (the phone, the calendar, lists, the home): skipped in a dry run.</summary>
     public static readonly HashSet<string> OutsideEffects =
-        ["setAlarm", "setTimer", "setReminder", "phoneSetting", "createCalendarEvent", "addTodo", "completeTodo", "homeControl"];
+        ["setAlarm", "setTimer", "setReminder", "phoneSetting", "createCalendarEvent", TheirCalendarTool, "addTodo", "completeTodo", "homeControl"];
 
     public async Task<string> RunAsync(string name, IReadOnlyDictionary<string, JsonElement> input, CancellationToken ct)
     {

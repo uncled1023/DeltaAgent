@@ -88,11 +88,22 @@ public sealed class GoogleCalendar
             + $"&timeMin={Uri.EscapeDataString(fromUtc.ToString("o", CultureInfo.InvariantCulture))}"
             + $"&timeMax={Uri.EscapeDataString(toUtc.ToString("o", CultureInfo.InvariantCulture))}";
 
-        using var req = Authorized(HttpMethod.Get, url, token);
-        using var resp = await _http.SendAsync(req, ct);
-        resp.EnsureSuccessStatusCode();
-        var body = await resp.Content.ReadAsStringAsync(ct);
-        return ParseEventList(body, calendarId, _zone);
+        var list = new List<CalendarEvent>();
+        for (string? page = null; ;)
+        {
+            using var req = Authorized(HttpMethod.Get, page is null ? url : $"{url}&pageToken={Uri.EscapeDataString(page)}", token);
+            using var resp = await _http.SendAsync(req, ct);
+            resp.EnsureSuccessStatusCode();
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            list.AddRange(ParseEventList(body, calendarId, _zone));
+            // Google gives so many at a time: a busy half year is several pages.
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("nextPageToken", out var next) || next.GetString() is not { Length: > 0 } more || more == page)
+            {
+                return CalendarReader.Distinct(list);
+            }
+            page = more;
+        }
     }
 
     /// <summary>Creates a Google Calendar event and returns its Google Event ID.</summary>

@@ -189,6 +189,13 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
     /// <summary>What someone shared of their money: whoever they are and whatever they may see now, they may take back their own.</summary>
     public const string SharedMoneyPage = "/api/shared-money";
 
+    /// <summary>
+    /// The calendars someone shared of their own, and the changes others ask of them: theirs to give, change and take back,
+    /// whoever may only look at the house's too. Whether they may change someone else's (<c>/ask</c>) is its owner's to say, and
+    /// looked at there (<see cref="Delta.Agent.HouseCalendars.AskAsync"/>).
+    /// </summary>
+    public const string SharedCalendarsPage = "/api/shared-calendars";
+
     /// <summary>The page with every list at once: only theirs are shown (<see cref="Lists"/>).</summary>
     public const string ListsPage = "/api/offline/lists";
 
@@ -218,6 +225,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         ("/api/cards", Areas.Money),
         ("/api/budget", Areas.Money),
         (SharedMoneyPage, Areas.Money),
+        (SharedCalendarsPage, Areas.Calendars),
     ];
 
     /// <summary>Why they may not open a page or send it something; null when they may.</summary>
@@ -229,9 +237,13 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         {
             return NotYours(null, change);
         }
-        if (plain == SharedMoneyPage && method.Equals("DELETE", StringComparison.OrdinalIgnoreCase))
+        if (plain is SharedMoneyPage or SharedCalendarsPage && method.Equals("DELETE", StringComparison.OrdinalIgnoreCase))
         {
             return null;
+        }
+        if (plain == SharedCalendarsPage || plain.StartsWith($"{SharedCalendarsPage}/", StringComparison.Ordinal))
+        {
+            change = false;
         }
         if (plain == SyncPage && change)
         {

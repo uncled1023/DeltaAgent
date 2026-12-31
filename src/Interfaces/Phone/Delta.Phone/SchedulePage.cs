@@ -137,7 +137,7 @@ public sealed class SchedulePage : ContentPage
         row.Add(DeltaTheme.Badge(TodayPage.KindIcon(kind), TripUi.KindTone(kind), 36), 1, 0);
         row.Add(detail, 2, 0);
         // An event others at home see can be hidden from them (a booking has it on its own page).
-        if ((string?)e["gid"] is { } gid && Workspaces.SharedWith((string?)e["workspace"], "calendars") is not null)
+        if ((string?)e["gid"] is { } gid && (e["seen"] is not null || Workspaces.SharedWith((string?)e["workspace"], "calendars") is not null))
         {
             row.Add(DeltaTheme.IconButton(Icons.Hide, () => HideUi.OpenAsync(_delta, gid, (string?)e["title"] ?? "", LoadAsync)), 3, 0);
         }

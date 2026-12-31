@@ -42,7 +42,7 @@ public sealed partial class HouseholdMembersTests
             (_app, _connection, _link, _members, Instance, Identity, _own) =
                 (app, connection, link, members, instance, identity, app.Services.GetRequiredService<Publisher>());
 
-        public static async Task<AWorkspace> StartAsync(string folder, string name, APersonsDelta owner, CancellationToken ct)
+        public static async Task<AWorkspace> StartAsync(string folder, string name, APersonsDelta owner, CancellationToken ct, Action<IServiceCollection>? instead = null)
         {
             var instance = new WorkspaceInstance(name, folder, machineScope: false);
             TestSettings.Put(instance, new WorkspaceSettings { Out = "full", Actions = "act" }, (owner.OwnerPub, owner.Owner));
@@ -60,6 +60,7 @@ public sealed partial class HouseholdMembersTests
             {
                 builder.Services.Remove(work);
             }
+            instead?.Invoke(builder.Services);
             var app = builder.Build();
             var pages = app.MapGroup("/api");
             EnginePages.Guard(pages);

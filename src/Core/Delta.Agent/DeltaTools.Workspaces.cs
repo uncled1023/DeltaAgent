@@ -314,6 +314,47 @@ public sealed partial class DeltaTools
                     : show ? $"\"{what}\" is shown to them again." : $"\"{what}\": {(await h.OfAsync(done.Now ?? id.ToString(), ct))?.Text ?? "only the user's now"}. Only in Delta.";
             });
 
+    /// <summary>Changes a calendar someone at home shares with the user to change (<see cref="Picture.CalendarShares"/>). Offered only while someone does.</summary>
+    public const string TheirCalendarTool = "changeTheirCalendar";
+
+    private void AddTheirCalendarTool(Func<Picture.CalendarShares?> shares) =>
+        Add(TheirCalendarTool,
+            "Add, move, rename or remove an event on a calendar of someone else at home, who lets the user change it. It's their calendar and their plans: only when the user asks for exactly that. " +
+            "Not for the user's own events (createCalendarEvent, updateCalendarEvent).",
+            [("name", "string", "Whose calendar", true),
+             ("action", "string", "add, change or remove", true),
+             ("event", "string", "To change or remove one: words from its title", false),
+             ("day", "string", "Its day, YYYY-MM-DD, when several say that", false),
+             ("title", "string", "The new event's title, or what to rename it to", false),
+             ("start", "string", "Local start, YYYY-MM-DD HH:MM (moved with only this, it lasts as long as before)", false),
+             ("end", "string", "Local end, YYYY-MM-DD HH:MM (a new one's default: one hour after start)", false),
+             ("location", "string", "Where", false),
+             ("calendar", "string", "Which of their calendars, when they share several", false)],
+            async (i, ct) =>
+            {
+                if (shares() is not { } s)
+                {
+                    return "Nobody shares a calendar the user may change.";
+                }
+                var act = (Str(i, "action") ?? "").Trim().ToLowerInvariant();
+                var (title, start, end, place) = (Str(i, "title"), ParseLocal(Str(i, "start")), ParseLocal(Str(i, "end")), Str(i, "location"));
+                if (act is not ("add" or "change" or "remove") || Str(i, "start") is { Length: > 0 } && start is null || Str(i, "end") is { Length: > 0 } && end is null
+                    || act == "add" && (title is not { Length: > 0 } || start is null) || act == "change" && title is not { Length: > 0 } && start is null && end is null && place is null)
+                {
+                    return "Failed: give the action (add, change or remove), and what's new: a title, start and end as YYYY-MM-DD HH:MM, or a place. A new one needs a title and a start.";
+                }
+                Carried(Label.Of(_options.House));
+                var (done, text) = await s.ChangeTheirsAsync(Str(i, "name"), act, Str(i, "event"), Days.Parse(Str(i, "day")), title is { Length: > 0 } ? title : null, start, end, place,
+                    Str(i, "calendar"), ct);
+                return !done ? $"Failed: {text}"
+                    : act switch
+                    {
+                        "add" => $"Added \"{title}\" to {text}'s calendar, {start:ddd MMM d h:mm tt}.",
+                        "remove" => $"Removed it from {text}'s calendar.",
+                        _ => $"Changed it on {text}'s calendar.",
+                    };
+            });
+
     /// <summary>Why a call has no result (the workspace's own words, or why it couldn't be asked), or null.</summary>
     private static string? Failed(WorkspaceAnswer answer) =>
         answer.Problem ?? (answer.Result is null ? (answer.ForDelta.Length > 0 ? answer.ForDelta : "It didn't say.") : null);

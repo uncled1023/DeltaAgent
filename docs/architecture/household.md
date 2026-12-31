@@ -422,6 +422,41 @@ of them can be given to one person, without that person connecting anything.
   event they make there goes on Household's calendar. The calendars of a Google
   Calendar account can't be given one by one: hand over the account instead.
 
+### Sharing your own calendar
+
+Someone whose calendars are in a workspace of their own picks what each of the
+others sees of each calendar: "Share at home" on that workspace's Connectors
+tab, or "Your calendars at home" on the phone's Connectors page.
+
+| They see | What reaches Household |
+| --- | --- |
+| Nothing (the default, for someone new at home too) | Nothing |
+| When you're busy | Start and end only, when nobody sees more than that |
+| All of it | The title and place too |
+| All of it, and may change it | The same, and which event it is |
+
+- **Household has a copy**, from 45 days back to 120 ahead. The owner's Delta
+  sends it (`CalendarShares`), within about a minute and a half of a change, and
+  Household shows each person their part (`HouseCalendars`). It goes when the
+  owner stops sharing it, or leaves. While the calendar can't be read, the copy
+  stays as it was.
+- **Household's own background checks** know only what everyone there sees.
+- **Changing it.** Its owner's choice is enough, whatever else they may change in
+  Household. They ask in chat (`changeTheirCalendar`). Household
+  passes the request to the owner's Delta, which looks at the owner's choice
+  again, makes the change in the calendar and writes it in the owner's change
+  log. If that Delta doesn't start on it within 20 seconds, nothing is changed,
+  then or later.
+- **Hiding one event** works as in [Surprises](#surprises), from one person or
+  several, until a day if you like. Their Delta doesn't get it at all, not even
+  as a busy time. Hidden from everyone, it isn't in Household either.
+- **Limits:** the others need permission to see calendars in Household. Only a
+  directly connected Google Calendar (its main calendar) can have events moved
+  or removed; through Home Assistant they can only be added, and an iCal
+  address is read only. An all-day event can be renamed or removed, but not
+  moved. Hiding goes by the event's title, so every repeat of it is hidden too,
+  and renaming it can show it again. The description of an event is never shared.
+
 ### Giving someone a connector
 
 A mailbox, a calendar by its iCal address, a Google account, Google Calendar,
@@ -655,7 +690,7 @@ would be nearly empty.
   - [x] A workspace of their own on this server, for their mail and calendars.
   - [x] Giving someone a calendar, or a mailbox or other connector, that whoever
     runs the server connected.
-  - [ ] Sharing their own calendars with Household, one by one.
+  - [x] Sharing their own calendars with Household, one by one.
   - [ ] Shared trips, deliveries, people and goals.
   - [x] Money: accounts one by one, and the budget.
   - [x] Hiding one transaction from someone, with totals that say some are
