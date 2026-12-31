@@ -537,6 +537,113 @@ public sealed partial class DeltaTools
                     + (moving ? " It's on its way; that goes on by itself." : "");
             });
 
+    /// <summary>Shares the user's own goals at home (<see cref="Picture.GoalShares"/>). Offered only while there's someone to share with.</summary>
+    public const string ShareGoalTool = "shareGoal";
+
+    /// <summary>Marks or adds a milestone of someone else's goal that the user works on too. Offered only while there's one.</summary>
+    public const string TheirGoalTool = "changeTheirGoal";
+
+    private void AddGoalSharingTools(Func<Picture.GoalShares?> shares)
+    {
+        Add(ShareGoalTool,
+            "Share one of the user's own goals with someone at home, change what they may do with it, or stop. Only when the user asks for that: they see it at once. " +
+            "They get its title, date and milestones, never why it matters, its notes or what's linked to it.",
+            [("goal", "string", "Which goal: its number, or words from its title", true),
+             ("with", "string", "Who at home, by name (several: \"Robin, Sam\"); leave out for everyone else at home", false),
+             ("level", "string", "see (the default) or together (they may mark milestones done and add some too): together only when the user says so", false),
+             ("said", "string", "To share: the user's own words, exactly as they said them, that ask for it, or their yes to your offer", false),
+             ("stop", "boolean", "true to stop sharing it", false)],
+            async (i, ct) =>
+            {
+                if (shares() is not { With.Count: > 0 } s)
+                {
+                    return "There's nobody at home to share goals with.";
+                }
+                var stop = i.TryGetValue("stop", out var asked) && asked.ValueKind == JsonValueKind.True;
+                if (!stop && !UserSaid(Str(i, "said")))
+                {
+                    return "Failed: not shared. They see it at once, so it takes the user's own words: ask them, then give what they answer in said.";
+                }
+                var level = Str(i, "level")?.Trim().ToLowerInvariant();
+                if (level is { Length: > 0 } && !GoalLevels.All.Contains(level))
+                {
+                    return "Failed: level is see or together.";
+                }
+                var people = s.With;
+                if (Str(i, "with") is { Length: > 0 } with)
+                {
+                    if (Named(with, people) is not { } named)
+                    {
+                        return $"Failed: \"{with}\" isn't who's at home. Who is: {Doing.And([.. people.Select(p => p.Said)])}.";
+                    }
+                    people = named;
+                }
+                var said = Str(i, "goal") ?? "";
+                var found = s.Find(said);
+                if (found.Count != 1)
+                {
+                    return found.Count == 0 ? $"Failed: nothing was changed. The user has no goal like \"{said}\"."
+                        : $"Nothing was changed. Which \"{said}\"? Ask the user, then give the number:\n" + string.Join("\n", found.Take(10).Select(g => $"- #{g.Id}: {g.Title}"));
+                }
+                var goal = found[0];
+                Carried(Label.Of(_options.House));
+                // Whoever isn't named keeps what they have, and so does whoever is, where nothing else was asked.
+                var now = (s.State(goal.Id)?["with"] as JsonArray ?? []).OfType<JsonObject>().ToDictionary(p => (string?)p["id"] ?? "", p => (string?)p["level"]);
+                foreach (var p in people)
+                {
+                    now[p.Id] = stop ? "" : level is { Length: > 0 } ? level : now.GetValueOrDefault(p.Id) is { Length: > 0 } had ? had : GoalLevels.See;
+                }
+                var (error, moving) = await s.ChooseAsync(goal.Id, new Picture.GoalShareRequest(now), ct);
+                if (error is not null)
+                {
+                    return $"Failed: {error}";
+                }
+                var may = people.Where(p => now[p.Id] == GoalLevels.Together).Select(p => p.Said).ToList();
+                return (stop ? $"\"{goal.Title}\" isn't shared with {Doing.And([.. people.Select(p => p.Said)])} any more."
+                        : $"\"{goal.Title}\" is shared with {Doing.And([.. people.Select(p => p.Said)])}: its title, date and milestones.{(may.Count > 0 ? $" {Doing.And(may)} may mark and add milestones too." : "")}")
+                    + (moving ? " It's on its way; that goes on by itself." : "");
+            });
+
+        Add(TheirGoalTool,
+            "Mark a milestone done (or not done), or add one, on a goal of someone else at home that the user works on too. It's their goal: only when the user asks for exactly that. " +
+            "Not for the user's own goals (updateGoal).",
+            [("goal", "string", "Which goal: words from its title, with whose it is if needed", true),
+             ("milestone", "string", "The milestone to mark: words from it", false),
+             ("done", "boolean", "false to mark it not done again (default true)", false),
+             ("add", "string", "Or the title of a new milestone", false),
+             ("due", "string", "The new one's date, YYYY-MM-DD", false)],
+            async (i, ct) =>
+            {
+                if (shares() is not { } s)
+                {
+                    return "Nobody shares a goal the user may change.";
+                }
+                var (said, step, add) = (Str(i, "goal") ?? "", Str(i, "milestone")?.Trim(), Str(i, "add")?.Trim());
+                if (step is { Length: > 0 } == add is { Length: > 0 } || !GoalsApi.TryDate(Str(i, "due"), out var due, out _))
+                {
+                    return "Failed: give the milestone to mark, or the title of one to add (its date as YYYY-MM-DD).";
+                }
+                var found = s.FindTheirs(said);
+                found.ForEach(g => CarriedFrom(g.Gid, false));
+                if (found.Count != 1)
+                {
+                    return found.Count == 0 ? $"Failed: nobody at home shares a goal like \"{said}\" with the user."
+                        : $"Nothing was changed. Which \"{said}\"? Ask the user:\n" + string.Join("\n", found.Take(10).Select(g => $"- {g.Gid}: {g.Whose}'s \"{g.Title}\""));
+                }
+                var goal = found[0];
+                var done = !(i.TryGetValue("done", out var asked) && asked.ValueKind == JsonValueKind.False);
+                var steps = step is { Length: > 0 } ? Picture.GoalShares.FindStep(goal, step) : [];
+                if (step is { Length: > 0 } && steps.Count != 1)
+                {
+                    return $"Failed: nothing was changed. {(steps.Count == 0 ? $"It has no milestone like \"{step}\"." : "That fits more than one milestone.")} It has: {string.Join(", ", goal.Steps.Take(20).Select(x => x.Title))}.";
+                }
+                var error = await s.ChangeTheirsAsync(goal.Gid, steps.FirstOrDefault()?.Key, done, add, due, ct);
+                return error is not null ? $"Failed: {error}"
+                    : steps.Count == 1 ? $"Marked \"{steps[0].Title}\" {(done ? "done" : "not done")} on {goal.Whose}'s goal \"{goal.Title}\"."
+                    : $"Added \"{add}\" to {goal.Whose}'s goal \"{goal.Title}\".";
+            });
+    }
+
     /// <summary>Changes a calendar someone at home shares with the user to change (<see cref="Picture.CalendarShares"/>). Offered only while someone does.</summary>
     public const string TheirCalendarTool = "changeTheirCalendar";
 

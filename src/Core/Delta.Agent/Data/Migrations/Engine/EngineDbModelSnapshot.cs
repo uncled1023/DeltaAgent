@@ -1976,6 +1976,23 @@ namespace Delta.Agent.Data.Migrations.Engine
                     b.ToTable("SharedContacts");
                 });
 
+            modelBuilder.Entity("Delta.Agent.SharedGoal", b =>
+                {
+                    b.Property<string>("Person")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Key")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Given")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Person", "Key");
+
+                    b.ToTable("SharedGoals");
+                });
+
             modelBuilder.Entity("Delta.Agent.SharedPackage", b =>
                 {
                     b.Property<string>("Person")

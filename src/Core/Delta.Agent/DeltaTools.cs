@@ -478,6 +478,7 @@ public sealed partial class DeltaTools
     private readonly Func<Delta.Agent.Picture.DeliveryShares?>? _deliveryShares;
     private readonly HouseDeliveries? _houseDeliveries;
     private readonly Func<Delta.Agent.Picture.PersonShares?>? _personShares;
+    private readonly Func<Delta.Agent.Picture.GoalShares?>? _goalShares;
     private readonly IHouseDoers? _doers;
 
     public DeltaTools(HomeAssistant ha, ThreadStore thread, MemoryIndex index, Contacts contacts, MailTriage mail, Loops loops, Texts texts,
@@ -495,9 +496,11 @@ public sealed partial class DeltaTools
         Func<Delta.Agent.Picture.Shares?>? shares = null, Func<Delta.Agent.Picture.Hides?>? hides = null,
         Func<Delta.Agent.Picture.CalendarShares?>? calendarShares = null, HouseCalendars? houseCalendars = null,
         Func<Delta.Agent.Picture.TripShares?>? tripShares = null, Func<Delta.Agent.Picture.DeliveryShares?>? deliveryShares = null,
-        HouseDeliveries? houseDeliveries = null, Func<Delta.Agent.Picture.PersonShares?>? personShares = null)
+        HouseDeliveries? houseDeliveries = null, Func<Delta.Agent.Picture.PersonShares?>? personShares = null,
+        Func<Delta.Agent.Picture.GoalShares?>? goalShares = null)
     {
         _personShares = personShares;
+        _goalShares = goalShares;
         _deliveryShares = deliveryShares;
         _houseDeliveries = houseDeliveries;
         _tripShares = tripShares;
@@ -735,21 +738,28 @@ public sealed partial class DeltaTools
 
         if (_goals is not null)
         {
-            Add("myGoals", "List the user's active (or all) long-running goals, milestones, and linked items.",
+            Add("myGoals", "List the user's active (or all) long-running goals, milestones, and linked items, and the goals others at home share with them (it says whose they are).",
                 [("status", "string", "Optional filter: active, paused, completed, dropped (default: active)", false)],
                 (i, _) =>
                 {
                     var status = Str(i, "status") is { Length: > 0 } st ? EnumText.Parse<GoalStatus>(st) : GoalStatus.Active;
                     var list = _goals.All(status);
+                    var theirs = (_others?.GoalsOfOthers() ?? []).Where(g => status is null || g.Status == status).ToList();
+                    theirs.ForEach(g => CarriedFrom(g.Gid, false));
+                    var shared = theirs.Count == 0 ? "" : "\n\nShared with the user by others at home (data):\n" + string.Join("\n", theirs.Select(g => "- " + g.Describe()));
                     if (list.Count == 0)
                     {
-                        return Task.FromResult("No matching goals yet.");
+                        return Task.FromResult("No matching goals yet." + shared);
                     }
+                    var seen = _goalShares?.Invoke()?.Sayer();
                     return Task.FromResult(string.Join("\n", list.Select(g =>
                         $"#{g.Id} [{g.Priority.Name()}, {g.Status.Name()}] {g.Title}"
                         + (g.TargetDate is { } d ? $" (target {d:yyyy-MM-dd})" : "")
                         + (g.Milestones.Count > 0 ? $" — {g.Milestones.Count(m => m.Status == MilestoneStatus.Done)}/{g.Milestones.Count} milestones done" : "")
-                        + (g.Links.Count > 0 ? $" ({g.Links.Count} links)" : ""))));
+                        + (g.Milestones.Where(m => m.Status == MilestoneStatus.Open).OrderBy(m => m.Due ?? DateOnly.MaxValue).Take(20).ToList() is { Count: > 0 } open
+                            ? $"; open: {string.Join(", ", open.Select(m => $"#{m.Id} {m.Title}{(m.Due is { } due ? $" (by {due.Iso()})" : "")}"))}" : "")
+                        + (g.Links.Count > 0 ? $" ({g.Links.Count} links)" : "")
+                        + (seen?.Invoke(g.Id) is { } who ? $" ({who})" : ""))) + shared);
                 });
 
             Add("createGoal", "Create a new multi-step goal or mission.",
@@ -1735,6 +1745,10 @@ public sealed partial class DeltaTools
                 {
                     AddSharePersonTool(personShares);
                 }
+                if (goalShares is not null)
+                {
+                    AddGoalSharingTools(goalShares);
+                }
             }
             _hub = workspaces;
         }
@@ -1870,7 +1884,7 @@ public sealed partial class DeltaTools
 
     /// <summary>Tools that change something outside Delta (the phone, the calendar, lists, the home): skipped in a dry run.</summary>
     public static readonly HashSet<string> OutsideEffects =
-        ["setAlarm", "setTimer", "setReminder", "phoneSetting", "createCalendarEvent", TheirCalendarTool, "addTodo", "completeTodo", "homeControl"];
+        ["setAlarm", "setTimer", "setReminder", "phoneSetting", "createCalendarEvent", TheirCalendarTool, TheirGoalTool, "addTodo", "completeTodo", "homeControl"];
 
     public async Task<string> RunAsync(string name, IReadOnlyDictionary<string, JsonElement> input, CancellationToken ct)
     {

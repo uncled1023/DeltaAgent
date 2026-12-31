@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Delta.Agent;
 
@@ -60,14 +61,22 @@ public static class GoalsApi
         });
 
         // The goals, and for the active ones how each is going this week (overdue, next, stalled).
-        api.MapGet("/goals", (string? status, Goals goals) =>
+        api.MapGet("/goals", (string? status, Goals goals, [FromServices] Picture.GoalShares? shares, [FromServices] Picture.Others? others) =>
         {
             if (!TryEnum<GoalStatus>(status, out var only))
             {
                 return Results.BadRequest(new { error = $"\"{status}\" isn't a goal status." });
             }
             var review = only is null or GoalStatus.Active ? goals.Review(DateOnly.FromDateTime(DateTime.Today)) : [];
-            return Results.Ok(new { goals = goals.All(only), review });
+            var (own, seen) = (goals.All(only), shares?.Sayer());
+            return Results.Ok(new
+            {
+                goals = own, review,
+                // Whether there's anyone at home to share them with, who sees which (by goal id), and what the others there share.
+                sharing = shares?.With.Count > 0,
+                seen = own.Select(g => (g.Id, Seen: seen?.Invoke(g.Id))).Where(x => x.Seen is not null).ToDictionary(x => x.Id, x => x.Seen),
+                theirs = (others?.GoalsOfOthers() ?? []).Where(g => only is null || g.Status == only),
+            });
         });
 
         api.MapGet("/goals/{id:long}", (long id, Goals goals) => goals.Get(id) is { } g ? Results.Ok(g) : NoGoal());

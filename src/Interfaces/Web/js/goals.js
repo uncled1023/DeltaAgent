@@ -3,6 +3,7 @@
 // Delta keeps both up to date from what it learns; everything here is yours to change, and what you change it leaves alone.
 import { api, h, icon, button, toast, attempt, placeholder, dialog, confirmDialog, field, autogrow, calendarDay, when, today, itemHref, pickItem, SignedOut } from './ui.js';
 import { historyButton, openHistory } from './history.js';
+import { shareGoal, theirGoals } from './goal-sharing.js';
 
 let els, data = null, profile = null, openId = null, wanted = null, filter = 'active', loading = 0;
 
@@ -27,10 +28,11 @@ export function mount(section) {
     filters: h('div', { class: 'filters', attrs: { role: 'group', 'aria-label': 'Show' } }),
     review: h('div'),
     list: h('div', { class: 'list goals-list' }),
+    theirs: h('div', { class: 'their-goals' }),
     side: h('aside', { class: 'goals-side' }),
   };
   section.append(els.head, h('div', { class: 'goals-layout' },
-    h('div', { class: 'goals-main' }, els.filters, els.review, els.list), els.side));
+    h('div', { class: 'goals-main' }, els.filters, els.review, els.list, els.theirs), els.side));
   drawFilters();
 }
 
@@ -75,6 +77,7 @@ function render() {
   els.list.replaceChildren(...(data.goals.length ? data.goals.map(row) : [h('p', { class: 'empty', text: filter === 'active'
     ? 'No goals yet. Add one here, or tell Delta ("I want to run a half marathon in April"). It keeps track of the milestones and checks in each week.'
     : 'Nothing here.' })]));
+  els.theirs.replaceChildren(...theirGoals(data.theirs, load));
 }
 
 /** How a goal is going: what's overdue, else what's next, and whether nothing has happened for a while. */
@@ -92,7 +95,7 @@ function row(g) {
   const open = openId === g.id;
   const done = g.milestones.filter(m => m.status === 'done').length;
   const total = g.milestones.filter(m => m.status !== 'skipped').length;
-  const sub = [g.why, g.targetDate ? `by ${calendarDay(g.targetDate, false)}${dueIn(g.targetDate)}` : null].filter(Boolean).join(' · ');
+  const sub = [g.why, g.targetDate ? `by ${calendarDay(g.targetDate, false)}${dueIn(g.targetDate)}` : null, data.seen?.[g.id]].filter(Boolean).join(' · ');
   return h('div', { class: `item goal${open ? ' open' : ''}${g.status === 'completed' || g.status === 'dropped' ? ' closed' : ''}` },
     h('div', { class: 'item-row' },
       h('button', { class: 'item-main', type: 'button', attrs: { 'aria-expanded': String(open) }, onclick: () => { openId = open ? null : g.id; render(); } },
@@ -164,6 +167,7 @@ function editor(g) {
         field('Notes', notes, { wide: true })),
       h('div', { class: 'editor-foot' },
         button('Save', { icon: 'check', kind: 'primary', type: 'submit' }),
+        data.sharing ? button(data.seen?.[g.id] ? 'Change who sees it' : 'Share', { icon: 'people', kind: 'ghost', onclick: () => shareGoal(g.id, load) }) : null,
         historyButton({ kind: 'goal', item: g.id, name: g.title, onchange: load }),
         button('Delete goal', { icon: 'delete', kind: 'ghost', onclick: () => remove(g) }))),
     milestones(g),

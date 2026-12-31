@@ -922,7 +922,8 @@ mark { background: rgba(143, 157, 255, .28); color: var(--text); border-radius: 
 .share-list .item-row select { flex: none; width: auto; max-width: 55%; }
 .share-facts { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0 4px; }
 .share-facts .hint { margin: 0; }
-.their-people:not(:empty) { margin-top: 28px; }
+.their-people:not(:empty), .their-goals:not(:empty) { margin-top: 28px; }
+.their-goal .goal-add { margin: 8px 12px 12px; }
 .people-picker { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .view-actions .item-row > .i { flex: none; color: var(--chip-ink); }
 .view-actions .item-row select { width: auto; flex: none; }

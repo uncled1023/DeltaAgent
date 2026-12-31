@@ -23,12 +23,16 @@ public sealed class TodaySummary(DeltaOptions options, Geo geo, Loops loops, Mai
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
 
     /// <summary>The milestones due this week. Only the day: the page and the app say how far off it is, by their own clock.</summary>
-    public static JsonArray GoalsThisWeek(IEnumerable<MilestoneDue> due) =>
-        new([.. due.Select(m => (JsonNode)new JsonObject
+    public static JsonArray GoalsThisWeek(IEnumerable<MilestoneDue> due, IEnumerable<(TheirGoal Goal, HandedStep Step)>? theirs = null) =>
+        new([.. due.Select(m => new JsonObject
         {
             ["goalId"] = m.GoalId, ["goal"] = m.Goal, ["milestoneId"] = m.MilestoneId, ["title"] = m.Title,
             ["due"] = m.Due.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        })]);
+        }).Concat((theirs ?? []).Select(x => new JsonObject
+        {
+            // One of someone else at home that the user works on too: it has no page of its own (0 opens all the goals).
+            ["goalId"] = 0, ["goal"] = $"{x.Goal.Whose}'s goal: {x.Goal.Title}", ["milestoneId"] = 0, ["title"] = x.Step.Title, ["due"] = x.Step.Due.Iso(),
+        })).OrderBy(m => (string?)m["due"], StringComparer.Ordinal)]);
 
     /// <param name="lat">The phone's location (with <paramref name="lon"/>, <paramref name="place"/>): weather there.</param>
     public async Task<JsonObject> BuildAsync(CancellationToken ct, double? lat = null, double? lon = null, string? place = null)
@@ -311,7 +315,7 @@ public sealed class TodaySummary(DeltaOptions options, Geo geo, Loops loops, Mai
 
         await Part("wellness", () => Task.FromResult<JsonNode?>(others?.WellnessToday(DateOnly.FromDateTime(today)) is { } w
             ? new JsonObject { ["day"] = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["note"] = HealthStore.WithoutLow(w.Note), ["low"] = w.Low } : null));
-        await Part("goals", () => Task.FromResult<JsonNode?>(goals is null ? null : GoalsThisWeek(goals.DueWithin(DateOnly.FromDateTime(today), 7))));
+        await Part("goals", () => Task.FromResult<JsonNode?>(goals is null ? null : GoalsThisWeek(goals.DueWithin(DateOnly.FromDateTime(today), 7), GoalsOfOthers.DueWithin(others?.GoalsOfOthers() ?? [], DateOnly.FromDateTime(today), 7))));
         await Part("alerts", async () =>
         {
             var alerts = new JsonArray();

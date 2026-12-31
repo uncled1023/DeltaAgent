@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Delta.Agent.Compartments;
 
@@ -114,6 +115,15 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
                     (string?)c["city"], (string?)c["organization"], Texts(c["facts"])) : null)
             .OfType<TheirPerson>().OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)];
     }
+
+    /// <summary>The goals others at home share with the user (<see cref="GoalShares"/>), those with the nearest date first.</summary>
+    public List<TheirGoal> GoalsOfOthers() =>
+        [.. picture.RecordsFromOthers(RecordKinds.SharedGoal, owners.Self).Where(r => r.Owner == options.House && !r.Deleted && (string?)r.Structure["kind"] == "goal")
+            .Select(r => r.Content is { } c && (string?)c["title"] is { Length: > 0 } title && (string?)c["whose"] is { Length: > 0 } whose && (string?)c["key"] is { } key
+                ? new TheirGoal(r.Id.ToString(), (string?)c["person"] ?? "", whose, key, title, (string?)r.Structure["level"] == GoalLevels.Together,
+                    EnumText.Parse<GoalStatus>((string?)r.Structure["status"]) ?? GoalStatus.Active, Days.Parse((string?)r.Structure["target"]),
+                    c["steps"].Deserialize<List<HandedStep>>(JsonSerializerOptions.Web) ?? []) : null)
+            .OfType<TheirGoal>().OrderBy(g => g.TargetDate ?? DateOnly.MaxValue).ThenBy(g => g.Title, StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>The birthdays calendars' entries overlapping [from, to) from every Open workspace (an entry on two once).</summary>
     public List<CalendarEvent> BirthdayEvents(DateTime from, DateTime to) =>

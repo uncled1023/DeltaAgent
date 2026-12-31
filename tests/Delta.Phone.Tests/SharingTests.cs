@@ -173,6 +173,33 @@ public class SharingTests
     }
 
     [Fact]
+    public void AGoalIsSharedPersonByPersonAndSomeoneElsesSaysWhoseItIs()
+    {
+        static JsonObject Read(string json) => (JsonObject)JsonNode.Parse(json)!;
+        var state = Read("""{ "name": "Redo the kitchen", "with": [{ "id": "", "name": "Jordan", "level": "together" }, { "id": "sam", "name": "Sam", "level": "" }] }""");
+        Assert.Equal([("", "Jordan", "together"), ("sam", "Sam", "")], GoalSharing.With(state));
+        Assert.Empty(GoalSharing.With(null));  // an older Delta
+        Assert.Equal("""{"people":{"sam":"see"}}""", GoalSharing.Request([("", ""), ("sam", "see")]).ToJsonString());
+
+        var goals = Read("""
+            { "goals": [], "seen": { "4": "Shared with Jordan" }, "theirs": [{ "gid": "household:shared-goal:x", "whose": "Robin", "title": "Redo the kitchen", "together": true,
+              "status": "paused", "targetDate": "2027-03-04", "steps": [{ "key": "a", "title": "Quotes", "due": null, "status": "done" }, { "key": "b", "title": "Sink", "due": null, "status": "open" },
+                { "key": "c", "title": "Tiles", "due": "2027-01-09", "status": "open" }] }] }
+            """);
+        Assert.Equal(("Shared with Jordan", null, null), (GoalSharing.Seen(goals, 4), GoalSharing.Seen(goals, 5), GoalSharing.Seen([], 4)));
+        var theirs = Assert.Single(GoalSharing.Theirs(goals));
+        Assert.True(GoalSharing.Together(theirs));
+        var today = new DateOnly(2027, 1, 2);
+        Assert.Equal($"Robin's goal · by {GoalForm.Words(new DateOnly(2027, 3, 4), today)} · paused", GoalSharing.About(theirs, today));
+        var steps = GoalSharing.Steps(theirs);
+        Assert.Equal(["c", "b", "a"], steps.Select(s => (string?)s["key"]));
+        Assert.Equal("""{"gid":"household:shared-goal:x","step":"c","done":true}""", GoalSharing.Mark(theirs, steps[0]).ToJsonString());
+        Assert.Equal("""{"gid":"household:shared-goal:x","step":"a","done":false}""", GoalSharing.Mark(theirs, steps[2]).ToJsonString());
+        Assert.Equal("""{"gid":"household:shared-goal:x","title":"Order it"}""", GoalSharing.Add(theirs, " Order it ").ToJsonString());
+        Assert.Empty(GoalSharing.Theirs([]));
+    }
+
+    [Fact]
     public void OnlyAClearCommandTakesANotificationBack()
     {
         Assert.Equal("ws-household-leak", Withdrawn.Tag("command", "clear", """{"tag":"ws-household-leak"}"""));

@@ -45,6 +45,8 @@ public sealed class DeltaDb(string path) : LocalDb(path)
 
     public DbSet<Picture.StoredPersonShare> PersonShares => Set<Picture.StoredPersonShare>();
 
+    public DbSet<Picture.StoredGoalShare> GoalShares => Set<Picture.StoredGoalShare>();
+
     public DbSet<StoredPlace> Places => Set<StoredPlace>();
 
     public DbSet<MapSquare> MapSquares => Set<MapSquare>();

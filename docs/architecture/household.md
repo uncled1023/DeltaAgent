@@ -562,6 +562,34 @@ picked for each person at home.
   shared, and a shared birthday isn't a reminder on its own: that comes from
   one's own contacts. New contacts aren't shared by themselves.
 
+### Sharing goals
+
+A goal can be shared at home: "Share" on it, on the Goals page, or by asking in
+chat (`shareGoal`, which needs their own words). It's picked for each person at
+home.
+
+| They may | What that lets them do |
+| --- | --- |
+| Nothing (the default, for someone new at home too) | They don't see it |
+| See it | Its title, date, milestones, and whether it's active, paused or done |
+| Work on it too | Mark a milestone done, or not done, and add one |
+
+- **Never shared:** why it matters, its notes, its priority, what's linked to it,
+  and milestones that were skipped.
+- **It stays its owner's.** When Jordan marks a milestone of Robin's, Jordan's
+  Delta asks Household, and Robin's Delta makes the change (`GoalShares`), after
+  checking again that Jordan may. The goal's history says who did it. When
+  Robin's Delta can't be reached, nothing changes and Jordan is told.
+- **Where they show:** under "Shared with you" on the Goals page, and in Delta's
+  answers about goals. Those someone works on too are also in "Goals this week"
+  on Today, and in the morning brief.
+- **Household has a copy** (`HouseGoals` gives each person their part). It follows
+  the goal, and goes when it's dropped or deleted, 30 days after it's done, when
+  sharing stops, or when the owner leaves.
+- **Limits:** the others need permission to see lists in Household. They can't
+  rename a milestone, remove one, or change the goal itself. Nobody is notified
+  when a goal is shared or a milestone is marked.
+
 ### Giving someone a connector
 
 A mailbox, a calendar by its iCal address, a Google account, Google Calendar,
@@ -799,7 +827,7 @@ would be nearly empty.
   - [x] Sharing a trip or a plan, with who's going too.
   - [x] Sharing deliveries, all together or one by one.
   - [x] Sharing people and birthdays, one by one or several at once.
-  - [ ] Shared goals.
+  - [x] Sharing goals, to see or to work on together.
   - [x] Money: accounts one by one, and the budget.
   - [x] Hiding one transaction from someone, with totals that say some are
     hidden.

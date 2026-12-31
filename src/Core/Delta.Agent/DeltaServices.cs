@@ -48,6 +48,8 @@ public static class DeltaServices
         services.AddSingleton<Delta.Agent.Picture.IProjector, HouseDeliveryProjector>();
         services.AddSingleton(new HousePeople(options));
         services.AddSingleton<Delta.Agent.Picture.IProjector, HousePersonProjector>();
+        services.AddSingleton(new HouseGoals(options));
+        services.AddSingleton<Delta.Agent.Picture.IProjector, HouseGoalProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.BookingProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.MessageProjector>();
         services.AddSingleton<Delta.Agent.Picture.IProjector, Delta.Agent.Picture.NoticeProjector>();
@@ -244,7 +246,8 @@ public static class DeltaServices
             options.Engine ? null : () => sp.GetService<Delta.Agent.Picture.CalendarShares>(), sp.GetService<HouseCalendars>(),
             options.Engine ? null : () => sp.GetService<Delta.Agent.Picture.TripShares>(),
             options.Engine ? null : () => sp.GetService<Delta.Agent.Picture.DeliveryShares>(), sp.GetService<HouseDeliveries>(),
-            options.Engine ? null : () => sp.GetService<Delta.Agent.Picture.PersonShares>()));
+            options.Engine ? null : () => sp.GetService<Delta.Agent.Picture.PersonShares>(),
+            options.Engine ? null : () => sp.GetService<Delta.Agent.Picture.GoalShares>()));
 
         services.AddSingleton<HomeTools>();
 
@@ -466,6 +469,7 @@ public static class DeltaServices
         services.AddSingleton<Delta.Agent.Picture.MoneyShares>();
         services.AddSingleton<Delta.Agent.Picture.CalendarShares>();
         services.AddSingleton<Delta.Agent.Picture.PersonShares>();
+        services.AddSingleton<Delta.Agent.Picture.GoalShares>();
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<Delta.Agent.Picture.TripShares>(sp, () => sp.GetRequiredService<Delta.Agent.Picture.IItemCommands>()));
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<Delta.Agent.Picture.DeliveryShares>(sp, () => sp.GetRequiredService<Delta.Agent.Picture.IItemCommands>()));
         services.AddSingleton<Delta.Agent.Picture.Hides>();

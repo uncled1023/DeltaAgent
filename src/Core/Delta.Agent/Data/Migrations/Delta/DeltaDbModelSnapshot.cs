@@ -1014,6 +1014,32 @@ namespace Delta.Agent.Data.Migrations.Delta
                     b.ToTable("CalendarShares");
                 });
 
+            modelBuilder.Entity("Delta.Agent.Picture.StoredGoalShare", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("GoalId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Person")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("GoalShares");
+                });
+
             modelBuilder.Entity("Delta.Agent.Picture.StoredMoneyShare", b =>
                 {
                     b.Property<long>("Id")

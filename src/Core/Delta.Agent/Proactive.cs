@@ -471,7 +471,8 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
             }
         }
         // Active goals & overdue milestones (weekly review or whenever overdue).
-        if (kind == BriefKind.Morning && goals is not null && goals.WeeklyReviewSummary(todayDay) is { Length: > 0 } goalSummary
+        if (kind == BriefKind.Morning && goals is not null
+            && string.Join("\n", new[] { goals.WeeklyReviewSummary(todayDay), GoalsOfOthers.Review(others?.GoalsOfOthers() ?? [], todayDay) }.Where(t => t.Length > 0)) is { Length: > 0 } goalSummary
             && (today.DayOfWeek == DayOfWeek.Monday || goalSummary.Contains("OVERDUE", StringComparison.Ordinal)))
         {
             sb.Append("\nActive goals & milestones (mention overdue or Monday focus briefly):\n").Append(goalSummary).Append('\n');

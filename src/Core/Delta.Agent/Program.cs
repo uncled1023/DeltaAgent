@@ -179,6 +179,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Pictur
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.TripShares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.DeliveryShares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.PersonShares>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.GoalShares>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.OwnDirectory>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Delta.Agent.Picture.Publisher>());
 // Only Delta notifies: workspaces' candidates, through the same caps.
@@ -1570,6 +1571,9 @@ Delta.Agent.Picture.DeliveryShares.Map(api);
 
 // People in the user's own contacts, shared at home one by one.
 Delta.Agent.Picture.PersonShares.Map(api);
+
+// The user's own goals shared at home, and the milestones they change of the others'.
+Delta.Agent.Picture.GoalShares.Map(api);
 
 // Hiding a delivery or a plan at home from someone else there.
 Delta.Agent.Picture.Hides.Map(api);

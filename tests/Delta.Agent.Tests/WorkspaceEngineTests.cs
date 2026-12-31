@@ -222,7 +222,7 @@ public sealed class WorkspaceEngineTests : IDisposable
         Assert.Contains(provider.GetServices<Delta.Agent.Picture.IProjector>(), p => p is Delta.Agent.Picture.HouseFactProjector);
         Assert.Contains(provider.GetServices<Delta.Agent.Picture.IProjector>(), p => p is Delta.Agent.Picture.SharingProjector);
         Assert.Contains(provider.GetServices<Delta.Agent.Picture.IProjector>(), p => p is HouseCalendarProjector);
-        Assert.Equal(25, provider.GetServices<Delta.Agent.Picture.IProjector>().Count());
+        Assert.Equal(26, provider.GetServices<Delta.Agent.Picture.IProjector>().Count());
         var loops = provider.GetRequiredService<Loops>();
         var id = loops.Add(Loops.Mine, LoopSource.Email, "board", "Pat", "pat@board.org", "Send the minutes", null, DateTimeOffset.Now, "m1@board.org")!.Value;
         var applier = provider.GetRequiredService<Delta.Agent.Picture.CommandApplier>();

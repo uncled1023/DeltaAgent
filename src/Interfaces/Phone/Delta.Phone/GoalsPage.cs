@@ -116,11 +116,17 @@ public sealed class GoalsPage : ContentPage
         }
         foreach (var goal in goals)
         {
-            _goals.Children.Add(GoalCard(goal, review.GetValueOrDefault((long?)goal["id"] ?? 0)));
+            var id = (long?)goal["id"] ?? 0;
+            _goals.Children.Add(GoalCard(goal, review.GetValueOrDefault(id), GoalSharing.Seen(data, id)));
+        }
+        if (GoalSharing.Theirs(data) is { Count: > 0 } theirs)
+        {
+            _goals.Children.Add(DeltaTheme.SectionLabel("Shared with you"));
+            theirs.ForEach(g => _goals.Children.Add(GoalShareUi.Theirs(_delta, g, LoadGoalsAsync)));
         }
     }
 
-    private View GoalCard(JsonObject goal, JsonObject? review)
+    private View GoalCard(JsonObject goal, JsonObject? review, string? seen)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
         var stack = new VerticalStackLayout { Spacing = 4 };
@@ -169,6 +175,10 @@ public sealed class GoalsPage : ContentPage
             {
                 stack.Children.Add(DeltaTheme.Secondary("No change in two weeks"));
             }
+        }
+        if (seen is not null)
+        {
+            stack.Children.Add(DeltaTheme.Secondary(seen));
         }
         return DeltaTheme.Card(stack, () => Navigation.PushAsync(new GoalPage(_delta, goal)));
     }
@@ -330,6 +340,9 @@ public sealed class GoalPage : ContentPage, IKeepsTyping
     private readonly long _id;
     private readonly VerticalStackLayout _milestones = new() { Spacing = 10 };
     private readonly VerticalStackLayout _links = new() { Spacing = 10 };
+
+    /// <summary>Sharing it at home, while there's someone to share with.</summary>
+    private readonly VerticalStackLayout _share = new();
     private readonly Entry _step = new() { Placeholder = "Add a milestone", FontSize = 16, MaxLength = 200, ReturnType = ReturnType.Done };
     private JsonObject _goal;
 
@@ -413,6 +426,7 @@ public sealed class GoalPage : ContentPage, IKeepsTyping
                         PickLink();
                         return Task.CompletedTask;
                     }),
+                    _share,
                     DeltaTheme.SheetButton(Icons.History, "History", false,
                         () => Navigation.PushAsync(_history = new HistoryPage(_delta, new ChangeFilter(Kind: "goal", Item: $"{_id}", Place: ""), (string?)_goal["title"] ?? ""))),
                     DeltaTheme.SheetButton(Icons.Delete, "Delete goal", false, DeleteAsync),
@@ -430,6 +444,7 @@ public sealed class GoalPage : ContentPage, IKeepsTyping
         _history = null;
         if (!changed)
         {
+            await LoadShareAsync();
             return;
         }
         JsonObject? now = null;
@@ -444,6 +459,16 @@ public sealed class GoalPage : ContentPage, IKeepsTyping
             Navigation.InsertPageBefore(new GoalPage(_delta, now), this);
         }
         await Navigation.PopAsync(now is null);  // erased, or its adding undone: back to the list
+    }
+
+    private async Task LoadShareAsync()
+    {
+        var state = await _delta.GetGoalShareAsync(_id);
+        _share.Children.Clear();
+        if (state is not null && GoalSharing.With(state).Count > 0)
+        {
+            _share.Children.Add(GoalShareUi.Button(_delta, _id, state, LoadShareAsync));
+        }
     }
 
     /// <summary>A change that answers with the goal as it is now; only the milestones and links are drawn again.</summary>

@@ -444,6 +444,7 @@ public static class EngineApi
         HouseTrips.Map(api);
         HouseDeliveries.Map(api);
         HousePeople.Map(api);
+        HouseGoals.Map(api);
         Hiding.Map(api);
 
         // Something the user adds by hand from the app.

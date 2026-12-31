@@ -26,6 +26,7 @@
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\TripSharing.cs" Link="Linked\TripSharing.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\DeliverySharing.cs" Link="Linked\DeliverySharing.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\PersonSharing.cs" Link="Linked\PersonSharing.cs" />
+    <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\GoalSharing.cs" Link="Linked\GoalSharing.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\GoalForm.cs" Link="Linked\GoalForm.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\ActionForm.cs" Link="Linked\ActionForm.cs" />
     <Compile Include="..\..\src\Interfaces\Phone\Delta.Phone\Assistant\TodayForm.cs" Link="Linked\TodayForm.cs" />

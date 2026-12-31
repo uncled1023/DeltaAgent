@@ -12,6 +12,26 @@ public sealed partial class DeltaClient
     public Task<JsonObject> GetGoalsAsync(string status, CancellationToken ct = default) =>
         GoalAsync(HttpMethod.Get, status.Length > 0 ? $"/api/goals?status={status}" : "/api/goals", null, ct);
 
+    /// <summary>Who at home sees a goal; null from an older Delta, or offline.</summary>
+    public async Task<JsonObject?> GetGoalShareAsync(long id, CancellationToken ct = default)
+    {
+        try
+        {
+            return await SendLiveAsync(HttpMethod.Get, $"/api/goal-shares/{id}", null, ct) as JsonObject;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Who sees a goal from now on (<see cref="GoalSharing.Request"/>). True: it's still on its way.</summary>
+    public async Task<bool> ShareGoalAsync(long id, JsonObject request, CancellationToken ct = default) =>
+        (bool?)(await SendLiveAsync(HttpMethod.Put, $"/api/goal-shares/{id}", request, ct))?["moving"] == true;
+
+    /// <summary>Changes a milestone of someone else's goal, or adds one (<see cref="GoalSharing.Mark"/>, <see cref="GoalSharing.Add"/>).</summary>
+    public Task ChangeTheirGoalAsync(JsonObject change, CancellationToken ct = default) => SendLiveAsync(HttpMethod.Post, "/api/their-goals", change, ct);
+
     public Task<JsonObject> AddGoalAsync(JsonObject goal, CancellationToken ct = default) => GoalAsync(HttpMethod.Post, "/api/goals", goal, ct);
 
     /// <summary>Changes the fields given; the rest stay as they are.</summary>

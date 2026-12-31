@@ -20,7 +20,7 @@ public static class Areas
     /// <summary>The shopping list, and packages.</summary>
     public const string Shopping = "shopping";
 
-    /// <summary>Lists, to-dos, notes and facts about the house.</summary>
+    /// <summary>Lists, to-dos, notes, facts about the house, and goals the others share.</summary>
     public const string Lists = "lists";
 
     /// <summary>Calendars, bookings and trips.</summary>
@@ -88,7 +88,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
     /// <summary>The area a kind of record is in; null: no member's, or (a finding) it depends on the record.</summary>
     public static string? AreaOf(string recordKind) => recordKind switch
     {
-        RecordKinds.Loop or RecordKinds.Note or RecordKinds.HouseFact => Areas.Lists,
+        RecordKinds.Loop or RecordKinds.Note or RecordKinds.HouseFact or RecordKinds.SharedGoal => Areas.Lists,
         RecordKinds.Event or RecordKinds.Shared or RecordKinds.Booking or RecordKinds.SharedPerson => Areas.Calendars,
         RecordKinds.Package => Areas.Shopping,
         RecordKinds.Transaction => Areas.Money,
@@ -205,6 +205,12 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
     /// <summary>The same for the people someone shared from their contacts: birthdays are for whoever may see calendars.</summary>
     public const string SharedPeoplePage = "/api/shared-people";
 
+    /// <summary>
+    /// The same for the goals someone shared, for whoever may see lists. Whether they may change someone else's (<c>/ask</c>) is
+    /// its owner's to say, and looked at there (<see cref="Delta.Agent.HouseGoals.AskAsync"/>).
+    /// </summary>
+    public const string SharedGoalsPage = "/api/shared-goals";
+
     /// <summary>The page with every list at once: only theirs are shown (<see cref="Lists"/>).</summary>
     public const string ListsPage = "/api/offline/lists";
 
@@ -238,6 +244,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         (SharedTripsPage, Areas.Calendars),
         (SharedDeliveriesPage, Areas.Shopping),
         (SharedPeoplePage, Areas.Calendars),
+        (SharedGoalsPage, Areas.Lists),
     ];
 
     /// <summary>Why they may not open a page or send it something; null when they may.</summary>
@@ -249,11 +256,11 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         {
             return NotYours(null, change);
         }
-        if (plain is SharedMoneyPage or SharedCalendarsPage or SharedTripsPage or SharedDeliveriesPage or SharedPeoplePage && method.Equals("DELETE", StringComparison.OrdinalIgnoreCase))
+        if (plain is SharedMoneyPage or SharedCalendarsPage or SharedTripsPage or SharedDeliveriesPage or SharedPeoplePage or SharedGoalsPage && method.Equals("DELETE", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
-        if (new[] { SharedCalendarsPage, SharedTripsPage, SharedDeliveriesPage, SharedPeoplePage }.Any(p => plain == p || plain.StartsWith($"{p}/", StringComparison.Ordinal)))
+        if (new[] { SharedCalendarsPage, SharedTripsPage, SharedDeliveriesPage, SharedPeoplePage, SharedGoalsPage }.Any(p => plain == p || plain.StartsWith($"{p}/", StringComparison.Ordinal)))
         {
             change = false;
         }
