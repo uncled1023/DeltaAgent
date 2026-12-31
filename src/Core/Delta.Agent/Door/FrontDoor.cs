@@ -98,6 +98,10 @@ public sealed class FrontDoor(string installData, DoorRoutes routes, IHttpForwar
         {
             await PassAsync(context, plan, routes.StateOf(request.Query["state"].ToString()) ?? "");
         }
+        else if (Is(path, "/api/ask") && post && plan.People.Count > 0 && PersonOf(request).Length == 0 && Bearer(request) is { } token)
+        {
+            await AskAsync(context, plan, token);
+        }
         else
         {
             var person = PersonOf(request);
@@ -117,15 +121,95 @@ public sealed class FrontDoor(string installData, DoorRoutes routes, IHttpForwar
     }
 
     /// <summary>Whose Delta a call is for, by the token it carries (as DeviceAuth reads it); without one, whoever runs the install.</summary>
-    private static string PersonOf(HttpRequest request)
+    private static string PersonOf(HttpRequest request) =>
+        PersonId.Of(Bearer(request) ?? request.Cookies[DeviceAuth.SessionCookie] ?? request.Cookies[DeviceAuth.OldSessionCookie]);
+
+    private static string? Bearer(HttpRequest request)
     {
         var header = request.Headers.Authorization.ToString();
-        return PersonId.Of(header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim()
-            : request.Cookies[DeviceAuth.SessionCookie] ?? request.Cookies[DeviceAuth.OldSessionCookie]);
+        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim() : null;
+    }
+
+    /// <summary>
+    /// A question that may come from a shared device: it goes to the Delta of whoever is there (<see cref="Rooms"/>). A
+    /// guest's, and one from someone's own device, goes to the Delta the device is paired with.
+    /// </summary>
+    private async Task AskAsync(HttpContext context, DoorPlan plan, string token)
+    {
+        var ct = context.RequestAborted;
+        var asked = await ReadAsync(context);
+        if (asked is null || await AskDeltaAsync<RoomDevice>(plan.Primary, "/room/device", new RoomToken(token), ct) is not { } device)
+        {
+            await PassAsync(context, plan, "");
+            return;
+        }
+        var at = new AtBody(device, Text(asked, "body"), Text(asked, "bodyName"), Text(asked, "area"), DeviceAuth.IsFromHome(context));
+        var deltas = plan.People.Select(p => (Person: p.Id, p.Url)).Prepend((Person: "", Url: plan.Primary)).ToList();
+        var said = await Task.WhenAll(deltas.Select(async d => (d.Person, Is: await AskDeltaAsync<BodyIs>(d.Url, "/room", at, ct))));
+        var whose = Rooms.Pick(said);
+        if (whose is not null)
+        {
+            var always = said.First(s => s.Person == whose).Is is { Yours: Bodies.Mine } its ? its.Name : null;
+            var taken = new BodyTaken(Bodies.KeyOf(device.AsPaired(), at.Body, at.Area), always);
+            await Task.WhenAll(deltas.Where(d => d.Person != whose).Select(d => AskDeltaAsync<JsonObject>(d.Url, "/room/taken", taken, ct)));
+        }
+        if (whose is not { Length: > 0 })
+        {
+            await PassAsync(context, plan, "");
+            return;
+        }
+        using var question = Question(deltas.First(d => d.Person == whose).Url, "/room/ask", new { at, ask = asked });
+        try
+        {
+            using var answer = await http.SendAsync(question, ct);
+            if (answer.StatusCode == HttpStatusCode.Conflict)
+            {
+                await PassAsync(context, plan, "");  // not theirs after all, and nothing was done
+                return;
+            }
+            context.Response.StatusCode = (int)answer.StatusCode;
+            context.Response.ContentType = answer.Content.Headers.ContentType?.ToString();
+            await answer.Content.CopyToAsync(context.Response.Body, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException && !ct.IsCancellationRequested)
+        {
+            // Not asked again as a guest: it may have been done.
+            log.LogWarning("Couldn't pass on a question from a shared device: {Why}", ex.Message);
+            if (!context.Response.HasStarted)
+            {
+                await SayAsync(context, StatusCodes.Status503ServiceUnavailable, "Delta isn't answering. It may be restarting; try again in a moment.");
+            }
+        }
+    }
+
+    /// <summary>What only the door asks a Delta.</summary>
+    private HttpRequestMessage Question(string url, string about, object asked)
+    {
+        var question = new HttpRequestMessage(HttpMethod.Post, url.TrimEnd('/') + FromDoor.OwnPaths + about) { Content = JsonContent.Create(asked) };
+        question.Headers.Add(FromDoor.KeyHeader, _key);
+        question.Headers.Add(FromDoor.PeerHeader, IPAddress.Loopback.ToString());
+        return question;
+    }
+
+    /// <summary>Its answer; null when it doesn't answer, or has none.</summary>
+    private async Task<T?> AskDeltaAsync<T>(string url, string about, object asked, CancellationToken ct) where T : class
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        using var question = Question(url, about, asked);
+        try
+        {
+            using var answer = await http.SendAsync(question, limit.Token);
+            return answer.IsSuccessStatusCode ? await answer.Content.ReadFromJsonAsync<T>(limit.Token) : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException || ex is OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     /// <summary>A sign-in, to the Delta that says the username or passkey is its own.</summary>
-    private async Task PassToOwnerAsync<T>(HttpContext context, DoorPlan plan, string about, T asked)
+    private async Task PassToOwnerAsync(HttpContext context, DoorPlan plan, string about, object asked)
     {
         var (person, sure) = await WhoseAsync(about, asked, plan, context.RequestAborted);
         if (person is null && !sure)
@@ -170,33 +254,11 @@ public sealed class FrontDoor(string installData, DoorRoutes routes, IHttpForwar
     }
 
     /// <summary>Whose username or passkey it is (null: nobody's), and whether every Delta could be asked.</summary>
-    private async Task<(string? Person, bool Sure)> WhoseAsync<T>(string about, T asked, DoorPlan plan, CancellationToken ct)
+    private async Task<(string? Person, bool Sure)> WhoseAsync(string about, object asked, DoorPlan plan, CancellationToken ct)
     {
         var said = await Task.WhenAll(plan.People.Select(p => (p.Id, p.Url)).Prepend((Id: "", Url: plan.Primary))
-            .Select(async p => (p.Id, Here: await IsHereAsync(p.Url.TrimEnd('/') + FromDoor.OwnPaths + about, asked, ct))));
+            .Select(async p => (p.Id, (await AskDeltaAsync<IsHere>(p.Url, about, asked, ct))?.Here)));
         return (said.Where(a => a.Here == true).Select(a => a.Id).FirstOrDefault(), said.All(a => a.Here is not null));
-    }
-
-    /// <summary>Whether a Delta says it's its own; null when it doesn't answer.</summary>
-    private async Task<bool?> IsHereAsync<T>(string url, T asked, CancellationToken ct)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(TimeSpan.FromSeconds(10));
-        using var question = new HttpRequestMessage(HttpMethod.Post, url)
-        {
-            Content = JsonContent.Create(asked),
-        };
-        question.Headers.Add(FromDoor.KeyHeader, _key);
-        question.Headers.Add(FromDoor.PeerHeader, IPAddress.Loopback.ToString());
-        try
-        {
-            using var answer = await http.SendAsync(question, limit.Token);
-            return answer.IsSuccessStatusCode ? (await answer.Content.ReadFromJsonAsync<IsHere>(limit.Token))?.Here : null;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException || ex is OperationCanceledException && !ct.IsCancellationRequested)
-        {
-            return null;
-        }
     }
 
     /// <summary>Passes the call on; true when it was answered with success.</summary>

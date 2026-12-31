@@ -157,6 +157,9 @@ public sealed class DeltaOptions
     /// <summary>Guests are over: being the only one Home Assistant sees at home doesn't make a voice device yours.</summary>
     public bool GuestsOver { get; set; }
 
+    /// <summary>When that was last said. The newest counts for everyone who shares the house (<see cref="Delta.Door.HouseholdShare"/>).</summary>
+    public DateTimeOffset? GuestsSaid { get; set; }
+
     /// <summary>The shared bodies that are always yours (<see cref="SharedBody.Key"/>), and what each is called.</summary>
     public IReadOnlyDictionary<string, string> MyBodies { get; set; } = new Dictionary<string, string>();
 

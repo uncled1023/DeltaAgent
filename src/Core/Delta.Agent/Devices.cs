@@ -181,6 +181,11 @@ public sealed class Devices
                 }
                 name = WorkspaceDeviceName(workspace);
             }
+            // A shared device is the house's: it's paired once, with the Delta that answers guests (docs/architecture/household.md).
+            if (kind != WorkspaceKind && WhoseKind(kind) != Who.Owner && !_options.RunsInstall)
+            {
+                return new PairResult(null, null, "A device everyone at home uses is paired by whoever runs Delta here. Ask them for a code.");
+            }
             db.PairingCodes.Where(c => c.CodeHash == hash).ExecuteDelete();
             if (kind == ComputerKind)
             {

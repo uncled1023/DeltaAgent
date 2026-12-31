@@ -416,6 +416,7 @@ public static class DeltaServices
         services.AddSingleton<AtHome>();
 
         services.AddSingleton<Bodies>();
+        services.AddSingleton<Delta.Door.RoomPhones>();
 
         services.AddSingleton<IGuestTools, GuestTools>();
 

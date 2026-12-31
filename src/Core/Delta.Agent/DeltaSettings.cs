@@ -44,6 +44,7 @@ public sealed class DeltaSettings
         [JsonPropertyName("checksOff")] public List<string>? ChecksOff { get; init; }
         [JsonPropertyName("onlyMeHome")] public bool? OnlyMeHome { get; init; }
         [JsonPropertyName("guestsOver")] public bool? GuestsOver { get; init; }
+        [JsonPropertyName("guestsSaid")] public DateTimeOffset? GuestsSaid { get; init; }
         [JsonPropertyName("myBodies")] public Dictionary<string, string>? MyBodies { get; init; }
         [JsonPropertyName("attention")] public Dictionary<string, string>? Attention { get; init; }
         [JsonPropertyName("houseWorkspace")] public string? HouseWorkspace { get; init; }
@@ -84,6 +85,7 @@ public sealed class DeltaSettings
         options.EmbeddingModel = (s.EmbeddingModel ?? unset.EmbeddingModel)!;
         options.OnlyMeHome = (s.OnlyMeHome ?? unset.OnlyMeHome)!.Value;
         options.GuestsOver = s.GuestsOver ?? false;
+        options.GuestsSaid = s.GuestsSaid;
         options.HouseWorkspace = s.HouseWorkspace ?? unset.HouseWorkspace;
         options.MyBodies = new Dictionary<string, string>(s.MyBodies ?? [], StringComparer.Ordinal);
         options.JoiningChecksOff = [.. (s.ChecksOff ?? []).Select(EnumText.Parse<InsightKind>).OfType<InsightKind>()];
@@ -143,6 +145,7 @@ public sealed class DeltaSettings
                         : s.EmbeddingModel,
                     OnlyMeHome = change.ContainsKey("onlyMeHome") ? (bool?)change["onlyMeHome"] : s.OnlyMeHome,
                     GuestsOver = change.ContainsKey("guestsOver") ? (bool?)change["guestsOver"] : s.GuestsOver,
+                    GuestsSaid = change.ContainsKey("guestsOver") ? DateTimeOffset.UtcNow : s.GuestsSaid,
                     ChecksOff = change["checksOff"] is JsonArray off
                         ? [.. off.Select(k => EnumText.Parse<InsightKind>((string?)k)).OfType<InsightKind>().Where(Watchtower.JoiningKinds.Contains)
                             .Distinct().Select(k => k.Name())]
@@ -161,6 +164,19 @@ public sealed class DeltaSettings
             }
             Save(s);
             return null;
+        }
+    }
+
+    /// <summary>Someone else who shares the house said whether guests are over: it counts here too when it was said later.</summary>
+    public void HeardOfGuests(bool over, DateTimeOffset said)
+    {
+        lock (_gate)
+        {
+            var s = Read(_options.DataDirectory);
+            if (s.GuestsSaid is null || said > s.GuestsSaid)
+            {
+                Save(s with { GuestsOver = over, GuestsSaid = said });
+            }
         }
     }
 
@@ -203,6 +219,10 @@ public sealed class DeltaSettings
             foreach (var (name, value) in values)
             {
                 now[name] = value?.DeepClone();
+            }
+            if (values.ContainsKey("guestsOver"))
+            {
+                now["guestsSaid"] = DateTimeOffset.UtcNow;  // putting it back is saying it anew: for the others at home too
             }
             Save(now.Deserialize<Saved>(Json) ?? new());
         }

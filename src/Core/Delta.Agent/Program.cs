@@ -532,6 +532,7 @@ app.MapGet("/api/health", () => Results.Ok(new { name = "Delta", time = DateTime
 // Assistant's onboarding). Afterwards it asks to sign in.
 // Another person's Delta asks only whoever has the invitation to it.
 app.MapDoor();
+Rooms.Map(app);
 var invitation = new Invitation(options.DataDirectory);
 bool Invited(HttpContext http) =>
     options.RunsInstall || invitation.Opens(http.Request.Headers[FrontDoor.InvitationHeader].ToString(), DateTimeOffset.UtcNow);
@@ -753,11 +754,21 @@ api.MapGet("/devices", (Devices devices, HttpContext http) =>
 // The shared bodies heard from (the voice devices behind Home Assistant): whoever asks at one is a guest until you claim it,
 // here or with the phone notification's button. That lasts until the conversation there goes quiet. One can also be always
 // yours, and a voice device in a room is while you're the only one home (with guestsOver off).
-api.MapGet("/bodies", async (Bodies bodies, AtHome home, CancellationToken ct) =>
-    Results.Ok(new { bodies = bodies.Known(), options.OnlyMeHome, options.GuestsOver, home = await home.NowAsync(ct) }));
+// together: others with a Delta of their own share the house. shown: false for someone who doesn't share it.
+api.MapGet("/bodies", async (Bodies bodies, AtHome home, HouseholdShare share, HouseholdInvite invite, CancellationToken ct) =>
+{
+    var together = options.RunsInstall ? share.Together : invite.Offered().Workspace is not null;
+    return Results.Ok(new
+    {
+        bodies = bodies.Known(), options.OnlyMeHome, options.GuestsOver, home = await home.NowAsync(ct), together, shown = options.RunsInstall || together,
+    });
+});
 
+// Always yours only by your own say: anyone else setting it would hear your things there.
 api.MapPost("/bodies/mine", (BodyRequest request, Bodies bodies) =>
-    bodies.SetMine(request.Key ?? "", request.On ?? true) ? Results.Ok(new { ok = true }) : Results.NotFound());
+    request.On != false && bodies.AlwaysOf(request.Key ?? "") is { } whose
+        ? Results.BadRequest(new { error = $"It's always {whose}'s. Only {whose} can change that." })
+    : bodies.SetMine(request.Key ?? "", request.On ?? true) ? Results.Ok(new { ok = true }) : Results.NotFound());
 
 api.MapPost("/bodies/claim", (BodyRequest request, Bodies bodies) =>
     bodies.Claim(request.Key ?? "") ? Results.Ok(new { ok = true }) : Results.NotFound());
@@ -1162,7 +1173,7 @@ api.MapGet("/notices/{gid}/talk", (string gid, Insights insights, Specialists de
 api.MapPost("/ask/stream", async (AskRequest request, Turns turns, Insights insights, Specialists desks, HttpContext http,
     Delta.Agent.Picture.InsightsView view, Delta.Agent.Compartments.Owners owners, CancellationToken ct) =>
 {
-    if (await AskedAsync(request, http, "app") is not { } asked)
+    if (await Asking.FromAsync(request, http, "app") is not { } asked)
     {
         http.Response.StatusCode = 400;
         return;
@@ -1196,25 +1207,11 @@ api.MapPost("/turns/{id:long}/stop", (long id, Turns turns) =>
 
 api.MapPost("/ask", async (AskRequest request, Turns turns, HttpContext http, CancellationToken ct) =>
 {
-    if (await AskedAsync(request, http, "api") is not { } asked)
+    if (await Asking.FromAsync(request, http, "api") is not { } asked)
     {
         return Results.BadRequest(new { error = "text is required" });
     }
-    var turn = turns.Start(asked);
-    TurnEvent? last = null;
-    await foreach (var e in turns.FollowAsync(turn, 0, ct))
-    {
-        last = e;
-    }
-    var data = System.Text.Json.Nodes.JsonNode.Parse(last!.Data)!.AsObject();
-    data["turn"] = turn;
-    data["who"] = asked.Who == Who.Owner ? "owner" : "guest";  // a shared device shows whose answers it's giving
-    if (last.Kind == "error")
-    {
-        return Results.Json(data, statusCode: 500);
-    }
-    data["conversationId"] = data["topicId"]!.ToString();
-    return Results.Ok(data);
+    return await Asking.AnswerAsync(asked, turns, ct);
 });
 
 // What you said to a device of your own (the desktop app), as words: the recording is the body. It's read and deleted, not
@@ -2091,33 +2088,6 @@ static string ReadSecret(string prompt)
     }
     Console.WriteLine();
     return text.ToString();
-}
-
-// A picture with no words means "what's this?".
-static string QuestionText(AskRequest r) => string.IsNullOrWhiteSpace(r.Text) ? "What's this?" : r.Text.Trim();
-
-// The question as a turn, or null when there's nothing in it. The client's key is its own: another device's can't be the same question.
-// Who's asking is the device's to say, never the request's: you on a device of your own; at a shared one a guest, unless it's
-// yours just now (Bodies), and then the answer is read aloud there.
-static async Task<TurnRequest?> AskedAsync(AskRequest r, HttpContext http, string source)
-{
-    if (string.IsNullOrWhiteSpace(r.Text) && r.Attachments is not { Count: > 0 }
-        || (http.Items[DeviceAuth.CallerKey] as Caller)?.Device is not { } device)
-    {
-        return null;
-    }
-    if (device.Who == Who.Owner)
-    {
-        return new TurnRequest(QuestionText(r), r.Source ?? source, r.Attachments, r.Area, Who: Who.Owner,
-            Key: r.Key is { Length: > 0 and <= 64 } key ? $"{device.Id}:{key}" : null);
-    }
-    var body = await http.RequestServices.GetRequiredService<Bodies>().AskedAsync(device, r.Body, r.BodyName, r.Area, http.RequestAborted,
-        DeviceAuth.IsFromHome(http));
-    var area = device.Kind == Devices.RoomKind ? device.Name : r.Area;
-    var once = r.Key is { Length: > 0 and <= 64 } k ? $"{device.Id}:{k}" : null;
-    return body.Yours is not null
-        ? new TurnRequest(QuestionText(r), "assist", null, area, Key: once, Who: Who.Owner, Body: body.Key, Aloud: true)
-        : new TurnRequest(QuestionText(r), "guest", null, area, Conversation: $"guest:{body.Key}", Key: once, Who: Who.Guest, Body: body.Key);
 }
 
 static List<string> Clean(List<string>? items) =>

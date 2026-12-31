@@ -9,18 +9,25 @@ namespace Delta.Door;
 /// <summary>What the Delta of whoever runs the install tells someone else's: the house's workspace, if it's shared with them.</summary>
 /// <param name="Workspace">Its name; null: nothing is shared with them.</param>
 /// <param name="Ready">It's connected now, so a code it's given is used at once.</param>
-public sealed record HouseholdOffer(string? Workspace, bool Ready);
+/// <param name="Guests">Whether guests are over, as last said there.</param>
+public sealed record HouseholdOffer(string? Workspace, bool Ready, GuestsSaid? Guests = null);
+
+/// <summary>Whether guests are over, and when that was said: it's the same for everyone who shares the house, and the newest counts.</summary>
+public sealed record GuestsSaid(bool Over, DateTimeOffset Said)
+{
+    public static GuestsSaid? By(DeltaOptions options) => options.GuestsSaid is { } said ? new(options.GuestsOver, said) : null;
+}
 
 /// <summary>Their Delta's answer.</summary>
 /// <param name="Code">A pairing code made in their approved browser (with its owner check), given out once.</param>
 /// <param name="Connected">They have it already.</param>
-public sealed record HouseholdReply(string? Code, bool Connected);
+public sealed record HouseholdReply(string? Code, bool Connected, GuestsSaid? Guests = null);
 
 /// <summary>
 /// The side of someone the house is shared with (docs/architecture/household.md, "Inviting someone"): what they were offered,
 /// and the code their browser made to take it. In memory: it's offered again every few seconds.
 /// </summary>
-public sealed class HouseholdInvite(DeltaOptions options, WorkspaceHub hub, Devices devices)
+public sealed class HouseholdInvite(DeltaOptions options, WorkspaceHub hub, Devices devices, DeltaSettings? settings = null)
 {
     private readonly Lock _gate = new();
     private string? _offered;
@@ -30,6 +37,10 @@ public sealed class HouseholdInvite(DeltaOptions options, WorkspaceHub hub, Devi
     public HouseholdReply Answer(HouseholdOffer offer)
     {
         var name = offer.Workspace is { } w && WorkspaceHub.NamePattern().IsMatch(w) ? w : null;
+        if (name is not null && offer.Guests is { } guests)
+        {
+            settings?.HeardOfGuests(guests.Over, guests.Said);
+        }
         lock (_gate)
         {
             _offered = name;
@@ -39,7 +50,7 @@ public sealed class HouseholdInvite(DeltaOptions options, WorkspaceHub hub, Devi
                 code = waiting.Until > DateTimeOffset.UtcNow ? waiting.Code : null;
                 _waiting = null;
             }
-            return new HouseholdReply(code, name is not null && Connected(name));
+            return new HouseholdReply(code, name is not null && Connected(name), name is null ? null : GuestsSaid.By(options));
         }
     }
 
@@ -102,7 +113,8 @@ public sealed record HouseholdJoin(string? Check);
 /// types one, and nobody can hand in a code as somebody else. Who may see what isn't decided here: it's in the workspace's
 /// signed settings (<see cref="WorkspaceSettings.Members"/>), and the workspace connects only those they name.
 /// </summary>
-public sealed class HouseholdShare(DeltaOptions options, WorkspaceHub hub, IHttpClientFactory http, ILogger<HouseholdShare> log) : Job
+public sealed class HouseholdShare(DeltaOptions options, WorkspaceHub hub, IHttpClientFactory http, ILogger<HouseholdShare> log,
+    DeltaSettings? settings = null) : Job
 {
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(5);
 
@@ -112,6 +124,9 @@ public sealed class HouseholdShare(DeltaOptions options, WorkspaceHub hub, IHttp
     /// <summary>How it is with one person.</summary>
     /// <param name="Problem">Why it didn't connect the last time they tried.</param>
     public sealed record State(bool Connected, string? Problem);
+
+    /// <summary>Someone else's Delta has the house too.</summary>
+    public bool Together => _states.Values.Any(s => s.Connected);
 
     public State? Of(string person) => _states.GetValueOrDefault(person);
 
@@ -149,9 +164,13 @@ public sealed class HouseholdShare(DeltaOptions options, WorkspaceHub hub, IHttp
         await Task.WhenAll(people.Select(async person =>
         {
             var shared = house is not null && hub.SettingsOf(house).AccessOf(person.Id).Any;
-            if (await OfferAsync(person, new HouseholdOffer(shared ? house : null, ready), key, ct) is not { } reply)
+            if (await OfferAsync(person, new HouseholdOffer(shared ? house : null, ready, shared ? GuestsSaid.By(options) : null), key, ct) is not { } reply)
             {
                 return;
+            }
+            if (shared && reply.Guests is { } guests)
+            {
+                settings?.HeardOfGuests(guests.Over, guests.Said);
             }
             var problem = reply.Connected ? null : Of(person.Id)?.Problem;
             if (shared && reply.Code is { } code)

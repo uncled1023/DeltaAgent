@@ -142,6 +142,8 @@ can't use up yours.
   user there can be made always yours.
 - **Timers** set by voice are kept by the voice device (Home Assistant does
   them before Delta is asked).
+- **When others at home have a Delta of their own**, any of them can claim a
+  shared device: [household.md](household.md), "Room devices".
 - Topics have no person yet: only yours are kept, so there's nobody else's to
   tell apart until P6.
 

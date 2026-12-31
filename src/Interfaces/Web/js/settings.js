@@ -62,6 +62,7 @@ export function mount(section, ctx) {
     passkeys: h('div', { class: 'stack' }),
     downloads: h('div', { class: 'rows' }),
     bodies: h('div', { class: 'rows' }),
+    bodyHouse: h('p', { class: 'hint', hidden: true, text: 'Everyone who shares the house has these devices. Each person’s phone is asked, and whoever says it’s them is answered by their own Delta: nobody else’s hears what they say.' }),
     bodyRules: h('div', { class: 'stack' }),
     seal: h('div', { class: 'stack' }),
     workspaces: h('div', { class: 'stack' }, h('p', { class: 'secondary', text: 'Loading…' })),
@@ -139,9 +140,9 @@ export function mount(section, ctx) {
       card('Install Delta on your devices',
         h('p', { class: 'hint', text: 'Download directly from your Delta server. On Windows, Delta Setup installs the desktop app or the workspace for another computer: you choose where, and they keep themselves up to date after that.' }),
         els.downloads),
-      card('Shared devices',
+      els.bodyCard = card('Shared devices',
         h('p', { class: 'hint', text: 'A voice device is used by whoever is in the room, so Delta answers as it would a guest: the house, the weather, general questions, and nothing of yours. Ask it for something of yours and your phone gets a quiet notification with “It’s me”. Tap that, or the button here, and it’s you there until it’s been quiet for 5 minutes.' }),
-        els.bodyRules, els.bodies),
+        els.bodyHouse, els.bodyRules, els.bodies),
       card('Encryption',
         h('p', { class: 'hint', text: "Workspaces send what they find encrypted for your devices only. Delta passes it on without being able to read it, so Delta's model never sees it. Which devices can open it is in Your devices." }),
         els.seal)]),
@@ -455,7 +456,9 @@ const deviceIcon = kind => kind === 'session' ? 'browser' : kind === 'pc' ? 'com
 
 /** The shared devices heard from since Delta started (the voice devices behind Home Assistant), and whether one is yours just now. */
 async function loadBodies() {
-  const { bodies, onlyMeHome, guestsOver, home } = await api('GET', '/bodies');
+  const { bodies, onlyMeHome, guestsOver, home, together, shown } = await api('GET', '/bodies');
+  els.bodyCard.hidden = !shown;
+  els.bodyHouse.hidden = !together;
   const rule = (key, on, label, hint) => {
     const box = h('input', { type: 'checkbox', checked: on });
     box.addEventListener('change', async () => {
@@ -469,7 +472,7 @@ async function loadBodies() {
     rule('onlyMeHome', onlyMeHome, 'When only I’m home, they’re mine',
       `Voice devices and phones left in a room, not Home Assistant’s app. Now: ${home.why}`),
     rule('guestsOver', guestsOver, 'Guests are over',
-      'Home Assistant can’t see visitors. While this is on, being the only one home doesn’t count. You can also tell Delta “guests are over”.'));
+      'Home Assistant can’t see visitors. While this is on, being the only one home doesn’t count. You can also tell Delta “guests are over”.' + (together ? ' It’s the same switch for everyone who shares the house.' : '')));
   const act = (what, b) => async () => {
     if (await attempt("Couldn't change it", () => api('POST', `/bodies/${what}`, { key: b.key }))) loadBodies();
   };
@@ -481,12 +484,14 @@ async function loadBodies() {
   els.bodies.replaceChildren(...bodies.map(b => row('mic', b.name,
     b.yours === 'mine' ? `Always yours${asked(b)}`
       : b.yours === 'claimed' ? 'It’s you there, until it’s quiet for 5 minutes'
+        : b.alwaysOf ? `Always ${b.alwaysOf}’s${asked(b)}`
+        : b.taken ? `Someone else at home is using it${asked(b)}`
         : alone && b.inRoom ? `Yours while only you’re home${asked(b)}` : `Guests${asked(b)}`,
     b.yours === 'mine' ? button('Not always mine', { kind: 'soft small', onclick: mine(b, false) })
       : b.claimable ? h('div', { class: 'row-actions' },
         b.yours === 'claimed' ? button('Stop', { kind: 'soft small', onclick: act('release', b) })
           : button('It’s me', { kind: 'soft small', onclick: act('claim', b) }),
-        button('Always mine', { kind: 'soft small', onclick: mine(b, true) })) : null)));
+        b.alwaysOf ? null : button('Always mine', { kind: 'soft small', onclick: mine(b, true) })) : null)));
   if (!bodies.length) els.bodies.append(h('p', { class: 'secondary', text: 'Nobody has asked at one since Delta started.' }));
 }
 

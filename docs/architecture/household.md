@@ -676,14 +676,41 @@ days and then deleted, once Jordan confirms.
 
 ## Room devices
 
-Until H6, voice and room devices work as they do now: they belong to
-Jordan's Delta, and an unclaimed one treats whoever asks as a guest. Then:
+Voice devices and old phones left in a room are the house's: everyone who
+shares it can use them as themselves. (With one person, they work as
+[presence.md](presence.md) says.)
 
-- They belong to Household, which answers when nobody's known.
-- "It's me" can come from any member's phone, and that person's Delta takes
-  the conversation.
-- "Only you are home" works for whichever member is alone.
-- "Always mine" names a person.
+- **When nobody's known, it's a guest.** They're paired with Jordan's Delta,
+  whose guest agent answers. It has nothing of anyone's, and reaches the house
+  through Household.
+- **"It's me"** comes from any member's phone. Everyone's phone is asked, and
+  whoever taps is answered by their own Delta, until it's quiet for 5 minutes.
+  The last to say so counts.
+- **"Always mine"** is a person's own choice, on their own website. Jordan can't
+  set it for Robin: Robin's things would then be said to whoever is in that room.
+  The others see whose it is.
+- **"Only you are home"** works for whichever member is alone, going by their
+  name in Home Assistant. Each can turn it off for themselves. They need to be
+  allowed to see the home in Household.
+- **"Guests are over"** is one switch for everyone who shares the house. The last
+  to say so counts, and the others' Deltas have it within seconds.
+
+How it works (`Rooms`, `FrontDoor.AskAsync`):
+
+1. The door asks Jordan's Delta whether the token is a shared device's.
+2. It asks each Delta whether it's its person there, saying which device but not
+   what was asked. Only the Deltas of those who share the house say yes.
+3. It passes the question to that one, which checks again. **So what Robin asks
+   never goes through Jordan's Delta.** The other Deltas are told only that
+   someone else is using it.
+
+- A Delta that doesn't answer says nothing, so its person is a guest meanwhile.
+- **This differs from the first design**, where the devices belonged to Household.
+  Whose a device is stays with each person's Delta, so nothing shared can decide
+  that someone is Robin.
+- **Limits:** without Jordan's Delta, shared devices don't answer anyone. Only
+  Jordan can pair one. Whoever speaks at a claimed device is taken for the person
+  who claimed it.
 
 ## Moving what's there
 
@@ -831,7 +858,7 @@ would be nearly empty.
   - [x] Money: accounts one by one, and the budget.
   - [x] Hiding one transaction from someone, with totals that say some are
     hidden.
-- [ ] **H6. Room devices know who's asking.**
+- [x] **H6. Room devices know who's asking.**
 
 H1 and H2 are the largest, and little is visible until H3.
 

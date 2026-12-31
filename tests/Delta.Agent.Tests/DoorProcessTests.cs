@@ -232,6 +232,26 @@ public sealed class DoorProcessTests(Household home) : IClassFixture<Household>
     }
 
     [Fact]
+    public async Task ASharedDeviceIsThePersonsWhoRunsItAndItsQuestionsComeThroughTheDoor()
+    {
+        async Task<HttpResponseMessage> Pair(string token)
+        {
+            var code = (string)(await Json(await home.SendAsync(home.Door, HttpMethod.Post, "/api/pairing/code", token, new { })))["code"]!;
+            return await home.SendAsync(home.Door, HttpMethod.Post, "/api/pair", body: new { code, name = "Home Assistant", kind = "homeassistant" });
+        }
+        Assert.Contains("whoever runs Delta", await (await Pair(home.RobinsToken)).Content.ReadAsStringAsync());
+        var house = (string)(await Json(await Pair(home.JordansToken)))["token"]!;
+        // With no model key the answer is an error, which still says whom it was for.
+        var asked = await home.SendAsync(home.Door, HttpMethod.Post, "/api/ask", bearer: house, body: new { text = "Hello", body = "assist_satellite.kitchen", area = "Kitchen" });
+        Assert.Equal("guest", (string?)JsonNode.Parse(await asked.Content.ReadAsStringAsync())!["who"]);
+        var jordans = await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/bodies", home.JordansToken));
+        Assert.Equal((true, false, "Kitchen"), ((bool)jordans["shown"]!, (bool)jordans["together"]!, (string?)jordans["bodies"]![0]!["name"]));
+        // Nothing is shared with Robin, so the house's devices aren't theirs to see.
+        var robins = await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/bodies", home.RobinsToken));
+        Assert.Equal((false, 0), ((bool)robins["shown"]!, robins["bodies"]!.AsArray().Count));
+    }
+
+    [Fact]
     public async Task AForgottenPasswordIsResetFromThePersonsOwnPhone()
     {
         async Task<string> Pair(string kind)
