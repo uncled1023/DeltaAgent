@@ -1,6 +1,6 @@
 # Household: several people, one install
 
-Status: **design, 2026-12-29. H1 and H2 are partly built** (see [Build order](#build-order)). It replaces stage P6
+Status: **built, not yet tried on a real install with two people** (see [Build order](#build-order)). It replaces stage P6
 and the "Not planned" note in [presence.md](presence.md), and builds on
 workspaces ([workspaces.md](workspaces.md)) and the picture
 ([orchestrator.md](orchestrator.md)).

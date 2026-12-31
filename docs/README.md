@@ -19,7 +19,7 @@ New to Delta? Start with the [README](../README.md) for an overview and quick st
 - [Learning](architecture/learning.md) — Corrections, watchtower, patterns, reflection, and self-tuning
 - [Learning UI build plan](architecture/learning-ui-build.md) — Pages for goals, life profile, actions, playbooks, wellness and what Delta learns
 - [Presence](architecture/presence.md) — Multi-device presence, room mode, guest access, and desktop presence
-- [Household](architecture/household.md) — Design, not built: several people on one install, each with a private Delta, sharing the home
+- [Household](architecture/household.md) — Built; not yet tried on a real install with two people: several people on one install, each with a private Delta, sharing the home
 
 ## Interfaces
 - [Desktop App](interfaces/desktop.md) — Windows hovering orb and WebView2 chat panel (`src/Interfaces/Desktop/`)
