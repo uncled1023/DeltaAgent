@@ -67,6 +67,16 @@ public sealed class DeltaOptions
 
     private string? _installDirectory;
 
+    /// <summary>Whose daily limit this process's Claude counts in (<see cref="DailyLimit"/>); null: nobody's. A workspace's is set as it starts.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Metered? Metered
+    {
+        get => _metered ?? (RunsInstall ? null : new Metered(InstallDirectory, Person, ""));
+        set => _metered = value;
+    }
+
+    private Metered? _metered;
+
     /// <summary>
     /// Makes this another person's Delta: its own folder inside the install's, and from the install only what the machine
     /// shares (the model key to read, the GPU's queue, the updates). <see cref="DataDirectory"/> is the install's until then.
@@ -205,6 +215,11 @@ public sealed class DeltaOptions
             .AddJsonFile(SetupPath(ServerDataDirectory(appsettings)), optional: true).Build()
             .GetSection("Delta").Get<DeltaOptions>() ?? new DeltaOptions();
     }
+
+    /// <summary>This app's own appsettings.json alone: a workspace can't read the install's setup, which is Delta's.</summary>
+    public static DeltaOptions OfThisApp() =>
+        new ConfigurationBuilder().AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"), optional: true).Build()
+            .GetSection("Delta").Get<DeltaOptions>() ?? new DeltaOptions();
 
     /// <summary>Delta:DataDirectory in this settings file, else <see cref="DefaultDataDirectory"/>.</summary>
     public static string ServerDataDirectory(string settings)
@@ -381,6 +396,31 @@ public sealed class DeltaOptions
     /// own plans.
     /// </summary>
     public Dictionary<string, string[]> SharedCalendars { get; set; } = [];
+
+    /// <summary>
+    /// Calendars of a shared workspace given to one person there (docs/architecture/household.md, "Giving someone a calendar"):
+    /// their own plans on their Delta. One the others may see is among <see cref="SharedCalendars"/> too, under that person's
+    /// name; one they may not is nowhere else, so nothing the workspace works out for itself reads it. Set at startup, never
+    /// configured.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<GivenCalendar> GivenCalendars { get; set; } = [];
+
+    /// <summary>The calendars that are <paramref name="person"/>'s own plans: everyone's here (<see cref="Calendars"/>), and those given to them.</summary>
+    public string[] CalendarsOf(string? person) => person is null || GivenCalendars.Count == 0 ? Calendars
+        : [.. Calendars, .. GivenCalendars.Where(g => g.Person == person).Select(g => g.Calendar)];
+
+    /// <summary><see cref="SharedCalendars"/> as <paramref name="person"/> has them: without their own, which aren't someone else's.</summary>
+    public Dictionary<string, string[]> SharedCalendarsFor(string? person)
+    {
+        if (person is null || GivenCalendars.Count == 0)
+        {
+            return SharedCalendars;
+        }
+        var own = GivenCalendars.Where(g => g.Person == person).Select(g => g.Calendar).ToHashSet(StringComparer.Ordinal);
+        return SharedCalendars.Select(s => (s.Key, Ids: s.Value.Where(id => !own.Contains(id)).ToArray())).Where(s => s.Ids.Length > 0)
+            .ToDictionary(s => s.Key, s => s.Ids, StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Shared calendars to check against one of the user's own: every event on those calendars of the user's, not only ones that
@@ -824,3 +864,14 @@ public sealed class MailAccountOptions
 
     public bool IsInbox => Folder.Equals("INBOX", StringComparison.OrdinalIgnoreCase);
 }
+
+/// <summary>One of the processes that use the server's Claude key for another person there.</summary>
+/// <param name="Install">The install's data folder.</param>
+/// <param name="Person">Whose limit it counts in.</param>
+/// <param name="Workspace">The workspace; "" for their Delta.</param>
+public sealed record Metered(string Install, string Person, string Workspace);
+
+/// <summary>A calendar of a shared workspace given to one person there.</summary>
+/// <param name="Calendar">Which: a Home Assistant calendar, or an iCal one ("ical:robin").</param>
+/// <param name="Person">Whose it is: a member's id, "" for whoever runs the workspace.</param>
+public sealed record GivenCalendar(string Calendar, string Person);

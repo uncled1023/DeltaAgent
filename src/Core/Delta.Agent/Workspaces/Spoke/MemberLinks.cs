@@ -147,6 +147,7 @@ public sealed class MemberLinks(WorkspaceInstance instance, WorkspaceSecrets sec
             Commands = services.GetService<CommandApplier>(),
             Calls = WorkspaceCalls.From(services, instance, identity, store, log, member),
             Changed = () => records?.Poke(),
+            Setup = new WorkspaceSetup(instance, secrets, () => "running") { Identity = identity, Asker = id },
         };
         await link.StartAsync(ct);
         if (records is not null)

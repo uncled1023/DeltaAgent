@@ -7,7 +7,7 @@ namespace Delta.Workspaces.Spoke;
 /// The workspace's connection to Delta, outward only: registers its identity, keeps the key directory and its settings up to
 /// date, long-polls for questions, answers each one (<see cref="WorkspaceAgent"/>) and sends the answers through the outbox
 /// until Delta takes them. A shared workspace has one for each member's Delta too (<see cref="Member"/>), which takes nothing
-/// from it but what they ask: the settings, the context and the setup are the workspace's own Delta's.
+/// from it but what they ask, and what waits for them (<see cref="HandOver"/>): the settings, the context and the setup are the workspace's own Delta's.
 /// </summary>
 public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets, WorkspaceIdentity identity, WorkspaceStore store,
     Func<IWorkspaceModel?> model, IReadOnlyList<IWorkspaceSource> sources, ILogger log, HubConnection connection) : Delta.Agent.Job

@@ -50,7 +50,7 @@ public static class WorkspaceHost
         WorkspaceInstance instance;
         try
         {
-            instance = WorkspaceInstance.Resolve(name, Option("--data"));
+            instance = WorkspaceInstance.Resolve(name, Option("--data"), Option("--of"));
         }
         catch (ArgumentException ex)
         {
@@ -58,7 +58,7 @@ public static class WorkspaceHost
             return 2;
         }
         var rest = args.Skip(1).ToList();
-        foreach (var option in new[] { "--name", "--data", "--hub", "--from", "--imap", "--password-from", "--member", "--member-name" })
+        foreach (var option in new[] { "--name", "--data", "--of", "--hub", "--from", "--imap", "--password-from", "--member", "--member-name" })
         {
             var at = rest.IndexOf(option);
             if (at >= 0)
@@ -213,7 +213,7 @@ public static class WorkspaceHost
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
         builder.WebHost.ConfigureKestrel(k => k.Listen(System.Net.IPAddress.Loopback, 0));
         builder.Services.AddSingleton<EnginePages>();
-        builder.Services.AddWindowsService(o => o.ServiceName = $"DeltaWorkspace-{instance.Name}");
+        builder.Services.AddWindowsService(o => o.ServiceName = Delta.Installing.WorkspaceServices.Prefix + Delta.Installing.WorkspaceServices.On(instance.Of, instance.Name));
         builder.Logging.AddProvider(new FileLoggerProvider(instance.PathOf("workspace.log")));
         builder.Logging.AddFilter("System.Net.Http", LogLevel.Warning);
         // A loop that fails (a request that timed out, say) is started again instead of stopping the whole workspace.

@@ -97,7 +97,10 @@ robocopy (Join-Path $AppsDir "app") $workspaceApp /E /NP /NFL /NDL | Out-Host
 if ($LASTEXITCODE -ge 8) { throw "Copying the app to $workspaceApp failed (robocopy $LASTEXITCODE)." }
 icacls "$workspaceApp\*" /reset /T /C /Q | Out-Null
 foreach ($w in Get-CimInstance Win32_Service -Filter "Name LIKE 'DeltaWorkspace-%'") {
-    $path = "`"$workspaceApp\Delta.Agent.exe`" workspace --name $($w.Name.Substring('DeltaWorkspace-'.Length))"
+    # Another person's is DeltaWorkspace-<their id>.<its name>.
+    $of, $its = $w.Name.Substring('DeltaWorkspace-'.Length).Split('.', 2)
+    $which = if ($its) { "--name $its --of $of" } else { "--name $of" }
+    $path = "`"$workspaceApp\Delta.Agent.exe`" workspace $which"
     $r = Invoke-CimMethod -InputObject $w -MethodName Change -Arguments @{ PathName = $path }
     if ($r.ReturnValue -ne 0) { throw "Couldn't point $($w.Name) at $path (error $($r.ReturnValue))." }
 }

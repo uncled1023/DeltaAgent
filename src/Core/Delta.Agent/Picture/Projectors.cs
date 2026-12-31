@@ -20,16 +20,19 @@ public sealed class EventProjector(DeltaOptions options, Owners owners, Calendar
 {
     public string Kind => RecordKinds.Event;
 
-    public async Task<IReadOnlyList<PictureRecord>?> ProjectAsync(CancellationToken ct)
+    public Task<IReadOnlyList<PictureRecord>?> ProjectAsync(CancellationToken ct) => ProjectForAsync("", ct);
+
+    /// <summary>With the calendars given to them here, which nobody else has as plans.</summary>
+    public async Task<IReadOnlyList<PictureRecord>?> ProjectForAsync(string person, CancellationToken ct)
     {
-        if (options.Calendars.Length == 0)
+        if (options.CalendarsOf(person).Length == 0)
         {
             return [];
         }
         List<CalendarEvent> events;
         try
         {
-            events = await calendar.EventsAsync(DateTime.Today.AddDays(-45), DateTime.Today.AddDays(120), ct);
+            events = await calendar.EventsOfAsync(person, DateTime.Today.AddDays(-45), DateTime.Today.AddDays(120), ct);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
@@ -87,17 +90,21 @@ public sealed class SharedEventProjector(DeltaOptions options, Owners owners, Ca
     /// <summary>A calendar's record's local id, for whose it is.</summary>
     public static string CalendarLocal(string whose) => $"calendar-{Watchtower.Norm(whose)}";
 
-    public async Task<IReadOnlyList<PictureRecord>?> ProjectAsync(CancellationToken ct)
+    public Task<IReadOnlyList<PictureRecord>?> ProjectAsync(CancellationToken ct) => ProjectForAsync("", ct);
+
+    /// <summary>Without the calendars that are their own: those are their plans (<see cref="EventProjector"/>).</summary>
+    public async Task<IReadOnlyList<PictureRecord>?> ProjectForAsync(string person, CancellationToken ct)
     {
+        var theirs = options.SharedCalendarsFor(person);
         // Delta without an engine reads no calendar: what's shared with the user is a workspace's connector.
-        if (!options.Engine || options.SharedCalendars.Count == 0 && options.BirthdayCalendars.Length == 0)
+        if (!options.Engine || theirs.Count == 0 && options.BirthdayCalendars.Length == 0)
         {
             return [];
         }
         var list = new List<PictureRecord>();
         try
         {
-            foreach (var (whose, calendars) in options.SharedCalendars.Where(x => x.Value.Length > 0))
+            foreach (var (whose, calendars) in theirs.Where(x => x.Value.Length > 0))
             {
                 list.Add(shape.Make(ItemId.Of(owners.Self, Kind, CalendarLocal(whose)), new JsonObject { ["kind"] = "calendar" },
                     new JsonObject { ["whose"] = whose, ["title"] = $"{whose}'s calendar" }));

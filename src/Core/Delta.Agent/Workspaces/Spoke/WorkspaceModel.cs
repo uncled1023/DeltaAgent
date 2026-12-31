@@ -109,9 +109,19 @@ public sealed class ClaudeWorkspaceModel(AnthropicClient client, string model, s
 
     private static JsonElement Schema(object o) => JsonSerializer.SerializeToElement(o);
 
+    /// <summary>On the server's key, not past that person's daily limit. Its local model is free.</summary>
+    private void WithinLimit()
+    {
+        if (localUrl is null)
+        {
+            usage?.WithinLimit();
+        }
+    }
+
     public async Task<AgentDraft> AnswerAsync(Prompt systemPrompt, Prompt questionPrompt, IReadOnlyList<IWorkspaceSource> sources, CancellationToken ct)
     {
         ModelGate.Require(clearanceNow(), "workspace-agent", systemPrompt.Label | questionPrompt.Label, log);
+        WithinLimit();
         var system = systemPrompt.Text;
         var question = questionPrompt.Text;
         var tools = sources.SelectMany(s => s.Tools.Select(t => (Source: s, Tool: t))).ToList();

@@ -25,14 +25,11 @@ public static class HostEndpoints
             {
                 return Refused;
             }
-            if (!options.RunsInstall)
-            {
-                return Results.Ok(new { running = false, workspaces = Array.Empty<HostedWorkspace>() });  // somebody else runs this server
-            }
             var status = Queue(options).Status(DateTimeOffset.UtcNow);
             return Results.Ok(new
             {
                 running = status is not null,
+                server = options.RunsInstall,  // whether they may update it, or only have workspaces of their own on it
                 version = status?.Version,
                 workspaces = status?.Workspaces ?? [],
                 release = status?.Release,
@@ -46,18 +43,20 @@ public static class HostEndpoints
             {
                 return Refused;
             }
-            if (!options.RunsInstall)
-            {
-                return Results.Json(new { error = "Only whoever runs this server can do that." }, statusCode: 403);
-            }
             if (HostRequest.Parse(call.Json) is not { } request || call.Signature is not { } signature)
             {
                 return Results.BadRequest(new { error = "A request for Host and a device's signature are required." });
             }
+            // On somebody else's server: workspaces of their own only. Host holds to it too.
+            if (!options.RunsInstall && !DeltaHost.IsTheirs(request.Op))
+            {
+                return Results.Json(new { error = "Only whoever runs this server can do that." }, statusCode: 403);
+            }
             var queue = Queue(options);
             if (queue.Status(DateTimeOffset.UtcNow) is null)
             {
-                return Results.BadRequest(new { error = "Delta Host isn't running on this server (install-service.ps1 installs it)." });
+                return Results.BadRequest(new { error = options.RunsInstall ? "Delta Host isn't running on this server (install-service.ps1 installs it)."
+                    : "Delta Host isn't running on this server. Ask whoever runs it." });
             }
             var view = keys.View();
             if (view.OwnerPub is not { } owner || HostRequest.Signer(call.Json!, signature, view.Keys, owner) is null)

@@ -637,10 +637,10 @@ async function loadWorkspaces() {
   });
   tiles.push(h('button', { class: 'card ws-tile add', type: 'button', onclick: addWorkspace },
     icon('add', 24), h('span', { class: 'title', text: 'Add a workspace' }),
-    h('span', { class: 'hint', text: runsInstall() ? 'On this server, or another machine (a work laptop)' : 'On a machine of yours (a work laptop)' })));
+    h('span', { class: 'hint', text: host.running ? 'On this server, or another machine (a work laptop)' : 'On a machine of yours (a work laptop)' })));
   els.workspaces.replaceChildren(...[
     h('div', { class: 'tile-grid' }, tiles),
-    host.running ? h('section', { class: 'card' }, h('div', { class: 'rows' }, hostSummary(host, !!st?.approved))) : null,
+    host.running && runsInstall() ? h('section', { class: 'card' }, h('div', { class: 'rows' }, hostSummary(host, !!st?.approved))) : null,
   ].filter(Boolean));
   return list;
 }
@@ -895,6 +895,18 @@ async function workspaceConnectors(w, parts) {
     return reply ?? null;
   };
 
+  // Giving one to someone else at home (hand-over.js): offered to whoever runs the server, once somebody else is in the shared workspace.
+  const places = await pageWorkspaces().catch(() => null);
+  const house = places?.house;
+  const canGive = runsInstall() && !!house && Object.keys(places.people?.[house] ?? {}).length > 0;
+  const giveAway = async (kind, name, title) => {
+    try {
+      const { give } = await import('./hand-over.js');
+      if (await give(w.name, house, { kind, name, title })) again();
+    } catch (e) { toast(e.message); }
+  };
+  const again = () => workspaceConnectors(w, parts);
+
   const draw = d => {
     const ha = d.homeAssistant;
     const haSummary = ha && [
@@ -924,37 +936,45 @@ async function workspaceConnectors(w, parts) {
         } })].filter(Boolean)) : null,
       ha ? connectorCard('home', 'Home Assistant', [ha.url, haSummary], [
         button('Change', { kind: 'soft small', onclick: () => homeAssistant(ha) }),
-        button('Remove', { kind: 'ghost small', onclick: () => remove('Home Assistant', { op: 'ha-remove' }) })]) : null,
+        d.others && (ha.calendars.length || Object.keys(ha.shared ?? {}).length || ha.birthdays?.length) ? button('Whose calendars', { kind: 'soft small', onclick: whoseCalendars }) : null,
+        button('Remove', { kind: 'ghost small', onclick: () => remove('Home Assistant', { op: 'ha-remove' }) })].filter(Boolean)) : null,
       d.google ? connectorCard('cloud', 'Google', [d.google.account,
         d.google.needs ? 'Google stopped taking its sign-in: sign in again.' : 'Gmail, Calendar, Drive and Docs, read only and read live through Google’s own servers. Nothing is kept.',
         d.google.kind === 'web' ? 'Signed in from your devices (a Web client)' : `Signed in on ${w.name}'s computer (a Desktop client)`], [
         button('Sign in again', { kind: d.google.needs ? 'primary small' : 'soft small', onclick: () => googleAgain(d) }),
         button('Check', { kind: 'soft small', onclick: () => googleStatus(true) }),
         button('Change client', { kind: 'ghost small', onclick: () => googleSignIn(d) }),
-        button('Sign out', { kind: 'ghost small', onclick: () => remove('the Google account', { op: 'google-remove' }) })]) : null,
+        canGive ? button('Give to someone', { kind: 'soft small', onclick: () => giveAway('google', d.google.account, d.google.account) }) : null,
+        button('Sign out', { kind: 'ghost small', onclick: () => remove('the Google account', { op: 'google-remove' }) })].filter(Boolean)) : null,
       d.googleCalendar ? connectorCard('event', 'Google Calendar', [d.googleCalendar.account,
         'Read, create, update, RSVP and let Delta block prep/travel time directly on your calendar.',
         d.googleCalendar.kind === 'web' ? 'Signed in from your devices (a Web client)' : `Signed in on ${w.name}'s computer (a Desktop client)`], [
         button('Sign in again', { kind: 'soft small', onclick: () => gcalAgain(d) }),
         button('Change client', { kind: 'ghost small', onclick: () => gcalSignIn(d) }),
-        button('Sign out', { kind: 'ghost small', onclick: () => remove('Google Calendar', { op: 'gcal-remove' }) })]) : null,
+        canGive ? button('Give to someone', { kind: 'soft small', onclick: () => giveAway('googleCalendar', d.googleCalendar.account, d.googleCalendar.account) }) : null,
+        button('Sign out', { kind: 'ghost small', onclick: () => remove('Google Calendar', { op: 'gcal-remove' }) })].filter(Boolean)) : null,
       d.garmin ? connectorCard('walk', 'Garmin Connect', [d.garmin.account,
         d.garmin.pythonReady ? 'Sleep, HRV, Body Battery, resting HR, stress, steps and workouts.' : 'Python venv not found yet: re-run install-service.ps1 as Administrator.'], [
         button('Reconnect / tokens', { kind: 'soft small', onclick: () => garminSignIn(d) }),
-        button('Disconnect', { kind: 'ghost small', onclick: () => remove('Garmin Connect', { op: 'garmin-remove' }) })]) : null,
+        canGive ? button('Give to someone', { kind: 'soft small', onclick: () => giveAway('garmin', d.garmin.account, 'Garmin Connect') }) : null,
+        button('Disconnect', { kind: 'ghost small', onclick: () => remove('Garmin Connect', { op: 'garmin-remove' }) })].filter(Boolean)) : null,
       ...(d.ical ?? []).map(c => connectorCard('event', `${workspaceTitle(c.name)} calendar`, [`From its iCal address, read only · ${whoseText(c.whose)}`], [
         button('Change', { kind: 'soft small', onclick: () => icalCalendar(d, c) }),
-        button('Remove', { kind: 'ghost small', onclick: () => remove(`the ${c.name} calendar`, { op: 'ical-remove', name: c.name }) })])),
+        d.others ? button('Whose calendars', { kind: 'soft small', onclick: whoseCalendars }) : null,
+        canGive ? button('Give to someone', { kind: 'soft small', onclick: () => giveAway('ical', c.name, `the ${c.name} calendar`) }) : null,
+        button('Remove', { kind: 'ghost small', onclick: () => remove(`the ${c.name} calendar`, { op: 'ical-remove', name: c.name }) })].filter(Boolean))),
       ...d.mail.map(m => connectorCard('mail', m.address, [`Mail · ${m.imapHost} · reads ${(m.folders ?? ['INBOX']).join(', ')}`], [
         button('Folders', { kind: 'soft small', onclick: () => folders(m) }),
         button('Password', { kind: 'soft small', onclick: () => mail(m) }),
-        button('Remove', { kind: 'ghost small', onclick: () => remove(`the ${m.address} mailbox`, { op: 'mail-remove', name: m.name }) })])),
+        canGive ? button('Give to someone', { kind: 'soft small', onclick: () => giveAway('mail', m.name, m.address) }) : null,
+        button('Remove', { kind: 'ghost small', onclick: () => remove(`the ${m.address} mailbox`, { op: 'mail-remove', name: m.name }) })].filter(Boolean))),
       d.monarch ? connectorCard('money', 'Monarch', [d.monarchAccounts
         ? `Finances, read-only: ${d.monarchAccounts.length === 1 ? '1 account' : `${d.monarchAccounts.length} accounts`} (not the budget)`
         : 'Finances, read-only: every account and the budget'], [
         button('Accounts', { kind: 'soft small', onclick: monarchAccounts }),
         button('Sign in again', { kind: 'soft small', onclick: monarch }),
-        button('Remove', { kind: 'ghost small', onclick: () => remove('Monarch', { op: 'monarch-remove' }) })]) : null,
+        canGive ? button('Give to someone', { kind: 'soft small', onclick: () => giveAway('monarch', 'Monarch', 'Monarch') }) : null,
+        button('Remove', { kind: 'ghost small', onclick: () => remove('Monarch', { op: 'monarch-remove' }) })].filter(Boolean)) : null,
       d.bridge ? connectorCard('sms', 'Message bridges', ["Google Messages and Messenger, from its machine's bridge (not Delta's)"], [
         button('Status', { kind: 'soft small', onclick: bridgeStatus }),
         button('Re-pair Google Messages', { kind: 'soft small', onclick: pair }),
@@ -973,13 +993,33 @@ async function workspaceConnectors(w, parts) {
       ? h('div', { class: 'chips' }, names.map(n => h('span', { class: 'chip', text: n })))
       : h('p', { class: 'secondary', text: 'Nothing connected yet.' }));
     body.replaceChildren(
-      h('p', { class: 'hint', text: `What you type here is encrypted for ${w.name} on this browser; Delta passes it on unread. After a change, ${w.name} restarts to use it.` }),
+      h('p', { class: 'hint', text: `What you type here is encrypted for ${w.name} on this browser; Delta passes it on unread. After a change, ${w.name} restarts to use it.` }), waiting,
       h('div', { class: 'tile-grid' }, ...connected,
         h('button', { class: 'card connector add', type: 'button', onclick: () => addConnector(d) },
           icon('add', 24), h('span', { class: 'title', text: 'Add a connector' }),
           h('span', { class: 'hint', text: 'Google Calendar, Garmin Connect, a Google account, iCal calendar, mailbox, Home Assistant, Monarch, message bridges, Google Maps or a local model' }))));
     drawModel(d);
     drawDesks(d);
+    showWaiting(d);
+  };
+
+  // What waits for someone: for whoever it's for, on their own workspace; and for whoever runs the shared one, there.
+  const waiting = h('div', {});
+  async function showWaiting(d) {
+    try {
+      if (d.handed?.length) waiting.replaceChildren((await import('./hand-over.js')).waitingHere(w.name, places?.default, d.handed, again));
+      else if (!runsInstall() && house && house !== w.name) {
+        const { waitingFor } = await import('./hand-over.js');
+        waiting.replaceChildren(...[await waitingFor(house, w.name, again)].filter(Boolean));
+      } else waiting.replaceChildren();
+    } catch { waiting.replaceChildren(); }  // the shared one is out of touch, or not connected here
+  }
+
+  // Whose a new mailbox or calendar is, in a shared workspace.
+  const ownerField = d => {
+    if (!d.members?.length) return { value: () => undefined, node: null, onchange: () => {} };
+    const who = h('select', {}, h('option', { value: '', text: `Shared: ${workspaceTitle(w.name)} reads it` }), d.members.map(m => h('option', { value: m.id, text: `${m.name}’s own: only their Delta reads it` })));
+    return { value: () => who.value || undefined, onchange: f => who.addEventListener('change', f), node: field('For', who, { hint: 'Someone’s own waits here, unread, until they connect it in their Settings.' }) };
   };
 
   // Its model account: its own key (billed apart from Delta's), what it answers and cleans with, its background budget.
@@ -996,7 +1036,8 @@ async function workspaceConnectors(w, parts) {
       h('div', { class: 'rows' }, row('lightbulb', 'Claude account', d.foundry?.problem ? d.foundry.problem : !d.key ? 'None yet: it can\'t read or answer without one'
         : d.foundry?.claudeCode ? (d.foundry.problem ?? `Microsoft Foundry, as Claude Code on its computer is set up: ${d.foundry.resource}, ${d.foundry.signIn}`)
         : d.foundry ? `Microsoft Foundry: ${d.foundry.resource}, ${d.foundry.account ? 'signed in with its computer\'s Azure account' : 'with an API key'}`
-          : 'Its own Anthropic key, billed apart from Delta',
+          : d.serversKey ? 'The key of whoever runs this server. What it uses counts in your daily limit there, if you have one.'
+            : 'Its own Anthropic key, billed apart from Delta',
         button(d.key ? 'Change' : 'Set', { kind: 'soft small', onclick: () => setKey(d) }))),
       field('Answers with', answers, { hint: `What ${w.name} answers Delta and you with.` }),
       field('Cleans with', cleans, { hint: 'What checks an answer is clean before it reaches Delta.' }),
@@ -1064,7 +1105,7 @@ async function workspaceConnectors(w, parts) {
   /** A new mailbox: its address and password, then which of its folders to read. */
   async function addMailbox(d) {
     const before = new Set(d.mail.map(m => m.name));
-    const reply = await mail(null);
+    const reply = await mail(null, d);
     const added = reply?.mail?.find(m => !before.has(m.name));
     if (added) await folders(added);
   }
@@ -1366,6 +1407,37 @@ async function workspaceConnectors(w, parts) {
   }
 
   // A calendar by its secret iCal address: whose it is, and the address (kept as a secret on the workspace's machine).
+  // Which of its calendars are one person's, where others are in the workspace too.
+  async function whoseCalendars() {
+    let now;
+    try { now = await ask({ op: 'calendars' }); } catch (e) { toast(e.message); return; }
+    const may = now.people.filter(p => p.sees);
+    const cannot = now.people.filter(p => !p.sees).map(p => p.name);
+    const value = c => c.person == null ? '' : `${c.seen ? 'seen' : 'only'}:${c.person}`;
+    const rows = now.calendars.map(c => {
+      const pick = h('select', {}, h('option', { value: '', text: 'Everyone’s here' }),
+        may.flatMap(p => [h('option', { value: `seen:${p.id}`, text: `${p.name}’s, and the others see it` }), h('option', { value: `only:${p.id}`, text: `${p.name}’s, and nobody else sees it` })]));
+      pick.value = value(c);
+      if (pick.selectedIndex < 0) {  // theirs, but they aren't here or may not see calendars now
+        pick.append(h('option', { value: value(c), text: 'Someone’s who can’t see calendars here' }));
+        pick.value = value(c);
+      }
+      return { c, pick, before: value(c) };
+    });
+    const done = await form('Whose calendars', [
+      h('p', { class: 'hint', text: 'A calendar you give someone counts as their own plans in their Delta. They don’t need to connect anything.' }),
+      ...rows.map(x => field(x.c.name, x.pick)),
+      cannot.length ? h('p', { class: 'hint', text: `${cannot.join(' and ')} may not see calendars here. Allow that in what they may do, then give them one.` }) : null,
+    ].filter(Boolean), () => ({
+      op: 'calendars-give',
+      give: rows.filter(x => x.pick.value !== x.before).map(x => {
+        const [how, ...who] = x.pick.value.split(':');
+        return x.pick.value ? { calendar: x.c.id, person: who.join(':'), seen: how === 'seen' } : { calendar: x.c.id };
+      }),
+    }));
+    if (done) toast(`Saved. ${workspaceTitle(w.name)} restarts to use it.`);
+  }
+
   async function icalCalendar(d, existing) {
     const name = h('input', { value: existing?.name ?? (d.ical?.length ? '' : w.name), autocomplete: 'off', spellcheck: false, disabled: !!existing });
     const url = h('input', { type: 'password', autocomplete: 'off', spellcheck: false,
@@ -1377,14 +1449,17 @@ async function workspaceConnectors(w, parts) {
     whose.value = known === 'mine' || known === 'birthdays' ? known : 'someone';
     person.value = whose.value === 'someone' ? known : '';
     const personField = field('Whose it is', person, { hint: 'Read for planning with them, never as your own plans.' });
-    const show = () => { personField.hidden = whose.value !== 'someone'; };
+    const whoseField = field('Whose', whose);
+    const owner = ownerField(existing ? {} : d);
+    const show = () => { whoseField.hidden = !!owner.value(); personField.hidden = whoseField.hidden || whose.value !== 'someone'; };
     whose.addEventListener('change', show);
+    owner.onchange(show);
     show();
     const reply = await form(existing ? `The ${existing.name} calendar` : 'Add a calendar', [
       field('Name', name, { hint: 'A short name for it: lowercase letters, digits and dashes.' }),
       field('Secret address in iCal format', url, { hint: 'Google Calendar on a computer → Settings (the gear) → under “Settings for my calendars” the calendar → Integrate calendar → Secret address in iCal format. It works like a password: it’s encrypted for the workspace here and kept only on its machine.' }),
-      field('Whose', whose), personField,
-    ], () => ({ op: 'ical-save', name: name.value, url: url.value || undefined, whose: whose.value === 'someone' ? person.value : whose.value }));
+      owner.node, whoseField, personField,
+    ].filter(Boolean), () => ({ op: 'ical-save', for: owner.value(), name: name.value, url: url.value || undefined, whose: whose.value === 'someone' ? person.value : whose.value }));
     if (!redraw(reply)) return;
     if (reply.found) toast(`${workspaceTitle(w.name)} read ${reply.found.calendar || 'the calendar'}: ${reply.found.events} events. It restarts to use it.`);
   }
@@ -1411,20 +1486,22 @@ async function workspaceConnectors(w, parts) {
     ], () => ({ op: 'local-save', url: looked.url, model: model.value })));
   }
 
-  async function mail(m) {
+  async function mail(m, d = {}) {
     // Returns what the workspace answered (its connectors), or null if it was cancelled.
     const address = h('input', { type: 'email', value: m?.address ?? '', disabled: !!m });
     const name = h('input', { value: m?.name ?? '', placeholder: w.name, disabled: !!m });
     const host = h('input', { value: m?.imapHost ?? 'imap.gmail.com' });
     const port = h('input', { type: 'number', value: m?.imapPort ?? 993 });
     const password = h('input', { type: 'password', autocomplete: 'off' });
+    const whose = ownerField(m ? {} : d);
     return redraw(await form(m ? `Mail: ${m.address}` : 'Add a mailbox', [
       field('Address', address),
       field('Short name', name, { hint: 'Lowercase letters, digits and dashes.' }),
       field('IMAP server', host),
       field('Port', port),
       field('App password', password, { hint: 'For Gmail: Google account → Security → App passwords. Signed in once before it\'s kept.' }),
-    ], () => ({ op: 'mail-save', address: address.value, name: name.value || undefined, imapHost: host.value, imapPort: Number(port.value) || 993, password: password.value })));
+      whose.node,
+    ].filter(Boolean), () => ({ op: 'mail-save', for: whose.value(), address: address.value, name: name.value || undefined, imapHost: host.value, imapPort: Number(port.value) || 993, password: password.value })));
   }
 
   // Monarch: the workspace registers and holds the verifier; Monarch's page opens in a new tab and sends it back to Delta,

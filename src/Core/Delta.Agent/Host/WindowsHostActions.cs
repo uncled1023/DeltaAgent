@@ -17,7 +17,7 @@ namespace Delta.Host;
 public sealed class WindowsHostActions(string sourceApp, string workspaceApp, string dataRoot, ILogger log, string? bridgeKey = null,
     string? machine = null) : IHostActions
 {
-    public const string Prefix = "DeltaWorkspace-";
+    public const string Prefix = WorkspaceServices.Prefix;
 
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
@@ -41,7 +41,8 @@ public sealed class WindowsHostActions(string sourceApp, string workspaceApp, st
         {
             return;
         }
-        if (bridgeKey is not null && File.Exists(bridgeKey))
+        // The bridge has the texts of whoever runs the install: another person's workspace has no business with it.
+        if (bridgeKey is not null && WorkspaceServices.Split(service[Prefix.Length..]).Person.Length == 0 && File.Exists(bridgeKey))
         {
             var file = new FileInfo(bridgeKey);
             var acl = file.GetAccessControl();
@@ -93,7 +94,7 @@ public sealed class WindowsHostActions(string sourceApp, string workspaceApp, st
         acl.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);  // no inherited access
         // Owned by Administrators, whoever made the folder: its owner could always change who may read it.
         acl.SetOwner(new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null));
-        Run("sc.exe", $"create {service} binPath= \"\\\"{Exe}\\\" workspace --name {name}\" start= auto DisplayName= \"Delta workspace: {name}\"");
+        Run("sc.exe", $"create {service} binPath= \"\\\"{Exe}\\\" {WorkspaceServices.Arguments(name)}\" start= auto DisplayName= \"Delta workspace: {name}\"");
         Run("sc.exe", $"description {service} \"A Delta workspace: its own agent, data and model key, connected to Delta.\"");
         // Its own virtual account: its folder is readable by it and Administrators only.
         Run("sc.exe", $"config {service} obj= \"NT SERVICE\\{service}\"");
@@ -107,7 +108,7 @@ public sealed class WindowsHostActions(string sourceApp, string workspaceApp, st
         }
         new DirectoryInfo(data).SetAccessControl(acl);
         // Paired with the code Delta made for it, here and now (as `pair` would, typed on the server).
-        var paired = Run(Exe, $"workspace --name {name} --data \"{data}\" pair --hub {hub}", input: code);
+        var paired = Run(Exe, $"{WorkspaceServices.Arguments(name)} --data \"{data}\" pair --hub {hub}", input: code);
         if (!paired.Contains("Paired with", StringComparison.Ordinal))
         {
             throw new InvalidOperationException($"It didn't pair: {paired.Trim()}");
@@ -151,7 +152,7 @@ public sealed class WindowsHostActions(string sourceApp, string workspaceApp, st
             // Each runs this app, wherever it ran from before (an install moved off C:, say).
             foreach (var w in List())
             {
-                Run("sc.exe", $"config {Prefix}{w.Name} binPath= \"\\\"{Exe}\\\" workspace --name {w.Name}\"");
+                Run("sc.exe", $"config {Prefix}{w.Name} binPath= \"\\\"{Exe}\\\" {WorkspaceServices.Arguments(w.Name)}\"");
             }
         }
         finally

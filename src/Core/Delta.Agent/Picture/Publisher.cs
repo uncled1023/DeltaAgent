@@ -16,6 +16,9 @@ public interface IProjector
 
     /// <summary>Every current record of this kind; null when it can't be read now (the source is down), which is never taken as "all removed".</summary>
     Task<IReadOnlyList<PictureRecord>?> ProjectAsync(CancellationToken ct);
+
+    /// <summary>As <see cref="ProjectAsync"/>, for one person's Delta ("": whoever runs the workspace): the same for everyone, unless it says otherwise.</summary>
+    Task<IReadOnlyList<PictureRecord>?> ProjectForAsync(string person, CancellationToken ct) => ProjectAsync(ct);
 }
 
 /// <summary>Where a workspace's records go: the picture in the same process for now, the link to Delta later (stage F).</summary>
@@ -258,7 +261,7 @@ public sealed class Publisher : Job
                 IReadOnlyList<PictureRecord>? records;
                 try
                 {
-                    records = await projector.ProjectAsync(ct);
+                    records = await projector.ProjectForAsync(_person, ct);
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {

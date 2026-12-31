@@ -46,6 +46,20 @@ public sealed class Store(DeltaOptions options)
                 }
             }
             db.SaveChanges();
+            if (call.Engine == ModelEngine.Claude && options.Metered is not null)
+            {
+                var today = DateOnly.FromDateTime(DateTime.Now);
+                DailyLimit.Say(options, today, db.UsageDays.AsNoTracking().FirstOrDefault(u => u.Day == today)?.Counted ?? 0);
+            }
+        }
+    }
+
+    /// <summary>Stops a call that would go past the daily limit it counts in (<see cref="DailyLimit"/>).</summary>
+    public void WithinLimit()
+    {
+        if (DailyLimit.Reached(options))
+        {
+            throw new DailyLimitException();
         }
     }
 

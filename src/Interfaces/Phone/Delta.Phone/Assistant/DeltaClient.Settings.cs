@@ -7,7 +7,7 @@ public sealed record WorkspaceInfo(string Name, string SignPub, bool Online, Dat
     bool SettingsSigned, int SealedItems);
 
 /// <summary>Delta Host as the phone sees it: whether it runs on the server, and the workspaces it runs there.</summary>
-public sealed record HostInfo(bool Running, string? Version, IReadOnlyList<(string Name, string State)> Workspaces)
+public sealed record HostInfo(bool Running, string? Version, IReadOnlyList<(string Name, string State)> Workspaces, bool Server = true)
 {
     public string? StateOf(string name) => Workspaces.FirstOrDefault(w => w.Name == name).State is { Length: > 0 } s ? s : null;
 }
@@ -31,7 +31,7 @@ public sealed partial class DeltaClient
     {
         var o = await SendLiveAsync(HttpMethod.Get, "/api/host", null, ct) as JsonObject ?? [];
         return new HostInfo((bool?)o["running"] ?? false, (string?)o["version"],
-            [.. (o["workspaces"] as JsonArray ?? []).OfType<JsonObject>().Select(w => ((string?)w["name"] ?? "", (string?)w["state"] ?? ""))]);
+            [.. (o["workspaces"] as JsonArray ?? []).OfType<JsonObject>().Select(w => ((string?)w["name"] ?? "", (string?)w["state"] ?? ""))], (bool?)o["server"] ?? true);
     }
 
     /// <summary>A request for Delta Host, signed by this phone.</summary>

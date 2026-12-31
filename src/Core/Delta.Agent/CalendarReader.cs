@@ -111,6 +111,17 @@ public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, IShar
         return hidden.Any ? [.. events.Where(e => !hidden.HidesPlan(e.Title, Instant(e.Start)))] : events;
     }
 
+    /// <summary>
+    /// The events that are <paramref name="person"/>'s own plans here: everyone's, and those on the calendars given to them
+    /// (<see cref="DeltaOptions.GivenCalendars"/>). Only for what goes to that person: <see cref="EventsAsync"/> never has them.
+    /// </summary>
+    public async Task<List<CalendarEvent>> EventsOfAsync(string? person, DateTime from, DateTime to, CancellationToken ct)
+    {
+        var all = await EventsAsync(from, to, ct);
+        var given = options.Engine && person is not null ? options.GivenCalendars.Where(g => g.Person == person).Select(g => g.Calendar).ToArray() : [];
+        return given.Length == 0 ? all : Distinct([.. all, .. await EventsAsync(from, to, ct, given)]);
+    }
+
     private async Task<List<CalendarEvent>> ReadAsync(DateTime from, DateTime to, CancellationToken ct, string[]? calendars)
     {
         var list = new List<CalendarEvent>();
@@ -187,7 +198,7 @@ public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, IShar
     /// those the workspaces publish. Delta without an engine has only the workspaces'.
     /// </summary>
     public IReadOnlyList<string> SharedNames =>
-        [.. (options.Engine ? options.SharedCalendars.Where(x => x.Value.Length > 0).Select(x => x.Key) : [])
+        [.. (options.Engine ? options.SharedCalendarsFor(Viewer.Current).Where(x => x.Value.Length > 0).Select(x => x.Key) : [])
             .Concat(shared?.SharedNames() ?? []).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>
@@ -230,7 +241,7 @@ public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, IShar
         {
             return [];
         }
-        var own = options.Engine && options.SharedCalendars.FirstOrDefault(x => x.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value is { Length: > 0 } calendars
+        var own = options.Engine && options.SharedCalendarsFor(Viewer.Current).FirstOrDefault(x => x.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value is { Length: > 0 } calendars
             ? await EventsAsync(from, to, ct, calendars) : [];
         return Distinct([.. own, .. shared?.SharedEvents(key, from, to) ?? []]);
     }

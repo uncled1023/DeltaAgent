@@ -405,6 +405,46 @@ How it works now (H3):
 - A correction to a shared item stays in Household. The reason given in a
   private chat isn't sent with it.
 
+### Giving someone a calendar
+
+Whoever runs the server may have connected everybody's calendars already. Any
+of them can be given to one person, without that person connecting anything.
+
+- On Household's Connectors tab, "Whose calendars" says for each calendar in
+  Home Assistant, and each by its iCal address: everyone's, or one person's,
+  and whether the others see it too.
+- A given calendar counts as that person's own plans in their Delta. The others
+  see it as theirs, or not at all.
+- It stays connected in Household. Home Assistant's token opens the whole
+  house, so it's never handed to anybody.
+- What nobody asked (background checks) reads only what's everyone's.
+- **Limits:** the person must be allowed to see calendars in Household. A new
+  event they make there goes on Household's calendar. The calendars of a Google
+  Calendar account can't be given one by one: hand over the account instead.
+
+### Giving someone a connector
+
+A mailbox, a calendar by its iCal address, a Google account, Google Calendar,
+Garmin and Monarch each have a sign-in of their own, so they can move to the
+person's own workspace (`HandOver`, `hand-over.js`).
+
+1. On the connector's card: "Give to someone". The workspace that had it stops
+   reading it at once, without signing it out.
+2. It waits in Household, encrypted, and nothing there reads it. "Take back"
+   and "Delete" are on Household's Connectors tab.
+3. The person finds it on their own workspace's page, as "Ready for you", and
+   connects it. A mailbox or an iCal calendar is tried first.
+
+A new mailbox or iCal calendar added to Household can be someone's from the
+start ("For"), so that nobody else's Delta ever reads it.
+
+- What passes is sealed from one workspace to the next: no Delta and no browser
+  can open it. Household itself can, for as long as it waits there.
+- A member's device may ask Household only for what waits for them.
+- **Limits:** what the first workspace already read stays there. Nothing tells
+  the person that something waits: they have to be told. The message bridge
+  can't be given: it has one person's texts.
+
 ## Accounts and access
 
 ### Inviting someone
@@ -421,11 +461,33 @@ How it works now (H3):
 | --- | --- |
 | Add and remove people | Read their chats, memory or private items |
 | Set token limits and see total use | See what the tokens were used for |
-| Choose what each person may do in Household | See or change their connectors |
+| Choose what each person may do in Household | See or change their connectors (Jordan can offer one, and they take it) |
 | Update and restart the server | Sign in as them |
 
 Access to Household is set by area: home control, locks and doors, shopping,
 lists, calendars, money. Each is off, see, or change.
+
+### A workspace of your own on their server
+
+Someone else on the server can have workspaces there too, for their own mail
+and calendars. They make them themselves, from the set up guide or Settings →
+Workspaces.
+
+- **Host does it, for them alone.** Their Delta leaves the request in its own
+  folder. Host checks that a device they approved signed it, against their own
+  encryption ID, and takes only create, start, stop and remove, of their own
+  workspaces. Nothing about the server.
+- On the machine it's called `robin.personal` (service, folder), so everyone
+  can have a Personal. Its service reads its own folder, the model key and the
+  plan with the limits, and nothing of anyone's Delta.
+- Jordan sees neither its name nor what's connected in it. The services and
+  folders are visible to whoever has Windows administrator access.
+- It uses the server's model key, which its page never shows. That counts in
+  Robin's daily limit, together with Robin's Delta. With a key of its own it
+  counts in nobody's.
+- Removing Robin removes the services, and keeps the data with the rest of
+  theirs.
+- After Robin resets encryption: `Delta.Agent.exe host --repin robin`.
 
 ### Limits people should be told
 
@@ -590,6 +652,11 @@ would be nearly empty.
   - [x] Hide from, and share with, some of the people at home.
 - [ ] **H5. Robin's own sources.** Their mail and calendars; shared trips,
   deliveries, people, goals and money.
+  - [x] A workspace of their own on this server, for their mail and calendars.
+  - [x] Giving someone a calendar, or a mailbox or other connector, that whoever
+    runs the server connected.
+  - [ ] Sharing their own calendars with Household, one by one.
+  - [ ] Shared trips, deliveries, people and goals.
   - [x] Money: accounts one by one, and the budget.
   - [x] Hiding one transaction from someone, with totals that say some are
     hidden.
@@ -620,7 +687,7 @@ H1 and H2 are the largest, and little is visible until H3.
 1. **Can an unclaimed room device read or add to the shopping list?** Anyone
    in the house could, visitors included. Suggested: it may add, not read.
 2. **Robin's texts.** The message bridge gives texts to one workspace. Robin's
-   phone would need its own bridge, or go without. Decide before H5.
+   phone would need its own bridge, or go without. For now it goes without.
 3. **Money.** Decided: Household gets a copy of the accounts each person picks,
    and everything else stays private. The budget covers all accounts, so it's
    shared whole or not at all.

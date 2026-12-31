@@ -1,4 +1,5 @@
 using System.Net.NetworkInformation;
+using Delta.Agent;
 using Delta.Door;
 using Delta.Installing;
 using Microsoft.Extensions.Logging;
@@ -57,6 +58,34 @@ public sealed class PeopleHost(string data, string publicUrls, string modelKey, 
     public IReadOnlyList<HostedPerson> List() =>
         [.. (Plan()?.People ?? []).Select(p => new HostedPerson(p.Id, p.Name, services.State(Prefix + p.Id) ?? "missing"))];
 
+    /// <summary>Everyone who has a Delta here.</summary>
+    public IReadOnlyList<DoorPerson> Here() => Plan()?.People ?? [];
+
+    /// <summary>Where their Delta leaves what their own devices ask of Host.</summary>
+    public string QueueOf(string id) => Path.Combine(DoorPlan.PersonFolder(data, id), "host");
+
+    /// <summary>Their workspaces' services on this server.</summary>
+    private IEnumerable<string> WorkspacesOf(string id) => services.Named($"{WorkspaceServices.Prefix}{id}.");
+
+    /// <summary>
+    /// What a workspace of theirs uses of the install's: the model key and the plan with their daily limit to read, and where
+    /// what they used today is kept. Not their Delta's folder, nor the message bridge's key.
+    /// </summary>
+    public void ShareWorkspace(string id, string service)
+    {
+        if (File.Exists(modelKey))
+        {
+            FolderAccess.Allow(modelKey, service, FolderAccess.Read);
+        }
+        FolderAccess.Allow(DoorPlan.Folder(data), service, FolderAccess.Read);
+        var usage = DailyLimit.Folder(data, id);
+        FolderAccess.Own(usage, (Prefix + id, FolderAccess.Change));
+        foreach (var each in WorkspacesOf(id).Append(service).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            FolderAccess.Allow(usage, each, FolderAccess.Change);
+        }
+    }
+
     public async Task AddAsync(string id, string name, string invitationHash, CancellationToken ct, long? dailyTokens = null)
     {
         var before = Plan();
@@ -82,6 +111,8 @@ public sealed class PeopleHost(string data, string publicUrls, string modelKey, 
             FolderAccess.Own(People);
             undo.Push(("their folder", () => FolderSwap.DeleteAsync(folder)));
             FolderAccess.Own(folder, (Prefix + id, FolderAccess.Change));
+            FolderAccess.OwnQueue(QueueOf(id), Prefix + id);
+            FolderAccess.Own(DailyLimit.Folder(data, id), (Prefix + id, FolderAccess.Change));
             new Invitation(folder).Keep(invitationHash, DateTimeOffset.UtcNow);
 
             var moved = false;
@@ -141,6 +172,11 @@ public sealed class PeopleHost(string data, string publicUrls, string modelKey, 
         var after = before with { People = [.. before.People.Where(p => p.Id != id)] };
         Write(after.People.Count > 0 ? after : null);
         services.Delete(Prefix + id);
+        var workspaces = WorkspacesOf(id).ToList();
+        foreach (var service in workspaces)
+        {
+            services.Delete(service);
+        }
         if (after.People.Count == 0)
         {
             services.Delete(Door);
@@ -153,6 +189,16 @@ public sealed class PeopleHost(string data, string publicUrls, string modelKey, 
             FolderAccess.Own(Path.Combine(People, Removed));
             var kept = Path.Combine(People, Removed, $"{id}-{DateTime.UtcNow:yyyyMMddHHmmss}");
             await FolderSwap.MoveAsync(folder, kept);
+            // With their workspaces': whichever have a folder, a service or not (one removed before keeps its data).
+            var theirs = Path.Combine(data, "workspaces");
+            foreach (var each in Directory.Exists(theirs) ? Directory.GetDirectories(theirs, $"{id}.*") : [])
+            {
+                HostFolders.NotALink(each);
+                var into = Path.Combine(kept, "workspaces", WorkspaceServices.Split(Path.GetFileName(each)).Name);
+                Directory.CreateDirectory(Path.GetDirectoryName(into)!);
+                await FolderSwap.MoveAsync(each, into);
+                FolderAccess.Own(into);
+            }
             FolderAccess.Own(kept);
             log.LogInformation("Removed {Id}; their data is kept in {Folder}.", id, kept);
         }
@@ -193,6 +239,12 @@ public sealed class PeopleHost(string data, string publicUrls, string modelKey, 
             log.LogWarning("Removing {Service}: nobody in the front door's plan has it. Its data stays.", service);
             services.Delete(service);
         }
+        foreach (var service in services.Named(WorkspaceServices.Prefix)
+            .Where(s => WorkspaceServices.Split(s[WorkspaceServices.Prefix.Length..]).Person is { Length: > 0 } of && plan?.Find(of) is null).ToList())
+        {
+            log.LogWarning("Removing {Service}: whoever had it isn't on this server any more. Its data stays.", service);
+            services.Delete(service);
+        }
         if (plan is null)
         {
             if (services.State(Door) is not null)
@@ -215,6 +267,12 @@ public sealed class PeopleHost(string data, string publicUrls, string modelKey, 
             else
             {
                 Share(person.Id);
+            }
+            FolderAccess.OwnQueue(QueueOf(person.Id), Prefix + person.Id);
+            FolderAccess.Own(DailyLimit.Folder(data, person.Id), (Prefix + person.Id, FolderAccess.Change));
+            foreach (var service in WorkspacesOf(person.Id).ToList())
+            {
+                ShareWorkspace(person.Id, service);
             }
         }
         if (services.State(Door) is null)
@@ -252,7 +310,7 @@ public sealed class PeopleHost(string data, string publicUrls, string modelKey, 
 
     /// <summary>The door's plan and key: every Delta and the door read them, and only Host changes them.</summary>
     private void ShareDoor(DoorPlan plan) =>
-        FolderAccess.Own(DoorPlan.Folder(data), [.. plan.People.Select(p => Prefix + p.Id).Prepend(Door).Prepend(Primary).Select(s => (s, FolderAccess.Read))]);
+        FolderAccess.Own(DoorPlan.Folder(data), [.. plan.People.SelectMany(p => WorkspacesOf(p.Id).Prepend(Prefix + p.Id)).Prepend(Door).Prepend(Primary).Select(s => (s, FolderAccess.Read))]);
 
     /// <summary>The plan as it is from now on; null: there's no door.</summary>
     private void Write(DoorPlan? plan)

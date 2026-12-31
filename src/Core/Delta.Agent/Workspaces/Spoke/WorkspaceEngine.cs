@@ -66,6 +66,7 @@ public static class WorkspaceEngine
             .ToDictionary(g => g.Key, g => g.SelectMany(x => x.Ids).Distinct().ToArray(), StringComparer.OrdinalIgnoreCase);
         options.SharedCalendarsAgainst = [];
         options.BirthdayCalendars = [.. connectors.Birthdays, .. ical.Where(c => c.Whose == IcalConnector.Birthdays).Select(c => c.Id)];
+        Give(options, instance);
         options.TodoLists = new Dictionary<string, string>(connectors.TodoLists);
         options.ShoppingInbox = connectors.HomeAssistantUrl is not null ? connectors.ShoppingInbox ?? "" : "";
         options.PresencePeople = [.. connectors.People];
@@ -83,6 +84,8 @@ public static class WorkspaceEngine
         };
         options.AnthropicKeyFile = WorkspaceSecrets.Anthropic;
         options.Foundry = instance.Config.Foundry;
+        // On the server's key: what it uses is that person's, with what their Delta and their other workspaces here use.
+        options.Metered = secrets.OnServersKey ? new Metered(instance.Install!, instance.Of!, instance.Name) : null;
         options.HomeAssistantTokenFile = WorkspaceSecrets.HomeAssistant;
         options.GoogleMapsKeyFile = WorkspaceSecrets.GoogleMaps;
         // The machine's message bridge is in Delta's folder on it (one per machine), whoever has it.
@@ -107,6 +110,43 @@ public static class WorkspaceEngine
         options.DryRunTools = false;
         options.UseSecrets(secrets.Get);
         return options;
+    }
+
+    /// <summary>
+    /// The calendars given to one person: out of what each was, and theirs. Under their name for the others, when they may see it.
+    /// One given to someone who isn't here any more is nobody's until it's given again: it was theirs, not everyone's.
+    /// </summary>
+    private static void Give(DeltaOptions options, WorkspaceInstance instance)
+    {
+        var given = instance.Config.Connectors.GivenNow.ToList();
+        if (given.Count == 0)
+        {
+            return;
+        }
+        var taken = given.Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+        string[] Left(IEnumerable<string> ids) => [.. ids.Where(id => !taken.Contains(id))];
+        options.Calendars = Left(options.Calendars);
+        options.BirthdayCalendars = Left(options.BirthdayCalendars);
+        var shared = options.SharedCalendars.Select(s => (s.Key, Ids: Left(s.Value))).Where(s => s.Ids.Length > 0)
+            .ToDictionary(s => s.Key, s => s.Ids, StringComparer.OrdinalIgnoreCase);
+        var here = given.Where(g => NameOf(instance, g.Value.Person) is not null).ToList();
+        foreach (var g in here.Where(g => g.Value.Seen))
+        {
+            var name = NameOf(instance, g.Value.Person)!;
+            shared[name] = [.. shared.GetValueOrDefault(name) ?? [], g.Key];
+        }
+        options.SharedCalendars = shared;
+        options.GivenCalendars = [.. here.Select(g => new GivenCalendar(g.Key, g.Value.Person))];
+    }
+
+    /// <summary>What the others call someone here; null: they aren't here.</summary>
+    public static string? NameOf(WorkspaceInstance instance, string person)
+    {
+        if (person.Length > 0)
+        {
+            return instance.Config.Members.FirstOrDefault(m => m.Id == person)?.Name;
+        }
+        return instance.Config.You?.Name is { Length: > 0 } name ? name.Split(' ')[0] : "The owner";
     }
 
     /// <summary>

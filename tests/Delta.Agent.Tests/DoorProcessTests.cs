@@ -371,7 +371,19 @@ public sealed class DoorProcessTests(Household home) : IClassFixture<Household>
     {
         Assert.Equal(HttpStatusCode.Forbidden, (await home.SendAsync(home.Door, HttpMethod.Put, "/api/delta/key", home.RobinsToken,
             new { key = "sk-ant-somebody-elses-key-0000" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await home.SendAsync(home.Door, HttpMethod.Post, "/api/host", home.RobinsToken, new { json = "{}" })).StatusCode);
+        async Task<HttpResponseMessage> AskHost(string op, string? name) => await home.SendAsync(home.Door, HttpMethod.Post, "/api/host", home.RobinsToken, new
+        {
+            json = new Delta.Host.HostRequest(Guid.NewGuid().ToString("N"), op, name).ToJson(),
+            signature = new Delta.Sealing.KeySignature("nobody", DateTimeOffset.UtcNow.ToString("o"), "made-up"),
+        });
+        foreach (var (op, name) in new[] { ("update", null), ("update-server", null), ("check-updates", null), ("configure-releases", null), ("remove-person", "robin"), ("limit-person", "robin") })
+        {
+            Assert.Equal((op, HttpStatusCode.Forbidden), (op, (await AskHost(op, name)).StatusCode));
+        }
+        // A workspace of their own they may ask for, and Host isn't there to do it.
+        var own = await AskHost("create", "personal");
+        Assert.Equal(HttpStatusCode.BadRequest, own.StatusCode);
+        Assert.Contains("Ask whoever runs it", await own.Content.ReadAsStringAsync());
         Assert.Null((await Json(await home.SendAsync(home.Door, HttpMethod.Get, "/api/offline/claude", home.RobinsToken)))["apiKey"]);
     }
 

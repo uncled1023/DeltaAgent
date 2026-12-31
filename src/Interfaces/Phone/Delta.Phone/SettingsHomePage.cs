@@ -138,7 +138,7 @@ public sealed class SettingsHomePage : ContentPage
             _workspaces.Children.Add(DeltaTheme.Divider());
             _workspaces.Children.Add(DeltaTheme.Row(Icons.Add, "Add a workspace on the server", "Delta Host installs and pairs it. For another machine, use the website.",
                 onTap: AddOnServerAsync));
-            if (host.Workspaces.Count > 0)
+            if (host.Workspaces.Count > 0 && host.Server)
             {
                 _workspaces.Children.Add(DeltaTheme.Divider());
                 _workspaces.Children.Add(DeltaTheme.Row(Icons.Refresh, "Update the server's workspaces",

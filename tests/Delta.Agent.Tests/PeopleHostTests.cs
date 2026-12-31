@@ -70,7 +70,7 @@ public sealed class PeopleHostTests : IDisposable
         Assert.False(Directory.Exists(Robins));
         Assert.Single(Directory.GetDirectories(Path.Combine(_dir, "people", "_removed"), "robin-*"));
         await Add("robin");
-        Assert.Equal(["invitation.json"], Directory.GetFileSystemEntries(Robins).Select(Path.GetFileName));
+        Assert.Equal(["host", "invitation.json", "usage"], Directory.GetFileSystemEntries(Robins).Select(Path.GetFileName));
     }
 
     [Theory]

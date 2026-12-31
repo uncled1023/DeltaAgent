@@ -64,6 +64,9 @@ public sealed record WorkspaceConfig
     /// </summary>
     [JsonPropertyName("members")] public List<MemberLink> Members { get; init; } = [];
 
+    /// <summary>Connectors that wait here for one of the members to take into their own workspace (<see cref="HandOver"/>).</summary>
+    [JsonPropertyName("handed")] public List<HandedOver> Handed { get; init; } = [];
+
     /// <summary>Where its data comes from (its own connections: <c>connect-mail</c>, <c>connect-ha</c>).</summary>
     [JsonPropertyName("connectors")] public WorkspaceConnectors Connectors { get; init; } = new();
 
@@ -124,6 +127,19 @@ public sealed record WorkspaceConnectors
     /// </summary>
     [JsonPropertyName("sharedCalendars")] public Dictionary<string, List<string>> SharedCalendars { get; init; } = [];
 
+    /// <summary>
+    /// Which of its calendars (Home Assistant's, or an iCal one by <see cref="IcalConnector.Id"/>) are one person's: over what
+    /// each is otherwise, which it is again when it's taken back.
+    /// </summary>
+    [JsonPropertyName("given")] public Dictionary<string, CalendarFor> Given { get; init; } = [];
+
+    /// <summary><see cref="Given"/>, less what it doesn't read any more.</summary>
+    [JsonIgnore] public IEnumerable<KeyValuePair<string, CalendarFor>> GivenNow => Given.Where(g => Reads(g.Key));
+
+    /// <summary>Whether it's one of its calendars.</summary>
+    public bool Reads(string calendar) => Calendars.Contains(calendar) || SharedCalendars.Values.Any(s => s.Contains(calendar)) || Birthdays.Contains(calendar)
+        || Ical.Any(i => i.Id == calendar);
+
     /// <summary>Calendars of contacts' birthdays there.</summary>
     [JsonPropertyName("birthdays")] public List<string> Birthdays { get; init; } = [];
 
@@ -173,6 +189,11 @@ public sealed record WorkspaceConnectors
         || GarminAccount is not null || SharedCalendars.Count > 0 || TodoLists.Count > 0 || People.Count > 0
         || HomeControl || Monarch || Bridge;
 }
+
+/// <summary>Whose one calendar is (<see cref="WorkspaceConnectors.Given"/>).</summary>
+/// <param name="Person">A member's id; "" for whoever runs the workspace.</param>
+/// <param name="Seen">Whether the others see it, as that person's calendar.</param>
+public sealed record CalendarFor([property: JsonPropertyName("person")] string Person, [property: JsonPropertyName("seen")] bool Seen);
 
 /// <summary>
 /// A calendar read from its secret iCal address (Google Calendar → Settings → the calendar → Integrate calendar → Secret
@@ -245,8 +266,21 @@ public sealed class WorkspaceInstance
     /// <summary>Secrets are protected for the machine (a service's folder) rather than the signed-in user.</summary>
     public bool MachineScope { get; }
 
-    public WorkspaceInstance(string name, string dataDirectory, bool machineScope)
+    /// <summary>
+    /// Whose it is, when it's on somebody else's server (docs/architecture/household.md, "A workspace of your own on their
+    /// server"): the person's id. Null for whoever runs the install, and for any on a machine of its owner's.
+    /// </summary>
+    public string? Of { get; }
+
+    /// <summary>The install's data folder, for one that's somebody's on it (<see cref="Of"/>): its folder is workspaces\&lt;of&gt;.&lt;name&gt; in it.</summary>
+    public string? Install => Of is null ? null : Path.GetDirectoryName(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(DataDirectory))));
+
+    public WorkspaceInstance(string name, string dataDirectory, bool machineScope, string? of = null)
     {
+        if (of is not null && !Delta.Door.PersonId.IsValid(of))
+        {
+            throw new ArgumentException("--of is a person's id on this server.");
+        }
         if (!WorkspaceHub.NamePattern().IsMatch(name))
         {
             throw new ArgumentException("A workspace's name is lowercase letters, digits and dashes (up to 32).");
@@ -254,6 +288,7 @@ public sealed class WorkspaceInstance
         Name = name;
         DataDirectory = dataDirectory;
         MachineScope = machineScope;
+        Of = of;
         Directory.CreateDirectory(DataDirectory);
     }
 
@@ -269,8 +304,14 @@ public sealed class WorkspaceInstance
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeltaWorkspace", name);
 
     /// <summary>The server's folder when install-workspace.ps1 made one, else the signed-in user's.</summary>
-    public static WorkspaceInstance Resolve(string name, string? dataOverride)
+    /// <param name="of">Whose it is, on somebody else's server.</param>
+    public static WorkspaceInstance Resolve(string name, string? dataOverride, string? of = null)
     {
+        if (of is not null)
+        {
+            return new WorkspaceInstance(name, dataOverride is { Length: > 0 } ? Path.GetFullPath(dataOverride)
+                : ServerDirectory(Delta.Installing.WorkspaceServices.On(of, name)), machineScope: true, of);
+        }
         if (dataOverride is { Length: > 0 })
         {
             var full = Path.GetFullPath(dataOverride);
@@ -426,12 +467,36 @@ public sealed class WorkspaceSecrets(WorkspaceInstance instance)
 
     private string FileOf(string key) => instance.PathOf($"{key}.secret");
 
+    /// <summary>
+    /// Whether its Claude is the server's (docs/architecture/household.md: everyone there uses the key of whoever runs it): it's
+    /// somebody's on their server, and has no account of its own. Its use counts in that person's daily limit.
+    /// </summary>
+    public bool OnServersKey => instance.Of is not null && instance.Config.Foundry is null && !Has(Anthropic) && ServersKey() is not null;
+
+    /// <summary>The server's key, for one that's somebody's there. Read when it's used, never kept here or shown.</summary>
+    private string? ServersKey()
+    {
+        if (instance.Install is not { } install)
+        {
+            return null;
+        }
+        try
+        {
+            var path = Path.Combine(install, Delta.Agent.DeltaOptions.OfThisApp().AnthropicKeyFile);
+            return File.Exists(path) && File.ReadAllText(path).Trim() is { Length: > 0 } key ? key : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;  // not let in yet: Delta Host does that as it starts
+        }
+    }
+
     public string? Get(string key)
     {
         var path = FileOf(key);
         if (!File.Exists(path))
         {
-            return null;
+            return key == Anthropic ? ServersKey() : null;
         }
         try
         {
@@ -452,7 +517,7 @@ public sealed class WorkspaceSecrets(WorkspaceInstance instance)
     /// <summary>Whether it can reach its Claude account: its Anthropic key, or its company's Foundry (with a key, or signed in).</summary>
     public bool HasModel => instance.Config.Foundry is { } foundry
         ? foundry.ClaudeCode ? Delta.Agent.ClaudeCodeFoundry.Read().Found is not null : foundry.Account || Has(Delta.Agent.FoundryAccess.KeySecret)
-        : Has(Anthropic);
+        : Has(Anthropic) || OnServersKey;
 
     public void Delete(string key) => File.Delete(FileOf(key));
 }

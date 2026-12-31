@@ -120,7 +120,7 @@ public static class SettingsCheck
             var (title, note) = TodaySummary.LocalModelDown("Delta", down.Url, down.Since, f.Zone ?? TimeZoneInfo.Local);
             Add("delta", null, Fix, title, note);
         }
-        // On somebody else's server a person needs no workspace of their own.
+        // On somebody else's server a person needs no workspace of their own: it's for mail and calendars only they read.
         if (f.RunsInstall && f.Workspaces.Count == 0)
         {
             Add("workspaces", null, Fix, "There are no workspaces yet", "Your data lives in them: add Personal first.");

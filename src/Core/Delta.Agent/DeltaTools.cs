@@ -1737,7 +1737,7 @@ public sealed partial class DeltaTools
         {
             CarriedFrom(e.Gid, e.Sealed);
         }
-        return CalendarEvent.Join(await _calendar.EventsAsync(from, to, ct), theirs);
+        return CalendarEvent.Join(await _calendar.EventsOfAsync(Viewer.Current, from, to, ct), theirs);
     }
 
     /// <summary>Bookings from every workspace (<see cref="Itineraries.Everywhere"/>), each carrying its workspace's label.</summary>

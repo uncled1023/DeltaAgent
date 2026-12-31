@@ -255,7 +255,8 @@ $bridge = Join-Path $DataDir "bridge"
 Set-Folder $bridge -Deep
 $bridgeKey = Join-Path $bridge "bridge_key.txt"
 if (Test-Path $bridgeKey) {
-    foreach ($who in @($delta) + $workspaceAccounts) {
+    # Not another person's workspace (DeltaWorkspace-robin.personal): the bridge has the texts of whoever runs the install.
+    foreach ($who in @($delta) + @($workspaceAccounts | Where-Object { $_.Value -notlike "*.*" })) {
         Add-Access $bridgeKey (New-Object Security.AccessControl.FileSystemAccessRule($who, "Read", "Allow"))
     }
 }

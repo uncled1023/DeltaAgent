@@ -46,6 +46,27 @@ public static class FolderAccess
         }
     }
 
+    /// <summary>
+    /// A folder a service leaves requests in for Host (<see cref="HostQueue"/>), as install-service.ps1 makes Delta's: it writes
+    /// what's in it, but can't put a link in place of the folder or of the two in it.
+    /// </summary>
+    public static void OwnQueue(string path, string service)
+    {
+        foreach (var folder in new[] { path, Path.Combine(path, "requests"), Path.Combine(path, "results") })
+        {
+            Own(folder);
+            if (OperatingSystem.IsWindows())
+            {
+                var info = new DirectoryInfo(folder);
+                var acl = info.GetAccessControl();
+                acl.AddAccessRule(new FileSystemAccessRule(ServiceSid(service), Read | FileSystemRights.CreateFiles, InheritanceFlags.None,
+                    PropagationFlags.None, AccessControlType.Allow));
+                acl.AddAccessRule(new FileSystemAccessRule(ServiceSid(service), Change, InheritanceFlags.ObjectInherit, PropagationFlags.InheritOnly, AccessControlType.Allow));
+                info.SetAccessControl(acl);
+            }
+        }
+    }
+
     /// <summary>Lets a service use this file or folder too, besides whoever may already.</summary>
     public static void Allow(string path, string service, FileSystemRights rights)
     {

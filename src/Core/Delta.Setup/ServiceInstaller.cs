@@ -378,7 +378,8 @@ internal static class ServiceInstaller
         {
             var fInfo = new FileInfo(bridgeKey);
             var fAcl = fInfo.GetAccessControl();
-            foreach (var who in workspaceAccounts.Prepend(delta))
+            // Not another person's workspace (DeltaWorkspace-robin.personal): the bridge has the texts of whoever runs the install.
+            foreach (var who in workspaceAccounts.Where(w => !w.Value.Contains('.')).Prepend(delta))
             {
                 fAcl.AddAccessRule(new FileSystemAccessRule(who, FileSystemRights.Read, AccessControlType.Allow));
             }

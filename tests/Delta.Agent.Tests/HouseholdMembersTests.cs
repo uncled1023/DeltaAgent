@@ -328,6 +328,16 @@ public sealed partial class HouseholdMembersTests : IDisposable
         await Until(() => robin.Picture.Get(gid) is not null, ct);
         await share.PassAsync(people, "", ct);
         Assert.True(share.Of("robin")!.Connected);
+
+        // Robin's own phone may ask what waits for them, over their own Delta; how Household is set up isn't theirs.
+        using (var ical = JsonDocument.Parse("""{"name":"choir"}"""))
+        {
+            Assert.True((bool)new HandOver(instance, secrets, identity, () => jordan.Options, null, (_, _, _) => Task.CompletedTask, (_, _) => Task.CompletedTask)
+            .KeepCalendar("robin", new IcalConnector("choir"), "https://calendar.test/private-Thistledown.ics").Reply["ok"]!);
+        }
+        var waits = await robin.AskAsync(identity, new JsonObject { ["op"] = "handed" }, ct);
+        Assert.Equal("choir", (string?)Assert.Single(waits["handed"]!.AsArray())!["title"]);
+        Assert.Contains("Only whoever", (string?)(await robin.AskAsync(identity, new JsonObject { ["op"] = "connectors" }, ct))["error"]);
         // A member's own Delta can't bring anyone in, or put anyone out.
         foreach (var op in new[] { "member-pair", "member-keep" })
         {
@@ -729,6 +739,21 @@ public sealed partial class HouseholdMembersTests : IDisposable
         /// <summary>With a code made on their phone, which carries the check of their own owner key.</summary>
         public void Pairs(HubPairing pairing, string name, string workspace = "household") =>
             pairing.Paired(server.Url, server.Pair(workspace), SealFormat.OwnerCheck(ownerPub, workspace), name);
+
+        /// <summary>What their phone asks Household, sealed for it, and its sealed answer.</summary>
+        public async Task<JsonObject> AskAsync(WorkspaceIdentity household, JsonObject request, CancellationToken ct)
+        {
+            var reply = SealFormat.ReplyRef("household");
+            request["reply"] = reply;
+            Assert.Null(Hub.AddInbound("household", SealFormat.SealInbound(SealFormat.InboundRef("household"), "household", household.AgreePub, phone.KeyId,
+                DateTimeOffset.UtcNow, System.Text.Encoding.UTF8.GetBytes(request.ToJsonString()), phone.Sign), null));
+            var kept = server.Get<SealedStore>();
+            while (kept.Get(reply, phone.KeyId) is null)
+            {
+                await Task.Delay(50, ct);
+            }
+            return (JsonObject)JsonNode.Parse(SealFormat.Open(kept.Get(reply, phone.KeyId)!, household.SignPub, phone)!)!;
+        }
 
         public void Unpair() => server.Get<Devices>().Revoke(Hub.Remove("household")!.Value);
 

@@ -30,9 +30,21 @@ public interface IHostActions
 /// (<see cref="HostProgram.PrivateFolder"/>).
 /// </summary>
 public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinPath, ILogger log, string version = "", ReleaseUpdater? releases = null,
-    PeopleHost? people = null)
+    PeopleHost? people = null, string? person = null)
 {
     private bool _repaired;
+
+    /// <summary>
+    /// What another person's devices may ask: workspaces of their own, nothing about the server or anyone else's. Theirs come
+    /// through their own Delta's folder and are checked against their own owner key, so nobody asks for another.
+    /// </summary>
+    private static readonly string[] TheirOps = ["create", "start", "stop", "remove"];
+
+    public static bool IsTheirs(string op) => TheirOps.Contains(op);
+
+    private readonly Dictionary<string, DeltaHost> _persons = [];
+
+    private string TrustedOf(string id) => Path.Combine(Path.GetDirectoryName(pinPath)!, "people", id);
 
     /// <summary>A signature older than this (or this far ahead) isn't taken.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
@@ -81,11 +93,11 @@ public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinP
                 {
                     // The code Delta made, with the owner check from the owner key Host trusts (pinned, and checked against
                     // this request's signature above): the workspace pins the owner key Delta shows only when it matches.
-                    case "create" when envelope.Code is { } code && envelope.Hub is { } hub:
+                    case "create" when envelope.Code is { } code && LocalAddress(envelope.Hub) is { } hub:
                         await actions.CreateAsync(request.Name!, hub, $"{code}-{SealFormat.OwnerCheck(envelope.Directory.OwnerPub!, request.Name!)}", ct);
                         break;
                     case "create":
-                        throw new InvalidOperationException("Delta sent no pairing code.");
+                        throw new InvalidOperationException("Delta sent no pairing code, or an address that isn't its own.");
                     case "start":
                         await actions.StartAsync(request.Name!, ct);
                         break;
@@ -116,6 +128,7 @@ public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinP
                         break;
                     case "remove-person":
                         await Everyone.RemoveAsync(request.Name!);
+                        Forget(request.Name!);  // whoever has that id next is somebody else
                         break;
                     case "invite-person":
                         Everyone.Invite(request.Name!, request.Invitation!);
@@ -139,10 +152,66 @@ public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinP
             done++;
         }
         var releaseStatus = releases is not null ? await releases.MaybeCheckAsync(now, ct) : null;
-        queue.WriteStatus(new HostStatus(DateTimeOffset.UtcNow.ToString("o"), version, actions.List(), releaseStatus, ListPeople()));
+        // Another person's workspaces are theirs to see, not whoever runs the server's.
+        queue.WriteStatus(new HostStatus(DateTimeOffset.UtcNow.ToString("o"), version, [.. actions.List().Where(w => !w.Name.Contains('.'))], releaseStatus,
+            person is null ? ListPeople() : null));
         queue.Prune(now);
+        return done + await TheirsAsync(now, ct);
+    }
+
+    /// <summary>What the others' own devices ask. One whose folder can't be read doesn't hold up the rest.</summary>
+    private async Task<int> TheirsAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        if (people is null)
+        {
+            return 0;
+        }
+        IReadOnlyList<Door.DoorPerson> here;
+        try
+        {
+            here = people.Here();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or JsonException or UnauthorizedAccessException)
+        {
+            return 0;  // said by ListPeople
+        }
+        var done = 0;
+        foreach (var gone in _persons.Keys.Except(here.Select(p => p.Id)).ToList())
+        {
+            _persons.Remove(gone);
+        }
+        foreach (var p in here)
+        {
+            try
+            {
+                if (!_persons.TryGetValue(p.Id, out var host))
+                {
+                    _persons[p.Id] = host = new DeltaHost(new HostQueue(people.QueueOf(p.Id)), new PersonsWorkspaces(actions, people, p),
+                        Path.Combine(TrustedOf(p.Id), "owner.pin"), log, version, person: p.Id);
+                }
+                done += await host.PassAsync(now, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                log.LogWarning("Couldn't see to what {Id} asked: {Error}", p.Id, ex.Message);
+            }
+        }
         return done;
     }
+
+    private void Forget(string id)
+    {
+        _persons.Remove(id);
+        if (Directory.Exists(TrustedOf(id)))
+        {
+            Directory.Delete(TrustedOf(id), recursive: true);
+        }
+    }
+
+    /// <summary>Delta's address on this machine as it said it, or null: it goes on a command line that runs as Host.</summary>
+    private static string? LocalAddress(string? hub) =>
+        Uri.TryCreate(hub, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri is { UserInfo.Length: 0, HostNameType: not UriHostNameType.Unknown }
+            ? uri.GetLeftPart(UriPartial.Authority) : null;
 
     private PeopleHost Everyone => people ?? throw new InvalidOperationException("This Host can't add people.");
 
@@ -162,6 +231,10 @@ public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinP
     /// <summary>Why not, or null when it's signed by an approved device, fresh and not done before.</summary>
     public string? Check(HostEnvelope envelope, HostRequest request, DateTimeOffset now)
     {
+        if (person is not null && !TheirOps.Contains(request.Op))
+        {
+            return "Only whoever runs this server can do that.";
+        }
         var owner = envelope.Directory.OwnerPub;
         if (owner is null)
         {
@@ -170,7 +243,7 @@ public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinP
         var pinned = File.Exists(pinPath) ? File.ReadAllText(pinPath).Trim() : null;
         if (pinned is { Length: > 0 } && pinned != owner)
         {
-            return "Delta shows a different owner key than Host trusted: after an encryption reset, run `Delta.Agent.exe host --repin` on the server.";
+            return $"Delta shows a different owner key than Host trusted: after an encryption reset, run `Delta.Agent.exe host --repin{(person is null ? "" : $" {person}")}` on the server.";
         }
         if (HostRequest.Signer(envelope.Json, envelope.Signature, envelope.Directory.Keys, owner) is null)
         {
@@ -194,7 +267,15 @@ public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinP
     }
 
     /// <summary>Forgets the pinned owner key (after an encryption reset): the next signed request pins the new one.</summary>
-    public void Repin() => File.Delete(pinPath);
+    /// <param name="id">Another person's, rather than that of whoever runs the server.</param>
+    public void Repin(string? id = null)
+    {
+        var path = id is null ? pinPath : Path.Combine(TrustedOf(id), "owner.pin");
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
 
     private Dictionary<string, string> SeenIds()
     {
@@ -220,7 +301,7 @@ public sealed class DeltaHost(HostQueue queue, IHostActions actions, string pinP
 
 /// <summary>
 /// <c>Delta.Agent.exe host</c>: Delta Host, run as the DeltaHost service (install-service.ps1 installs it beside Delta).
-/// <c>host --repin</c> forgets the owner key it trusted, after an encryption reset.
+/// <c>host --repin</c> forgets the owner key it trusted, after an encryption reset; <c>host --repin robin</c>, another person's.
 /// </summary>
 public static class HostProgram
 {
@@ -255,7 +336,7 @@ public static class HostProgram
         if (args.Contains("--repin"))
         {
             using var once = builder.Build();
-            once.Services.GetRequiredService<DeltaHost>().Repin();
+            once.Services.GetRequiredService<DeltaHost>().Repin(args.SkipWhile(a => a != "--repin").Skip(1).FirstOrDefault(Door.PersonId.IsValid));
             Console.WriteLine("Forgot the owner key Host trusted: the next request signed by an approved device pins the new one.");
             return 0;
         }

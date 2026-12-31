@@ -23,10 +23,22 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
 {
     public async Task<SetupResult> RunAsync(JsonObject request, CancellationToken ct)
     {
+        // A member's own devices: what waits for them, and nothing of how it's set up.
+        if (Asker is not null && !HandOver.MembersMay((string?)request["op"]))
+        {
+            return SetupResult.Failed($"Only whoever {instance.Name} belongs to can set it up.");
+        }
         try
         {
             return (string?)request["op"] switch
             {
+                "handed" when Hand() is { } hand => hand.List(),
+                "hand-pack" when Hand() is { } hand => hand.Pack(request),
+                "hand-keep" when Hand() is { } hand => hand.Keep(request),
+                "hand-done" when Hand() is { } hand => hand.Done(request),
+                "hand-out" when Hand() is { } hand => hand.Out(request),
+                "hand-take" when Hand() is { } hand => await hand.TakeAsync(request, ct),
+                "hand-taken" when Hand() is { } hand => hand.Taken(request),
                 "connectors" => new SetupResult(Describe()),
                 "ha-probe" => await ProbeHomeAssistantAsync(request, ct),
                 "ha-save" => await SaveHomeAssistantAsync(request, ct),
@@ -62,6 +74,8 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
                 "gcal-remove" => await RemoveGoogleCalendarAsync(ct),
                 "garmin-login" => await LoginGarminAsync(request, ct),
                 "garmin-remove" => RemoveGarmin(),
+                "calendars" => await CalendarsHereAsync(ct),
+                "calendars-give" => await GiveCalendarsAsync(request, ct),
                 "ical-save" => await SaveIcalAsync(request, ct),
                 "ical-remove" => RemoveIcal((string?)request["name"]),
                 "maps-save" => await SaveMapsAsync((string?)request["key"], ct),
@@ -93,6 +107,7 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
             ["ok"] = true,
             ["engine"] = engineState(),
             ["key"] = secrets.HasModel,
+            ["serversKey"] = secrets.OnServersKey,
             // Its Claude through a company's Microsoft Foundry: where, and what each model is deployed as (never the key).
             ["foundry"] = instance.Config.Foundry is { } foundry ? DescribeFoundry(foundry) : null,
             ["homeAssistant"] = c.HomeAssistantUrl is { } url && secrets.Has(WorkspaceSecrets.HomeAssistant)
@@ -108,6 +123,10 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
                     ["shoppingInbox"] = c.ShoppingInbox,
                 }
                 : null,
+            // Whether others are in it too: then a calendar can be one person's.
+            ["others"] = instance.Config.Members.Count > 0,
+            ["members"] = new JsonArray([.. instance.Config.Members.Select(m => new JsonObject { ["id"] = m.Id, ["name"] = m.Name })]),
+            ["handed"] = Hand()?.Waiting(),
             ["maps"] = secrets.Has(WorkspaceSecrets.GoogleMaps),
             // Its program's version and updates, where it updates itself.
             ["update"] = Updates?.Describe(),
@@ -158,6 +177,22 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
 
     /// <summary>Its keys, to move the home to or from another workspace (<see cref="HomeMove"/>); null: it can't.</summary>
     public WorkspaceIdentity? Identity { get; init; }
+
+    /// <summary>The member whose devices ask, on a shared workspace's link to their Delta; null: whoever's workspace it is.</summary>
+    public string? Asker { get; init; }
+
+    private HandOver? Hand() => Identity is null ? null : new HandOver(instance, secrets, Identity, () => WorkspaceEngine.Options(instance, secrets, defaults), Asker,
+        async (mail, password, ct) => await ListFolders(mail, password, ct),
+        async (address, ct) =>
+        {
+            using var http = handler is null ? null : new HttpClient(handler, disposeHandler: false);
+            await Delta.Agent.IcalFeeds.GetAsync(address, ct, http, fresh: true);
+        });
+
+    /// <summary>Whose a new mailbox or calendar is from the start, when it's a member's own.</summary>
+    private static string? For(JsonObject request) => (string?)request["for"] is { Length: > 0 } person ? person : null;
+
+    private SetupResult Described(SetupResult result) => (bool?)result.Reply["ok"] == true ? new SetupResult(Describe()) : result;
 
     private HomeMove? Move() => Identity is null ? null : new HomeMove(instance, secrets, Identity, () => WorkspaceEngine.Options(instance, secrets, defaults),
         EntitiesAsync, async (address, ct) =>
@@ -333,6 +368,10 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
             : existing is not null && secrets.Get(existing.Secret) is { } saved ? saved
             : throw new InvalidOperationException("Its app password (for Gmail: Google account → Security → App passwords).");
         await TryMailAsync(host, port, address, password, ct);
+        if (For(request) is { } person && Hand() is { } hand)
+        {
+            return Described(hand.KeepMail(person, new MailConnector(name, address, host, port), password));
+        }
         var connector = new MailConnector(name, address, host, port) { Folders = existing?.Folders ?? [] };
         if (existing is not null && existing.Name != name)
         {
@@ -978,11 +1017,80 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
         }
         using var http = handler is null ? null : new HttpClient(handler, disposeHandler: false);
         var feed = await Delta.Agent.IcalFeeds.GetAsync(address, ct, http, fresh: true);
+        if (For(request) is { } person && Hand() is { } hand)
+        {
+            return Described(hand.KeepCalendar(person, connector with { Whose = IcalConnector.Mine }, address));
+        }
         secrets.Set(connector.Secret, address);
         instance.Update(c => c with { Connectors = c.Connectors with { Ical = [.. c.Connectors.Ical.Where(i => i.Name != name), connector] } });
         var reply = Describe();
         reply["found"] = new JsonObject { ["name"] = name, ["calendar"] = feed.Name, ["events"] = feed.Count };
         return new SetupResult(reply, Restart: true);
+    }
+
+    /// <summary>Every calendar it reads, by name, whose each is, and who here could be given one.</summary>
+    private async Task<SetupResult> CalendarsHereAsync(CancellationToken ct)
+    {
+        var c = instance.Config.Connectors;
+        var names = new Dictionary<string, string>();
+        if (c.HomeAssistantUrl is { } url && secrets.Get(WorkspaceSecrets.HomeAssistant) is { } token)
+        {
+            try
+            {
+                names = (await CalendarsAsync(url, token, ct)).ToDictionary(e => e.Id, e => e.Name);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException && !ct.IsCancellationRequested)
+            {
+                // Out of touch: they're still known by their ids.
+            }
+        }
+        var given = c.GivenNow.ToDictionary(g => g.Key, g => g.Value);
+        return new SetupResult(new JsonObject
+        {
+            ["ok"] = true,
+            ["calendars"] = new JsonArray([.. c.Calendars.Concat(c.SharedCalendars.Values.SelectMany(s => s)).Concat(c.Birthdays)
+                .Select(id => (Id: id, Name: names.GetValueOrDefault(id, id))).Concat(c.Ical.Select(i => (i.Id, i.Name)))
+                .Select(x => (JsonNode)new JsonObject
+                {
+                    ["id"] = x.Id, ["name"] = x.Name, ["person"] = given.GetValueOrDefault(x.Id)?.Person, ["seen"] = given.GetValueOrDefault(x.Id)?.Seen,
+                })]),
+            ["people"] = new JsonArray([.. instance.Config.Members.Select(m => (m.Id, m.Name)).Prepend((Id: "", Name: WorkspaceEngine.NameOf(instance, "")!))
+                .Select(p => (JsonNode)new JsonObject { ["id"] = p.Id, ["name"] = p.Name, ["sees"] = SeesCalendars(p.Id) })]),
+        });
+    }
+
+    private bool SeesCalendars(string person) => person.Length == 0 || instance.Settings.AccessOf(person).May(Areas.Calendars);
+
+    /// <summary>
+    /// Whose some of its calendars are, all or none: <c>give</c>, a list of <c>calendar</c> with <c>person</c> (a member's id, ""
+    /// for whoever runs it; none: what it was before) and <c>seen</c> (whether the others see it, as that person's).
+    /// </summary>
+    private async Task<SetupResult> GiveCalendarsAsync(JsonObject request, CancellationToken ct)
+    {
+        var given = instance.Config.Connectors.GivenNow.ToDictionary(g => g.Key, g => g.Value);
+        foreach (var each in (request["give"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if ((string?)each["calendar"] is not { } id || !instance.Config.Connectors.Reads(id))
+            {
+                return SetupResult.Failed("It has no such calendar.");
+            }
+            given.Remove(id);
+            if ((string?)each["person"] is not { } person)
+            {
+                continue;
+            }
+            if (WorkspaceEngine.NameOf(instance, person) is not { } name)
+            {
+                return SetupResult.Failed("They aren't in this workspace.");
+            }
+            if (!SeesCalendars(person))
+            {
+                return SetupResult.Failed($"{name} may not see calendars here. Allow that first, in what {name} may do.");
+            }
+            given[id] = new CalendarFor(person, (bool?)each["seen"] == true);
+        }
+        instance.Update(c => c with { Connectors = c.Connectors with { Given = given } });
+        return await CalendarsHereAsync(ct) with { Restart = true };
     }
 
     private SetupResult RemoveIcal(string? name)

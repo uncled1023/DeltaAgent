@@ -51,13 +51,29 @@ const phoneStep = p => step(p.phone && p.phoneApproved, 'Your phone',
     : 'Pair the Delta app: make a code under Devices, and type it in the app.',
   link('Devices', '#settings/devices'));
 
-/** Someone else's on this server: the server, its model key and its workspaces are whoever runs it's to set up. */
+/** Someone else's on this server: the server and its model key are whoever runs it's to set up. A workspace of their own is for what's only theirs. */
 const personSteps = (p, browserApproved) => [
   step(p.nameKnown, 'About you', 'Your name and the others you go by, your time zone and addresses, so Delta knows who it’s talking to.', link('About you', '#settings/you')),
   phoneStep(p),
   step(browserApproved, 'This browser', 'Under Devices → Encryption, add this browser, then approve it on the phone.', link('Devices', '#settings/devices')),
   ...(p.deltaKey ? [] : [step(false, 'Delta’s model key', 'Whoever runs this server adds it: Delta can’t think without one. Ask them.', null)]),
+  ...ownWorkspace(p, browserApproved),
 ];
+
+/** For their own mail and calendars. What the house shares needs none of it. */
+function ownWorkspace(p, browserApproved) {
+  const ws = p.personal, title = workspaceTitle(ws.name), page = `#settings/workspace/${encodeURIComponent(ws.name)}`;
+  const steps = [step(ws.exists && ws.approved, `${title}, for your own mail and calendars (optional)`,
+    !ws.exists ? (p.host ? `A private place on this server that only your Delta reads. What the house shares works without it.` : 'It needs Delta Host, which isn’t running here. Ask whoever runs this server.')
+      : !ws.approved ? 'It’s here. Open it, check its fingerprint matches, and approve it.' : 'Here and approved.',
+    !ws.exists && p.host ? createButton(ws.name, browserApproved) : ws.exists && !ws.approved ? link('Open it', page) : null, true)];
+  if (ws.exists && ws.approved) {
+    steps.push(step(ws.open, `Open ${title} to Delta`, ws.open ? 'Open: your Delta sees it in full.'
+      : 'On its Privacy tab, Open or Sealed: “Open: Delta sees everything”, then Save. Until then your Delta gets only cleaned answers from it.', link('Open it', `${page}/privacy`), true));
+    steps.push(step(ws.running, 'Your mail and calendars', ws.running ? 'It’s reading.' : 'On its page, Add a connector: your mailbox, your Google Calendar or a calendar’s address.', link('Open it', page), true));
+  }
+  return steps;
+}
 
 function installSteps(p, browserApproved) {
   const ws = p.personal, title = workspaceTitle(ws.name);
