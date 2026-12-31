@@ -18,7 +18,7 @@ public sealed class HiddenThing
 
     /// <summary>
     /// <see cref="RecordKinds.Package"/>, <see cref="RecordKinds.Event"/>, <see cref="RecordKinds.Booking"/>, <see cref="RecordKinds.Loop"/>,
-    /// <see cref="RecordKinds.Note"/> or <see cref="RecordKinds.Shopping"/>.
+    /// <see cref="RecordKinds.Note"/>, <see cref="RecordKinds.Shopping"/> or <see cref="RecordKinds.Transaction"/> (its title is the merchant).
     /// </summary>
     public string Kind { get; set; } = "";
 
@@ -47,6 +47,15 @@ public sealed class HiddenThing
 
     public string Items { get; set; } = "";
 
+    /// <summary>A transaction's amount, day and account, and whether it was still pending: it comes back under another number once it posts.</summary>
+    public double? Amount { get; set; }
+
+    public DateOnly? Date { get; set; }
+
+    public string Account { get; set; } = "";
+
+    public bool Pending { get; set; }
+
     public DateTimeOffset Created { get; set; }
 
     public bool HidesFrom(string viewer) => viewer != By && From?.Contains(viewer) != false;
@@ -74,6 +83,23 @@ public sealed class HiddenThing
     /// <summary>The same to-do: itself, or one <paramref name="found"/> again that says the same. What someone adds in the same words is their own.</summary>
     public bool Is(long loop, string what, bool found) => Is(RecordKinds.Loop, loop)
         || Kind == RecordKinds.Loop && found && Watchtower.Norm(what) == Watchtower.Norm(Title);
+
+    /// <summary>
+    /// The same transaction: itself, one that says all the same (the other person's copy of it, or charged twice), or what a
+    /// pending one became when it posted: within days, at the same merchant for about as much (a tip was added), or for the same on the same account.
+    /// </summary>
+    public bool Is(MonarchTransaction t)
+    {
+        if (Kind != RecordKinds.Transaction || Date is not { } day || Amount is not { } amount)
+        {
+            return false;
+        }
+        var (merchant, exact) = (MailNotices.Key(t.Merchant) == MailNotices.Key(Title), Math.Abs(t.Amount - amount) < 0.005);
+        return Local == t.Id || merchant && exact && t.Date == day
+            || Pending && t.Date.DayNumber - day.DayNumber is >= -3 and <= 10
+                && (merchant && t.Amount * amount > 0 && Math.Abs(t.Amount - amount) <= Math.Abs(amount) * 0.3
+                    || exact && (t.Account.StartsWith(Account, StringComparison.OrdinalIgnoreCase) || Account.StartsWith(t.Account, StringComparison.OrdinalIgnoreCase)));
+    }
 
     /// <summary>The very one, by its number: a to-do, a note or something to buy keeps it.</summary>
     public bool Is(string kind, long id) => Kind == kind && Local == id.ToString(CultureInfo.InvariantCulture);
@@ -120,7 +146,10 @@ public sealed class HiddenSet
     /// <summary>All the money here is what they shared: what the checks find in it, their own workspace tells them (<see cref="SharedMoney.AllFrom"/>).</summary>
     private bool _ownMoney;
 
-    public bool Any => _things.Count > 0 || _ownMoney;
+    /// <summary>The hidden transactions as they are now, whatever number they have.</summary>
+    private List<MonarchTransaction> _charges = [];
+
+    public bool Any => _things.Count > 0 || _ownMoney || _charges.Count > 0;
 
     /// <summary>What's hidden from <paramref name="viewer"/>; null: from whom the workspace is answering now (<see cref="Viewer"/>).</summary>
     public static HiddenSet Of(DeltaOptions options, string? viewer = null)
@@ -132,11 +161,15 @@ public sealed class HiddenSet
         using var db = EngineDb.Open(options);
         var things = Hiding.Now(db).Where(h => h.HidesFrom(who)).ToList();
         var ownMoney = SharedMoney.AllFrom(db, who);
+        // Transactions are apart from the rest: a shop's name in some other text isn't the purchase.
+        var hidden = things.Where(h => h.Kind == RecordKinds.Transaction).ToList();
+        things.RemoveAll(h => h.Kind == RecordKinds.Transaction);
+        var charges = hidden.Count == 0 ? [] : SharedMoney.Every(db, hidden.Min(h => h.Date ?? Days.Today).AddDays(-3)).Where(t => hidden.Any(h => h.Is(t))).ToList();
         if (things.Count == 0)
         {
-            return ownMoney ? new HiddenSet([], []) { _ownMoney = true } : None;
+            return ownMoney || charges.Count > 0 ? new HiddenSet([], []) { _ownMoney = ownMoney, _charges = charges } : None;
         }
-        var set = new HiddenSet(things, []) { _ownMoney = ownMoney };
+        var set = new HiddenSet(things, []) { _ownMoney = ownMoney, _charges = charges };
         // Those it is now, and the emails that tell of them: a finding or a notification names them by number.
         foreach (var p in db.Packages.AsNoTracking().Select(p => new { p.Id, p.Tracking, p.Store, p.OrderRef, p.Items }).AsEnumerable()
             .Where(p => things.Any(h => h.Is(p.Id, p.Tracking, p.Store, p.OrderRef, p.Items))))
@@ -199,6 +232,13 @@ public sealed class HiddenSet
             return true;
         }
         var parts = key.Split(':');
+        // One about the purchase, or the budget it's in, which would say how much.
+        if (_charges.Count > 0 && (parts is ["budget", ..] && _charges.Any(t => t.Date >= new DateOnly(Days.Today.Year, Days.Today.Month, 1))
+            || _charges.Any(t => t.Id.Length > 0 && key.Split(':', '|').Contains(t.Id)
+                || Watchtower.Norm(t.Merchant) is { Length: >= 3 } shop && new[] { key, title, detail }.Any(x => x is not null && Watchtower.Norm(x).Contains(shop, StringComparison.Ordinal)))))
+        {
+            return true;
+        }
         return parts is [("pickup" or "package-problem" or "package-address"), var package, ..] && long.TryParse(package, out var id) && _packages.Contains(id)
             || parts is ["checkin", var booking, ..] && long.TryParse(booking, out var b) && _bookings.Contains(b)
             || parts is ["delivery" or "money" or "mail", ..] && _mail.Any(m => key.Contains(m, StringComparison.Ordinal))
@@ -274,7 +314,7 @@ public sealed record HiddenFrom(IReadOnlyList<string>? From, string? Until = nul
 public static class Hiding
 {
     /// <summary>The pages, one for each area: who may change what's in it may hide something in it.</summary>
-    public const string PackagesPage = "/api/hidden/packages", PlansPage = "/api/hidden/plans", ListsPage = "/api/hidden/lists";
+    public const string PackagesPage = "/api/hidden/packages", PlansPage = "/api/hidden/plans", ListsPage = "/api/hidden/lists", MoneyPage = "/api/hidden/money";
 
     /// <summary>What's hidden today; what was hidden until a day that's come is shown again.</summary>
     public static List<HiddenThing> Now(EngineDb db)
@@ -321,15 +361,15 @@ public static class Hiding
 
     public static void Map(RouteGroupBuilder api)
     {
-        foreach (var (page, kinds) in new[] { (PackagesPage, new[] { RecordKinds.Package, RecordKinds.Shopping }), (PlansPage, new[] { RecordKinds.Event, RecordKinds.Booking }), (ListsPage, new[] { RecordKinds.Loop, RecordKinds.Note }) })
+        foreach (var (page, kinds) in new[] { (PackagesPage, new[] { RecordKinds.Package, RecordKinds.Shopping }), (PlansPage, new[] { RecordKinds.Event, RecordKinds.Booking }), (ListsPage, new[] { RecordKinds.Loop, RecordKinds.Note }), (MoneyPage, new[] { RecordKinds.Transaction }) })
         {
-            api.MapPost(page["/api".Length..], (HideRequest request, DeltaOptions options, Packages packages, Itineraries itineraries, Loops loops, Captures captures, Shopping shopping, IServiceProvider services) =>
+            api.MapPost(page["/api".Length..], (HideRequest request, DeltaOptions options, Packages packages, Itineraries itineraries, Loops loops, Captures captures, Shopping shopping, MonarchData monarch, IServiceProvider services) =>
             {
                 if (!kinds.Contains(request.Kind))
                 {
                     return Results.BadRequest(new { error = "That can't be hidden here." });
                 }
-                var problem = Hide(request, options, packages, itineraries, loops, captures, shopping, services.GetService<Delta.Workspaces.Spoke.WorkspaceInstance>()?.Config.Members.Select(m => m.Id).ToList());
+                var problem = Hide(request, options, packages, itineraries, loops, captures, shopping, monarch, services.GetService<Delta.Workspaces.Spoke.WorkspaceInstance>()?.Config.Members.Select(m => m.Id).ToList());
                 if (problem is not null)
                 {
                     return Results.BadRequest(new { error = problem });
@@ -341,11 +381,12 @@ public static class Hiding
         }
     }
 
-    private static string? Hide(HideRequest r, DeltaOptions options, Packages packages, Itineraries itineraries, Loops loops, Captures captures, Shopping shopping, IReadOnlyList<string>? members)
+    private static string? Hide(HideRequest r, DeltaOptions options, Packages packages, Itineraries itineraries, Loops loops, Captures captures, Shopping shopping, MonarchData monarch, IReadOnlyList<string>? members)
     {
         var by = Viewer.Current ?? "";
         string? addedBy = null;
         var found = false;
+        MonarchTransaction? charge = null;
         using var db = EngineDb.Open(options);
         var thing = new HiddenThing { Kind = r.Kind, Local = r.Id, By = by, Created = DateTimeOffset.Now, Title = r.Title?.Trim() ?? "" };
         switch (r.Kind)
@@ -368,6 +409,14 @@ public static class Hiding
                 thing.Title = item.Name;
                 addedBy = db.ShoppingItems.Where(x => x.Id == id).Select(x => x.AddedBy).FirstOrDefault();
                 break;
+            case RecordKinds.Transaction when monarch.Transactions(DateOnly.MinValue).FirstOrDefault(t => t.Id == r.Id) is { } t:
+                (thing.Title, thing.Amount, thing.Date, thing.Account, thing.Pending) = (t.Merchant, t.Amount, t.Date, t.Account, t.Pending);
+                if (!r.Show && monarch.Holders(t.Account).Any(p => p != by && (r.From is not { Count: > 0 } from || from.Contains(p))))
+                {
+                    return "They have that account themselves, so it can't be hidden from them.";
+                }
+                charge = t;
+                break;
             case RecordKinds.Event when thing.Title.Length > 0 && r.Id.EndsWith("-" + Watchtower.Norm(thing.Title), StringComparison.Ordinal):
                 thing.Start = DateTimeOffset.TryParse(r.Start, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at.ToUniversalTime() : null;
                 break;
@@ -379,6 +428,7 @@ public static class Hiding
         {
             RecordKinds.Package => h.Is(number, thing.Tracking, thing.Store, thing.OrderRef, thing.Items),
             RecordKinds.Loop => h.Is(number, thing.Title, found),
+            RecordKinds.Transaction => h.Is(charge!),
             RecordKinds.Note or RecordKinds.Shopping => h.Is(r.Kind, number),
             _ => h.Is(thing.Title, thing.Start),
         }).ToList();

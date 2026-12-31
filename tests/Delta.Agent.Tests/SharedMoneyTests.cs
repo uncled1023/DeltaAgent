@@ -26,7 +26,7 @@ public sealed partial class HouseholdMembersTests
         db.MonarchAccounts.AddRange(accounts.Select(a => new StoredMonarchAccount { Id = a.Id, Name = a.Name, Type = a.Type, Institution = a.Institution, Balance = a.Balance, Owner = a.Owner }));
         db.MonarchTransactions.AddRange(transactions.Select(t => new StoredMonarchTransaction
         {
-            Id = t.Id, Date = t.Date, Merchant = t.Merchant, MerchantId = t.MerchantId, Amount = t.Amount, Category = t.Category, Account = t.Account,
+            Id = t.Id, Date = t.Date, Merchant = t.Merchant, MerchantId = t.MerchantId, Amount = t.Amount, Category = t.Category, Account = t.Account, Pending = t.Pending,
         }));
         db.MonarchBudget.AddRange((budget ?? []).Select(b => new StoredMonarchBudgetLine
         {

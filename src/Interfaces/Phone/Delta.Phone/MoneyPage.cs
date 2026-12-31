@@ -45,6 +45,7 @@ public sealed class MoneyPage : ContentPage
     {
         JsonObject? s, plan, sharing;
         JsonArray noticed, budget;
+        JsonObject? latest;
         try
         {
             var spending = _delta.GetSpendingAsync();
@@ -56,6 +57,7 @@ public sealed class MoneyPage : ContentPage
             noticed = await insights.ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : [], TaskScheduler.Default);
             sharing = await shares;
             budget = MoneySharing.AtHome(sharing, _delta.ChosenWorkspace) ? await _delta.GetBudgetAsync() : [];
+            latest = MoneySharing.AtHome(sharing, _delta.ChosenWorkspace) ? await _delta.GetTransactionsAsync(_search) : null;
         }
         catch (Exception ex)
         {
@@ -86,6 +88,7 @@ public sealed class MoneyPage : ContentPage
         {
             AddComing(plan);
         }
+        AddLatest(sharing, latest);
         AddRecurring(s);
         if (plan is not null)
         {
@@ -104,6 +107,10 @@ public sealed class MoneyPage : ContentPage
         if (MoneySharing.Counted(sharing, plan, _delta.ChosenWorkspace) is { } counted)
         {
             _content.Children.Add(TripUi.Note(counted));
+        }
+        if ((bool?)plan?["someHidden"] == true)
+        {
+            _content.Children.Add(TripUi.Note("Some items are hidden from you, so these totals aren't everything."));
         }
         foreach (var (workspace, title, details) in MoneySharing.Mine(sharing, _delta.ChosenWorkspace))
         {
@@ -172,6 +179,47 @@ public sealed class MoneyPage : ContentPage
             }));
             return new ScrollView { Content = content };
         });
+    }
+
+    private string _search = "";
+
+    /// <summary>The transactions of the accounts shared at home; tap one to hide it from someone, or show it again.</summary>
+    private void AddLatest(JsonObject? sharing, JsonObject? latest)
+    {
+        var items = (latest?["items"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        if (latest is null || items.Count == 0 && _search.Length == 0)
+        {
+            return;
+        }
+        var house = (string?)sharing?["house"];
+        _content.Children.Add(DeltaTheme.SectionLabel("Transactions"));
+        var find = new SearchBar { Placeholder = "Search the last year", Text = _search };
+        find.SearchButtonPressed += (_, _) =>
+        {
+            _search = find.Text?.Trim() ?? "";
+            _ = LoadAsync();
+        };
+        find.TextChanged += (_, e) =>
+        {
+            if (string.IsNullOrEmpty(e.NewTextValue) && _search.Length > 0)
+            {
+                _search = "";
+                _ = LoadAsync();
+            }
+        };
+        _content.Children.Add(find);
+        foreach (var t in items.Take(_search.Length > 0 ? 60 : 15))
+        {
+            var amount = Exact((double?)t["amount"] ?? 0);
+            var name = (string?)t["merchant"] is { Length: > 0 } merchant ? merchant : (string?)t["category"] ?? "";
+            _content.Children.Add(Row(name, string.Join(" · ", new[]
+            {
+                Day(t["date"]), (string?)t["account"], (string?)t["category"], (bool?)t["pending"] == true ? "pending" : null,
+                t["hidden"] is { } hidden ? Workspaces.SharedWith(house, "money", hidden) : null,
+            }.Where(x => !string.IsNullOrEmpty(x))), amount, MoneySharing.With(sharing).Count == 0 ? null
+                : () => HideUi.OpenAsync(_delta, $"{house}:transaction:{(string?)t["id"]}", $"{name} {amount}", LoadAsync), (double?)t["amount"] > 0 ? DeltaTheme.Success : DeltaTheme.TextSecondary));
+        }
+        _content.Children.Add(TripUi.Note(items.Count == 0 ? $"Nothing matches \"{_search}\"." : "Tap one to hide it from someone at home. Totals then leave it out and say some items are hidden; the account's balance still counts it."));
     }
 
     private void AddBudget(JsonArray lines)

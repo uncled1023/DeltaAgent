@@ -91,6 +91,7 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         RecordKinds.Loop or RecordKinds.Note or RecordKinds.HouseFact => Areas.Lists,
         RecordKinds.Event or RecordKinds.Shared or RecordKinds.Booking => Areas.Calendars,
         RecordKinds.Package => Areas.Shopping,
+        RecordKinds.Transaction => Areas.Money,
         _ => null,
     };
 
@@ -206,6 +207,8 @@ public sealed class MemberAccess(IReadOnlyDictionary<string, string>? levels)
         ("/api/packages/scan", null),
         ("/api/packages", Areas.Shopping),
         ("/api/shopping", Areas.Shopping),
+        ("/api/transactions", Areas.Money),
+        (Hiding.MoneyPage, Areas.Money),
         (Hiding.PackagesPage, Areas.Shopping),
         (Hiding.PlansPage, Areas.Calendars),
         (Hiding.ListsPage, Areas.Lists),

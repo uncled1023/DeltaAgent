@@ -716,12 +716,22 @@ namespace Delta.Agent.Data.Migrations.Engine
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Account")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("Amount")
+                        .HasColumnType("REAL");
+
                     b.Property<string>("By")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Created")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("Date")
                         .HasColumnType("TEXT");
 
                     b.PrimitiveCollection<string>("From")
@@ -742,6 +752,9 @@ namespace Delta.Agent.Data.Migrations.Engine
                     b.Property<string>("OrderRef")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("Pending")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Start")
                         .HasColumnType("TEXT");

@@ -202,6 +202,22 @@ public sealed class SharedMoney(DeltaOptions options)
             .Select(t => new MonarchTransaction(t.Id, t.Date, t.Merchant, t.MerchantId, t.Amount, t.Category, names[(t.Person, t.AccountId)], t.Pending))];
     }
 
+    /// <summary>Every transaction here from a day on, from whichever connection, as its owner has it.</summary>
+    public static List<MonarchTransaction> Every(EngineDb db, DateOnly from)
+    {
+        var names = db.SharedAccounts.AsNoTracking().Select(a => new { a.Person, a.Id, a.Name }).AsEnumerable().ToDictionary(a => (a.Person, a.Id), a => a.Name);
+        return [.. db.MonarchTransactions.AsNoTracking().Where(t => t.Date >= from).AsEnumerable().Select(t => t.ToTransaction()),
+            .. db.SharedTransactions.AsNoTracking().Where(t => t.Date >= from).AsEnumerable()
+                .Select(t => new MonarchTransaction(t.Id, t.Date, t.Merchant, t.MerchantId, t.Amount, t.Category, names.GetValueOrDefault((t.Person, t.AccountId)) ?? "", t.Pending))];
+    }
+
+    /// <summary>Everyone who shared this account, by id, when two did: each has it in their own workspace too.</summary>
+    public List<string> Holders(MonarchAccount account)
+    {
+        using var db = EngineDb.Open(options);
+        return [.. db.SharedAccounts.AsNoTracking().AsEnumerable().Where(a => Same(new Kept(a, a.Name).Account, account)).Select(a => a.Person).Distinct()];
+    }
+
     /// <summary>The shared budget, for this month: the one synced last, when two people share theirs.</summary>
     public List<MonarchBudgetLine> Budget()
     {

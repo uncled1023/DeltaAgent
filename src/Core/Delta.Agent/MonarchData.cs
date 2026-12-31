@@ -251,16 +251,49 @@ public sealed class MonarchData(DeltaOptions options, Monarch monarch, ILogger<M
                 EnumText.Parse<BudgetLineType>(Text(b["category_type"])), Number(b["budget_amount"]) ?? 0, Number(b["actual_amount"]) ?? 0,
                 EnumText.Parse<BudgetVariability>(Text(b["variability"]))))];
 
-    /// <summary>Transactions from <paramref name="from"/> on, oldest first.</summary>
-    public List<MonarchTransaction> Transactions(DateOnly from) => Shared() is { Count: > 0 } shared
+    /// <summary>Transactions from <paramref name="from"/> on, oldest first, without those hidden from whoever is asking (<see cref="Viewer"/>).</summary>
+    public List<MonarchTransaction> Transactions(DateOnly from) =>
+        Hidden() is { Count: > 0 } hidden ? [.. AllTransactions(from).Where(t => !hidden.Any(h => h.Is(t)))] : AllTransactions(from);
+
+    /// <summary>The transactions hidden from whoever is asking; none when the workspace itself is at work.</summary>
+    private List<HiddenThing> Hidden() => Viewer.Current is not { } who ? []
+        : Read(db => Hiding.Now(db).Where(h => h.Kind == Picture.RecordKinds.Transaction && h.HidesFrom(who)).ToList(), []);
+
+    private List<MonarchTransaction> HiddenOnes(DateOnly from) => Hidden() is { Count: > 0 } hidden ? [.. AllTransactions(from).Where(t => hidden.Any(h => h.Is(t)))] : [];
+
+    /// <summary>Whether something is missing from the numbers for whoever is asking: said with them, but never how much.</summary>
+    public bool SomeHidden => HiddenOnes(Days.Today.AddDays(-HistoryDays)).Count > 0;
+
+    /// <summary>Who has this account in their own workspace, by id: nothing in it can be hidden from them.</summary>
+    public List<string> Holders(string account) => Accounts().FirstOrDefault(a => a.Name.Equals(account, StringComparison.OrdinalIgnoreCase)) is { } a ? _shared.Holders(a) : [];
+
+    private List<MonarchTransaction> AllTransactions(DateOnly from) => Shared() is { Count: > 0 } shared
         ? [.. (Own ? OwnTransactions(from) : []).Concat(_shared.Transactions(shared, from)).OrderBy(t => t.Date)] : OwnTransactions(from);
 
     /// <summary>The same of the accounts connected here, without what's shared with the house.</summary>
     public List<MonarchTransaction> OwnTransactions(DateOnly from) =>
         Read(db => db.MonarchTransactions.AsNoTracking().Where(t => t.Date >= from).OrderBy(t => t.Date).AsEnumerable().Select(t => t.ToTransaction()).ToList(), []);
 
-    /// <summary>This month's budget lines (from the last sync): its own, else the one someone shared.</summary>
-    public List<MonarchBudgetLine> Budget() => OwnBudget() is { Count: > 0 } own && Own ? own : _shared.Budget() is { Count: > 0 } shared ? shared : OwnBudget();
+    /// <summary>This month's budget lines (from the last sync): its own, else the one someone shared. What's hidden from whoever is asking isn't counted.</summary>
+    public List<MonarchBudgetLine> Budget() => Without(AllBudget(), HiddenOnes(new DateOnly(Days.Today.Year, Days.Today.Month, 1)));
+
+    /// <summary>
+    /// The budget as it would be without some transactions: less in their category, its group, and the flexible total. A total
+    /// that can't be told to be without one is left out: it would say how much.
+    /// </summary>
+    public static List<MonarchBudgetLine> Without(List<MonarchBudgetLine> lines, IReadOnlyList<MonarchTransaction> hidden)
+    {
+        foreach (var t in hidden.Where(t => !MoneyHistory.Moving(t)))
+        {
+            var line = lines.FirstOrDefault(b => b.Category.Length > 0 && b.Category.Equals(t.Category, StringComparison.OrdinalIgnoreCase));
+            lines = line is null ? [.. lines.Where(b => b.Category.Length > 0)] : [.. lines.Select(b =>
+                b == line || b.Category.Length == 0 && (b.Group.Length > 0 ? b.Group == line.Group : line.Variability == BudgetVariability.Flexible)
+                    ? b with { Actual = Math.Max(0, Math.Round(b.Actual + (line.Type == BudgetLineType.Income ? -t.Amount : t.Amount), 2)) } : b)];
+        }
+        return lines;
+    }
+
+    private List<MonarchBudgetLine> AllBudget() => OwnBudget() is { Count: > 0 } own && Own ? own : _shared.Budget() is { Count: > 0 } shared ? shared : OwnBudget();
 
     public List<MonarchBudgetLine> OwnBudget() =>
         Read(db => db.MonarchBudget.AsNoTracking().OrderBy(b => b.Category).AsEnumerable().Select(b => b.ToLine()).ToList(), []);

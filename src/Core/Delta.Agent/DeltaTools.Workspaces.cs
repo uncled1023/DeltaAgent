@@ -266,12 +266,12 @@ public sealed partial class DeltaTools
 
     private void AddHideTool(Func<Picture.Hides?> hides) =>
         Add(HideTool,
-            "Hide something that's shared at home from someone else there (a gift, a surprise), or show it to them again: a package, event, booking, to-do, note or something on the shopping list. " +
+            "Hide something that's shared at home from someone else there (a gift, a surprise), or show it to them again: a package, event, booking, to-do, note, something on the shopping list, or a transaction of an account shared at home (its totals then leave it out and say some items are hidden; the account's balance still counts it, so say that). " +
             "Their Delta doesn't get it while it's hidden. It can't hide it outside Delta (an email, the calendar's own app, the store's): say so. " +
             "It can be hidden from one of them, several, or everyone else; asked again, it's hidden from those named then. " +
             "A to-do, note or shopping item hidden from everyone else becomes only the user's. What someone added can't be hidden from them. " +
             "Something new that others shouldn't see goes in the user's own workspace from the start.",
-            [("item", "string", "Words from it (what's in the package and the store, the event's, to-do's or note's title), or its id (workspace:kind:id)", true),
+            [("item", "string", "Words from it (what's in the package and the store, the event's, to-do's or note's title, a transaction's merchant and amount), or its id (workspace:kind:id)", true),
              ("from", "string", "Who to hide it from, by name (several: \"Robin, Sam\"); leave out for everyone else at home", false),
              ("until", "string", "The day they may see it again, YYYY-MM-DD; leave out to keep it hidden", false),
              ("show", "boolean", "true to show it to everyone at home again", false),

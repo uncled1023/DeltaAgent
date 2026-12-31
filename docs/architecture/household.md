@@ -318,8 +318,25 @@ How it works now (H5):
 - **Limits:** Monarch's transactions name their account and not its id, so one
   of two accounts with the same name can't be shared until one is renamed. A
   joint account without its last digits in its name, connected twice, counts
-  twice. A shared card's terms are changed only by its owner. One transaction
-  can't be hidden from someone yet.
+  twice. A shared card's terms are changed only by its owner.
+
+Hiding one transaction (`HiddenThing`, `MonarchData.Hidden`):
+
+- Household's Money page lists the transactions of the shared accounts, newest
+  first, with a search over the last year. Whoever may *change* Money there can
+  hide one from one person, several, or everyone else, until a day or until it's
+  shown again. Chat can too.
+- Those it's hidden from don't get it in the list, chat, spending, recurring
+  payments, the budget or findings. Their totals leave it out and say "some
+  items are hidden", without saying what, how much or who hid it. A budget total
+  that can't be worked out without it isn't shown to them.
+- It stays hidden when a pending charge posts under another number, within ten
+  days, for up to 30% more or less at the same merchant (a tip).
+- It can't be hidden from someone who shared that account too: they have it in
+  their own workspace.
+- **Limits:** the account's balance and what's owed on a card still count it, and
+  so does what the cash plan works out from them. An alert already on their phone
+  isn't taken back. The bank's own app shows it.
 
 ## Who does what
 
@@ -574,7 +591,7 @@ would be nearly empty.
 - [ ] **H5. Robin's own sources.** Their mail and calendars; shared trips,
   deliveries, people, goals and money.
   - [x] Money: accounts one by one, and the budget.
-  - [ ] Hiding one transaction from someone, with totals that say some are
+  - [x] Hiding one transaction from someone, with totals that say some are
     hidden.
 - [ ] **H6. Room devices know who's asking.**
 

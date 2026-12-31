@@ -47,7 +47,7 @@ export async function hideItem(state, item, done) {
     const all = only || who.ids().length === state.others.length;
     hint.textContent = `${only ?? 'They'} won’t see it in Delta: not in the lists, in chat, or in notifications. ${state.leaves
       ? all ? 'It’s only yours until you show it again.' : 'Everyone else at home still does.'
-      : 'Delta can’t hide it anywhere else, such as in an email, the calendar’s own app or the store’s.'}`;
+      : state.money ? 'Totals leave it out and say some items are hidden. The account’s balance still counts it, and so does the bank’s own app.' : 'Delta can’t hide it anywhere else, such as in an email, the calendar’s own app or the store’s.'}`;
   };
   say();
   dialog({

@@ -1,5 +1,6 @@
 // Money: the cash plan, the cards and their promotions, what's coming, what Delta noticed about money, and what recurs.
 // From Monarch (synced daily) and the cards' emails; card terms Monarch doesn't have are edited here (or told to Delta in chat).
+import { hideState, hideItem } from './hide.js';
 import { api, engineApi, askSharing, whereIs, peopleOf, and, workspacePicker, chosenWorkspace, workspaceTitle, h, button, toast, attempt, dialog, correctInsight, talkAbout, reactToInsight, field, day, placeholder, whileSaving, SignedOut } from './ui.js';
 
 let els;
@@ -27,12 +28,13 @@ export function mount(section) {
     cards: h('div', { class: 'money-section' }),
     noticed: h('div', { class: 'money-section' }),
     coming: h('div', { class: 'money-section' }),
+    latest: h('div', { class: 'money-section' }),
     recurring: h('div', { class: 'money-section' }),
     foot: h('p', { class: 'hint' }),
   };
   // The cash plan, cards and spending are a workspace's (its Monarch, its cards' emails); what Delta noticed is everyone's.
   section.append(h('header', { class: 'page-head' }, h('h1', { text: 'Money' }), workspacePicker(load, false, 'money')),
-    els.shared, els.overview, els.budget, els.promos, els.cards, els.noticed, els.coming, els.recurring, els.foot);
+    els.shared, els.overview, els.budget, els.promos, els.cards, els.noticed, els.coming, els.latest, els.recurring, els.foot);
 }
 
 export function show() { load(); }
@@ -49,6 +51,7 @@ async function load() {
   const atHome = !!state?.house && chosenWorkspace() === state.house;
   renderShared(state, plan, atHome);
   loadBudget(atHome);
+  loadLatest(atHome ? state : null);
   if (!plan && atHome) {
     placeholder(els.overview, 'No accounts are shared at home yet.');
     for (const k of ['promos', 'cards', 'coming']) els[k].replaceChildren();
@@ -77,6 +80,7 @@ function renderShared(state, plan, atHome) {
     lines.push(h('p', { class: 'item-sub wrap', text: `Only accounts shared at home count here: ${[...from].map(([by, list]) =>
       `${and(list.map(a => a.name))} (${whose(by) ? `from ${whose(by)}` : 'from you'})`).join('; ')}.${plan.synced ? ` As of ${day(plan.synced)}.` : ''}` }));
   }
+  if (plan?.someHidden) lines.push(h('p', { class: 'item-sub wrap', text: SOME_HIDDEN }));
   const mine = (state?.workspaces ?? []).filter(w => atHome || w.workspace === (chosenWorkspace() ?? state.workspaces[0].workspace));
   for (const w of mine) {
     const picked = [...w.accounts.filter(a => a.shared).map(a => a.name), ...(w.budget.shared ? ['the budget'] : [])];
@@ -130,6 +134,42 @@ async function loadBudget(atHome) {
       h('span', { class: `chip${b.actual > b.budget ? ' tone-warn' : ''}`, text: `${money(b.actual)} of ${money(b.budget)}` })))),
   ] : []));
 }
+
+// ---- the transactions of the accounts shared at home, to hide one from someone -------------------------------------
+
+const SOME_HIDDEN = 'Some items are hidden from you, so these totals aren’t everything.';
+let words = '', all = false;
+
+async function loadLatest(state) {
+  if (!state) { els.latest.replaceChildren(); return; }
+  let list;
+  try {
+    list = await engineApi('GET', `/transactions${words ? `?search=${encodeURIComponent(words)}` : ''}`);
+  } catch {
+    els.latest.replaceChildren();  // an older workspace
+    return;
+  }
+  if (!list.items.length && !words) { els.latest.replaceChildren(); return; }
+  const find = h('input', { type: 'search', value: words, attrs: { placeholder: 'Search the last year', 'aria-label': 'Search transactions' }, onchange: () => { words = find.value.trim(); all = false; loadLatest(state); } });
+  const shown = all ? list.items : list.items.slice(0, 15);
+  els.latest.replaceChildren(
+    h('h2', { class: 'section-title', text: 'Transactions' }), find,
+    list.items.length ? h('div', { class: 'list facts' }, ...shown.map(t => {
+      const gid = `${state.house}:transaction:${t.id}`;
+      const name = `${t.merchant || t.category} ${exact(t.amount)}`;
+      return row(t.merchant || t.category, [date(t.date), t.account, t.category, t.pending ? 'pending' : '', t.hidden ? whereIs(state.house, 'money', t.hidden) : ''].filter(Boolean).join(' · '),
+        h('div', { class: 'row-actions' }, h('span', { class: `chip${t.amount > 0 ? ' tone-good' : ''}`, text: exact(t.amount) }),
+          !state.with.length || t.hidden && !isMine(t.hidden) ? null : button(t.hidden ? 'Change' : 'Hide', { icon: 'people', kind: 'ghost small', onclick: async () => {
+            const s = await hideState(gid);
+            if (!s) { toast('You can’t hide this one: whoever else sees it has that account too, or you may only look at Money.'); return; }
+            await hideItem({ ...s, money: true }, { gid, name }, load);
+          } })));
+    })) : h('p', { class: 'hint', text: `Nothing matches “${words}”.` }),
+    ...(list.items.length > shown.length ? [button(`Show all ${list.items.length}`, { kind: 'ghost', onclick: () => { all = true; loadLatest(state); } })] : []));
+}
+
+/** Whether the user hid it: whoever did isn't among the others. */
+const isMine = hidden => !peopleOf(chosenWorkspace(), 'money').some(p => p.id === hidden.by);
 
 // ---- overview: what's free now, and what's left (or short) each month -----------------------------------------
 

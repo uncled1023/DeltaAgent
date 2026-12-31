@@ -236,9 +236,11 @@ public sealed partial class DeltaTools
     /// </summary>
     private string Money(Func<string> answer)
     {
+        // Said, so nobody takes a total for all of it; not how much, nor by whom.
+        var hidden = _monarchData?.SomeHidden == true ? "\nSome items are hidden from the user here, so these totals aren't everything. Say so if they ask about totals; what it is, or how much, isn't known." : "";
         if (_monarchData?.Shared() is not { Count: > 0 } shared || Viewer.Current is not { } who)
         {
-            return answer();
+            return answer() + hidden;
         }
         var theirs = shared.Where(a => a.Row.Person == who).Select(a => a.Name).ToList();
         if (theirs.Count == _monarchData.Accounts().Count)
@@ -246,7 +248,7 @@ public sealed partial class DeltaTools
             return $"Nothing more here: these are copies of accounts the user shared with the others at home ({string.Join(", ", theirs)}). Answer from the user's own workspace, which has them.";
         }
         var from = string.Join("; ", shared.GroupBy(a => a.Row.Person).Select(p => $"{string.Join(", ", p.Select(a => a.Name))} (shared by {(p.Key == who ? "the user" : p.First().Row.PersonName is { Length: > 0 } name ? name : "someone at home")})"));
-        return $"{answer()}\nOnly accounts shared at home count here, not everything anyone has: {from}."
+        return $"{answer()}{hidden}\nOnly accounts shared at home count here, not everything anyone has: {from}."
             + (theirs.Count > 0 ? $" The user's own workspace has {string.Join(" and ", theirs)} too: don't count {(theirs.Count == 1 ? "it" : "them")} twice." : "");
     }
 
@@ -1289,6 +1291,10 @@ public sealed partial class DeltaTools
                     if (!Monarch.ReadsOnly(tool))
                     {
                         return "Delta only reads from Monarch.";
+                    }
+                    if (_monarchData?.SomeHidden == true)
+                    {
+                        return "Some items are hidden from the user here, so Monarch isn't asked directly for them. The other money tools answer without those.";
                     }
                     JsonObject args;
                     try

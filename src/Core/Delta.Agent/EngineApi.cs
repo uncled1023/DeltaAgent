@@ -318,7 +318,7 @@ public static class EngineApi
         api.MapGet("/cashplan", (CashPlans plans, MonarchData monarch) => plans.Now() is { } p && monarch.Shared() is var shared ? Results.Ok(new
         {
             // With accounts people shared with the house: only those count, and each says whose it is (an id).
-            shared = shared.Select(a => new { a.Row.Id, a.Name, a.Row.Institution, by = a.Row.Person }), synced = monarch.LastSync,
+            shared = shared.Select(a => new { a.Row.Id, a.Name, a.Row.Institution, by = a.Row.Person }), synced = monarch.LastSync, someHidden = monarch.SomeHidden,
             from = p.From, until = p.Until, cash = p.Cash, cushion = p.Cushion, low = p.Low, lowDay = p.LowDay, reserve = p.Reserve, free = p.Free,
             cardsOwed = p.CardsOwed,
             spending = p.Spending.Select(a => new { a.Name, a.Institution, a.Balance }),
@@ -336,6 +336,35 @@ public static class EngineApi
             leftUntil = p.LeftUntil,
             lately = CashPlanner.Lately(p),
         }) : Results.NotFound(new { error = "Monarch isn't connected yet." }));
+
+        // The transactions of the last two months, newest first, or those of the last year or so that match some words; each with
+        // who it's hidden from. What whoever asks hid is always there, to show it again.
+        api.MapGet("/transactions", (string? search, MonarchData monarch, DeltaOptions o) =>
+        {
+            var words = (search ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var marks = TransactionMarks(o);
+            var recent = Days.Today.AddDays(-60);
+            return Results.Ok(new
+            {
+                someHidden = monarch.SomeHidden,
+                items = monarch.Transactions(DateOnly.MinValue).AsEnumerable().Reverse().Select(t => (Row: t, Hidden: marks.FirstOrDefault(h => h.Is(t))))
+                    .Where(t => words.Length > 0 ? words.All(w => $"{t.Row.Merchant} {t.Row.Category} {t.Row.Account} {MonarchData.Dollars(t.Row.Amount)}".Contains(w, StringComparison.OrdinalIgnoreCase))
+                        : t.Row.Date >= recent || t.Hidden is { } h && h.By == (Viewer.Current ?? ""))
+                    .Take(300).Select(t => Transaction(t.Row, t.Hidden)),
+            });
+        });
+        api.MapGet("/transactions/{id}", (string id, MonarchData monarch, DeltaOptions o) => monarch.Transactions(DateOnly.MinValue).FirstOrDefault(t => t.Id == id) is { } t
+            ? Results.Ok(new { item = Transaction(t, TransactionMarks(o).FirstOrDefault(h => h.Is(t))), holders = monarch.Holders(t.Account) }) : Results.NotFound());
+
+        static object Transaction(MonarchTransaction t, HiddenThing? hidden) => new
+        {
+            t.Id, t.Date, t.Merchant, t.Amount, t.Category, t.Account, t.Pending, hidden = hidden is null ? null : Hiding.Mark(hidden),
+        };
+        static List<HiddenThing> TransactionMarks(DeltaOptions o)
+        {
+            using var db = Data.EngineDb.Open(o);
+            return [.. Hiding.Now(db).Where(h => h.Kind == Picture.RecordKinds.Transaction).OrderByDescending(h => h.By == (Viewer.Current ?? ""))];
+        }
 
         // This month's budget, as of the last sync: its own, or the one someone shared with the house.
         api.MapGet("/budget", (MonarchData monarch) => Results.Ok(monarch.Budget().Where(b => b.Type == BudgetLineType.Expense && b.Category.Length > 0 && (b.Budget > 0 || b.Actual > 0))

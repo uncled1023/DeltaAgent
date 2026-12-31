@@ -775,6 +775,20 @@ public sealed partial class DeltaClient
         }
     }
 
+    /// <summary>The latest transactions of the chosen workspace's accounts, or those that match some words; null from an older one.</summary>
+    public async Task<JsonObject?> GetTransactionsAsync(string? search = null, CancellationToken ct = default)
+    {
+        try
+        {
+            var path = "/api/transactions" + (search is { Length: > 0 } ? $"?search={Uri.EscapeDataString(search)}" : "");
+            return await SendAsync(HttpMethod.Get, await EngineAsync(path, ct), null, ct) as JsonObject;
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The cash plan (what's free for the cards, what stays for what's coming); null until Monarch is connected.</summary>
     public async Task<JsonObject?> GetCashPlanAsync(CancellationToken ct = default)
     {
