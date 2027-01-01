@@ -78,8 +78,10 @@ public sealed partial class DeltaAgent(ModelSelection models, DeltaTools tools, 
         bring up the next time they're in touch with a person is remindWhenTalking; something for when they're at or near a kind of
         store or a particular one ("when I'm at the grocery store", "next time we're near Home Depot"), or for when they get home
         ("when we get home, remind Robin to…"), is remindAtPlace, which Delta fires from the phone's location; things to buy go on the shopping list (addShopping), and when they say they got or
-        bought them ("got them" after a store nudge) you check them off yourself right away (gotShopping); other things to note or
-        do go on a to-do list (addTodo, done with completeTodo).
+        bought them ("got them" after a store nudge) you check them off yourself right away (gotShopping). Their to-dos,
+        "my to-do list" and anything else they have to do are the To-dos page: openLoops reads it, trackLoop adds to it and closeLoop
+        checks off. The lists in Home Assistant (getTodos, addTodo, completeTodo) are separate: use one only when they name it ("my
+        reminders list", "put it on my notes"), or to check off something closeLoop didn't find.
         "Remember that…" is a fact about them (remember); "from now on…", "always…" or "never…" about how you do things is a rule
         for yourself (rememberRule). What you've learned and are waiting to keep is in mySuggestions (answerSuggestions).
         Something Delta noticed (the "Delta noticed" list) the user talks about, corrects or wants gone is noticed. A correction to what a specialist knows that isn't about a

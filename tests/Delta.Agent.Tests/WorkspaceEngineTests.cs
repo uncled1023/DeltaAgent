@@ -161,6 +161,9 @@ public sealed class WorkspaceEngineTests : IDisposable
         }
         Assert.Contains("searchEmails", names);
         Assert.Contains("openLoops", names);
+        // "What's on my todos?" is the To-dos page, not a list in Home Assistant: each tool says which it is.
+        Assert.Contains("To-dos page", source.Tools.Single(t => t.Name == "openLoops").Description);
+        Assert.Contains("Not their to-dos", source.Tools.Single(t => t.Name == "getTodos").Description);
         foreach (var acting in new[] { "setAlarm", "createCalendarEvent", "addTodo", "closeLoop", "draftReply", "homeControl", "askWorkspace", "saveNote" })
         {
             Assert.DoesNotContain(acting, names);

@@ -825,16 +825,18 @@ public sealed partial class DeltaTools
                 });
         }
 
-        Add("addTodo", $"Add an item to one of the user's lists ({lists}).",
+        Add("addTodo", $"Add an item to one of the user's plain lists in Home Assistant ({lists}), only when they name that list. " +
+            "Something they have to do goes on their to-dos instead (trackLoop).",
             [("list", "string", lists, true), ("item", "string", "The item text", true),
              ("due", "string", "Optional due date YYYY-MM-DD or date-time YYYY-MM-DD HH:MM", false)],
             AddTodoAsync);
 
-        Add("getTodos", $"Get the open items on one of the user's lists ({lists}).",
+        Add("getTodos", $"Read one of the user's plain lists in Home Assistant ({lists}), when they ask for that list by name. " +
+            "Not their to-dos: \"what's on my to-dos\", \"my to-do list\" and \"what do I have to do\" are openLoops.",
             [("list", "string", lists, true)], GetTodosAsync);
 
-        Add("completeTodo", $"Check items off one of the user's to-do lists ({lists}) as done, as soon as the user says they did them; " +
-            "don't ask first. Not for shopping (gotShopping).",
+        Add("completeTodo", $"Check items off one of the user's plain lists in Home Assistant ({lists}) as done, as soon as the user says they did them; " +
+            "don't ask first. Not for their to-dos (closeLoop) or shopping (gotShopping).",
             [("list", "string", lists, true),
              ("items", "array", "The items' text, as they're on the list (close is fine: \"renew passport\" finds \"Renew the passport\")", true)],
             CompleteTodoAsync);
@@ -1501,7 +1503,7 @@ public sealed partial class DeltaTools
 
         // Open loops: one list across sources (email, sent email, meeting notes, texts, voicemail,
         // notes). "mine" = the user owes it; "theirs" = the user is waiting on someone.
-        Add("openLoops", "Open loops across all sources (emails, texts, voicemail, meeting notes, things the user told you): 'mine' = things the user owes someone (replies, action items, requests); 'theirs' = things the user is waiting on from others (answers, promised items). Oldest first, flagged OVERDUE.",
+        Add("openLoops", "The user's to-dos: everything open on their To-dos page, their to-do list. Use it for \"what's on my to-dos\", \"my to-do list\" or \"what do I have to do\". They come from emails, texts, voicemail, meeting notes and things the user told you: 'mine' = things the user owes someone (replies, action items, requests); 'theirs' = things the user is waiting on from others (answers, promised items). Oldest first, flagged OVERDUE.",
             [("direction", "string", "mine, theirs, or all (default all)", false), ("person", "string", "Optional: only items involving this person", false)],
             (i, ct) =>
             {
@@ -1509,8 +1511,8 @@ public sealed partial class DeltaTools
                 return Task.FromResult(FormatLoops(_loops.List(direction), Str(i, "person")));
             });
 
-        Add("trackLoop", "Track something the user mentions: a thing they owe someone (direction mine) or are waiting on from someone (direction theirs).",
-            [("direction", "string", "mine or theirs", true), ("person", "string", "Who it involves", true),
+        Add("trackLoop", "Add a to-do to the user's to-dos (their To-dos page, their to-do list): something they have to do, for someone or just for themselves (direction mine), or something they're waiting on from someone (direction theirs).",
+            [("direction", "string", "mine or theirs", true), ("person", "string", "Who it involves; leave out when it's nobody in particular", false),
              ("what", "string", "What it is, briefly", true),
              ("due", "string", "Optional: when it's meant to happen, YYYY-MM-DD (\"tonight\", \"on Friday\")", false),
              ("deadline", "string", "Optional: the latest it can be done, YYYY-MM-DD (\"by the 17th\"); a bare \"by Friday\" is a deadline only", false),
@@ -1523,8 +1525,7 @@ public sealed partial class DeltaTools
                     return Task.FromResult($"Not added. {problem}");
                 }
                 var direction = EnumText.Parse<LoopDirection>(Str(i, "direction")) ?? Loops.Theirs;
-                var person = Str(i, "person") ?? "";
-                var resolved = _contacts.NameFor(person);
+                var resolved = string.IsNullOrWhiteSpace(Str(i, "person")) ? "someone" : _contacts.NameFor(Str(i, "person")!);
                 var added = _loops.Add(direction, LoopSource.Manual, "", resolved, null, Str(i, "what") ?? "", Loops.Day(Str(i, "due")), DateTimeOffset.Now, null,
                     deadline: Loops.Day(Str(i, "deadline")));
                 if (does.Is is { } who && (added ?? _loops.Like(direction, resolved, Str(i, "what") ?? "")) is { } loop)
@@ -1532,7 +1533,8 @@ public sealed partial class DeltaTools
                     _loops.SetDoing(loop, who.Doing, who.Doer);
                     return Task.FromResult($"Tracking: {Str(i, "what")}. {DoingText(loop) ?? "Either of them can do it"}.");
                 }
-                return Task.FromResult(direction == Loops.Mine
+                return Task.FromResult(direction == Loops.Mine && resolved == "someone" ? $"Added to the to-dos: {Str(i, "what")}."
+                    : direction == Loops.Mine
                     ? $"Tracking: you owe {resolved}: {Str(i, "what")}."
                     : $"Tracking: waiting on {resolved} for {Str(i, "what")}.");
             });
@@ -1652,7 +1654,7 @@ public sealed partial class DeltaTools
                 ? "Stopped watching for: " + string.Join("; ", stopped) + "."
                 : "Nothing being watched matched."));
 
-        Add("closeLoop", "Mark open loops as done (the user handled it, got it, or no longer needs it).",
+        Add("closeLoop", "Check off the user's to-dos as done (the user handled it, got it, or no longer needs it).",
             [("match", "string", "The person's name or words from the item", true), ("direction", "string", "Optional: mine or theirs", false)],
             (i, ct) =>
             {
@@ -1666,7 +1668,7 @@ public sealed partial class DeltaTools
                         .. parts.Select(l => $"Marked their part of \"{l!.What}\" done; it's still open. {DoingText(l.Id)}.")]));
             });
 
-        Add("whoDoesLoop", "Say who does an open loop that people at home share (in the house's workspace): one person, either of them, or both. Also for \"I've got it\" (me).",
+        Add("whoDoesLoop", "Say who does a to-do that people at home share (in the house's workspace): one person, either of them, or both. Also for \"I've got it\" (me).",
             [("match", "string", "Words from the item", true), ("who", "string", "A person's first name, me, both, or either", true)],
             (i, ct) =>
             {
@@ -2125,7 +2127,7 @@ public sealed partial class DeltaTools
                     LoopSource.Manual => "you noted",
                     var other => other.Words(),
                 };
-                sb.Append("- ").Append(l.Person).Append(": ").Append(l.What)
+                sb.Append("- ").Append(l.Person == "someone" ? "" : $"{l.Person}: ").Append(l.What)
                   .Append(CultureInfo.InvariantCulture, $" ({source} {Day(since)}, {days} days ago");
                 if (l.Context.Length > 0 && l.Source == LoopSource.Meeting)
                 {

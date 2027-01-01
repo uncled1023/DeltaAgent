@@ -73,17 +73,17 @@ public sealed partial class LocalTools(Func<JsonObject?> snapshot, IDeltaChanges
         new("getSchedule", "The user's calendar, appointments, plans and trip bookings, by day.",
             [new("startDate", "string", "First day, YYYY-MM-DD (default today)", false),
              new("days", "integer", "Number of days, 1-21 (default 1)", false)], false),
-        new("getList", "The open items on one of the user's lists: notes, reminders or shopping.",
+        new("getList", "One of the user's plain lists: notes, reminders or shopping. Not their to-dos (getLoops).",
             [new("list", "string", "notes, reminders or shopping", true)], false),
         new("searchNotebook", "Search what Delta knows about the user (facts) and remembers from earlier conversations.",
             [new("query", "string", "Words to look for", true)], false),
-        new("getLoops", "Open to-dos: things the user owes people (mine) and is waiting on from people (theirs), newest first.",
+        new("getLoops", "The user's to-dos, their to-do list: things the user owes people (mine) and is waiting on from people (theirs), newest first.",
             [new("direction", "string", "mine or theirs (default both)", false),
              new("person", "string", "Only to-dos with this person (a name)", false)], false),
         new("findPerson", "Look up someone in the user's contacts by name, nickname or relationship (wife, nephew...).",
             [new("query", "string", "A name, nickname or relationship word", true)], false),
         new("getTrips", "Upcoming trips and their bookings (flights, hotels, cars).", [], false),
-        new("addToList", "Add an item to one of the user's lists: notes, reminders, shopping, or another list saved on the phone (by its name).",
+        new("addToList", "Add an item to one of the user's plain lists: notes, reminders, shopping, or another list saved on the phone (by its name). Not to their to-dos (addLoop).",
             [new("list", "string", "notes, reminders, shopping, or another list's name", true), new("item", "string", "The item text", true)], true),
         new("gotShopping", "Check things off the shopping list as bought (the user says they got them).",
             [new("items", "string", "The items, separated by commas", true)], true),
@@ -95,9 +95,9 @@ public sealed partial class LocalTools(Func<JsonObject?> snapshot, IDeltaChanges
             [new("time", "string", "24-hour time, HH:MM", true), new("label", "string", "Optional label", false)], true),
         new("setTimer", "Start a countdown timer in the Clock app.",
             [new("minutes", "number", "Length in minutes (0.5 = 30 seconds)", true), new("label", "string", "Optional label", false)], true),
-        new("addLoop", "Track something the user owes someone (mine) or is waiting on from someone (theirs).",
-            [new("direction", "string", "mine or theirs", true), new("person", "string", "Who", true),
-             new("what", "string", "What is owed", true),
+        new("addLoop", "Add to the user's to-dos: something they have to do (mine) or are waiting on from someone (theirs).",
+            [new("direction", "string", "mine or theirs", true), new("person", "string", "Who it involves, if anyone", false),
+             new("what", "string", "What it is", true),
              new("due", "string", "Optional: when it's meant to happen, YYYY-MM-DD (\"tonight\", \"on Friday\")", false),
              new("deadline", "string", "Optional: the latest it can be done, YYYY-MM-DD (\"by the 17th\"); a bare \"by Friday\" is a deadline only", false)], true),
         new("closeLoop", "Mark an open to-do done (the user says it's handled).",
@@ -451,10 +451,14 @@ public sealed partial class LocalTools(Func<JsonObject?> snapshot, IDeltaChanges
     {
         if (direction is not ("mine" or "theirs") || string.IsNullOrWhiteSpace(what))
         {
-            return "Need the direction (mine or theirs) and what's owed.";
+            return "Need the direction (mine or theirs) and what it is.";
         }
         await changes.AddLoopAsync(direction, person?.Trim() ?? "", what.Trim(), DateArg(due)?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ct,
             DateArg(deadline)?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        if (string.IsNullOrWhiteSpace(person))
+        {
+            return $"Added to your to-dos: {what.Trim()}.";
+        }
         return direction == "mine" ? $"Tracking that you owe {person}: {what.Trim()}." : $"Tracking that you're waiting on {person}: {what.Trim()}.";
     }
 

@@ -21,7 +21,7 @@ public static class ToolCatalog
 {
     /// <summary>Loaded up front: what most requests (and every watch command) need.</summary>
     public static readonly HashSet<string> Core =
-        ["setAlarm", "setTimer", "setReminder", "getCalendarEvents", "addTodo", "addShopping", "gotShopping", "homeControl", "searchMemory",
+        ["setAlarm", "setTimer", "setReminder", "getCalendarEvents", "addTodo", "openLoops", "trackLoop", "closeLoop", "addShopping", "gotShopping", "homeControl", "searchMemory",
          // The house through Home Assistant's tools (HomeTools), when they're loaded: what most home commands need.
          "homeGetLiveContext", "homeTurnOn", "homeTurnOff", "homeLightSet", "homeThermostatSet", "homeThermostatPreset", "homeThermostatStatus"];
 
@@ -34,7 +34,7 @@ public static class ToolCatalog
         ("calendar", "calendars: yours, shared ones (a partner's, a group's), free evenings, adding, updating, deleting and blocking events",
             ["getCalendarEvents", "createCalendarEvent", "updateCalendarEvent", "deleteCalendarEvent", "blockTime", "theirCalendar", "freeEvenings", DeltaTools.TheirCalendarTool],
             ["calendar", "schedule", "meeting", "appointment", "event", "free", "busy", "evening", "plans", "council", "block time", "reschedule", "cancel event"]),
-        ("lists", "to-do lists (notes, reminders): adding, reading, checking items off", ["addTodo", "getTodos", "completeTodo"],
+        ("lists", "the plain lists in Home Assistant (notes, reminders), not the to-dos: adding, reading, checking items off", ["addTodo", "getTodos", "completeTodo"],
             ["list", "todo", "to-do", "to do", "note", "reminders list", "check off", "done", "finished"]),
         ("shopping", "the shopping list: adding, what's on it by store, what's usually bought by now, checking things off",
             ["addShopping", "shoppingList", "gotShopping", "removeShopping"],
@@ -69,9 +69,9 @@ public static class ToolCatalog
             ["meeting", "transcript", "minutes", "recording", "recorded", "conversation", "said", "say about", "decided", "decision", "agreed",
              "take a note", "note that", "jot", "write down", "write that down", "save this", "save that", "keep this", "keep that", "saved",
              "document", "receipt", "letter", "whiteboard", "photo", "picture", "what did", "code is"]),
-        ("loops", "open loops, promises and standing watches (\"keep an eye out\", \"let me know when\")",
+        ("loops", "to-dos (what the user has to do and is waiting on), promises and standing watches (\"keep an eye out\", \"let me know when\")",
             ["openLoops", "trackLoop", "closeLoop", "whoDoesLoop", DeltaTools.ShareTool, DeltaTools.HideTool, "watchFor", "myWatches", "stopWatch"],
-            ["loop", "waiting", "follow up", "owe", "promise", "keep an eye", "let me know", "tell me if", "tell me when", "watch for", "watches", "share", "sharing"]),
+            ["loop", "todo", "to-do", "to do", "task", "done", "finished", "waiting", "follow up", "owe", "promise", "keep an eye", "let me know", "tell me if", "tell me when", "watch for", "watches", "share", "sharing"]),
         // Also every one of Home Assistant's tools (named home_..., see HomeTools), whatever HA has.
         ("home", "the house: lights, plugs, thermostat, TVs and media, locks, sensors, whether guests are over", ["homeControl", "guestsOver"],
             ["guest", "visitor", "company", "light", "lamp", "bright", "dim", "color", "lock", "door", "thermostat", "garage", "temperature", "turn on", "turn off",

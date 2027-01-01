@@ -158,6 +158,9 @@ public sealed partial class HouseholdMembersTests
         chat.Hear("I need to call the plumber");
         var answer = await Say("trackLoop", new { direction = "mine", person = "the plumber", what = "Call the plumber" });
         Assert.Contains("sees it. If it may well concern Robin too", answer);
+        // One for nobody in particular, as on the To-dos page.
+        Assert.StartsWith("Added to the to-dos: Clean the gutters.", await Say("trackLoop", new { direction = "mine", what = "Clean the gutters" }));
+        Assert.Contains("\n- Clean the gutters (", await Say("openLoops", new { direction = "mine" }));
         answer = await Say("trackLoop", new { direction = "mine", person = "the landlord", what = "Write to the landlord", workspace = "household", doing = "both", forEveryone = "for us both" });
         Assert.Contains("offer to share it with Robin", answer);
         Assert.Single(own.List(null), l => l.What == "Write to the landlord");

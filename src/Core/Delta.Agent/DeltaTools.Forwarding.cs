@@ -550,7 +550,7 @@ public sealed partial class DeltaTools
         }))).Append(".\n");
         if (!_options.Engine)
         {
-            sb.Append("Your tools on mail, texts, loops, notes, people, trips, packages, money and the house read every Open workspace at once, ")
+            sb.Append("Your tools on mail, texts, to-dos, notes, people, trips, packages, money and the house read every Open workspace at once, ")
               .Append("each workspace's part under its name. A tool that changes something (or drafts) works in the default workspace unless ")
               .Append($"you name another in its {WorkspaceInput} input: use the workspace the item came from.\n");
         }

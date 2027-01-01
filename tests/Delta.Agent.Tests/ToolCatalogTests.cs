@@ -74,4 +74,16 @@ public class ToolCatalogTests
         Assert.Equal(["setAlarm", "homeTurnOff"], Names(ToolCatalog.Chosen(all, "wake me at 6", [])));
         Assert.Contains("the house", ToolCatalog.SearchHint(all));
     }
+
+    /// <summary>"What's on my todos?" once read the reminders list in Home Assistant, while the To-dos page had plenty.</summary>
+    [Theory]
+    [InlineData("what's on my todos?")]
+    [InlineData("anything on my to-do list?")]
+    [InlineData("hello")]
+    public void TheToDosToolsAreAlwaysThere(string ask)
+    {
+        var wanted = ToolCatalog.Wanted(ask, []);
+
+        Assert.All(["openLoops", "trackLoop", "closeLoop"], tool => Assert.True(wanted(tool), tool));
+    }
 }

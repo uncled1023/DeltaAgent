@@ -11,7 +11,7 @@ public sealed partial class DeltaTools
         Add("saveNote",
             "Save something for the user to keep and find again later: a note they say or type (\"take a note: …\", \"remember that the " +
             "venue's code is …\", what someone told them), meeting notes or a transcript they paste, or the pictures and files attached to " +
-            "this message (\"save this\", \"keep this receipt\"). Delta reads it in the background: anything to do goes to their open loops, " +
+            "this message (\"save this\", \"keep this receipt\"). Delta reads it in the background: anything to do goes to their to-dos, " +
             "plans to their schedule, and it can be searched later. Not for tasks or shopping (addTodo, addShopping): for things to keep.",
             [("text", "string", "What to save in the user's own words. With something attached: what the user said about it (may be empty).", true),
              ("title", "string", "A short title, only if the user gave one", false),
@@ -46,7 +46,7 @@ public sealed partial class DeltaTools
                     saved.Add(await captures.AddAsync(new CaptureInput(kind, title, Text: text, Source: "chat"), ct));
                 }
                 return string.Join("\n", saved.Select(c => $"Saved as note #{c.Id} ({c.Kind.Name()}{(c.FileName is { } f ? $", {f}" : "")})."))
-                    + "\nIt's being read now: to-dos go to the open loops, plans to the schedule, and it can be searched with searchNotes.";
+                    + "\nIt's being read now: anything to do goes to the to-dos, plans to the schedule, and it can be searched with searchNotes.";
             });
 
         Add("searchNotes",
