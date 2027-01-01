@@ -1,7 +1,8 @@
-// Settings → People (docs/architecture/household.md): who else has a Delta on this server, for whoever runs it. Adding
+// Settings → Your household (docs/architecture/household.md): whether Delta is for one person or a household, and who else has a
+// Delta on this server, for whoever runs it. Adding
 // someone, their limit, and removing them are requests to Delta Host that this browser signs. The invitation is made here,
 // and only its hash leaves, so nobody on the server has the link. How much someone used shows; never what for.
-import { api, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, placeholder, SignedOut } from './ui.js';
+import { api, and, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, placeholder, SignedOut } from './ui.js';
 import * as seal from './seal.js';
 
 let root, approved = false, shown = 0;
@@ -24,6 +25,7 @@ const card = (title, ...children) => h('section', { class: 'card' }, h('h2', { t
 const pill = (text, tone) => h('span', { class: `pill ${tone}`, text });
 const tokens = n => n.toLocaleString();
 const LIMIT = 1000000;  // what a new person's limit starts at
+const USUAL = Object.fromEntries(AREAS.map(([a, , , first]) => [a, first]));
 
 export function mount(section) { root = section; }
 
@@ -31,15 +33,51 @@ export async function show() {
   const mine = ++shown;
   if (!root.childElementCount) placeholder(root, 'Loading…');
   try {
-    const [found, st] = await Promise.all([api('GET', '/install/people'), seal.status().catch(() => null)]);
-    const found2 = await findHouse(found.house, st).catch(() => null);
+    const [[found, st], progress] = await Promise.all([load(), api('GET', '/setup/progress')]);
     if (mine !== shown) return;
-    house = found2;
-    draw(found, st);
+    draw(found, st, progress);
   } catch (e) {
     if (mine === shown && !(e instanceof SignedOut)) placeholder(root, `Couldn't load it: ${e.message}`, 'bad');
   }
 }
+
+async function load() {
+  const [found, st] = await Promise.all([api('GET', '/install/people'), seal.status().catch(() => null)]);
+  house = await findHouse(found.house, st).catch(() => null);
+  approved = !!st?.approved && found.hostRunning;
+  return [found, st];
+}
+
+/** After something changed here: whoever shows the list draws it again (the guide, while it does). */
+let again = null;
+const changed = () => again ? again() : show();
+
+/** In the set up guide: who's in the household, and adding someone. How many there are. */
+export async function family(box, redraw) {
+  const [{ hostRunning, people }] = await load();
+  again = () => { if (box.isConnected) return redraw(); again = null; };
+  const why = !hostRunning ? NO_HOST : !approved ? 'Do the recovery key step first.' : cantShare();
+  box.replaceChildren(...[h('div', { class: 'rows' }, you(), people.map(p => personRow(p, people.length === 1))),
+    why ? h('p', { class: 'hint tone-warn', text: why }) : null,
+    h('div', {}, button('Add someone', { icon: 'add', kind: 'primary', disabled: !!why, onclick: () => { add(people); } }))].filter(Boolean));
+  return people.length;
+}
+
+/** On Settings' first page: which of the two this Delta is, at a glance. */
+export async function glance(box) {
+  const [{ people }, { usedBy }] = await Promise.all([api('GET', '/install/people'), api('GET', '/setup/progress')]);
+  const home = usedBy === 'household' || people.length > 0;
+  box.replaceChildren(h('a', { class: 'card guide-more', href: '#settings/people' }, h('div', { class: 'row' },
+    h('span', { class: 'row-icon' }, icon(home ? 'home' : 'person', 20)),
+    h('div', { class: 'text' }, h('div', { class: 'title', text: home ? 'Your household' : 'Just you' }),
+      h('div', { class: 'sub', text: !home ? 'Live with someone? Share the home, and give them a Delta of their own.'
+        : people.length ? `You and ${and(people.map(p => p.name))}` : 'Only you, so far.' })),
+    icon('chevron', 20))));
+}
+
+const NO_HOST = 'Delta’s helper (Delta Host) isn’t running on the computer Delta is installed on. Restart that computer, or run Delta Setup there again.';
+const you = () => h('div', { class: 'row' }, h('span', { class: 'row-icon' }, icon('person', 20)),
+  h('div', { class: 'text' }, h('div', { class: 'title', text: 'You' }), h('div', { class: 'sub', text: 'You look after this Delta: you invite people and choose what they can use.' })));
 
 async function findHouse(name, st) {
   if (!name) return null;
@@ -82,20 +120,44 @@ function areaPicker(levels) {
 }
 
 /** Why the house can't be shared now; null when it can. */
-const cantShare = () => !house ? 'To share the house, give it a workspace of its own first (Settings → Delta → Where things go).'
-  : !house.open ? `To share ${house.title}, set it to Open first (its Privacy tab): each person’s Delta reads it.`
-    : !house.print ? `To share ${house.title}, approve it on this browser first (its page).` : null;
+const cantShare = () => !house ? 'The home’s shared space isn’t set up yet: the set up guide does it.'
+  : !house.open ? `${house.title} is set to keep things from Delta. Choose Open on its Privacy page to share it.`
+    : !house.print ? `${house.title} isn’t approved yet: approve it on its page to share it.` : null;
 
-function draw({ hostRunning, people }, st) {
-  approved = !!st?.approved && hostRunning;
-  const why = !hostRunning ? 'Delta Host isn’t running on this server, and it’s what adds and removes people. install-service.ps1 installs it.'
-    : !approved ? 'Read only: approve this browser (Devices → Encryption) to add people or change these.' : null;
-  root.replaceChildren(card('On this server',
-    h('p', { class: 'hint', text: 'Each person gets a Delta of their own: their chats, what it learns and their settings are theirs, and you can’t see them. They use this server’s address, the same apps, and your Claude key.' }),
-    why ? h('p', { class: 'hint tone-warn', text: why }) : null,
-    people.length && cantShare() ? h('p', { class: 'hint', text: cantShare() }) : null,
-    h('div', { class: 'rows' }, people.length ? people.map(p => personRow(p, people.length === 1)) : h('p', { class: 'secondary', text: 'Only you, so far.' })),
-    h('div', {}, button('Add someone', { icon: 'add', kind: 'primary', disabled: !approved, onclick: () => { add(people); } }))));
+/** To the guide, as a household's from now on. */
+const setUpHousehold = async () => {
+  if (await attempt("Couldn't save it", () => api('PUT', '/delta/settings', { usedBy: 'household' }))) location.hash = '#settings/setup';
+};
+
+function draw({ hostRunning, people }, st, progress) {
+  again = null;
+  const household = progress.usedBy === 'household' || people.length > 0;
+  const why = !hostRunning ? NO_HOST : !approved ? 'This browser can only look. To change things here, let it in first (Settings → Set up guide).' : null;
+  if (!household) {
+    root.replaceChildren(card('Delta is just for you',
+      h('p', { class: 'secondary', text: 'Live with someone? Turn this into a household:' }),
+      h('ul', { class: 'guide-list' },
+        h('li', { text: 'You share the home: the shopping list, to-dos, the lights, and whatever else you choose.' }),
+        h('li', { text: 'Everyone has their own Delta. Their chats and what it learns about them are private, and so are yours.' }),
+        h('li', { text: 'You decide what each person can use.' })),
+      h('div', {}, button('Set up a household', { icon: 'home', kind: 'primary', onclick: setUpHousehold }))));
+    return;
+  }
+  root.replaceChildren(...[
+    !house || cantShare() ? card('Finish setting up your household', h('p', { class: 'secondary', text: cantShare() }),
+      house ? h('div', {}, h('a', { class: 'btn primary', href: `#settings/workspace/${encodeURIComponent(house.name)}${house.open ? '' : '/privacy'}`, text: `Open ${house.title}` }))
+        : h('div', { class: 'row-actions' }, h('a', { class: 'btn primary', href: '#settings/setup', text: 'Carry on' }),
+          people.length ? null : button('It’s just me after all', { kind: 'ghost', onclick: async () => { if (await attempt("Couldn't save it", () => api('PUT', '/delta/settings', { usedBy: 'solo' }))) show(); } }))) : null,
+    card('Your household',
+      h('p', { class: 'hint', text: 'Each person has a Delta of their own. You can’t see their chats or what it learns about them, and they can’t see yours. Everyone uses your Claude key.' }),
+      why ? h('p', { class: 'hint tone-warn', text: why }) : null,
+      h('div', { class: 'rows' }, you(), people.map(p => personRow(p, people.length === 1))),
+      h('div', {}, button('Add someone', { icon: 'add', kind: 'primary', disabled: !approved || !house, onclick: () => { add(people); } }))),
+    house && !cantShare() && approved && progress.personal.exists ? card('What you share',
+      h('p', { class: 'hint', text: 'Move the shopping list, the lights, lists and calendars from your own space to the home. You see the list first, and moving something back isn’t possible yet.' }),
+      h('div', { class: 'row-actions' }, button('Choose what to share…', { kind: 'soft', onclick: () => attempt("Couldn't get the list", async () => { await (await import('./home-move.js')).moveHome(progress.personal.name, house.name); }) }),
+        h('a', { class: 'btn ghost', href: `#settings/workspace/${encodeURIComponent(house.name)}/connectors`, text: 'What it’s connected to' }))) : null,
+  ].filter(Boolean));
 }
 
 function state(p) {
@@ -104,10 +166,13 @@ function state(p) {
   return p.joined ? ['Running', 'ok'] : ['Hasn’t joined yet', 'off'];
 }
 
+const partsOf = levels => AREAS.filter(([a]) => levels[a]).map(([a, title]) => `${title.toLowerCase()}${levels[a] === 'see' ? ' (see only)' : ''}`).join(', ');
+
 /** What of the house they have, in words. */
 function atHome(p) {
   if (!house) return null;
   const levels = levelsOf(p.id);
+  if (p.household?.connected) return `Can use: ${partsOf(levels) || 'nothing at home yet'}`;
   const parts = AREAS.filter(([a]) => levels[a]).map(([a, title]) => `${title.toLowerCase()}${levels[a] === 'see' ? ' (see only)' : ''}`);
   if (!parts.length) return `${house.title}: nothing shared`;
   return `${house.title}: ${parts.join(', ')}${p.household?.connected ? '' : p.household?.problem ? ` · couldn’t connect: ${p.household.problem}` : ' · not connected yet'}`;
@@ -115,19 +180,19 @@ function atHome(p) {
 
 function personRow(p, last) {
   const limit = p.dailyTokens;
-  const used = limit === 0 ? 'Claude is off for them (a limit of 0)' : p.answers ? `${tokens(p.usedToday)}${limit != null ? ` of ${tokens(limit)}` : ''} tokens today${limit == null ? ', no limit' : ''}`
-    : limit != null ? `limit ${tokens(limit)} tokens a day` : 'no limit';
+  const used = limit === 0 ? 'Claude is off for them (a limit of 0)' : p.answers && limit ? `Used ${Math.min(100, Math.round(p.usedToday / limit * 100))}% of today’s limit`
+    : p.answers ? `${tokens(p.usedToday)} tokens today, no limit` : limit != null ? 'Has a daily limit' : 'No daily limit';
   const over = p.answers && limit > 0 && p.usedToday >= limit;
   return h('div', { class: 'row' },
     h('span', { class: 'row-icon' }, icon('person', 20)),
     h('div', { class: 'text' }, h('div', { class: 'title', text: p.name }),
-      h('div', { class: 'sub', text: `${p.id} · ${used}${over ? ' · paused until midnight' : ''}` }),
+      h('div', { class: 'sub', text: `${used}${over ? ' · paused until midnight' : ''}` }),
       house ? h('div', { class: 'sub', text: atHome(p) }) : null),
     h('div', { class: 'row-actions' }, pill(...state(p)),
       ...(approved ? [
         p.answers && !p.joined ? button('New invitation', { kind: 'soft small', onclick: () => invite(p) }) : null,
-        cantShare() ? null : button(house.title, { kind: 'soft small', onclick: () => { changeLevels(p); } }),
-        button('Limit', { kind: 'soft small', onclick: () => { changeLimit(p); } }),
+        cantShare() ? null : button('What they can use', { kind: 'soft small', onclick: () => { changeLevels(p); } }),
+        button('Daily limit', { kind: 'soft small', onclick: () => { changeLimit(p); } }),
         button('Remove', { kind: 'soft small', onclick: () => remove(p, last) }),
       ].filter(Boolean) : [])));
 }
@@ -155,8 +220,19 @@ async function add(people) {
   const name = h('input', { maxLength: 40, autocomplete: 'off', placeholder: 'Robin' });
   const id = h('input', { maxLength: 20, autocomplete: 'off', attrs: { autocapitalize: 'off', spellcheck: 'false' } });
   const limit = limitInput(LIMIT);
-  const home = cantShare() ? null : areaPicker(Object.fromEntries(AREAS.map(([a, , , first]) => [a, first])));
+  // What a household shares anyway, unless they'd rather choose: the picker then starts from the same.
+  const home = cantShare() ? null : areaPicker(USUAL);
+  const pickers = h('div', { class: 'stack', hidden: true }, home?.nodes ?? []);
+  const which = (text, hint, own, on) => {
+    const box = h('input', { type: 'radio', name: 'what', checked: on, onchange: () => { pickers.hidden = !own; } });
+    return { box, node: h('div', {}, h('label', { class: 'written-down' }, box, ` ${text}`), h('p', { class: 'hint', text: hint })) };
+  };
+  const usual = which('The usual', 'Lights and the thermostat, the shopping list, and shared lists. Not locks, calendars or money.', false, true);
+  const choose = which('Let me choose', 'Decide for each part of the home.', true, false);
   const status = h('p', { class: 'secondary', attrs: { 'aria-live': 'polite' } });
+  const more = h('details', { class: 'disclosure' }, h('summary', { text: 'More options' }), h('div', { class: 'stack' },
+    field('Daily limit (tokens)', limit, { hint: LIMIT_HINT }),
+    field('Short id', id, { hint: 'Lowercase letters and digits. It names their files on this computer, and can’t be changed later.' })));
   let typed = false;
   id.addEventListener('input', () => { typed = true; });
   name.addEventListener('input', () => {
@@ -165,11 +241,10 @@ async function add(people) {
   const made = await dialog({
     title: 'Add someone',
     body: [
-      field('Their name', name),
-      field('A short id for them', id, { hint: 'Lowercase letters and digits. It names their folder and service on this server, and can’t be changed later.' }),
-      field('Daily limit (tokens)', limit, { hint: LIMIT_HINT }),
-      ...(home ? [h('h3', { class: 'label', text: `What they may do in ${house.title}` }), ...home.nodes] : [h('p', { class: 'hint', text: cantShare() })]),
-      people.length ? null : h('p', { class: 'hint', text: 'Adding the first person restarts Delta once: it’s away for about a minute, and everyone stays signed in.' }),
+      field('Their first name', name),
+      ...(home ? [h('h3', { class: 'label', text: 'What can they use at home?' }), usual.node, choose.node, pickers, h('p', { class: 'hint', text: 'You can change this at any time.' })] : [h('p', { class: 'hint', text: cantShare() })]),
+      more,
+      people.length ? null : h('p', { class: 'hint', text: 'For the first person, Delta restarts once and is away for about a minute. You stay signed in.' }),
       status,
     ].filter(Boolean),
     actions: [
@@ -180,14 +255,14 @@ async function add(people) {
           : !/^[a-z][a-z0-9]{0,19}$/.test(who) ? 'The id starts with a letter, and has only lowercase letters and digits.'
             : people.some(p => p.id === who) ? `${who} is here already: choose another id.`
               : dailyTokens === undefined ? BAD_LIMIT : '';
-        if (status.textContent) return false;
-        status.textContent = `Setting up ${title}’s Delta…`;
+        if (status.textContent) { more.open ||= !!title; return false; }  // what's wrong past the name is in there
+        status.textContent = `Making ${title}’s Delta. This can take a minute…`;
         try {
           const { invitation, hash } = await newInvitation(who);
           await seal.askHost('add-person', who, { title, invitation: hash, ...(dailyTokens === null ? {} : { dailyTokens }) });
           // After they're added, so nobody who isn't is in the settings; and always, over what someone before had under that id.
           let unsaved = null;
-          const levels = home?.value() ?? {};
+          const levels = !home ? {} : choose.box.checked ? home.value() : Object.fromEntries(Object.entries(USUAL).filter(([, l]) => l !== 'off'));
           if (house && (home || house.settings.members?.[who])) {
             await saveLevels(who, Object.keys(levels).length ? levels : null).catch(e => { unsaved = e.message; });
           }
@@ -199,8 +274,8 @@ async function add(people) {
       } },
     ],
   });
-  show();
-  if (made?.unsaved) toast(`${made.name} is added, but what they may do in ${house.title} couldn't be saved: ${made.unsaved}`);
+  changed();
+  if (made?.unsaved) toast(`${made.name} is added, but what they can use couldn't be saved: ${made.unsaved} Set it with What they can use.`);
   if (made) await showLink(made.name, made.invitation, made.shared);
 }
 
@@ -215,18 +290,38 @@ async function invite(p) {
 
 /** shared: the link also says which workspace is the house's, by its fingerprint, so their browser connects only that one. */
 function showLink(name, invitation, shared) {
-  const link = `${location.origin}/#join/${invitation}${shared && house?.print ? `/${house.name}/${house.print.replaceAll(/[^0-9a-z]/gi, '')}` : ''}`;
+  const link = at => `${at}/#join/${invitation}${shared && house?.print ? `/${house.name}/${house.print.replaceAll(/[^0-9a-z]/gi, '')}` : ''}`;
   const here = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const shownLink = h('code', { class: 'command', text: link(location.origin) });
+  // On the server's own browser Delta is at an address only that computer has: the link is for the one their device uses.
+  const address = h('input', { type: 'url', autocomplete: 'off', spellcheck: false, placeholder: 'https://' });
+  const note = h('p', { class: 'hint' });
+  const use = () => {
+    let at = null;
+    try { const u = new URL(address.value.trim()); if (/^https?:$/.test(u.protocol)) at = u.origin; } catch { /* not finished */ }
+    shownLink.textContent = at ? link(at) : 'Type the address first.';
+    const safe = !at || at.startsWith('https:');
+    note.className = `hint${safe ? '' : ' tone-warn'}`;
+    note.textContent = safe ? 'The address they’ll open Delta at, on their own phone or computer.'
+      : 'This works while they’re at home. Their browser can’t finish setting up without https, so they’ll do that part in the Delta app on their phone. If Delta has an https address, type that instead.';
+  };
+  address.addEventListener('input', use);
+  if (here) {
+    use();
+    api('GET', '/setup/progress').then(p => { if (!address.value && p.address) { address.value = p.address; use(); } }).catch(() => {});
+  }
   return dialog({
     title: `${name}’s invitation`,
     body: [
-      h('p', { class: 'secondary', text: `Give ${name} this link. Opened in their browser, it lets them choose a username and password. It works once, for 3 days, and shows only now: whoever has it can take their place, so send it privately.` }),
-      h('div', { class: 'code' }, h('code', { class: 'command', text: link })),
-      here ? h('p', { class: 'hint tone-warn', text: 'This link only works on this computer: you’re at Delta by its local address. For another device, put the address that device uses for Delta in place of the part before “/#join”.' }) : null,
+      h('p', { class: 'secondary', text: `Send ${name} this link. They open it, choose a password, and Delta walks them through the rest. It works once, for 3 days, and shows only now. Send it privately: whoever opens it first gets ${name}’s place.` }),
+      here ? field('Delta’s address for them', address) : null, here ? note : null,
+      h('div', { class: 'code' }, shownLink),
+      !here && !globalThis.isSecureContext ? h('p', { class: 'hint tone-warn', text: 'This address doesn’t start with https, so their browser can’t finish setting up: they’ll do that part in the Delta app on their phone.' }) : null,
     ].filter(Boolean),
     actions: [
       { label: 'Copy the link', kind: 'soft', onclick: async () => {
-        try { await navigator.clipboard.writeText(link); toast('Copied.'); } catch { toast("Couldn't copy. Select the link instead."); }
+        if (!shownLink.textContent.includes('#join')) { address.focus(); return false; }
+        try { await navigator.clipboard.writeText(shownLink.textContent); toast('Copied.'); } catch { toast("Couldn't copy. Select the link instead."); }
         return false;
       } },
       { label: 'Done', kind: 'primary', onclick: () => true },
@@ -238,11 +333,11 @@ async function changeLevels(p) {
   const home = areaPicker(levelsOf(p.id));
   const status = h('p', { class: 'secondary', attrs: { 'aria-live': 'polite' } });
   const saved = await dialog({
-    title: `${p.name} in ${house.title}`,
+    title: `What ${p.name} can use at home`,
     body: [
-      h('p', { class: 'hint', text: `${house.title} itself holds ${p.name}’s Delta to this. Something turned off is taken back from it, but not what ${p.name} already saw.` }),
+      h('p', { class: 'hint', text: `Something you turn off goes away for ${p.name}, but what they’ve already seen can’t be unseen.` }),
       ...home.nodes,
-      p.household?.connected ? null : h('p', { class: 'hint', text: `${p.name} may be asked to compare ${house.title}’s fingerprint: ${house.print}` }),
+      p.household?.connected ? null : h('p', { class: 'hint', text: `If ${p.name} is asked to compare a code, it’s ${house.print}` }),
       status,
     ].filter(Boolean),
     actions: [
@@ -255,7 +350,7 @@ async function changeLevels(p) {
       } },
     ],
   });
-  if (saved) { toast('Saved.'); show(); }
+  if (saved) { toast('Saved.'); changed(); }
 }
 
 async function changeLimit(p) {
@@ -275,7 +370,7 @@ async function changeLimit(p) {
       } },
     ],
   });
-  if (saved) { toast('Saved.'); show(); }
+  if (saved) { toast('Saved.'); changed(); }
 }
 
 async function remove(p, last) {
@@ -287,5 +382,5 @@ async function remove(p, last) {
   // What they may do goes with them: someone added later under the same id starts with nothing of theirs.
   if (house?.settings.members?.[p.id] && !await attempt(`Couldn't take back what ${p.name} may do in ${house.title}`, () => saveLevels(p.id, null))) return;
   if (await attempt(`Couldn't remove ${p.name}`, () => seal.askHost('remove-person', p.id))) toast(`${p.name} is removed.`);
-  show();
+  changed();
 }

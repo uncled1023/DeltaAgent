@@ -11,7 +11,7 @@ For each part you tick, Setup asks where it goes, with a folder filled in:
 
 | Part | Suggested folder | Who it's for |
 | --- | --- | --- |
-| Delta's server | `C:\Program Files\Delta\app`, data in `C:\ProgramData\Delta` | the computer (Windows services) |
+| Delta, on this computer (the server) | `C:\Program Files\Delta\app`, data in `C:\ProgramData\Delta` | the computer (Windows services) |
 | Desktop app | `%LocalAppData%\Delta` | you |
 | Workspace for another computer | `%LocalAppData%\DeltaWorkspace\app` | you |
 

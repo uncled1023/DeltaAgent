@@ -139,6 +139,61 @@ public sealed class DeltaSettingsTests : IDisposable
         Assert.Equal("sk-ant-placeholder-000000000000", secrets.AnthropicApiKey);  // read when used: no restart
     }
 
+    private sealed class Answers(System.Net.HttpStatusCode? code) : HttpMessageHandler
+    {
+        public string? Key { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Key = request.Headers.GetValues("x-api-key").Single();
+            return code is { } c ? Task.FromResult(new HttpResponseMessage(c)) : throw new HttpRequestException("no network");
+        }
+    }
+
+    [Theory]
+    [InlineData(200, null)]
+    [InlineData(401, "didn't accept")]
+    [InlineData(529, "answered 529")]
+    [InlineData(null, "couldn't reach")]
+    public async Task AKeyIsTriedBeforeItsKept(int? answer, string? said)
+    {
+        var anthropic = new Answers((System.Net.HttpStatusCode?)answer);
+        using var http = new HttpClient(anthropic);
+        var refused = await SetupGuide.RefusedAsync(http, "sk-ant-placeholder-000000000000", CancellationToken.None);
+        Assert.Equal("sk-ant-placeholder-000000000000", anthropic.Key);
+        if (said is null) Assert.Null(refused);
+        else Assert.Contains(said, refused);
+    }
+
+    [Theory]
+    [InlineData("http://0.0.0.0:5180", "http://192.0.2.7:5180")]
+    [InlineData("http://*:5180", "http://192.0.2.7:5180")]
+    [InlineData("http://127.0.0.1:5180", null)]
+    [InlineData("http://localhost:5181;http://+:5180", "http://192.0.2.7:5180")]
+    [InlineData("http://delta.example:5180", "http://delta.example:5180")]
+    public void OtherDevicesAreToldAnAddressThatReachesDelta(string urls, string? address) =>
+        Assert.Equal(address, SetupGuide.HomeAddress(urls, ["192.0.2.7", "198.51.100.4"]));
+
+    [Fact]
+    public void WithoutANetworkThereIsNoAddressToTell() => Assert.Null(SetupGuide.HomeAddress("http://0.0.0.0:5180", []));
+
+    [Fact]
+    public void WhoDeltaIsForIsAskedOnceAndCanChange()
+    {
+        var options = new DeltaOptions { DataDirectory = _dir };
+        var settings = new DeltaSettings(options);
+        Assert.Null(settings.UsedBy);  // not said yet: the guide asks
+        settings.Change(new JsonObject { ["usedBy"] = "solo" });
+        Assert.Equal("solo", new DeltaSettings(options).UsedBy);
+        settings.Change(new JsonObject { ["usedBy"] = "household" });
+        settings.Change(new JsonObject { ["dailyNudgeBudget"] = 2 });  // another setting leaves it alone
+        Assert.Equal("household", settings.UsedBy);
+        Assert.NotNull(settings.Change(new JsonObject { ["usedBy"] = "everyone" }));
+        Assert.Equal("household", settings.UsedBy);
+        // One that had a house before this was ever asked is a household's.
+        Assert.Equal("household", new DeltaSettings(new DeltaOptions { DataDirectory = Path.Combine(_dir, "before"), HouseWorkspace = "household" }).UsedBy);
+    }
+
     // ---- the check: is everything set up right? ------------------------------------------------------------------
 
     private static SettingsCheck.WorkspaceFacts Workspace(string name, WorkspaceSettings settings, bool approved = true, bool online = true,
@@ -194,5 +249,8 @@ public sealed class DeltaSettingsTests : IDisposable
         Assert.Equal(["Encryption isn't set up", "There are no workspaces yet"], found.Select(f => f.Title));
         found = SettingsCheck.Find(Facts(Workspace("hgc", new WorkspaceSettings())) with { PhoneApproved = false });
         Assert.Equal(["No phone is approved for encryption", "There's no Personal workspace"], found.Select(f => f.Title));
+        // No phone at all is a choice, not a fault: suggested, and after what does need fixing.
+        found = SettingsCheck.Find(Facts(Workspace("hgc", new WorkspaceSettings())) with { PhoneApproved = false, HasPhone = false });
+        Assert.Equal([("fix", "There's no Personal workspace"), ("suggest", "Your phone isn't connected")], found.Select(f => (f.Severity, f.Title)));
     }
 }

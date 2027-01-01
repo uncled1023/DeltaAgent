@@ -767,6 +767,40 @@ the briefs (pinned ones) and in what the phone knows offline, too.
 `DefaultWorkspace` becomes two settings: where a person's own things go, and
 where the house is. The home, weather and errands calls use the second.
 
+## Setting it up
+
+For people who have never set anything like this up. The guide (Settings →
+Set up guide, `setup.js`) shows one step at a time, in plain words, and does
+the technical parts itself.
+
+- **Who is Delta for?** "Just me" or "My household" comes first. It's kept in
+  `settings.json` (`usedBy`), and can change later in Settings → Your
+  household. An install that already has a house is a household's.
+- **The steps:** your name, the recovery key, the Claude key, getting Delta
+  ready, then for a household what you share and who lives with you, then the
+  phone. What's done is read from what's there (`/setup/progress`), so a step
+  that's done is skipped, and leaving and coming back loses nothing. Going
+  from one person to a household shows only what's left.
+- **Getting it ready** (`places.js`): each workspace is created by Delta
+  Host, approved, set to Open with Act after asking, and given the Claude
+  key, with nothing to compare or type. Pressing Start again carries on from
+  where it stopped.
+  - *Approved without comparing:* only a workspace Delta Host lists on this
+    same server. The website the person is using comes from that server too,
+    and the workspace is Open to Delta anyway. One on another computer, and
+    every phone and browser, is still compared.
+  - *The key* goes from Delta to the signed-in browser of whoever runs the
+    install, as it already does to their phone, and on to the workspace
+    sealed for it.
+  - Settings someone has already chosen are never loosened: it says which
+    page to change them on.
+- **Inviting someone** asks for a name, and "The usual" (home control,
+  shopping, lists; not locks, calendars or money) or "Let me choose". The id
+  and the daily limit are under More options.
+- **Someone invited** gets their own short guide: name, recovery key, the
+  home (which connects by itself), the phone, and a space of their own if
+  they want their mail or calendar read.
+
 ## Build order
 
 Each stage ends with its tests passing. Deploys only after asking. **Robin
@@ -788,7 +822,7 @@ would be nearly empty.
     Delta, and put them all back together, with their databases, when one
     fails. Built (`Installing/EveryDelta.cs`) and tested with processes in
     place of services; Setup and the script not yet run.
-  - [x] Settings → People, the daily limits, and a setup guide without the
+  - [x] Settings → Your household, the daily limits, and a setup guide without the
     steps that are for whoever runs the server. A limit is in the door's plan,
     which only Host changes; it covers everything a person's Delta asks of
     Claude, and is checked where the client for the key is made
@@ -818,7 +852,7 @@ would be nearly empty.
     shopping and home control are the house's, and everything else is the
     person's own and never goes to the house unasked. Nothing moves when it's
     chosen: that's H3.
-  - [x] The permissions in Settings → People, signed by Jordan's browser into
+  - [x] The permissions in Settings → Your household, signed by Jordan's browser into
     Household's settings, and Household connected by itself when someone is
     invited (`HouseholdShare`, `household.js`). Robin's browser makes the
     pairing code once their encryption is set up; Jordan's Delta collects it

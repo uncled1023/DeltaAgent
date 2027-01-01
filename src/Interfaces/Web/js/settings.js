@@ -37,7 +37,7 @@ const PAGES = {
   you: { title: 'About you' },
   delta: { title: 'Delta' },
   learning: { title: 'Learning', under: 'delta' },
-  people: { title: 'People' },
+  people: { title: 'Your household' },
   devices: { title: 'Devices' },
   setup: { title: 'Set up Delta' },
 };
@@ -180,6 +180,7 @@ export function show(rest = []) {
   wsTab = TABS.some(t => t[0] === tab) ? tab : 'overview';
   for (const [key, node] of Object.entries(els.pages)) node.hidden = key !== where;
   here = { where, name };
+  els.nav.parentElement.classList.toggle('guided', where === 'setup');  // the guide, and nothing else to wonder about
   drawNav();
   api('GET', '/workspaces').then(list => { navList = list; drawNav(); }).catch(() => {});
   heading(where, name);
@@ -216,8 +217,9 @@ export function show(rest = []) {
     devicesPage();
   } else if (where === 'index') {
     guard(loadWorkspaces, els.workspaces);
-    // The house, when whoever runs this server shares it.
-    if (!runsInstall() && !inApp()) import('./household.js').then(m => m.show(els.household, () => { if (here.where === 'index') loadWorkspaces(); })).catch(() => {});
+    // Just you or a household; for somebody invited, the house, when it's shared with them.
+    if (runsInstall()) import('./people.js').then(m => m.glance(els.household)).catch(() => {});
+    else if (!inApp()) import('./household.js').then(m => m.show(els.household, () => { if (here.where === 'index') loadWorkspaces(); })).catch(() => {});
   } else if (where === 'workspace') {
     guard(() => workspacePage(name), els.wsPage);
   } else if (where === 'delta') {
@@ -267,7 +269,7 @@ function drawNav() {
     item('#settings/delta', 'Its model, briefs and usage', where === 'delta'),
     item('#settings/delta/learning', 'What it learned', where === 'learning'),
     item('#settings/devices', 'Devices and encryption', where === 'devices'),
-    runsInstall() ? item('#settings/people', 'People', where === 'people') : null,
+    runsInstall() ? item('#settings/people', 'Your household', where === 'people') : null,
     inApp() ? h('button', { class: 'settings-nav-item', type: 'button', onclick: () => tellApp({ type: 'settings' }) },
       h('span', { class: 'label', text: 'This computer' })) : null,
     item('#settings/setup', 'Set up guide', where === 'setup')].filter(Boolean));  // replaceChildren writes a null as "null"
@@ -282,6 +284,7 @@ let checkShown = 0;
 /** The index lists everything found; each page, what's changed on it. Nothing found: the index says so, a page says nothing. */
 async function loadCheck(where, name) {
   const shown = ++checkShown;
+  if (where === 'setup') { els.check.replaceChildren(); return; }  // the guide says what's left itself
   const [found, st] = await Promise.all([api('GET', '/settings/check'), seal.status().catch(() => null)]);
   if (shown !== checkShown) return;  // the page moved on
   navFixes = found.filter(f => f.severity === 'fix').length + (st?.setUp && !st.approved ? 1 : 0);

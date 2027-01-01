@@ -107,8 +107,8 @@ Only Delta (and your isolated workspaces) hold service credentials. Client devic
 
 ### 1. Install Delta
 
-1. Download **`DeltaSetup.exe`** from the [latest release](https://github.com/uncled1023/DeltaAgent/releases/latest) and run it on your Windows server.
-2. Tick **Delta's server**, choose its program and data folders, and click **Install**. Windows asks for permission.
+1. Download **`DeltaSetup.exe`** from the [latest release](https://github.com/uncled1023/DeltaAgent/releases/latest) and run it on a Windows computer that stays on.
+2. Tick **Delta, on this computer** and click **Install**. (Its folders are under **Where it goes, and other options**.) Windows asks for permission.
 3. Click **Open Delta** when it's finished.
 
 There's nothing else to install first: you need Windows 10/11 or Windows Server, and an Anthropic API key (or local [Ollama](https://ollama.com/)). Setup installs two Windows Services:
@@ -122,12 +122,8 @@ Run Setup again to update or remove a part, or to move the desktop app or worksp
 ### 2. Complete first-time setup in the browser
 
 1. Open Delta (**Open Delta** in Setup, or `http://<your-server>:5180`).
-2. Create your admin account on first visit.
-3. Follow the built-in **Setup Guide** (**Settings → Setup guide**):
-   - Pair your phone or desktop device with a 6-digit pairing code.
-   - Initialize end-to-end encryption and save your recovery key.
-   - Add your Claude / model API key.
-   - Create your **Personal** workspace on the server and configure its connectors.
+2. Choose a username and password.
+3. Follow the steps. Delta asks whether it's for **just you or your household**, and sets up the rest itself. You need a Claude API key from [console.anthropic.com](https://console.anthropic.com/), and somewhere safe to keep a recovery key.
 4. *(Optional)* Copy [`src/Core/setup.example.json`](src/Core/setup.example.json) to `<data>\setup.json` to configure Home Assistant, Ollama, calendars, or IMAP mail accounts, then `Restart-Service Delta`.
 
 ### 3. Add your devices and connectors

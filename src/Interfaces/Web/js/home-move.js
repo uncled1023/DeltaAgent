@@ -13,14 +13,14 @@ async function ask(name, request) {
   return reply;
 }
 
-/** Asks what there is to move, lets the person pick, and moves it. Resolves true when something moved. */
+/** Asks what there is to move, lets the person pick, and moves it. Resolves true when something moved, null when there's nothing to. */
 export async function moveHome(from, to) {
   const [own, house] = [workspaceTitle(from), workspaceTitle(to)];
   const offer = await ask(from, { op: 'home-offer' });
   const has = offer.shopping.open + offer.shopping.history > 0 || offer.shopping.inbox;
   if (!offer.home && !has && !offer.lists.length && !offer.calendars.length) {
-    toast(`${own} has nothing of the house’s to move.`);
-    return false;
+    toast('There’s nothing to share yet. New things for the house go to the shared space from now on.');
+    return null;
   }
 
   const picks = [];
@@ -41,16 +41,16 @@ export async function moveHome(from, to) {
 
   let receipt = null;  // what the house has taken: from then on, only letting go is left to do
   const left = await dialog({
-    title: `Move the home to ${house}`,
+    title: `What goes to ${house}?`,
     body: [
-      h('p', { class: 'hint', text: `Everyone ${house} is shared with sees what you move, as far as you let them (Settings → People). ${own} keeps the rest. Moving something back isn’t offered here. Facts about the house are picked in the Notebook, under About you.` }),
+      h('p', { class: 'hint', text: `The people you invite see what you pick, as far as you let them. The rest stays yours. Moving something back isn’t possible yet. Facts about the house are picked in the Notebook, under About you.` }),
       ...group('The house', [
         offer.home ? pick('home', true, 'Home control', true, homeHint) : null,
         has ? pick('shopping', true, 'The shopping list', true,
           `${plural(offer.shopping.open, 'thing')} to buy${offer.shopping.history ? `, and ${plural(offer.shopping.history, 'earlier one')}, so “buy again” still knows them` : ''}.`) : null].filter(Boolean)),
       ...group('Lists', offer.lists.map(l => pick('lists', l, l, false))),
       ...group('Calendars', offer.calendars.map(c => pick('calendars', c.id, `${c.name} (${WHOSE[c.whose] ?? c.whose})`, false))),
-      h('p', { class: 'hint', text: `Both workspaces’ databases are copied aside first, and each restarts once.` }),
+      h('p', { class: 'hint', text: `A copy is saved first. Delta is away for a few seconds while it moves.` }),
       status,
     ],
     actions: [

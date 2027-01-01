@@ -53,15 +53,15 @@
   <canvas id="auth-orb" width="400" height="400" aria-label="Delta's orb"></canvas>
 
   <form class="card auth-form" id="setup-form" hidden>
-    <h1>Welcome to Delta</h1>
-    <p class="secondary center">Create the account for Delta's website. It's how you sign in from now on, and the only place phones and other devices get paired.</p>
+    <h1 id="setup-title">Welcome to Delta</h1>
+    <p class="secondary center" id="setup-about">First, choose a username and password. You'll sign in to Delta with them from now on.</p>
     <label for="setup-user">Username</label>
     <input id="setup-user" autocomplete="username" maxlength="40" required>
     <label for="setup-pass">Password</label>
     <input id="setup-pass" type="password" autocomplete="new-password" minlength="8" required>
     <label for="setup-pass2">Password again</label>
     <input id="setup-pass2" type="password" autocomplete="new-password" minlength="8" required>
-    <button class="btn primary block" type="submit" id="setup-button">Create account</button>
+    <button class="btn primary block" type="submit" id="setup-button">Continue</button>
     <p class="secondary" id="setup-status" aria-live="polite"></p>
   </form>
 

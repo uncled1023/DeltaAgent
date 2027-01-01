@@ -67,7 +67,7 @@ async function connectNow(name, ask) {
 }
 
 const compare = (title, print) => confirmDialog(`Is this ${title}?`,
-  `Ask whoever shares it to open Settings → People → ${title} beside your name, and compare. Only if it shows exactly ${print}.`, { ok: 'It matches: connect' });
+  `Ask whoever shares it to open Settings → Your household, press What they can use beside your name, and compare. Only if it shows exactly ${print}.`, { ok: 'It matches: connect' });
 
 /** In Settings: the house, when it's shared and not connected here yet. */
 export async function show(box, onchange) {
@@ -90,7 +90,7 @@ export async function show(box, onchange) {
     }
   } });
   box.replaceChildren(h('section', { class: 'card' }, h('h2', { text: `${title} is shared with you` }),
-    h('p', { class: 'secondary', text: approved ? 'Connect it, and your Delta can use what you’re allowed in it. Your own things stay out of it unless you put them there.'
-      : 'To connect it, set up encryption and approve this browser first (Devices and encryption).' }),
-    h('div', { class: 'row-actions' }, go, approved ? null : h('a', { class: 'btn soft', href: '#settings/devices', text: 'Devices and encryption' })), status));
+    h('p', { class: 'secondary', text: approved ? 'Connect it, and your Delta can use what’s shared with you. Your own things stay private unless you share them.'
+      : 'To connect it, finish your recovery key first (Settings → Set up guide).' }),
+    h('div', { class: 'row-actions' }, go, approved ? null : h('a', { class: 'btn soft', href: '#settings/setup', text: 'Set up guide' })), status));
 }

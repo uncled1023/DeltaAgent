@@ -1109,7 +1109,7 @@ Delta.Agent.SettingsCheck.MapSettingsCheck(api);
 
 // Delta Host: creates, starts, stops, updates and removes the workspaces on this server, on requests a device signed.
 Delta.Host.HostEndpoints.MapHost(api);
-// Who else has a Delta on this server, for whoever runs it (Settings → People).
+// Who else has a Delta on this server, for whoever runs it (Settings → Your household).
 Delta.Door.PeopleEndpoints.MapPeople(api);
 // The house, for someone it's shared with: what they're offered, and taking it.
 Delta.Door.HouseholdInvite.Map(app, api);

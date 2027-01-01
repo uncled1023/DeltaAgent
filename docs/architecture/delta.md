@@ -2957,11 +2957,12 @@ what makes it yours is set up where it runs:
 
 - **First-time setup:** run the installer once and open the address it
   prints. The first visit creates the account, then the setup guide
-  (Settings → Set up guide, `#settings/setup`) takes you through pairing the
-  phone, setting up encryption and writing down the recovery key, Delta's
-  model key, "Create Personal" on this server, and Personal's model key and
-  connectors. Each step checks itself. Delta is only the orchestrator:
-  Personal holds your data from the start.
+  (Settings → Set up guide, `#settings/setup`) asks who Delta is for (just
+  you, or a household) and goes a step at a time: your name, the recovery
+  key, the Claude key, then Delta makes Personal (and Household) itself, and
+  the phone. Each step checks itself
+  ([household.md](household.md), "Setting it up"). Delta is only the
+  orchestrator: Personal holds your data from the start.
 - **Delta Host** (the DeltaHost service, `Delta.Agent.exe host`) creates,
   starts, stops, updates and removes the workspaces on this server, on
   requests signed by an approved device. After an encryption reset, run

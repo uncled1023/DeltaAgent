@@ -34,8 +34,8 @@ To install your own build of the server, desktop app or workspace, run `./script
 
 ### Install with Delta Setup
 
-1. Run `DeltaSetup.exe` on the server and tick **Delta's server**.
-2. Choose the **Program** folder (default `C:\Program Files\Delta\app`) and the **Data** folder (default `C:\ProgramData\Delta`). If you have a drive excluded from Windows Defender real-time scanning, put the data there: Defender scanning SQLite WAL writes on a busy drive can stall database commits.
+1. Run `DeltaSetup.exe` on the computer Delta will run on (one that stays on) and tick **Delta, on this computer**.
+2. *(Optional)* Under **Where it goes, and other options**, choose the **Program** folder (default `C:\Program Files\Delta\app`) and the **Data** folder (default `C:\ProgramData\Delta`). If you have a drive excluded from Windows Defender real-time scanning, put the data there: Defender scanning SQLite WAL writes on a busy drive can stall database commits.
 3. Click **Install** and choose Yes when Windows asks. **Open Delta** appears when it's finished.
 
 Setup installs the same two services as the script below, and offers Delta Setup itself on Delta's website for your other computers. Run it again to update. To move the server, use `scripts/move-delta.ps1`, not Setup, which only updates it where it is.
@@ -77,12 +77,18 @@ Every build is generic and contains no personal data. To configure Home Assistan
 ### First-time web setup
 
 1. Open Delta: **Open Delta** in Setup, the URL `install-service.ps1` printed (e.g., `http://<hostname>:5180`), or your HTTPS reverse-proxy URL.
-2. Create the admin account on first visit.
-3. Follow **Settings → Setup guide** (`#settings/setup`):
-   - Pair your first device (phone or desktop).
-   - Initialize end-to-end encryption and save your recovery key.
-   - Enter your Claude / Anthropic API key.
-   - Click **Create Personal** to spin up your default Personal workspace on the server, then configure its model key and connectors.
+2. Choose a username and password.
+3. Follow the steps (you can come back to them in **Settings → Set up guide**):
+   - Say who Delta is for: **Just me** or **My household**.
+   - Tell it your name, and write down your recovery key.
+   - Paste your Claude (Anthropic) API key.
+   - Press **Start**: Delta makes and connects your private space, and your home's shared one, itself.
+   - For a household: choose what you share, and add the people you live with. Each gets a link to open.
+   - Connect your phone, now or later.
+
+Do this on the computer Delta is installed on, or at an `https://` address: browsers don't let other pages keep your recovery key safe. For everyone else to use the website from their own devices, give Delta an `https://` address ([Web Interface](#4-web-interface)).
+
+To go from just you to a household later: **Settings → Your household → Set up a household**.
 
 > **Lost admin password?** Run `& "<apps>\app\Delta.Agent.exe" reset-password` as Administrator on the server.
 >

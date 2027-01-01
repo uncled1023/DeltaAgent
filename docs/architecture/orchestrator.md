@@ -596,14 +596,10 @@ and what records it feeds.
 1. Run the installer once. It installs Delta and Delta Host, and prints the
    website's address.
 2. Open the website. The first visit creates the account.
-3. Follow the setup guide:
-   1. pair your phone, set up encryption on it, and write down the recovery
-      key;
-   2. Delta's model key;
-   3. "Create Personal on this server", approved on the phone;
-   4. Personal's connectors;
-   5. more workspaces, optional.
-4. You land on Today.
+3. Follow the set up guide, a step at a time: who Delta is for (just you, or a
+   household), your name, the recovery key, the Claude key, then Delta makes
+   Personal (and Household) itself. The phone, connectors and other
+   workspaces can wait. See [household.md](household.md), "Setting it up".
 
 **Adding a workspace later:** Settings → Workspaces → Add a workspace.
 1. Name it and choose where it runs.

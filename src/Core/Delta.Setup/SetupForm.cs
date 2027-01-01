@@ -113,12 +113,12 @@ internal sealed class SetupForm : Form
 
         // ---- header and release ----
         Add(Caption("Delta Setup", 18, bold: true, bottom: 2));
-        Add(Caption("Installs Delta's parts on this computer, where you choose. Run it again to update them.", color: Quiet, bottom: 12));
+        Add(Caption("Choose what you want on this computer. Run Setup again any time to update it.", color: Quiet, bottom: 12));
         var releaseRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 6) };
         _releaseLine.AutoSize = true;
         _releaseLine.ForeColor = Quiet;
         _releaseLine.Margin = new Padding(0, 3, 10, 0);
-        var change = Link("Change source", () => _source.Visible = !_source.Visible);
+        var change = Link("Advanced", () => _source.Visible = !_source.Visible);
         releaseRow.Controls.AddRange([_releaseLine, change]);
         Add(releaseRow);
         BuildSource();
@@ -126,8 +126,8 @@ internal sealed class SetupForm : Form
 
         // ---- parts ----
         var existing = ServiceInstaller.DetectExisting();
-        _server = new Part(this, "Delta's server",
-            "Delta itself and its host, as Windows services, with the website. Windows will ask for permission.",
+        _server = new Part(this, "Delta, on this computer",
+            "New to Delta? Start here. Install it once, on a computer at home that stays on: everyone in the house uses it from there. Windows will ask for permission.",
             existing.Installed ? existing.InstallDir : null, "Delta.Agent.exe");
         _server.Box.Checked = initial.InstallServer || (!initial.InstallDesktop && !initial.InstallWorkspace && existing.Installed);
         _installDir.Text = existing.Installed ? existing.InstallDir : initial.InstallDir;
@@ -142,14 +142,14 @@ internal sealed class SetupForm : Form
         _server.AddOption(_python);
 
         _desktop = new Part(this, "Desktop app",
-            "Delta in the corner of your screen: the orb, the panel, and quick questions. Starts with Windows.",
+            "Delta in the corner of your screen. For any computer you use, once Delta itself is set up.",
             UserAppInstaller.IsDesktopInstalled ? UserAppInstaller.DesktopFolder : null, "Delta.exe");
-        _desktop.Box.Checked = initial.InstallDesktop || (!initial.InstallServer && !initial.InstallWorkspace && !existing.Installed);
+        _desktop.Box.Checked = initial.InstallDesktop;  // nothing is ticked on a new computer: which one it is for is the person's to say
         _desktopDir.Text = initial.DesktopDir ?? UserAppInstaller.SuggestedDesktopFolder;
         _desktop.AddFolder("Folder", _desktopDir, () => UserAppInstaller.IsDesktopInstalled ? UserAppInstaller.DesktopFolder : null, "Your settings stay.");
 
-        _workspace = new Part(this, "Workspace for another computer",
-            "A sealed workspace on this computer (a work laptop, say), connected to your Delta.",
+        _workspace = new Part(this, "A work computer's private space",
+            "For a work laptop, say: what's on it stays on it, and your Delta only gets short answers. Most people don't need this.",
             UserAppInstaller.IsWorkspaceInstalled ? UserAppInstaller.WorkspaceFolder : null, "DeltaWorkspace.exe");
         _workspace.Box.Checked = initial.InstallWorkspace;
         _workspaceDir.Text = initial.WorkspaceDir ?? UserAppInstaller.SuggestedWorkspaceFolder;
@@ -389,6 +389,7 @@ internal sealed class SetupForm : Form
         {
             if (on && !(box.Text.Trim() is { Length: > 0 } f && Path.IsPathFullyQualified(f)))
             {
+                foreach (var part in Chosen()) part.ShowMore();
                 _footNote.ForeColor = Danger;
                 _footNote.Text = $"Choose a folder for {what}: a full path, or Browse.";
                 box.Focus();
@@ -532,7 +533,8 @@ internal sealed class SetupForm : Form
             }
 
             Environment.ExitCode = 0;  // an earlier try may have failed
-            ShowBanner(true, "All done", string.Join(Environment.NewLine, done.Select(d => "• " + d)));
+            ShowBanner(true, "All done", string.Join(Environment.NewLine, done.Select(d => "• " + d))
+                + (_serverUrl is not null ? Environment.NewLine + "Next: press Open Delta. It takes you through the rest, a step at a time." : ""));
             if (_serverUrl is not null)
             {
                 BannerButton("Open Delta", primary: true, () => Process.Start(new ProcessStartInfo(_serverUrl) { UseShellExecute = true })?.Dispose());
@@ -1013,17 +1015,35 @@ internal sealed class SetupForm : Form
             Box = new CheckBox { Text = title, AutoSize = true, Font = new Font("Segoe UI", 11, FontStyle.Bold), ForeColor = Ink, Margin = new Padding(0, 0, 0, 2) };
             var about = new Label { Text = description, AutoSize = true, MaximumSize = new Size(Wide - 60, 0), ForeColor = Quiet, Margin = new Padding(26, 0, 0, 4) };
             var stack = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Dock = DockStyle.Fill };
-            stack.Controls.AddRange([Box, about, _status, _where]);
+            _more = SetupForm.Link("Where it goes, and other options", () => { _open = !_open; Arrange(); });
+            _more.Margin = new Padding(26, 2, 0, 2);
+            stack.Controls.AddRange([Box, about, _status, _more, _where]);
             Card = new Panel { MinimumSize = new Size(Wide, 0), MaximumSize = new Size(Wide, 0), AutoSize = true, BackColor = Surface, Padding = new Padding(14, 12, 14, 12), Margin = new Padding(0, 0, 0, 10) };
             Card.Controls.Add(stack);
             Box.CheckedChanged += (_, _) =>
             {
-                _where.Visible = Box.Checked;
+                Arrange();
                 Changed?.Invoke();
             };
             SetInstalled(installed, null);
-            _where.Visible = Box.Checked;
+            Arrange();
         }
+
+        /// <summary>Its folders and options are there to open, and out of the way until then: what's suggested suits nearly everyone.</summary>
+        private void Arrange()
+        {
+            _more.Visible = Box.Checked;
+            _where.Visible = Box.Checked && _open;
+        }
+
+        public void ShowMore()
+        {
+            _open = true;
+            Arrange();
+        }
+
+        private readonly LinkLabel _more;
+        private bool _open;
 
         public CheckBox Box { get; }
         public Panel Card { get; }

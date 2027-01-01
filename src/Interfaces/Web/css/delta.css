@@ -832,12 +832,32 @@ mark { background: rgba(143, 157, 255, .28); color: var(--text); border-radius: 
 .workspace-picker select { width: auto; height: 34px; padding: 0 10px; }
 
 /* The setup guide */
-.guide { display: grid; gap: 14px; }
-.guide-step.done .title { color: var(--muted); }
-.guide-step.done .row-icon { color: var(--act); }
-.guide-key { display: flex; gap: 8px; align-items: flex-end; min-width: 220px; }
-.guide-key .field { flex: 1; margin: 0; }
-.guide-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.settings-shell.guided { grid-template-columns: minmax(0, 1fr); }
+.settings-shell.guided > .settings-nav { display: none; }
+.guide { display: grid; gap: 14px; max-width: 680px; margin: 0 auto; }
+.guide-where { display: flex; align-items: center; gap: 12px; min-height: 32px; }
+.guide-dots { display: flex; gap: 6px; flex: 1; }
+.guide-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+.guide-dots .done { background: var(--success); }
+.guide-dots .now { width: 22px; border-radius: 4px; background: var(--act); }
+.guide-card { padding: 28px; gap: 16px; }
+.guide-title { font-size: 24px; line-height: 30px; outline: none; }
+.guide-text { color: var(--text2); font-size: 16px; line-height: 24px; }
+.guide-list { display: grid; gap: 10px; margin: 0; padding-left: 24px; font-size: 16px; line-height: 24px; }
+.guide-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.guide-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.guide-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 22px; border: 2px solid var(--border); border-radius: 18px; background: var(--card-alt); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.guide-choice:hover, .guide-choice:focus-visible, .guide-choice.chosen { border-color: var(--act); }
+.guide-choice .title { font: 700 18px/24px var(--font); }
+.guide-choice .i { color: var(--act); }
+.guide-code:not(:empty) { margin-top: 8px; }
+.guide-print { font-size: 20px; line-height: 28px; overflow-wrap: anywhere; }
+.guide-more { color: inherit; text-decoration: none; }
+.guide-more:hover .title { color: var(--act); }
+.guide-steps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.guide .secondary.bad { color: var(--danger); }
+.guide .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 520px) { .guide-card { padding: 20px 16px; } .guide-foot .btn { flex: 1; } }
 
 /* A button whose work is under way: a spinner beside its label, and no second press. */
 .btn.busy { cursor: progress; opacity: 1; }

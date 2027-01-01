@@ -20,6 +20,9 @@ public sealed class DeltaSettings
     /// <summary>How much a workspace may interrupt: as it asks, at most a nudge (through the caps), or quietly.</summary>
     public static readonly string[] AttentionLevels = ["interrupt", "nudge", "quiet"];
 
+    /// <summary>Who Delta is for, as whoever runs the install said in the set up guide: only them, or a household.</summary>
+    public const string Solo = "solo", Household = "household";
+
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
     private readonly DeltaOptions _options;
     private readonly Lock _gate = new();
@@ -48,6 +51,8 @@ public sealed class DeltaSettings
         [JsonPropertyName("myBodies")] public Dictionary<string, string>? MyBodies { get; init; }
         [JsonPropertyName("attention")] public Dictionary<string, string>? Attention { get; init; }
         [JsonPropertyName("houseWorkspace")] public string? HouseWorkspace { get; init; }
+        /// <summary><see cref="Solo"/> or <see cref="DeltaSettings.Household"/>; null until it's said.</summary>
+        [JsonPropertyName("usedBy")] public string? UsedBy { get; init; }
     }
 
     public static Saved Read(string dataDirectory)
@@ -92,6 +97,9 @@ public sealed class DeltaSettings
         options.WorkspaceAttention = new Dictionary<string, string>(s.Attention ?? [], StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>Who Delta is for. An install that already has a house of its own is a household's, said or not; null: not said yet.</summary>
+    public string? UsedBy => _options.HasHouse ? Household : Read(_options.DataDirectory).UsedBy;
+
     /// <summary>What the Delta page shows: each value as it stands now.</summary>
     public JsonObject Current() => new()
     {
@@ -109,6 +117,7 @@ public sealed class DeltaSettings
         ["guestsOver"] = _options.GuestsOver,
         ["defaultWorkspace"] = _options.DefaultWorkspace,
         ["houseWorkspace"] = _options.House,
+        ["usedBy"] = UsedBy,
         ["checks"] = new JsonArray([.. Watchtower.JoiningKinds.OrderBy(k => k.Name(), StringComparer.Ordinal).Select(k => (JsonNode)new JsonObject
         {
             ["kind"] = k.Name(), ["title"] = Watchtower.JoiningTitle(k), ["on"] = !_options.JoiningChecksOff.Contains(k),
@@ -155,6 +164,9 @@ public sealed class DeltaSettings
                         ? (string?)change["houseWorkspace"] is not { Length: > 0 } house ? _options.DefaultWorkspace
                             : Delta.Workspaces.WorkspaceHub.NamePattern().IsMatch(house) ? house : throw new ArgumentException("houseWorkspace must be a workspace's name")
                         : s.HouseWorkspace,
+                    UsedBy = change.ContainsKey("usedBy")
+                        ? (string?)change["usedBy"] is Solo or Household ? (string?)change["usedBy"] : throw new ArgumentException($"usedBy must be {Solo} or {Household}")
+                        : s.UsedBy,
                     Attention = change["attention"] is JsonObject levels ? Merge(s.Attention, levels) : s.Attention,
                 };
             }

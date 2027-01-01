@@ -268,6 +268,10 @@ function showAuth(mode, message = '') {
   $('setup-form').hidden = mode !== 'setup';
   $('login-form').hidden = mode !== 'login';
   $(mode === 'setup' ? 'setup-status' : 'login-status').textContent = message;
+  if (mode === 'setup' && invitation['X-Delta-Invitation']) {
+    $('setup-title').textContent = 'You’re invited to Delta';
+    $('setup-about').textContent = 'This Delta is yours: your chats are private, and you share the home. Choose a username and password to sign in with.';
+  }
   $(mode === 'setup' ? 'setup-user' : 'login-user').focus();
   $('login-passkey').hidden = !passkeys.supported();
   if (mode === 'login') passkeys.offer(signInWithPasskey);

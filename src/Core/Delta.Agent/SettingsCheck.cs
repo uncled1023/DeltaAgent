@@ -21,7 +21,7 @@ public static class SettingsCheck
     public const string Note = "note";
 
     /// <summary>
-    /// One finding, and the page it's changed on: devices, delta, workspaces (the overview), or a workspace's
+    /// One finding, and the page it's changed on: setup (the guide), devices, delta, workspaces (the overview), or a workspace's
     /// (<paramref name="Workspace"/>), on its tab <paramref name="Section"/> (connectors, privacy, model, advanced; none: its overview).
     /// </summary>
     public sealed record Finding(string Page, string? Workspace, string Severity, string Title, string? Detail, string? Section = null);
@@ -34,7 +34,7 @@ public static class SettingsCheck
     public sealed record Facts(bool Encryption, bool PhoneApproved, bool DeltaKey, bool DeltaOverBudget, string DefaultWorkspace,
         IReadOnlyList<WorkspaceFacts> Workspaces, IReadOnlyList<JsonObject> WorkspaceAlerts, IReadOnlyList<LocalModelDown>? DeltaModelsDown = null,
         TimeZoneInfo? Zone = null, bool NameKnown = true, bool RunsInstall = true, bool LimitReached = false,
-        string? House = null);
+        string? House = null, bool HasPhone = true);
 
     public static void MapSettingsCheck(this RouteGroupBuilder api)
     {
@@ -71,7 +71,7 @@ public static class SettingsCheck
                     .. hub.LinkAlerts(), .. WorkspaceHub.SkippedAlerts(picture.Skipped())],
                 DeltaModelsDown: models.Down(), Zone: TimeZoneInfo.Local, NameKnown: options.You.Name != You.Unnamed,
                 RunsInstall: options.RunsInstall, LimitReached: DailyLimit.Reached(options),
-                House: options.HasHouse ? options.House : null);
+                House: options.HasHouse ? options.House : null, HasPhone: phones.Count > 0);
             return Results.Ok(Find(facts));
         });
     }
@@ -94,7 +94,12 @@ public static class SettingsCheck
         if (!f.Encryption)
         {
             Add("devices", null, Fix, "Encryption isn't set up",
-                "Set it up on the phone (Settings → Encryption). Until then no workspace can send you anything Delta can't read.");
+                "The set up guide does it, and gives you a recovery key. Until then no workspace can send you anything Delta can't read.");
+        }
+        else if (!f.HasPhone)
+        {
+            // Never connected: nothing is broken, and not everyone wants one.
+            Add("setup", null, Suggest, "Your phone isn't connected", "For reminders, and Delta when you're out. The set up guide connects it.");
         }
         else if (!f.PhoneApproved)
         {
