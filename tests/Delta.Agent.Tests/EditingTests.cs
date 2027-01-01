@@ -107,6 +107,134 @@ public sealed class EditingTests : IDisposable
         Assert.Equal(BookingStatus.Cancelled, Only().Status);
     }
 
+    private const string Showing = "2026-12-04T15:45:00-07:00";
+
+    private async Task ReadAsync(string id, string subject, string number, string title, DateTimeOffset sent, string start = Showing, bool cancelled = false,
+        string type = "EventReservation", string text = "Your tickets")
+    {
+        using (var db = EngineDb.Open(_options))
+        {
+            if (!db.Emails.Any(e => e.MessageId == id))
+            {
+                db.Emails.Add(new StoredEmail { Account = "personal", Uid = db.Emails.Count() + 1, UidValidity = 1, MessageId = id, Date = sent, Subject = subject });
+                db.SaveChanges();
+            }
+        }
+        var what = type == "EventReservation"
+            ? $$"""
+                "reservationFor":{"@type":"Event","name":"{{title}}","startDate":"{{start}}","location":{"@type":"Place","name":"Cinemaplex","address":"1 Park Ave, Portland"} }
+                """
+            : $$"""
+                "startTime":"{{start}}","reservationFor":{"@type":"FoodEstablishment","name":"{{title}}","address":"2 Park Ave, Portland"}
+                """;
+        var email = new MimeKit.MimeMessage { Subject = subject };
+        email.From.Add(new MimeKit.MailboxAddress("Ticketeer", "no-reply@ticketeer.example"));
+        email.Body = new MimeKit.TextPart("html")
+        {
+            Text = $$"""
+                <html><head><script type="application/ld+json">{"@type":"{{type}}","reservationNumber":"{{number}}",
+                "reservationStatus":"{{(cancelled ? "http://schema.org/ReservationCancelled" : "http://schema.org/ReservationConfirmed")}}",{{what}} }</script></head>
+                <body>{{text}}</body></html>
+                """,
+        };
+        await _itineraries.FromEmailAsync(email, "personal", id, "", sent, CancellationToken.None);
+    }
+
+    private static readonly DateTimeOffset Bought = new(2026, 8, 18, 17, 0, 0, TimeSpan.Zero);
+
+    /// <summary>As if an older reader had read everything: it's read again.</summary>
+    private void NewReader()
+    {
+        using var db = EngineDb.Open(_options);
+        foreach (var e in db.BookingEmails)
+        {
+            e.Version = 1;
+        }
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task TakingOffWhatTwoEmailsToldOfTakesItOffAndUndoBringsItBack()
+    {
+        await ReadAsync("m1", "Purchase Confirmation", "AB12CD3", "Cinemaplex", Bought);
+        await ReadAsync("m2", "Your visit is coming up", "AB12CD3", "Sand Planet at Cinemaplex", Bought.AddDays(60));
+        var shown = Assert.Single(_itineraries.Bookings(From));
+
+        Assert.True(_itineraries.Remove(shown.Id));
+        Assert.Empty(_itineraries.Bookings(From));
+        await ReadAsync("m3", "Reminder: your visit is tomorrow", "AB12CD3", "Sand Planet, big screen", Bought.AddDays(100));  // still to come then
+        Assert.Empty(_itineraries.Bookings(From));
+
+        Assert.True(_itineraries.Edit(shown.Id, new BookingEdit(null, BookingStatus.Confirmed, null, null, null, null, null, null, null, null, null)));
+        Assert.Single(_itineraries.Bookings(From));
+    }
+
+    [Fact]
+    public async Task OneTakenOffThenBookedAgainIsShown()
+    {
+        await ReadAsync("m1", "Purchase Confirmation", "AB12CD3", "Sand Planet at Cinemaplex", Bought);
+        Assert.True(_itineraries.Remove(Only().Id));
+        await ReadAsync("m2", "Purchase Confirmation", "XY98ZW7", "Sand Planet at Cinemaplex", DateTimeOffset.Now.AddMinutes(1));
+        Assert.Equal("XY98ZW7", Assert.Single(_itineraries.Bookings(From)).Confirmation);
+    }
+
+    [Fact]
+    public async Task OneTakenOffStaysOffWhenItsEmailIsReadAgainUnderAnotherName()
+    {
+        await ReadAsync("m1", "Purchase Confirmation", "AB12CD3", "Cinemaplex", Bought);
+        Assert.True(_itineraries.Remove(Only().Id));
+        NewReader();
+        await ReadAsync("m1", "Purchase Confirmation", "AB12CD3", "Sand Planet at Cinemaplex", Bought);
+        Assert.Empty(_itineraries.Bookings(From));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnExchangeThatNamesOnlyWhatWasGivenUpTakesItOff(bool readAgain)
+    {
+        const string text = "You're all set. Your exchange was a success. Exchange summary: Credit $42.00";
+        await ReadAsync("m1", "Purchase Confirmation", "AB12CD3", "Cinemaplex", Bought);
+        await ReadAsync("m2", "Exchange Confirmation", "AB12CD3", "Sand Planet (2026) at Cinemaplex", Bought.AddDays(60), text: text);
+        await ReadAsync("m3", "Purchase Confirmation", "XY98ZW7", "Sand Planet at Cinemaplex", Bought.AddDays(60).AddMinutes(1), "2026-12-06T19:00:00-07:00");
+        if (readAgain)
+        {
+            NewReader();
+            await ReadAsync("m2", "Exchange Confirmation", "AB12CD3", "Sand Planet (2026) at Cinemaplex", Bought.AddDays(60), text: text);
+            await ReadAsync("m1", "Purchase Confirmation", "AB12CD3", "Cinemaplex", Bought);  // the newest first, as the mail pass does
+        }
+        Assert.Equal("XY98ZW7", Assert.Single(_itineraries.Bookings(From)).Confirmation);
+    }
+
+    [Fact]
+    public async Task AnExchangesNewBookingIsKept()
+    {
+        await ReadAsync("m1", "Purchase Confirmation", "AB12CD3", "Sand Planet at Cinemaplex", Bought);
+        await ReadAsync("m2", "Exchange Confirmation", "XY98ZW7", "Sand Planet at Cinemaplex", Bought.AddDays(60), "2026-12-06T19:00:00-07:00",
+            text: "Your exchange was a success. Credit left: $4.00");
+        Assert.Contains(_itineraries.Bookings(From), b => b.Confirmation == "XY98ZW7");
+    }
+
+    [Fact]
+    public async Task ACancellationUnderItsOwnNumberAndNameFindsWhatItCancels()
+    {
+        const string table = "FoodEstablishmentReservation";
+        await ReadAsync("m1", "Reservation Confirmation", "3563001", "Cafe Luna Lunch", Bought, type: table);
+        await ReadAsync("m2", "Your Reservation has been Canceled", "257", "Cafe Luna", Bought.AddDays(1), cancelled: true, type: table);
+        Assert.Empty(_itineraries.Bookings(From));
+        await ReadAsync("m3", "Reservation Confirmation", "3563002", "Lunch at Cafe Luna", Bought.AddDays(2), type: table);  // booked again
+        Assert.Equal("3563002", Assert.Single(_itineraries.Bookings(From)).Confirmation);
+    }
+
+    [Fact]
+    public async Task CancellingOneOrderLeavesAnotherForTheSameShow()
+    {
+        await ReadAsync("m1", "Purchase Confirmation", "AB12CD3", "Sand Planet: The Movie", Bought);
+        await ReadAsync("m2", "Purchase Confirmation", "XY98ZW7", "Sand Planet at Cinemaplex", Bought.AddDays(1));
+        await ReadAsync("m3", "Order Cancelled", "AB12CD3", "Sand Planet: The Movie", Bought.AddDays(2), cancelled: true);
+        Assert.Equal("XY98ZW7", Assert.Single(_itineraries.Bookings(From)).Confirmation);
+    }
+
     [Theory]
     [InlineData("Your flight to Portland is confirmed", true)]
     [InlineData("You've got tickets to the Dome Theater", true)]

@@ -278,7 +278,7 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
     /// that changes: emails behind upcoming bookings that were read by an older version are read
     /// again (see <see cref="StaleBookingEmails"/>), so improvements reach bookings already found.
     /// </summary>
-    public const int ReaderVersion = 4;
+    public const int ReaderVersion = 5;
 
     private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.You.TimeZone);
 
@@ -465,6 +465,7 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
             var body = MailTriage.BodyText(message);
             found = await FromModelAsync(message.Subject ?? "", message.From.Mailboxes.FirstOrDefault()?.Address ?? "", body, date, ct);
         }
+        found = GivenUp(found, message, messageId, date);
         // Undated tickets in an order that also has a dated visit (any-day passes bought with a timed
         // tour) are for that visit: they take its date.
         if (found.FirstOrDefault(b => b.StartsAt is not null && b.Kind is BookingKind.Event or BookingKind.Other) is { } visit)
@@ -485,9 +486,10 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
             db.Bookings.Where(b => b.MessageId == messageId && b.YourFields == BookingFields.None).ExecuteDelete();
         }
         var stored = 0;
+        var kept = KeptFrom(messageId);
         foreach (var b in found)
         {
-            stored += Upsert(b with { Account = account, MessageId = messageId, ThreadId = threadId }, date);
+            stored += Upsert(b with { Account = account, MessageId = messageId, ThreadId = threadId }, date, KeyKept(kept, found, b));
         }
         using (var db = Db())
         {
@@ -506,6 +508,58 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
         }
         return stored;
     }
+
+    [GeneratedRegex(@"\bexchange[ds]?\b", RegexOptions.IgnoreCase)]
+    private static partial Regex ExchangeWords();
+
+    [GeneratedRegex(@"\b(credit(ed)?|refund(ed)?)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex CreditWords();
+
+    /// <summary>
+    /// An exchange's email that names only what was given up ("Your exchange was a success", the old showing, a credit; the new
+    /// one gets its own email) reads like a booking. When that is one already known by its number and time, it's the one given up.
+    /// </summary>
+    private List<Booking> GivenUp(List<Booking> found, MimeMessage message, string messageId, DateTimeOffset date)
+    {
+        if (found is not [{ Status: BookingStatus.Confirmed, Confirmation.Length: > 0, StartsAt: not null } only]
+            || !ExchangeWords().IsMatch(message.Subject ?? "") || !CreditWords().IsMatch(MailTriage.BodyText(message)))
+        {
+            return found;
+        }
+        using var db = Db();
+        var known = db.Bookings.AsNoTracking()
+            .Where(x => x.Kind == only.Kind && x.Confirmation == only.Confirmation
+                && (x.MessageId != messageId || x.Status == BookingStatus.Cancelled)).AsEnumerable()
+            .Any(x => x.StartsAt == only.StartsAt && Told(db, x) <= date);
+        return known ? [only with { Status = BookingStatus.Cancelled }] : found;
+    }
+
+    /// <summary>What an email gave before that reading it again keeps (you changed it).</summary>
+    private List<StoredBooking> KeptFrom(string messageId)
+    {
+        if (messageId.Length == 0)
+        {
+            return [];
+        }
+        using var db = Db();
+        return [.. db.Bookings.AsNoTracking().Where(b => b.MessageId == messageId && b.YourFields != BookingFields.None)];
+    }
+
+    /// <summary>
+    /// The key of the kept booking this one is, when the reader now words its title another way: else one you changed or removed
+    /// would be there a second time. Null when it isn't plain which it is.
+    /// </summary>
+    private static string? KeyKept(List<StoredBooking> kept, List<Booking> found, Booking b)
+    {
+        bool Is(StoredBooking x, Booking y) => (x.Yours(BookingFields.Kind) || x.Kind == y.Kind) && (x.Yours(BookingFields.Start) || x.StartsAt == y.StartsAt)
+            && (x.Yours(BookingFields.Confirmation) || x.Confirmation == y.Confirmation);
+        return b.Status == BookingStatus.Confirmed && kept.Where(x => Is(x, b)).ToList() is [var one] && found.Count(y => Is(one, y)) == 1 ? one.Key : null;
+    }
+
+    /// <summary>When a booking was told of: its email's date, else when it was last read.</summary>
+    private static DateTimeOffset Told(EngineDb db, StoredBooking b) =>
+        b.MessageId.Length > 0 && db.Emails.Where(e => e.MessageId == b.MessageId).Select(e => (DateTimeOffset?)e.Date).FirstOrDefault() is { } date
+            ? date : b.Updated;
 
     // ---- schema.org markup -------------------------------------------------------------------
 
@@ -678,6 +732,8 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
             "refunded or turned into credit; exchangedAway = the ORIGINAL tickets/booking given up in an exchange or change (e.g. the " +
             "old showtime in an exchange confirmation, often with a credit), with its original confirmation number, title and date; " +
             "replacement = the new booking an exchange or change gives. " +
+            "An exchange confirmation that lists one booking and a credit, and nothing as the new one, lists what was given up: " +
+            "exchangedAway. " +
             "fromPlace/toPlace: airports or stations with their codes (\"Portland (PDX)\"); for a stay, toPlace = the city. " +
             "address: where that booking is, as the email states it for that booking; empty if it doesn't say (never take it from " +
             "general text like resort-wide notices). Tickets with dated or timed entry reservations (theme park days, museum or " +
@@ -761,9 +817,16 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
                 .Where(x => (b.Confirmation.Length > 0 && x.Confirmation == b.Confirmation)
                     || (b.StartsAt is not null && b.Start is { } day && x.Start?.Day == day.Day && x.NormTitle == title))
                 .ToList();
+            if (meant.Count == 0)
+            {
+                // Under a number and a name of its own ("Cafe Luna" for "Cafe Luna Lunch"): the same thing at the same time,
+                // unless it was booked after this email.
+                meant = [.. db.Bookings.Where(x => x.Kind == b.Kind && x.Source == BookingSource.Email && x.StartsAt == b.StartsAt && x.Status == BookingStatus.Confirmed)
+                    .AsEnumerable().Where(x => SameThing(x.Booking, b) && Told(db, x) <= emailDate)];
+            }
             if (news)
             {
-                foreach (var x in meant.Where(x => x.Status != BookingStatus.Cancelled && x.StartsAt > now))
+                foreach (var x in meant.Where(x => x.Status == BookingStatus.Confirmed && x.StartsAt > now))
                 {
                     Changed(db, x.StartsAt!.Value, $"Cancelled: {x.Title}", $"{x.Title} on {Pretty(x.Start)} was cancelled.");
                 }
@@ -771,7 +834,9 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
             var cancelled = meant.Where(x => !x.Yours(BookingFields.Status)).ToList();
             foreach (var x in cancelled)
             {
+                // It's this email's now: reading the one that booked it again doesn't bring it back.
                 (x.Status, x.Updated) = (BookingStatus.Cancelled, now);
+                (x.Account, x.MessageId, x.ThreadId) = b.MessageId.Length > 0 ? (b.Account, b.MessageId, b.ThreadId) : (x.Account, x.MessageId, x.ThreadId);
             }
             db.SaveChanges();
             if (cancelled.Count > 0)
@@ -806,6 +871,11 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
                 Changed(db, b.StartsAt!.Value, $"Changed: {b.Title}", $"{b.Title}: {string.Join("; ", what)}.");
             }
         }
+        if (row is { Status: BookingStatus.Cancelled } off && sourceKey is null && b.Status == BookingStatus.Confirmed && !off.Yours(BookingFields.Status)
+            && off.MessageId != b.MessageId && Told(db, off) > emailDate)
+        {
+            return 1;  // an older email than the one that cancelled it: still cancelled
+        }
         if (row is null)
         {
             row = db.Bookings.Add(new StoredBooking { Key = key, Source = b.Source, Confirmation = b.Confirmation, FlightNumber = b.FlightNumber }).Entity;
@@ -828,7 +898,11 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
         Unless(BookingFields.ToPlace, v => row.ToPlace = v, b.ToPlace);
         Unless(BookingFields.Address, v => row.Address = v, b.Address);
         Unless(BookingFields.Details, v => row.Details = v, b.Details);
-        (row.Account, row.MessageId, row.ThreadId, row.Updated) = (b.Account, b.MessageId, b.ThreadId, now);
+        (row.Account, row.MessageId, row.ThreadId) = (b.Account, b.MessageId, b.ThreadId);
+        if (!row.Yours(BookingFields.Status) || row.Status == BookingStatus.Confirmed)
+        {
+            row.Updated = now;  // one you took off keeps when you did (see CalledOff)
+        }
         db.SaveChanges();
         if (b.Kind == BookingKind.Flight)
         {
@@ -876,9 +950,35 @@ public sealed partial class Itineraries(DeltaOptions options, Quarantine quarant
             .Where(b => (b.EndsAt ?? b.StartsAt) >= from || (b.StartsAt == null && b.Updated >= recent))
             .Where(b => b.Status != BookingStatus.Removed && (includeCancelled || b.Status != BookingStatus.Cancelled))
             .AsEnumerable()
-            .OrderBy(b => b.StartsAt);
+            .OrderBy(b => b.StartsAt)
+            .ToList();
+        var dayBefore = from.AddDays(-1);
+        var off = db.Bookings.AsNoTracking()
+            .Where(b => (b.EndsAt ?? b.StartsAt) >= dayBefore && (b.Status == BookingStatus.Removed || b.Status == BookingStatus.Cancelled)).ToList();
         var hidden = HiddenSet.Of(options);
-        return [.. OnePerThing([.. rows.Select(b => b.Booking)]).Where(b => !hidden.Hides(b))];
+        return [.. OnePerThing([.. rows.Where(b => !off.Any(o => CalledOff(db, o, b))).Select(b => b.Booking)]).Where(b => !hidden.Hides(b))];
+    }
+
+    /// <summary>
+    /// Whether <paramref name="b"/> tells of what <paramref name="off"/> was, which you took off or an email cancelled. What's
+    /// told more than once is shown once (<see cref="OnePerThing"/>), so taking it off takes off every telling, those still to
+    /// come too. Booked again later (a later email with a number of its own), it's a new booking.
+    /// </summary>
+    private bool CalledOff(EngineDb db, StoredBooking off, StoredBooking b)
+    {
+        static bool OwnKey(StoredBooking x) => x.Source == BookingSource.Email && x.Kind is BookingKind.Flight or BookingKind.Hotel or BookingKind.Car;
+        if (b.Status != BookingStatus.Confirmed || b.Source == BookingSource.Manual || b.Yours(BookingFields.Status) || OwnKey(b)
+            || !SameThing(off.Booking, b.Booking))
+        {
+            return false;
+        }
+        var sameNumber = off.Confirmation.Length == 0 || b.Confirmation.Length == 0 || off.Confirmation == b.Confirmation;
+        if (off.Yours(BookingFields.Status))
+        {
+            return sameNumber || Told(db, b) <= off.Updated;
+        }
+        // An email cancels what it names: another order for the same show stays, and so does one a later email confirms.
+        return sameNumber && (b.Source != BookingSource.Email || Told(db, b) <= Told(db, off));
     }
 
     // ---- changed by hand (the website) ------------------------------------------------------------
