@@ -5,19 +5,22 @@ using Delta.Phone.Assistant;
 namespace Delta.Phone;
 
 /// <summary>
-/// Settings → Delta (docs/orchestrator.md, "Settings, as pages"), the same as the website's: the embedding model and budgets,
-/// attention and the caps, the checks across workspaces, and today's use across every workspace. Delta's model and the brief
-/// times have their own pages.
+/// Delta's own settings (docs/orchestrator.md, "Settings, as pages"), one part to a page, as on the website: what may buzz you
+/// (notifications), its limits and what it used today (usage), and where the home is, search and the checks across workspaces
+/// (advanced). Delta's model and the brief times have their own pages.
 /// </summary>
 public sealed class DeltaSettingsPage : ContentPage
 {
     private readonly DeltaClient _delta;
     private readonly VerticalStackLayout _layout = new() { Padding = new Thickness(16, 12, 16, 40), Spacing = 12 };
 
-    public DeltaSettingsPage(DeltaClient delta)
+    private readonly string _part;
+
+    /// <param name="part">notifications, usage or advanced.</param>
+    public DeltaSettingsPage(DeltaClient delta, string part)
     {
-        _delta = delta;
-        Title = "Budgets, caps and checks";
+        (_delta, _part) = (delta, part);
+        Title = part switch { "notifications" => "What may buzz you", "usage" => "Limits and usage", _ => "Advanced" };
         this.Styled();
         Content = new ScrollView { Content = _layout };
     }
@@ -46,16 +49,16 @@ public sealed class DeltaSettingsPage : ContentPage
         }
         _layout.Children.Clear();
 
-        Add("Embeddings",
-            Hint("The Ollama model every workspace embeds its text with, so what search finds in each compares. A change embeds everything again, in every workspace."),
+        Add("advanced", "Search",
+            Hint("The Ollama model every space embeds its text with, so what search finds in each compares. A change embeds everything again, in every space."),
             Text("embeddingModel", (string?)s["embeddingModel"], Keyboard.Plain));
-        Add("Budgets",
+        Add("usage", "Limits",
             Hint("Chat, tokens a day: past it, Delta stops answering in chat until midnight."),
             Number("dailyTokenBudget", (long?)s["dailyTokenBudget"]),
-            Hint("Background reading, tokens a day: Delta's own reading and checks pause until midnight past it. Each workspace has its own, on its own key (its page)."),
+            Hint("Background reading, tokens a day: Delta's own reading and checks pause until midnight past it. Each space has its own, on its own key (its page)."),
             Number("backgroundDailyTokenBudget", (long?)s["backgroundDailyTokenBudget"]));
-        Add("Attention and the caps",
-            Hint("What may buzz you, from every workspace together. Nudges a day: what buzzes for something that can wait. What can't wait (a flight leaving within hours changed) interrupts apart from these."),
+        Add("notifications", "Nudges and quiet hours",
+            Hint("What may buzz you, from every space together. Nudges a day: what buzzes for something that can wait. What can't wait (a flight leaving within hours changed) interrupts apart from these."),
             Number("dailyNudgeBudget", (long?)s["dailyNudgeBudget"]),
             Hint("Quiet from, and until (like 21:30 and 07:00)"),
             Text("quietStart", (string?)s["quietStart"], Keyboard.Text),
@@ -72,7 +75,7 @@ public sealed class DeltaSettingsPage : ContentPage
                 ["checksOff"] = new JsonArray([.. checks.Where(c => !c.Item3.IsToggled).Select(c => (JsonNode)c.Item1)]),
             });
         }
-        Add("Checks across workspaces", [Hint("What Delta checks where your workspaces meet: one schedule, trips, the people in more than one."),
+        Add("advanced", "Checks across spaces", [Hint("What Delta checks where your spaces meet: one schedule, trips, the people in more than one."),
             .. checks.Select(c => DeltaTheme.SwitchRow(c.Item3, c.Item2))]);
 
         var rows = new List<View> { DeltaTheme.SectionLabel("Delta") };
@@ -87,17 +90,17 @@ public sealed class DeltaSettingsPage : ContentPage
         var spaces = (usage["workspaces"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         if (spaces.Count > 0)
         {
-            rows.Add(DeltaTheme.SectionLabel("Workspaces"));
+            rows.Add(DeltaTheme.SectionLabel("Spaces"));
             foreach (var w in spaces)
             {
                 var over = w["overBudget"]?.GetValue<bool>() == true;
                 var budget = (long?)w["budget"] ?? 0;
-                rows.Add(DeltaTheme.Row(Icons.Lock, Workspaces.Name((string?)w["name"] ?? ""),
+                rows.Add(DeltaTheme.Row(Icons.Work, Workspaces.Name((string?)w["name"] ?? ""),
                     over ? "background reading paused until midnight (over its budget)" : "background reading, on its own key",
                     DeltaTheme.Secondary($"{(long?)w["tokensToday"] ?? 0:N0}{(budget > 0 ? $" of {budget:N0}" : "")} tokens", 12)));
             }
         }
-        Add("Usage today", [.. rows]);
+        Add("usage", "Usage today", [.. rows]);
     }
 
     /// <summary>Which workspace the house is in: a question only once there's more than one it could be.</summary>
@@ -117,13 +120,18 @@ public sealed class DeltaSettingsPage : ContentPage
                 await SaveAsync(new JsonObject { ["houseWorkspace"] = names[picker.SelectedIndex] });
             }
         };
-        Add("Where the house is",
-            Hint($"Shopping and home control go there. Your own to-dos, notes and reminders stay in {Workspaces.Name(own)} unless you say otherwise. What's already in a workspace doesn't move."),
+        Add("advanced", "Where the home is",
+            Hint($"Shopping and home control go there. Your own to-dos, notes and reminders stay in {Workspaces.Name(own)} unless you say otherwise. What's already in a space doesn't move."),
             DeltaTheme.Field(picker));
     }
 
-    private void Add(string title, params View[] content)
+    /// <summary>A card, on the page for its part only.</summary>
+    private void Add(string part, string title, params View[] content)
     {
+        if (part != _part)
+        {
+            return;
+        }
         var stack = new VerticalStackLayout { Spacing = 8 };
         foreach (var c in content)
         {

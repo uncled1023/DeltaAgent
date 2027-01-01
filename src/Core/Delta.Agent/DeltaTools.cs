@@ -877,7 +877,7 @@ public sealed partial class DeltaTools
                 (i, ct) => ShoppingStatusAsync(i, ShoppingStatus.Removed));
         }
 
-        Add("remember", "Save a lasting fact about the user to their Notebook (always available to you later). Use only when the user explicitly asks you to remember something. Not for their names, email addresses, postal addresses or post office: those are their details (proposeDetail).",
+        Add("remember", "Save a lasting fact about the user to their Memory (always available to you later). Use only when the user explicitly asks you to remember something. Not for their names, email addresses, postal addresses or post office: those are their details (proposeDetail).",
             [("fact", "string", "The fact, written in the third person with the user's name", true)],
             (i, ct) =>
             {
@@ -888,7 +888,7 @@ public sealed partial class DeltaTools
                 }
                 // Written by the model, from whatever it could see: kept with that label, not as the user's own words.
                 _thread.AddProfileFact(fact, label: _thread.Withholding?.Everything());
-                return Task.FromResult($"Saved to the Notebook: {fact}");
+                return Task.FromResult($"Saved to Memory: {fact}");
             });
 
         if (houseFacts is not null)
@@ -927,7 +927,7 @@ public sealed partial class DeltaTools
                 });
         }
 
-        Add("rememberRule", "Save a standing instruction for how you work for the user (\"from now on…\", \"always…\", \"never…\", \"don't ever…\") to their Notebook's How I work, so it applies in every conversation from now on. Use only when the user explicitly asks for a lasting change in how you do something, not for a one-off request.",
+        Add("rememberRule", "Save a standing instruction for how you work for the user (\"from now on…\", \"always…\", \"never…\", \"don't ever…\") to their Memory (Your rules), so it applies in every conversation from now on. Use only when the user explicitly asks for a lasting change in how you do something, not for a one-off request.",
             [("rule", "string", "The instruction, addressed to yourself, one sentence (e.g. \"Don't include the weather in the evening brief.\")", true)],
             (i, ct) =>
             {
@@ -937,17 +937,17 @@ public sealed partial class DeltaTools
                     return Task.FromResult("Nothing to save.");
                 }
                 _suggestions.AddLesson(rule);
-                return Task.FromResult($"Saved to How I work (applies from the next message): {rule}");
+                return Task.FromResult($"Saved to Your rules (applies from the next message): {rule}");
             });
 
-        Add("mySuggestions", "What Delta has learned about the user lately and is waiting for their OK to keep (facts for About you, lessons for How I work, questions about their details), with ids. Use when the user asks what you've learned or wants to go through them, or answers the brief's \"keep them?\".",
+        Add("mySuggestions", "What Delta has learned about the user lately and is waiting for their OK to keep (facts for Memory, lessons for Your rules, questions about their details), with ids. Use when the user asks what you've learned or wants to go through them, or answers the brief's \"keep them?\".",
             [],
             (i, ct) =>
             {
                 // A desk's brief waits on its desk (Notebook), where the change to it can be read.
                 var pending = _suggestions.Pending().Where(p => !p.IsSpecialistBrief).ToList();
                 return Task.FromResult(pending.Count == 0 ? "Nothing waiting: no new suggestions."
-                    : string.Join("\n", pending.Select(p => $"- [{p.Id}] {(p.IsTuning ? "Delta's own setting" : p.IsRoutine ? "A routine Delta would run" : p.IsAutonomyUpgrade ? "How far Delta may go by itself" : p.IsLesson ? "How I work" : p.IsDetail ? "Your details" : "About you")}: {p.Text} (why: {p.Why})")));
+                    : string.Join("\n", pending.Select(p => $"- [{p.Id}] {(p.IsTuning ? "Delta's own setting" : p.IsRoutine ? "A routine Delta would run" : p.IsAutonomyUpgrade ? "How far Delta may go by itself" : p.IsLesson ? "Your rules" : p.IsDetail ? "Your details" : "A fact about you")}: {p.Text} (why: {p.Why})")));
             });
 
         if (_you is not null)
@@ -977,7 +977,7 @@ public sealed partial class DeltaTools
                 });
         }
 
-        Add("answerSuggestions", "Keep or turn down things Delta learned (from mySuggestions). Kept facts go to About you, kept lessons to How I work; turned-down ones are never proposed again.",
+        Add("answerSuggestions", "Keep or turn down things Delta learned (from mySuggestions). Kept facts go to Memory, kept lessons to Your rules; turned-down ones are never proposed again.",
             [("ids", "string", "The ids, comma-separated, or \"all\" for everything waiting", true),
              ("keep", "boolean", "true to keep them, false to turn them down", true),
              ("text", "string", "Optional, for a single id: the user's corrected wording to keep instead", false)],
@@ -1685,7 +1685,7 @@ public sealed partial class DeltaTools
                 return Task.FromResult($"\"{_loops.Source(found[0])?.Loop.What}\": {DoingText(found[0]) ?? "Either of them can do it"}.");
             });
 
-        Add("searchMemory", "Search the user's Notebook: facts about them and earlier topics of your conversation (summaries, facts, open items), by meaning. Use when the user refers to something from before that isn't in the current context.",
+        Add("searchMemory", "Search the user's Memory: facts about them and earlier topics of your conversation (summaries, facts, open items), by meaning. Use when the user refers to something from before that isn't in the current context.",
             [("query", "string", "What to look for, in a few words taken from what the user said", true)],
             async (i, ct) =>
             {
@@ -1696,7 +1696,7 @@ public sealed partial class DeltaTools
                     .Concat(found.Topics.Select(t => (MemoryKind.Topic, t.Topic.Id, t.Score, true))));
                 if (found.Facts.Count == 0 && found.Topics.Count == 0 && found.House.Count == 0)
                 {
-                    return "Nothing found in the Notebook.";
+                    return "Nothing found in Memory.";
                 }
                 var sb = new StringBuilder();
                 foreach (var (fact, _) in found.Facts)

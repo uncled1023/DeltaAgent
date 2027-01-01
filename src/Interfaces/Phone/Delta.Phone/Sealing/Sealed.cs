@@ -87,7 +87,7 @@ public static class Sealed
         return new SealStatus(ownerPub is not null, owner, (string?)dir["ownerFingerprint"], changed, me, approved, keys, valid, workspaces);
     }
 
-    /// <summary>Every paired device and website sign-in (Settings → Devices and encryption).</summary>
+    /// <summary>Every paired device and website sign-in (Settings → Devices and security).</summary>
     public static Task<JsonArray> DevicesAsync() => Client.GetDevicesAsync();
 
     public static Task RenameDeviceAsync(long id, string name) => Client.RenameDeviceAsync(id, name);
@@ -128,7 +128,7 @@ public static class Sealed
         }
         if (!status.Approved)
         {
-            throw new InvalidOperationException("This phone isn't approved yet. Approve it under Settings → Devices and encryption (your recovery key works there), then try again.");
+            throw new InvalidOperationException("This phone isn't approved yet. Approve it under Settings → Devices and security (your recovery key works there), then try again.");
         }
         var key = PhoneDeviceKey.Get();
         var at = SealFormat.Now();
@@ -240,7 +240,7 @@ public static class Sealed
         var status = await StatusAsync();
         if (!status.Approved || Receiving(status, workspace) is not { } agreePub)
         {
-            throw new InvalidOperationException($"The {workspace} workspace can't take notes from this phone (Settings → Devices and encryption).");
+            throw new InvalidOperationException($"The {workspace} space can't take notes from this phone (Settings → Devices and security).");
         }
         var key = PhoneDeviceKey.Get();
         var @ref = SealFormat.InboundRef(workspace);
@@ -286,10 +286,10 @@ public static class Sealed
             {
                 continue;
             }
-            var bytes = SealFormat.Open(answer, signPub, key) ?? throw new InvalidOperationException("The workspace's answer didn't check out.");
-            return JsonNode.Parse(bytes) as JsonObject ?? throw new InvalidOperationException("The workspace's answer was empty.");
+            var bytes = SealFormat.Open(answer, signPub, key) ?? throw new InvalidOperationException("The space's answer didn't check out.");
+            return JsonNode.Parse(bytes) as JsonObject ?? throw new InvalidOperationException("The space's answer was empty.");
         }
-        throw new TimeoutException($"The {workspace} workspace didn't answer in two minutes. Is it running?");
+        throw new TimeoutException($"The {workspace} space didn't answer in two minutes. Is it running?");
     }
 
     /// <summary>Seals a setup request for the workspace and sends it; where its answer will be, and how to open it.</summary>
@@ -301,7 +301,7 @@ public static class Sealed
         if (!status.Approved || ws.Name is null || !SealFormat.WorkspaceApproved(ws.Name, ws.SignPub, ws.Approval, status.Valid, status.OwnerPub!)
             || Receiving(status, workspace) is not { } agreePub)
         {
-            throw new InvalidOperationException($"The {workspace} workspace isn't approved on this phone (Settings → Devices and encryption).");
+            throw new InvalidOperationException($"The {workspace} space isn't approved on this phone (Settings → Devices and security).");
         }
         var key = PhoneDeviceKey.Get();
         var reply = SealFormat.ReplyRef(workspace);
@@ -454,7 +454,7 @@ public static class Sealed
     {
         if (!PhoneDeviceKey.Supported)
         {
-            return new SealedItem(null, null, [], "Workspace content needs Android 12 or later.");
+            return new SealedItem(null, null, [], "Space content needs Android 12 or later.");
         }
         if (_recent is not { } recent || DateTime.UtcNow - recent.At > TimeSpan.FromSeconds(30))
         {
@@ -466,15 +466,15 @@ public static class Sealed
         {
             return status.OwnerChanged
                 ? new SealedItem(null, null, [], "Delta shows a different encryption ID than before",
-                    "Nothing is trusted until you check it (Settings → Devices and encryption): if you didn't set encryption up again yourself, something is wrong.")
+                    "Nothing is trusted until you check it (Settings → Devices and security): if you didn't set encryption up again yourself, something is wrong.")
                 : new SealedItem(null, null, [], "This phone isn't approved yet",
-                    $"Only your approved devices can open what {workspace} sends. On one that is (Delta's website or a computer: Settings → Devices and encryption), approve this phone if it shows {status.Me?.Fingerprint ?? "the fingerprint in Settings → Devices and encryption here"}. Then this opens here.");
+                    $"Only your approved devices can open what {workspace} sends. On one that is (Delta's website or a computer: Settings → Devices and security), approve this phone if it shows {status.Me?.Fingerprint ?? "the fingerprint in Settings → Devices and security here"}. Then this opens here.");
         }
         var ws = status.Workspaces.FirstOrDefault(w => w.Name == workspace);
         if (ws.Name is null || !SealFormat.WorkspaceApproved(ws.Name, ws.SignPub, ws.Approval, status.Valid, status.OwnerPub!))
         {
             return new SealedItem(null, null, [], $"{workspace} isn't approved yet",
-                $"Your devices only open what {workspace} sends once you've approved {workspace} itself: Settings → Workspaces → {workspace} shows its fingerprint to compare with its own window.");
+                $"Your devices only open what {workspace} sends once you've approved {workspace} itself: Settings → Spaces → {workspace} shows its fingerprint to compare with its own window.");
         }
         var node = await Client.GetSealedAsync(@ref);
         if ((string?)node?["locked"] == "gone")
@@ -646,4 +646,4 @@ public sealed class SealedTripwireHandler(HttpMessageHandler inner) : Delegating
 }
 
 public sealed class SealedContentException() : InvalidOperationException(
-    "Not sent: it included workspace content, which never goes to Claude from this phone. Ask again without it.");
+    "Not sent: it included space content, which never goes to Claude from this phone. Ask again without it.");

@@ -104,7 +104,7 @@ public sealed class DeltaDb(string path) : LocalDb(path)
     /// <exception cref="InvalidOperationException">In a workspace's process, whose <c>delta.db</c> is its engine's.</exception>
     public static new DeltaDb Open(DeltaOptions options) => !options.Engine
         ? Ready(new DeltaDb(options.DataPath("delta.db")))
-        : throw new InvalidOperationException("A workspace's process has only its engine's data: Delta's own is Delta's.");
+        : throw new InvalidOperationException("A space's process has only its engine's data: Delta's own is Delta's.");
 }
 
 /// <summary>For <c>dotnet ef migrations</c>: a context on a scratch file, never one of Delta's.</summary>

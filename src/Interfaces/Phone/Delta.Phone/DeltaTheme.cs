@@ -57,6 +57,7 @@ public static class Icons
     public const string Cake = "\ue7e9";  // cake
     public const string Mail = "\ue159";  // mail
     public const string Lock = "\ue897";  // lock
+    public const string Eye = "\ue8f4";  // visibility
     public const string Hourglass = "\uebff";  // hourglass
     public const string Luggage = "\uf235";  // luggage
     public const string Lightbulb = "\ue90f";  // lightbulb

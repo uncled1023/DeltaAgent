@@ -134,7 +134,7 @@ internal sealed class SetupForm : Form
         _dataDir.Text = existing.Installed ? existing.DataDir : initial.DataDir;
         _server.AddFolder("Program", _installDir, fixedOnceInstalled: "");
         _server.AddFolder("Data", _dataDir, fixedOnceInstalled: "Setup updates it where it is. To move it, use scripts/move-delta.ps1.");
-        _seedClients.Text = "Offer Delta Setup and the phone app on Delta's website (Settings → Devices)";
+        _seedClients.Text = "Offer Delta Setup and the phone app on Delta's website (Settings → Devices and security)";
         _seedClients.Checked = initial.IncludeClientInstallersOnServer;
         _python.Text = "Set up Python for Garmin Connect";
         _python.Checked = initial.SetupPython;
@@ -468,7 +468,7 @@ internal sealed class SetupForm : Form
                 Begin(putWorkspace!);
                 await Task.Run(() => UserAppInstaller.InstallWorkspace(exe, release.Version, opts.WorkspaceDir!, Environment.ProcessPath, Log));
                 Finish(putWorkspace!, opts.WorkspaceDir);
-                done.Add($"The workspace, in {opts.WorkspaceDir}");
+                done.Add($"The space, in {opts.WorkspaceDir}");
             }
             if (opts.InstallServer)
             {

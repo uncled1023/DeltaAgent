@@ -5,33 +5,35 @@ using Delta.Phone.Assistant;
 namespace Delta.Phone;
 
 /// <summary>
-/// Actions: what waits for your tap, how far Delta may go by itself, the playbooks it follows (<see cref="PlaybookPage"/>), whom
-/// it may message, and the time it blocked on the calendar. Delta itself and each workspace have their own; here they're one, each
-/// row naming where it is. The same as the website's Actions page.
+/// Approvals: what waits for your tap, and the time Delta blocked on the calendar. Made with permissions, it's Settings → What
+/// Delta may do: how far it may go by itself, the routines it follows (<see cref="PlaybookPage"/>) and whom it may message. Delta
+/// itself and each workspace have their own; here they're one, each row naming where it is. The same as the website's pages.
 /// </summary>
 public sealed class ActionsPage : ContentPage
 {
-    private static readonly (string Key, string Title, string Path)[] Tabs =
-    [
-        ("queue", "Queue", "/actions"), ("autonomy", "Autonomy", "/actions"), ("playbooks", "Playbooks", "/playbooks"),
-        ("sending", "Sending", "/outbox"), ("calendar", "Calendar", "/calendar/blocks"),
-    ];
+    private static readonly (string Key, string Title, string Path)[] Approvals = [("queue", "Waiting", "/actions"), ("calendar", "Calendar", "/calendar/blocks")];
+
+    private static readonly (string Key, string Title, string Path)[] Permissions =
+        [("autonomy", "By itself", "/actions"), ("playbooks", "Routines", "/playbooks"), ("sending", "Messages", "/outbox")];
 
     private readonly DeltaClient _delta;
     private readonly FlexLayout _tabs = new() { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
     private readonly VerticalStackLayout _body = new() { Spacing = 10 };
     private readonly ToolbarItem _new;
     private readonly List<(Label Label, DateTimeOffset Goes)> _countdowns = [];
-    private string _tab = "queue";
+    private readonly (string Key, string Title, string Path)[] _pages;
+    private string _tab;
     private int _loading;
     private bool _shown;
 
-    public ActionsPage(DeltaClient delta)
+    public ActionsPage(DeltaClient delta, bool permissions = false)
     {
         _delta = delta;
-        Title = "Actions";
+        _pages = permissions ? Permissions : Approvals;
+        _tab = _pages[0].Key;
+        Title = permissions ? "What Delta may do" : "Approvals";
         this.Styled();
-        _new = new ToolbarItem("New playbook", null, async () => await Navigation.PushAsync(new PlaybookPage(_delta))) { IconImageSource = DeltaTheme.IconSource(Icons.Add, 24) };
+        _new = new ToolbarItem("New routine", null, async () => await Navigation.PushAsync(new PlaybookPage(_delta))) { IconImageSource = DeltaTheme.IconSource(Icons.Add, 24) };
         var refresh = new RefreshView
         {
             Content = new ScrollView { Content = new VerticalStackLayout { Padding = new Thickness(16, 8, 16, 40), Spacing = 10, Children = { _tabs, _body } } },
@@ -62,7 +64,7 @@ public sealed class ActionsPage : ContentPage
     private void DrawTabs()
     {
         _tabs.Children.Clear();
-        foreach (var (key, title, _) in Tabs)
+        foreach (var (key, title, _) in _pages)
         {
             var on = key == _tab;
             var chip = DeltaTheme.Chip(title, on ? DeltaTheme.ChipOn : DeltaTheme.ChipFill, on ? DeltaTheme.ChipOnInk : DeltaTheme.ChipInk);
@@ -91,7 +93,7 @@ public sealed class ActionsPage : ContentPage
     private async Task LoadAsync()
     {
         var mine = ++_loading;
-        var tab = Tabs.First(t => t.Key == _tab);
+        var tab = _pages.First(t => t.Key == _tab);
         Everywhere found;
         try
         {
@@ -306,7 +308,7 @@ public sealed class ActionsPage : ContentPage
         DrawOffers(found);
         _body.Children.Add(DeltaTheme.SectionLabel("What Delta may do by itself"));
         _body.Children.Add(DeltaTheme.Secondary($"Delta asks first until you say otherwise. After you approve the same thing {(int?)found.FirstOrDefault()?.Item["needed"] ?? 4} times in a row, " +
-            "it offers to do it by itself; undo one, and it asks again. Playbooks have their own setting, and messages are under Sending."));
+            "it offers to do it by itself; undo one, and it asks again. Routines have their own setting, and messages are under Messages."));
         foreach (var row in ActionForm.Autonomy(found))
         {
             var text = new VerticalStackLayout { Spacing = 2, Children = { DeltaTheme.Body(row.Title), DeltaTheme.Secondary(ActionForm.Says(row)) } };
@@ -375,7 +377,7 @@ public sealed class ActionsPage : ContentPage
         var all = ActionForm.All(found, "playbooks").OrderByDescending(p => (bool?)p.Item["enabled"] == true).ThenBy(p => (string?)p.Item["name"], StringComparer.CurrentCulture).ToList();
         if (all.Count == 0)
         {
-            _body.Children.Add(TripUi.Note("No playbooks yet."));
+            _body.Children.Add(TripUi.Note("No routines yet."));
         }
         foreach (var (place, p) in all)
         {
@@ -404,12 +406,12 @@ public sealed class ActionsPage : ContentPage
         var can = found.Where(f => (bool?)f.Item["canSend"] == true).ToList();
         if (can.Count == 0)
         {
-            _body.Children.Add(TripUi.Note("No workspace here can send messages for you."));
+            _body.Children.Add(TripUi.Note("No space here can send messages for you."));
             return;
         }
         var rules = ActionForm.All(can, "rules");
         _body.Children.Add(DeltaTheme.SectionLabel("Who Delta may message by itself"));
-        _body.Children.Add(DeltaTheme.Secondary("Only these, only from their playbook, and always with a minute to stop it. Everything else waits for your tap."));
+        _body.Children.Add(DeltaTheme.Secondary("Only these, only from their routine, and always with a minute to stop it. Everything else waits for your tap."));
         var allowed = ActionForm.All(can, "allowed");
         if (allowed.Count == 0)
         {
@@ -425,7 +427,7 @@ public sealed class ActionsPage : ContentPage
                 Allow(rules);
                 return Task.CompletedTask;
             })
-            : TripUi.Note("To allow someone, first make a playbook with a step that sends a message."));
+            : TripUi.Note("To allow someone, first make a routine with a step that sends a message."));
 
         _body.Children.Add(DeltaTheme.SectionLabel("Sent for you"));
         var log = ActionForm.All(can, "log").OrderByDescending(m => ActionForm.Time(m.Item["sentAt"])).Take(50).ToList();
@@ -554,7 +556,7 @@ public sealed class ActionsPage : ContentPage
         if (blocks.Count == 0)
         {
             _body.Children.Add(TripUi.Note(found.Any(f => (bool?)f.Item["connected"] == true) ? "Nothing now."
-                : "Google Calendar isn't connected in any workspace. Connect it in a workspace's settings, and what Delta blocks is here."));
+                : "Google Calendar isn't connected in any space. Connect it in a space's settings, and what Delta blocks is here."));
         }
         foreach (var (place, b, start, end) in blocks)
         {

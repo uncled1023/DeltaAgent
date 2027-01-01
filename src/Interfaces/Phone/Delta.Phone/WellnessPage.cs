@@ -24,7 +24,7 @@ public sealed class WellnessPage : ContentPage
     public WellnessPage(DeltaClient delta)
     {
         _delta = delta;
-        Title = "Wellness";
+        Title = "Health";
         this.Styled();
         var refresh = new RefreshView
         {
@@ -153,12 +153,12 @@ public sealed class WellnessPage : ContentPage
         }
         if (Data is not { } d)
         {
-            _body.Children.Add(TripUi.Note("No workspace answered. Pull down to try again."));
+            _body.Children.Add(TripUi.Note("No space answered. Pull down to try again."));
             return;
         }
         if (_places.Count > 1)
         {
-            var pick = new ChoiceField("Workspace") { ItemsSource = [.. _places.Select(p => ActionForm.PlaceName(p.Place))], SelectedIndex = _places.FindIndex(p => p.Place == _place) };
+            var pick = new ChoiceField("Space") { ItemsSource = [.. _places.Select(p => ActionForm.PlaceName(p.Place))], SelectedIndex = _places.FindIndex(p => p.Place == _place) };
             pick.SelectedIndexChanged += (_, _) =>
             {
                 _place = _places[pick.SelectedIndex].Place;

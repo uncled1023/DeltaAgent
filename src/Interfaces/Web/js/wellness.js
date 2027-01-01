@@ -28,7 +28,7 @@ export function mount(section) {
     note: h('p', { class: 'hint tone-warn', hidden: true }),
     body: h('div', { class: 'wellness-body' }),
   };
-  section.append(h('header', { class: 'page-head' }, h('h1', { text: 'Wellness' }), els.where), els.note, els.body);
+  section.append(h('header', { class: 'page-head' }, h('h1', { text: 'Health' }), els.where), els.note, els.body);
 }
 
 export function show() {
@@ -106,13 +106,13 @@ function render() {
   els.note.textContent = [none && `Out of touch, so not shown: ${none}.`, old && `Out of touch, so this may be old: ${old}.`].filter(Boolean).join(' ');
   els.where.replaceChildren();
   if (places.length > 1) {
-    const pick = h('select', { attrs: { 'aria-label': 'Workspace' } }, ...places.map(p => h('option', { value: p, text: workspaceTitle(p) })));
+    const pick = h('select', { attrs: { 'aria-label': 'Space' } }, ...places.map(p => h('option', { value: p, text: workspaceTitle(p) })));
     pick.value = place;
     pick.addEventListener('change', () => { place = pick.value; render(); });
     els.where.append(pick);
   }
   const d = mine();
-  if (!d) { placeholder(els.body, 'No workspace answered. Try again in a moment.'); return; }
+  if (!d) { placeholder(els.body, 'No space answered. Try again in a moment.'); return; }
   const add = h('div', { class: 'wellness-add' }, button('Fill in a day', { icon: 'edit', kind: 'soft', onclick: () => editDay(d) }),
     button('Add a workout', { icon: 'add', kind: 'soft', onclick: () => addWorkout() }));
   els.body.replaceChildren(...[

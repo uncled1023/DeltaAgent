@@ -386,7 +386,7 @@ public sealed class ContextSink(ReceivedContext received, Contacts? contacts = n
             {
                 continue;
             }
-            tuning.Set(key, value, TuningBy.Delta, open ? "Delta's, tuned with the other Open workspaces' corrections" : "the Open workspaces' rules, to start from");
+            tuning.Set(key, value, TuningBy.Delta, open ? "Delta's, tuned with the other Open spaces' corrections" : "the Open spaces' rules, to start from");
         }
     }
 }

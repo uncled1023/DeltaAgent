@@ -748,7 +748,7 @@ public sealed partial class People(DeltaOptions options, Contacts contacts, Quar
         {
             if (w.Known.Count + w.GoingOn.Count > 0)
             {
-                sb.Append($"  Known in the {w.Workspace} workspace: ").Append(string.Join("; ", w.Known.Concat(w.GoingOn.Select(g => $"lately: {g}")))).Append('\n');
+                sb.Append($"  Known in the {w.Workspace} space: ").Append(string.Join("; ", w.Known.Concat(w.GoingOn.Select(g => $"lately: {g}")))).Append('\n');
             }
             else if (w.Emails > 0)
             {

@@ -36,7 +36,7 @@ public sealed class Feedback(DeltaOptions options, ILogger<Feedback> log)
         (LoopStatus.Handled, _) => FeedbackSignal.Handled,
         (LoopStatus.Merged, _) => FeedbackSignal.Merged,
         (LoopStatus.Deleted, _) => FeedbackSignal.Deleted,
-        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "a loop status with no feedback signal"),
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "a to-do status with no feedback signal"),
     };
 
     /// <summary>What the user did with something the watchtower noticed.</summary>

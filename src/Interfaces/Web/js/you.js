@@ -107,7 +107,7 @@ function names(you, src) {
 
 function addresses(you, sources) {
   return card('Your addresses',
-    h('p', { class: 'hint', text: 'Your workspaces get these too: they flag a package sent somewhere it won’t arrive.' }),
+    h('p', { class: 'hint', text: 'Your spaces get these too: they flag a package sent somewhere it won’t arrive.' }),
     h('div', { class: 'rows' }, ...ROLES.map(([role, title, what]) => {
       const a = you[role];
       return h('div', { class: 'row' },
@@ -191,7 +191,7 @@ function postOffice(you, sources) {
 function emails(you, sources) {
   const add = h('input', { attrs: { type: 'email', placeholder: 'you@example.com', autocomplete: 'email' } });
   return card('Your email addresses',
-    h('p', { class: 'hint', text: 'Besides the mailboxes your workspaces read: mail from these is yours, and mail to them isn’t waiting on someone else.' }),
+    h('p', { class: 'hint', text: 'Besides the mailboxes your spaces read: mail from these is yours, and mail to them isn’t waiting on someone else.' }),
     h('div', { class: 'rows' }, ...you.emails.map(e => h('div', { class: 'row' },
       h('div', { class: 'text' }, h('div', { class: 'title', text: e }), h('div', { class: 'sub', text: from(sources[e]) })),
       button('Remove', { icon: 'delete', kind: 'soft small', iconOnly: true, onclick: () => save("Couldn't remove it", 'DELETE', `/you/emails/${encodeURIComponent(e)}`) })))),

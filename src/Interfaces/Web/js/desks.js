@@ -1,4 +1,4 @@
-// The Notebook's Desks: the specialists that look over one part of your life each day, and the brief each goes by. A desk belongs
+// Settings › Advanced › Desks: the specialists that look over one part of your life each day, and the brief each goes by. A desk belongs
 // to where it runs (a workspace reads its own data with the brief it has there; the daily review is Delta's own), so the same
 // desk in two workspaces is two here (DesksApi.cs).
 import { api, engineApi, h, icon, button, toast, attempt, placeholder, confirmDialog, dialog, pageWorkspaces, workspaceTitle, day, when, words, SignedOut } from './ui.js';
@@ -15,7 +15,7 @@ const drafts = new Map();      // what's being typed into a brief, kept while th
 export function mountDesks(count) {
   onCount = count;
   els = { note: h('p', { class: 'hint tone-warn', hidden: true }), list: h('div', { class: 'list desks' }) };
-  return h('div', { class: 'about', hidden: true },
+  return h('div', { class: 'about' },
     h('p', { class: 'hint', text: 'Each desk looks over one part of your life every day and says what it finds. Its brief is what it goes by, and what you told it (“skip the parking, we’re getting a ride”) comes on top. Delta may draft a better brief from what you tell it and how you rate its findings; nothing changes until you say so.' }),
     els.note, els.list);
 }

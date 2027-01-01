@@ -89,12 +89,12 @@ public static class SettingsCheck
         if (!f.NameKnown)
         {
             Add("you", null, Suggest, "Delta doesn't know your name",
-                "Tell it in About you: your name, the others you go by, your time zone and addresses. Every workspace gets them.");
+                "Tell it in About you: your name, the others you go by, your time zone and addresses. Every space gets them.");
         }
         if (!f.Encryption)
         {
             Add("devices", null, Fix, "Encryption isn't set up",
-                "The set up guide does it, and gives you a recovery key. Until then no workspace can send you anything Delta can't read.");
+                "The set up guide does it, and gives you a recovery key. Until then no space can send you anything Delta can't read.");
         }
         else if (!f.HasPhone)
         {
@@ -128,19 +128,19 @@ public static class SettingsCheck
         // On somebody else's server a person needs no workspace of their own: it's for mail and calendars only they read.
         if (f.RunsInstall && f.Workspaces.Count == 0)
         {
-            Add("workspaces", null, Fix, "There are no workspaces yet", "Your data lives in them: add Personal first.");
+            Add("workspaces", null, Fix, "There are no spaces yet", "Your data lives in them: add Personal first.");
         }
         else if (f.RunsInstall && f.Workspaces.All(w => w.Name != f.DefaultWorkspace))
         {
-            Add("workspaces", null, Fix, $"There's no {Title(f.DefaultWorkspace)} workspace",
+            Add("workspaces", null, Fix, $"There's no {Title(f.DefaultWorkspace)} space",
                 f.House is null ? "It's where Delta reads your own things (the house, your lists, reminders)."
                     : "It's where Delta keeps your own things (your lists, notes, reminders).");
         }
         // Shopping and home control go there and nowhere else, so without it they don't work.
         if (f.House is { } house && f.Workspaces.All(w => w.Name != house || !w.Settings.Open))
         {
-            Add("delta", null, Fix, f.Workspaces.Any(w => w.Name == house) ? $"{Title(house)} isn't Open" : $"There's no {Title(house)} workspace",
-                "It's set as where the house is, so shopping and home control have nowhere to go. Open it, or choose another in Where things go.");
+            Add("advanced", null, Fix, f.Workspaces.Any(w => w.Name == house) ? $"{Title(house)} isn't Open" : $"There's no {Title(house)} space",
+                "It's set as where the house is, so shopping and home control have nowhere to go. Open it, or choose another in Where the home is.");
         }
         var away = f.WorkspaceAlerts.Where(a => ((string?)a["title"] ?? "").Contains("out of touch", StringComparison.Ordinal))
             .Select(a => (string?)a["workspace"]).OfType<string>().ToHashSet(StringComparer.Ordinal);

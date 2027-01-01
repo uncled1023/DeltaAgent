@@ -173,7 +173,7 @@ function drawRecovery(step) {
       ? 'Browsers only allow that on the computer Delta is installed on, or at an address that starts with https.'
       : 'Browsers only allow that at an address that starts with https. You can do this step in the Delta app on your phone instead.'),
     p.runsInstall ? h('p', { class: 'guide-text', text: 'On the computer Delta is installed on, open Delta from http://localhost (Delta Setup’s “Open Delta” button does), sign in, and carry on there.' }) : null,
-    p.runsInstall ? null : [pairing(), h('p', { class: 'hint', text: 'In the app: Settings → Devices and encryption → Set up. It shows your recovery key: write it down.' })],
+    p.runsInstall ? null : [pairing(), h('p', { class: 'hint', text: 'In the app: Settings → Devices and security → Set up. It shows your recovery key: write it down.' })],
     foot(button('Check again', { kind: 'soft', onclick: next }))];
   }
   if (st?.setUp) {
@@ -181,7 +181,7 @@ function drawRecovery(step) {
     const input = h('input', { autocomplete: 'off', spellcheck: false });
     watch(async () => { await refresh(); if (state.approved) await next(); });
     return [head('Let this browser in', 'You’ve set Delta up on another device. For your privacy, one of your devices has to let this browser in.'),
-      numbered('On your phone, open the Delta app → Settings → Devices and encryption.', h('span', {}, 'Approve ', h('strong', { text: st.me?.device?.name ?? st.me?.name ?? 'this browser' }), ' if it shows ', h('strong', { text: st.me?.fingerprint ?? '' }), '.')),
+      numbered('On your phone, open the Delta app → Settings → Devices and security.', h('span', {}, 'Approve ', h('strong', { text: st.me?.device?.name ?? st.me?.name ?? 'this browser' }), ' if it shows ', h('strong', { text: st.me?.fingerprint ?? '' }), '.')),
       h('p', { class: 'hint', text: 'This page goes on by itself when you have.' }),
       h('details', { class: 'disclosure' }, h('summary', { text: 'I have my recovery key instead' }), h('div', { class: 'stack' }, field('Recovery key', input), status,
         doing('Use it', status, async () => { await seal.useRecovery(input.value); })))];
@@ -216,7 +216,7 @@ function drawClaude(step) {
   const key = h('input', { type: 'password', placeholder: 'sk-ant-…', attrs: { autocomplete: 'off', spellcheck: 'false' } });
   const status = line();
   const household = state.p.usedBy === 'household';
-  if (step.done) return [head('Claude is connected', 'To use another key, go to Settings → Its model, briefs and usage.'), foot(onward())];
+  if (step.done) return [head('Claude is connected', 'To use another key, go to Settings → Claude and usage.'), foot(onward())];
   return [head('Connect Claude', 'Claude is the AI Delta thinks with. It’s made by a company called Anthropic, and you pay them directly for what Delta uses.'),
     numbered(
       h('span', {}, 'Open ', h('a', { href: 'https://console.anthropic.com/', attrs: { target: '_blank', rel: 'noopener' }, text: 'console.anthropic.com' }), ' and sign in, or make an account.'),
@@ -321,7 +321,7 @@ function pairing() {
 }
 
 function drawPhone(step) {
-  if (step.done) return [head('Your phone is connected', 'To add another device, go to Settings → Devices and encryption.'), foot(onward())];
+  if (step.done) return [head('Your phone is connected', 'To add another device, go to Settings → Devices and security.'), foot(onward())];
   const approve = h('div', { class: 'stack' });
   let asked = null;
   const check = async () => {
@@ -332,11 +332,11 @@ function drawPhone(step) {
     asked = k.keyId;
     const status = line();
     approve.replaceChildren(h('div', { class: 'code' },
-      h('p', { text: `${k.device.name} is connecting. On it, open Settings → Devices and encryption. Does it show exactly this?` }),
+      h('p', { text: `${k.device.name} is connecting. On it, open Settings → Devices and security. Does it show exactly this?` }),
       h('div', { class: 'code-digits guide-print', text: k.fingerprint }), status,
       h('div', { class: 'row-actions' }, button('Yes, it’s the same', { kind: 'primary', onclick: async () => {
         try { await seal.approveKey(k); asked = null; await check(); } catch (e) { if (!(e instanceof SignedOut)) status.textContent = e.message; }
-      } }), button('No', { kind: 'soft', onclick: () => approve.replaceChildren(h('p', { class: 'hint tone-warn', text: 'Then don’t connect it. Under Settings → Devices and encryption, remove it, and start again with a new code.' })) }))));
+      } }), button('No', { kind: 'soft', onclick: () => approve.replaceChildren(h('p', { class: 'hint tone-warn', text: 'Then don’t connect it. Under Settings → Devices and security, remove it, and start again with a new code.' })) }))));
   };
   watch(check);
   check().catch(() => {});

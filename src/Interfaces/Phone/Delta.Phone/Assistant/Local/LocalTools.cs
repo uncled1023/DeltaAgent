@@ -77,9 +77,9 @@ public sealed partial class LocalTools(Func<JsonObject?> snapshot, IDeltaChanges
             [new("list", "string", "notes, reminders or shopping", true)], false),
         new("searchNotebook", "Search what Delta knows about the user (facts) and remembers from earlier conversations.",
             [new("query", "string", "Words to look for", true)], false),
-        new("getLoops", "Open loops: things the user owes people (mine) and is waiting on from people (theirs), newest first.",
+        new("getLoops", "Open to-dos: things the user owes people (mine) and is waiting on from people (theirs), newest first.",
             [new("direction", "string", "mine or theirs (default both)", false),
-             new("person", "string", "Only loops with this person (a name)", false)], false),
+             new("person", "string", "Only to-dos with this person (a name)", false)], false),
         new("findPerson", "Look up someone in the user's contacts by name, nickname or relationship (wife, nephew...).",
             [new("query", "string", "A name, nickname or relationship word", true)], false),
         new("getTrips", "Upcoming trips and their bookings (flights, hotels, cars).", [], false),
@@ -87,7 +87,7 @@ public sealed partial class LocalTools(Func<JsonObject?> snapshot, IDeltaChanges
             [new("list", "string", "notes, reminders, shopping, or another list's name", true), new("item", "string", "The item text", true)], true),
         new("gotShopping", "Check things off the shopping list as bought (the user says they got them).",
             [new("items", "string", "The items, separated by commas", true)], true),
-        new("remember", "Save a lasting fact about the user to their Notebook. Only when the user asks to remember something.",
+        new("remember", "Save a lasting fact about the user to Memory. Only when the user asks to remember something.",
             [new("fact", "string", "The fact, in the third person with the user's name", true)], true),
         new("setReminder", "Remind the user to do something at a date and time.",
             [new("task", "string", "What to be reminded about", true), new("when", "string", "Local date and time, YYYY-MM-DD HH:MM", true)], true),
@@ -100,8 +100,8 @@ public sealed partial class LocalTools(Func<JsonObject?> snapshot, IDeltaChanges
              new("what", "string", "What is owed", true),
              new("due", "string", "Optional: when it's meant to happen, YYYY-MM-DD (\"tonight\", \"on Friday\")", false),
              new("deadline", "string", "Optional: the latest it can be done, YYYY-MM-DD (\"by the 17th\"); a bare \"by Friday\" is a deadline only", false)], true),
-        new("closeLoop", "Mark an open loop done (the user says it's handled).",
-            [new("match", "string", "Words from the loop or the person's name", true)], true),
+        new("closeLoop", "Mark an open to-do done (the user says it's handled).",
+            [new("match", "string", "Words from the to-do or the person's name", true)], true),
     ];
 
     private DateTime Now => clock?.Invoke() ?? DateTime.Now;
@@ -197,7 +197,7 @@ public sealed partial class LocalTools(Func<JsonObject?> snapshot, IDeltaChanges
     public string SearchNotebook(string query)
     {
         var found = Relevant(query, 6);
-        return found.Count == 0 ? "Nothing in the Notebook about that." : string.Join("\n", found);
+        return found.Count == 0 ? "Nothing in Memory about that." : string.Join("\n", found);
     }
 
     /// <summary>Notebook lines most related to <paramref name="text"/> (also used to build the small models' context).</summary>
@@ -233,11 +233,11 @@ public sealed partial class LocalTools(Func<JsonObject?> snapshot, IDeltaChanges
     {
         if (SelectLoops(direction, person) is not { } selected)
         {
-            return "Loops aren't saved on the phone.";
+            return "To-dos aren't saved on the phone.";
         }
         if (selected.Count == 0)
         {
-            return person is { Length: > 0 } ? $"No open loops with {person}." : "No open loops.";
+            return person is { Length: > 0 } ? $"No open to-dos with {person}." : "No open to-dos.";
         }
         var parts = new List<string>();
         foreach (var (dir, label) in new[] { ("mine", "The user owes"), ("theirs", "The user is waiting on") })
@@ -264,7 +264,7 @@ public sealed partial class LocalTools(Func<JsonObject?> snapshot, IDeltaChanges
     {
         if (SelectLoops(direction, person) is not { } selected)
         {
-            return "Your loops aren't saved on the phone yet.";
+            return "Your to-dos aren't saved on the phone yet.";
         }
         var mine = selected.Where(l => (string?)l["direction"] == "mine").ToList();
         var theirs = selected.Where(l => (string?)l["direction"] == "theirs").ToList();
@@ -291,11 +291,11 @@ public sealed partial class LocalTools(Func<JsonObject?> snapshot, IDeltaChanges
             {
                 var things = items.Take(Spoken).Select(What).ToList();
                 var count = items.Count == 1 ? "one thing" : $"{items.Count} things";
-                return $"{verb} {named} {count}: {Join(things)}" + (items.Count > Spoken ? $", and {items.Count - Spoken} more on the Loops tab." : ".");
+                return $"{verb} {named} {count}: {Join(things)}" + (items.Count > Spoken ? $", and {items.Count - Spoken} more on the To-dos tab." : ".");
             }
             var latest = items.Take(Spoken).Select(l => $"{(string?)l["person"]}: {What(l)}").ToList();
             return $"{verb} {items.Count} {(items.Count == 1 ? "thing" : "things")}. Newest: {string.Join("; ", latest)}"
-                + (items.Count > Spoken ? ". The rest are on the Loops tab." : ".");
+                + (items.Count > Spoken ? ". The rest are on the To-dos tab." : ".");
         }
 
         static string Join(List<string> things) =>
@@ -405,7 +405,7 @@ public sealed partial class LocalTools(Func<JsonObject?> snapshot, IDeltaChanges
             return "Nothing to remember.";
         }
         await changes.AddFactAsync(fact.Trim(), ct: ct);
-        return $"Saved to the Notebook: {fact.Trim()}";
+        return $"Saved to Memory: {fact.Trim()}";
     }
 
     private async Task<string> ReminderAsync(string? task, string? when, CancellationToken ct)
@@ -466,11 +466,11 @@ public sealed partial class LocalTools(Func<JsonObject?> snapshot, IDeltaChanges
             .Where(x => x.Score > 0).OrderByDescending(x => x.Score).ToList();
         if (best.Count == 0)
         {
-            return "No open loop matches that.";
+            return "No open to-do matches that.";
         }
         if (best.Count > 1 && best[1].Score >= best[0].Score)
         {
-            return "More than one loop matches: " + string.Join("; ", best.Take(3).Select(x => $"{(string?)x.l["person"]}: {(string?)x.l["what"]}")) + ". Which one?";
+            return "More than one to-do matches: " + string.Join("; ", best.Take(3).Select(x => $"{(string?)x.l["person"]}: {(string?)x.l["what"]}")) + ". Which one?";
         }
         var loop = best[0].l;
         await changes.SetLoopStatusAsync(new LoopRef((long?)loop["id"] ?? 0, (string?)loop["gid"]), "done", ct);

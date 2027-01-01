@@ -394,7 +394,7 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
         if (autoKept.Count > 0)
         {
             sb.Append("\nWhat Delta learned from your own words and kept automatically overnight (mention briefly in a short note item; ")
-              .Append("the user can undo or remove any of these in the Notebook):\n");
+              .Append("the user can undo or remove any of these in Memory):\n");
             foreach (var s in autoKept.Take(5))
             {
                 sb.Append("- ").Append(s.Text).Append('\n');
@@ -405,7 +405,7 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
         if (learned.Count > 0)
         {
             sb.Append("\nWhat Delta learned about the user overnight and would like to keep (mention it in one short note item: they can ")
-              .Append("say \"keep them\" or look in the Notebook's Suggested list):\n");
+              .Append("say \"keep them\" or look in Memory's suggestions):\n");
             foreach (var s in learned.Take(5))
             {
                 sb.Append("- ").Append(s.IsTuning ? $"(a change to Delta's own settings that measured better) {tuning.Get(s.Setting!)?.Name}: {Quarantine.Clip(s.Why, 200)}"
@@ -422,7 +422,7 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
             : [];
         if (aboutPeople.Count > 0)
         {
-            sb.Append("\nWhat Delta noticed about people the user deals with, waiting for the user's OK in the Notebook's People (mention ")
+            sb.Append("\nWhat Delta noticed about people the user deals with, waiting for the user's OK in Memory's People (mention ")
               .Append("it in one short note item at most):\n");
             foreach (var n in aboutPeople.Take(4))
             {
@@ -434,7 +434,7 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
         if (changed.Count > 0)
         {
             sb.Append("\nWhat Delta changed about itself since yesterday (mention it in one short note item; the user can undo it in the ")
-              .Append("Notebook's How I work):\n");
+              .Append("Your rules, in Settings):\n");
             foreach (var c in changed)
             {
                 var t = tuning.Get(c.Key);
@@ -531,7 +531,7 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
         var sb = new StringBuilder();
         if (pinned.Count > 0)
         {
-            sb.Append(CultureInfo.InvariantCulture, $"\n\nWhat you know about {user} (pinned in their Notebook; context only):\n");
+            sb.Append(CultureInfo.InvariantCulture, $"\n\nWhat you know about {user} (pinned in their Memory; context only):\n");
             AppendCapped(sb, pinned.OrderByDescending(f => f.Id).Select(f => f.Text), pinnedMax);
         }
         if (house is { Count: > 0 })
@@ -541,7 +541,7 @@ public sealed class Proactive(DeltaOptions options, DeltaTools tools, Loops loop
         }
         if (lessons.Count > 0)
         {
-            sb.Append(CultureInfo.InvariantCulture, $"\n\nHow {user} wants you to work (kept in their Notebook; follow any rule that applies to this brief):\n");
+            sb.Append(CultureInfo.InvariantCulture, $"\n\nHow {user} wants you to work (kept in their Memory; follow any rule that applies to this brief):\n");
             AppendCapped(sb, lessons.OrderByDescending(l => l.Id).Select(l => l.Text), lessonsMax);
         }
         return sb.ToString();

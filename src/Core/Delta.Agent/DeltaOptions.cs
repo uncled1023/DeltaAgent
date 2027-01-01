@@ -313,7 +313,7 @@ public sealed class DeltaOptions
 
     /// <summary>
     /// The desks (specialists, by name) this engine runs; null runs every one there is. A workspace runs only the ones it's
-    /// given (Settings → Workspaces → Desks): Personal's finance desk reads Personal's money, not another workspace's.
+    /// given (Settings → Spaces → Desks): Personal's finance desk reads Personal's money, not another workspace's.
     /// </summary>
     public string[]? Desks { get; set; }
 
@@ -336,7 +336,7 @@ public sealed class DeltaOptions
     public InsightKind[] JoiningChecksOff { get; set; } = [];
 
     /// <summary>
-    /// How much each workspace may interrupt, by name (<see cref="DeltaSettings.AttentionLevels"/>; Settings → Workspaces →
+    /// How much each workspace may interrupt, by name (<see cref="DeltaSettings.AttentionLevels"/>; Settings → Spaces →
     /// Attention): "nudge" turns its interrupts into nudges through the caps, "quiet" shows everything quietly. Unset: as it asks.
     /// </summary>
     public Dictionary<string, string> WorkspaceAttention { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -827,7 +827,7 @@ public sealed class DeltaOptions
         string.Equals(Path.GetFileName(file), Path.GetFileName(AnthropicKeyFile), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Where a missing secret goes, for saying so.</summary>
-    public string SecretWhere(string file) => _secrets is null ? DataPath(file) : $"the workspace's secret \"{file}\"";
+    public string SecretWhere(string file) => _secrets is null ? DataPath(file) : $"the space's secret \"{file}\"";
 
     /// <summary>Every address that is the user's: the accounts read here and their others (<see cref="Delta.Agent.You.Emails"/>).</summary>
     public HashSet<string> MyAddresses() =>

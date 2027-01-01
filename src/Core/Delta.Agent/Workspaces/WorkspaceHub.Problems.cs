@@ -96,9 +96,9 @@ public sealed partial class WorkspaceHub
     {
         var name = Others.Name(workspace);
         var newer = version > SpokeApi.Version;
-        return ($"{name} and Delta speak different versions of the workspace protocol",
+        return ($"{name} and Delta speak different versions of the space protocol",
             $"{name} speaks version {version?.ToString(CultureInfo.InvariantCulture) ?? "(none)"}, Delta speaks version {SpokeApi.Version}. "
-            + (newer ? "Update Delta." : "Update the workspace: Settings → Overview → Delta Host → Update them.")
+            + (newer ? "Update Delta." : "Update the space: Settings → Overview → Delta Host → Update them.")
             + " Meanwhile it talks to Delta the older way, over plain HTTP.");
     }
 }

@@ -202,7 +202,7 @@ public static class EngineApi
 
         // An origin taken back out of the loop it was merged into: two tasks after all (never merged again).
         api.MapPost("/loops/{id:long}/separate", (long id, LoopMerge merge) =>
-            merge.Separate(id) ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "That isn't merged into another loop." }));
+            merge.Separate(id) ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "That isn't merged into another to-do." }));
 
         // The sentence a loop came from (found on first ask, then stored); null if there's none to show.
         api.MapGet("/loops/{id:long}/quote", async (long id, LoopQuotes quotes, CancellationToken ct) =>

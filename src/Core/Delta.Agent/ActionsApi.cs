@@ -83,7 +83,7 @@ public static class ActionsApi
         api.MapPost("/autonomy", (TierRequest request, Actions actions) =>
             request.Pattern is not { Length: > 0 } pattern || request.Tier is not { } tier || !Enum.IsDefined(tier)
                 ? Results.BadRequest(new { error = "Say what, and how far Delta may go." })
-            : !Actions.HasOwnTier(pattern) ? Results.BadRequest(new { error = "That's set on its playbook, or under Sending." })
+            : !Actions.HasOwnTier(pattern) ? Results.BadRequest(new { error = "That's set on its routine, or under Messages." })
             : Results.Ok(new { ok = true, tier = actions.SetTier(pattern, tier).Tier }));
 
         api.MapDelete("/autonomy", (string pattern, Actions actions) => actions.Forget(pattern) ? Results.Ok(new { ok = true }) : Results.NotFound());
@@ -198,12 +198,12 @@ public static class ActionsApi
         {
             if (!CanSend(options))
             {
-                return Results.BadRequest(new { error = "Messages can't be sent from a Sealed workspace." });
+                return Results.BadRequest(new { error = "Messages can't be sent from a Sealed space." });
             }
             if (string.IsNullOrWhiteSpace(request.ContactName) || string.IsNullOrWhiteSpace(request.Recipient) || string.IsNullOrWhiteSpace(request.RuleKey)
                 || request.Channel?.Trim().ToLowerInvariant() is not ("email" or "text"))
             {
-                return Results.BadRequest(new { error = "Say who, how (email or text), their address or number, and for which playbook." });
+                return Results.BadRequest(new { error = "Say who, how (email or text), their address or number, and for which routine." });
             }
             return Results.Ok(new { ok = true, outbox.Allow(request.ContactName, request.Channel, request.Recipient, request.RuleKey, request.MaxPerDay ?? 3).Id });
         });
@@ -278,5 +278,5 @@ public static class ActionsApi
         : recent.FirstOrDefault(a => a.PatternKey == pattern)?.Title ?? pattern;
 
     private static string Rule(string key, Playbooks playbooks) =>
-        Actions.PlaybookOf(key) is { } id ? playbooks.Get(id)?.Name ?? "A deleted playbook" : key;
+        Actions.PlaybookOf(key) is { } id ? playbooks.Get(id)?.Name ?? "A deleted routine" : key;
 }

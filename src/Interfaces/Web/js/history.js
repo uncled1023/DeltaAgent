@@ -15,9 +15,9 @@ const VIA = { web: 'on the website', phone: 'on the phone', desktop: 'on a compu
 const JOBS = {
   mailTriage: 'reading your mail', texts: 'reading your texts', captures: 'reading your notes', curation: 'tidying what it remembers', reflection: 'learning from how things went',
   selfTuning: 'tuning itself', people: 'learning about people', specialists: 'one of its desks', loopReview: 'checking open items', loopMerge: 'joining the same items', upkeep: 'clearing out old ones',
-  loopQuotes: 'finding where items came from', playbookRunner: 'running a playbook', actionDispatcher: 'doing an action', routineRunner: 'running a routine', watchtower: 'watching for things',
+  loopQuotes: 'finding where items came from', playbookRunner: 'running a routine', actionDispatcher: 'doing an action', routineRunner: 'running a routine', watchtower: 'watching for things',
   lifeProfile: 'updating your life profile', topicManager: 'packing up a conversation', detailIntake: 'learning your details', detailLearner: 'learning your details',
-  crossRules: 'matching up workspaces', crossRechecks: 'matching up workspaces', tripPlanner: 'planning a trip', calendarPlans: 'reading your calendar',
+  crossRules: 'matching up spaces', crossRechecks: 'matching up spaces', tripPlanner: 'planning a trip', calendarPlans: 'reading your calendar',
 };
 
 export function mount(section) {
@@ -37,8 +37,8 @@ export function mount(section) {
   els.kind.addEventListener('change', () => { filter.kind = els.kind.value; load(); });
   els.where.addEventListener('change', () => { filter.where = els.where.value === 'all' ? null : els.where.value; load(); });
   els.more.hidden = els.note.hidden = true;
+  section.classList.add('view-history');
   section.append(
-    h('header', { class: 'page-head' }, h('h1', { text: 'History' })),
     h('p', { class: 'secondary', text: 'What you and Delta changed, and when. Undo puts something back as it was; that shows here too, so you can change your mind again.' }),
     els.who,
     h('div', { class: 'history-filters' }, search, els.kind, els.where, h('label', { class: 'hint' }, 'Up to ', until)),

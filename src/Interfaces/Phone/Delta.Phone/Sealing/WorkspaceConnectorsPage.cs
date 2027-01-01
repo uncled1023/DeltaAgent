@@ -25,7 +25,7 @@ public sealed class WorkspaceConnectorsPage : ContentPage
     public WorkspaceConnectorsPage(string workspace)
     {
         _workspace = workspace;
-        Title = $"Connectors: {Workspaces.Name(workspace)}";
+        Title = $"Connections: {Workspaces.Name(workspace)}";
         this.Styled();
         _content.Children.Add(new LoadingView());
         var refresh = new RefreshView { Content = new ScrollView { Content = _content } };
@@ -52,7 +52,7 @@ public sealed class WorkspaceConnectorsPage : ContentPage
         var reply = await Sealed.SetupAsync(_workspace, request);
         if (reply["ok"]?.GetValue<bool>() != true)
         {
-            throw new InvalidOperationException((string?)reply["error"] ?? "The workspace refused.");
+            throw new InvalidOperationException((string?)reply["error"] ?? "The space refused.");
         }
         return reply;
     }
@@ -175,7 +175,7 @@ public sealed class WorkspaceConnectorsPage : ContentPage
                 }
                 var reply = await AskAsync(new JsonObject { ["op"] = "bridge-messenger", ["cookies"] = body });
                 return (string?)reply["account"] ?? "";
-            }, $"The {name} workspace"))));
+            }, $"The {name} space"))));
             list.Children.Add(Small("Remove the message bridges", () => RemoveAsync("the message bridges",
                 new JsonObject { ["op"] = "bridge-remove" })));
         }
@@ -560,7 +560,7 @@ public sealed class WorkspaceConnectorsPage : ContentPage
     private async Task LocalModelAsync(JsonObject? current, bool sealedWorkspace)
     {
         var url = await DisplayPromptAsync("Local model",
-            sealedWorkspace ? "Ollama's address. This workspace is Sealed: its content is processed only on its own machine, so Ollama must run there."
+            sealedWorkspace ? "Ollama's address. This space is Sealed: its content is processed only on its own machine, so Ollama must run there."
                 : "Ollama's address.", "Look", "Cancel", initialValue: (string?)current?["url"] ?? "http://127.0.0.1:11434", keyboard: Keyboard.Url);
         if (url is null)
         {
@@ -678,7 +678,7 @@ public sealed class WorkspaceConnectorsPage : ContentPage
                 Web(owner, started);
                 return;
             }
-            var where = (string?)started["machine"] is { Length: > 0 } m ? $"on {m}" : "on the workspace's computer";
+            var where = (string?)started["machine"] is { Length: > 0 } m ? $"on {m}" : "on the space's computer";
             var opened = started["opened"]?.GetValue<bool>() == true;
             var url = (string?)started["url"] ?? "";
             var layout = new VerticalStackLayout { Padding = new Thickness(16, 8, 16, 40), Spacing = 12 };
@@ -844,7 +844,7 @@ public sealed class WorkspaceConnectorsPage : ContentPage
         return Navigation.PushAsync(new ConnectorForm(this, c is null ? "Add a calendar" : $"Calendar: {(string?)c["name"]}",
             [Label("Short name"), DeltaTheme.Field(name), Hint("Lowercase letters, digits and dashes."),
              Label("Secret address in iCal format"), DeltaTheme.Field(url),
-             Hint("Google Calendar on a computer → Settings (the gear) → under \"Settings for my calendars\" the calendar → Integrate calendar → Secret address in iCal format. It works like a password: it's encrypted for the workspace here and kept only on its machine."),
+             Hint("Google Calendar on a computer → Settings (the gear) → under \"Settings for my calendars\" the calendar → Integrate calendar → Secret address in iCal format. It works like a password: it's encrypted for the space here and kept only on its machine."),
              Label("Whose"), whose, personLabel, personField,
              Hint("Someone else's is read for planning with them, never as your own plans.")],
             () => new JsonObject

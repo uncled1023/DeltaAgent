@@ -63,7 +63,7 @@ internal sealed class HouseCopy(DeltaOptions options, WorkspaceHub hub, EngineFo
                 (_told, _toldAt, Problem) = (hash, now, null);
                 return true;
             }
-            Problem = problem ?? (string?)(answer as JsonObject)?["error"] ?? (status == 404 ? "The house's workspace doesn't know how to do this yet: update it first." : $"The house wouldn't take it (HTTP {status}).");
+            Problem = problem ?? (string?)(answer as JsonObject)?["error"] ?? (status == 404 ? "The house's space doesn't know how to do this yet: update it first." : $"The house wouldn't take it (HTTP {status}).");
             log.LogInformation("What's shared isn't up to date at home ({Page}): {Why}", page, Problem);
             return false;
         }

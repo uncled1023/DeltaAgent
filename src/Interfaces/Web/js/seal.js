@@ -190,8 +190,8 @@ export async function saveWorkspaceSettings(name, settings) {
 export async function ownerCheckFor(name) {
   const s = await status();
   if (!s.approved || s.ownerChanged || !s.ownerPub) {
-    throw new Error(s.setUp ? 'Approve this browser first (Settings → Devices and encryption): the code carries a check of the encryption ID it trusts.'
-      : 'Set up encryption first (Settings → Devices and encryption): the code carries a check of your encryption ID.');
+    throw new Error(s.setUp ? 'Approve this browser first (Settings → Devices and security): the code carries a check of the encryption ID it trusts.'
+      : 'Set up encryption first (Settings → Devices and security): the code carries a check of your encryption ID.');
   }
   return core.ownerCheck(s.ownerPub, name);
 }
@@ -214,9 +214,9 @@ export async function noteTargets() {
 export async function workspaceKeys(name) {
   const s = await status();
   const ws = s.workspaces.find(w => w.name === name);
-  if (!s.approved || !ws || !await core.workspaceApproved(ws, s.valid, s.ownerPub)) throw new Error(`The ${name} workspace isn't approved on this browser.`);
+  if (!s.approved || !ws || !await core.workspaceApproved(ws, s.valid, s.ownerPub)) throw new Error(`The ${name} space isn't approved on this browser.`);
   const agree = await core.workspaceAgreeKey(ws);
-  if (!agree) throw new Error(`The ${name} workspace can't take requests yet (it needs to connect once more).`);
+  if (!agree) throw new Error(`The ${name} space can't take requests yet (it needs to connect once more).`);
   return { sign: ws.signPub, agree };
 }
 
@@ -228,9 +228,9 @@ export async function workspaceKeys(name) {
 export async function sendNote(name, note, file, sendPieces) {
   const s = await status();
   const ws = s.workspaces.find(w => w.name === name);
-  if (!s.approved || !ws || !await core.workspaceApproved(ws, s.valid, s.ownerPub)) throw new Error(`The ${name} workspace isn't approved on this browser.`);
+  if (!s.approved || !ws || !await core.workspaceApproved(ws, s.valid, s.ownerPub)) throw new Error(`The ${name} space isn't approved on this browser.`);
   const agreePub = await core.workspaceAgreeKey(ws);
-  if (!agreePub) throw new Error(`The ${name} workspace can't receive notes yet.`);
+  if (!agreePub) throw new Error(`The ${name} space can't receive notes yet.`);
   const keys = await myKeys();
   const ref = core.inboundRef(name);
   const content = { ...note };
@@ -253,9 +253,9 @@ export async function sendNote(name, note, file, sendPieces) {
 export async function setup(name, request, { wait = 120000 } = {}) {  // wait 0: send it and don't wait
   const s = await status();
   const ws = s.workspaces.find(w => w.name === name);
-  if (!s.approved || !ws || !await core.workspaceApproved(ws, s.valid, s.ownerPub)) throw new Error(`The ${name} workspace isn't approved on this browser.`);
+  if (!s.approved || !ws || !await core.workspaceApproved(ws, s.valid, s.ownerPub)) throw new Error(`The ${name} space isn't approved on this browser.`);
   const agreePub = await core.workspaceAgreeKey(ws);
-  if (!agreePub) throw new Error(`The ${name} workspace can't take requests yet (it needs to connect once more).`);
+  if (!agreePub) throw new Error(`The ${name} space can't take requests yet (it needs to connect once more).`);
   const keys = await myKeys();
   const reply = core.replyRef(name);
   const envelope = await core.sealInbound(core.inboundRef(name), name, agreePub, keys.keyId, keys.sign,
@@ -268,10 +268,10 @@ export async function setup(name, request, { wait = 120000 } = {}) {  // wait 0:
     let answer;
     try { answer = await api('GET', `/sealed/${encodeURIComponent(reply)}`); } catch { continue; }  // not there yet
     const bytes = await core.open(answer, ws.signPub, keys.keyId, keys.agree);
-    if (!bytes) throw new Error("The workspace's answer didn't check out.");
+    if (!bytes) throw new Error("The space's answer didn't check out.");
     return JSON.parse(new TextDecoder().decode(bytes));
   }
-  throw new Error(`The ${name} workspace didn't answer in ${Math.round(wait / 60000)} minutes. Is it running?`);
+  throw new Error(`The ${name} space didn't answer in ${Math.round(wait / 60000)} minutes. Is it running?`);
 }
 
 // ---- the match key (docs/orchestrator.md, "Structure crosses") ------------------------------------------------------
@@ -359,7 +359,7 @@ export function forget() { recent = null; items.clear(); }
  * words, help says what to do about it (or that there's nothing to do), go is where to do it ({ label, href }). Kept in
  * memory for the page's life only.
  */
-const devices = { label: 'Devices and encryption', href: '#settings/devices' };
+const devices = { label: 'Devices and security', href: '#settings/devices' };
 
 export function openRef(ref) {
   if (items.has(ref)) return Promise.resolve(items.get(ref));
@@ -375,7 +375,7 @@ export function openRef(ref) {
           item = st.ownerChanged
             ? { error: 'Delta shows a different encryption ID than before', help: 'Nothing is trusted until you check it: if you didn\'t set encryption up again yourself, something is wrong.', go: devices }
             : { error: `${here} isn't approved yet`, later: true,
-              help: `Only your approved devices can open what ${name} sends. On one that is (your phone: Settings → Devices and encryption), approve “${here}” if it shows ${st.me?.fingerprint ?? 'the same fingerprint as here'}. Then this opens here.`,
+              help: `Only your approved devices can open what ${name} sends. On one that is (your phone: Settings → Devices and security), approve “${here}” if it shows ${st.me?.fingerprint ?? 'the same fingerprint as here'}. Then this opens here.`,
               go: devices };
         } else {
           const ws = st.workspaces.find(w => w.name === name);

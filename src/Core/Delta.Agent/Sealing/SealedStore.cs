@@ -60,7 +60,7 @@ public sealed class SealedStore
     {
         if (Workspace(name) is not { } ws)
         {
-            return "No such workspace.";
+            return "No such space.";
         }
         if (keys.OwnerPub is not { } owner || !SealFormat.WorkspaceApproved(name, ws.SignPub, approval, keys.ValidKeys(), owner))
         {
@@ -100,17 +100,17 @@ public sealed class SealedStore
         if (envelope.V != SealFormat.Version || SealedRefs.Pattern().Match($"[[{envelope.Ref}]]") is not { Success: true }
             || !envelope.Ref.StartsWith(envelope.Workspace + ":", StringComparison.Ordinal))
         {
-            return "Not a sealed item of this workspace.";
+            return "Not a sealed item of this space.";
         }
         if (Workspace(envelope.Workspace) is not { } ws || keys.OwnerPub is not { } owner
             || !SealFormat.WorkspaceApproved(ws.Name, ws.SignPub, ws.Approval, keys.ValidKeys(), owner))
         {
-            return "That workspace isn't approved.";
+            return "That space isn't approved.";
         }
         if (!SealFormat.Verify(ws.SignPub, SealFormat.SealedStatement(envelope.Ref, envelope.Workspace, envelope.Created, envelope.Expires,
                 envelope.Nonce, envelope.Ciphertext, envelope.Commit), envelope.Signature))
         {
-            return "The workspace's signature is wrong.";
+            return "The space's signature is wrong.";
         }
         DateTimeOffset? expires = null;
         if (envelope.Expires != SealFormat.Never)

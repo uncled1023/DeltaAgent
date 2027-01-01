@@ -1,6 +1,6 @@
 // Delta's website: the frame (sidebar on wide screens, tabs along the bottom on phones), signing in, and the
-// pages, each its own module loaded the first time it's opened: Today (the home page, as in the app), Chat, Loops, Trips,
-// Notes, Shopping, Packages, Money, Goals, Actions, Wellness, Notebook, Settings, and the evening review.
+// pages, each its own module loaded the first time it's opened: Today (the home page, as in the app), Chat, To-dos,
+// Approvals, Trips, Shopping, Packages, Money, Goals, Health, Notes, Memory, Settings, and the evening review.
 import { api, h, icon, dialog, onSignedOut, pageWorkspaces, withIn, SignedOut } from './ui.js';
 import { createOrb } from './orb.js';
 import * as passkeys from './passkeys.js';
@@ -127,20 +127,28 @@ page.cache = {};
 const PAGES = {
   today: page('Today', () => import('./today.js')),
   chat: page('Chat', () => import('./chat.js')),
-  loops: page('Loops', () => import('./loops.js')),
+  todos: page('To-dos', () => import('./loops.js')),
+  approvals: page('Approvals', () => import('./actions.js')),
   trips: page('Trips', () => import('./trips.js')),
   notes: page('Notes', () => import('./notes.js')),
   shopping: page('Shopping', () => import('./shopping.js')),
   packages: page('Packages', () => import('./packages.js')),
   money: page('Money', () => import('./money.js')),
   goals: page('Goals', () => import('./goals.js')),
-  actions: page('Actions', () => import('./actions.js')),
-  wellness: page('Wellness', () => import('./wellness.js')),
-  usage: page('Usage', () => import('./usage.js')),
-  history: page('History', () => import('./history.js')),
-  notebook: page('Notebook', () => import('./notebook.js')),
+  health: page('Health', () => import('./wellness.js')),
+  memory: page('Memory', () => import('./notebook.js')),
   settings: page('Settings', () => import('./settings.js')),
   review: page('Evening review', () => import('./review.js')),  // from Today's evening wrap-up
+};
+
+// What a page was called before, and what has moved into Settings: bookmarks and links from before open what they opened.
+// The longest match counts.
+const WAS = {
+  setup: 'settings/setup', loops: 'todos', wellness: 'health', usage: 'settings/delta', history: 'settings/history',
+  actions: 'approvals', 'actions/queue': 'approvals', 'actions/autonomy': 'settings/permissions', 'actions/playbooks': 'settings/permissions/routines',
+  'actions/sending': 'settings/permissions/messages', 'actions/calendar': 'approvals/calendar',
+  notebook: 'memory', 'notebook/memories': 'memory/chats', 'notebook/about': 'memory/facts', 'notebook/patterns': 'memory/habits', 'notebook/people': 'memory/people',
+  'notebook/how': 'settings/permissions/rules', 'notebook/desks': 'settings/desks',
 };
 
 const mounted = {};  // name → { module, section }
@@ -151,9 +159,10 @@ addEventListener('hashchange', () => { if (location.hash.startsWith('#join/')) l
 
 async function route() {
   if ($('app').hidden) return;
-  // The guide lives in Settings now (#setup was its own page).
-  if (location.hash === '#setup') history.replaceState(null, '', '#settings/setup');
-  const [name, ...rest] = location.hash.replace(/^#/, '').split('/');
+  const asked = location.hash.replace(/^#/, '');
+  const moved = WAS[asked] ?? WAS[asked.split('/')[0]];
+  if (moved) history.replaceState(null, '', `#${moved}`);
+  const [name, ...rest] = (moved ?? asked).split('/');
   const view = PAGES[name] ? name : 'today';
   for (const a of document.querySelectorAll('#nav a')) {
     if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -187,17 +196,15 @@ async function route() {
 // ---- More (phones): the pages that don't fit along the bottom, as in the app's More menu --------------------
 
 const MORE = [
-  { view: 'notes', icon: 'note', title: 'Notes', sub: 'Meetings, conversations, notes, documents and photos you saved' },
+  { view: 'approvals', icon: 'bolt', title: 'Approvals', sub: 'What Delta is ready to do, once you say yes' },
   { view: 'shopping', icon: 'shopping', title: 'Shopping', sub: 'The list by store, what you usually buy by now' },
   { view: 'packages', icon: 'package', title: 'Packages', sub: "On the way, at the post office, today's mail" },
   { view: 'money', icon: 'money', title: 'Money', sub: 'Cash plan, cards, promotions, what recurs' },
   { view: 'goals', icon: 'flag', title: 'Goals', sub: "What you're working toward, and Delta's picture of your life right now" },
-  { view: 'actions', icon: 'bolt', title: 'Actions', sub: 'What waits for your tap, what Delta may do by itself, playbooks' },
-  { view: 'wellness', icon: 'heart', title: 'Wellness', sub: 'How you slept and recovered, trends, workouts' },
-  { view: 'notebook', icon: 'notebook', title: 'Notebook', sub: 'What Delta knows and remembers' },
-  { view: 'usage', icon: 'chart', title: 'Usage', sub: 'Tokens and what they cost, by workspace and model' },
-  { view: 'history', icon: 'history', title: 'History', sub: 'What you and Delta changed, and undoing it' },
-  { view: 'settings', icon: 'settings', title: 'Settings', sub: 'Account, devices, model, briefs, bridges and more' },
+  { view: 'health', icon: 'heart', title: 'Health', sub: 'How you slept and recovered, trends, workouts' },
+  { view: 'notes', icon: 'note', title: 'Notes', sub: 'Meetings, conversations, notes, documents and photos you saved' },
+  { view: 'memory', icon: 'notebook', title: 'Memory', sub: 'What Delta knows: past chats, facts, people, habits' },
+  { view: 'settings', icon: 'settings', title: 'Settings', sub: 'You, your spaces, what Delta may do, usage, history and more' },
 ];
 let waitingPackages = 0, waitingActions = 0;
 
@@ -210,11 +217,11 @@ $('nav-more').addEventListener('click', () => {
       icon(m.icon, 22),
       h('span', { class: 'reason-text' }, h('span', { class: 'item-title', text: m.title }),
         h('span', { class: 'hint', text: m.view === 'packages' && waitingPackages ? `${waitingPackages} waiting at the post office`
-          : m.view === 'actions' && waitingActions ? `${waitingActions} waiting for you` : m.sub })))))],
+          : m.view === 'approvals' && waitingActions ? `${waitingActions} waiting for you` : m.sub })))))],
   });
 });
 
-/** The number of things you owe, on the Loops tab. */
+/** The number of things you owe, on the To-dos tab. */
 function badge(id, n) {
   $(id).hidden = n === 0;
   $(id).textContent = n > 99 ? '99+' : String(n);
@@ -223,8 +230,7 @@ function badge(id, n) {
 async function refreshBadge() {
   try {
     const loops = await api('GET', '/loops?direction=mine');
-    $('loops-badge').hidden = loops.length === 0;
-    $('loops-badge').textContent = loops.length > 99 ? '99+' : String(loops.length);
+    badge('todos-badge', loops.length);
     // Packages: how many are waiting at the post office (they go back if nobody picks them up).
     const packages = await api('GET', '/packages?days=0');
     const waiting = packages.packages.filter(p => p.waiting).length;
@@ -235,7 +241,7 @@ async function refreshBadge() {
     const counts = await Promise.all([api('GET', '/delta/actions/waiting'), ...places.map(p => api('GET', withIn('/actions/waiting', p)))]
       .map(asked => asked.then(r => r.waiting, () => 0)));
     waitingActions = counts.reduce((sum, n) => sum + n, 0);
-    badge('actions-badge', waitingActions);
+    badge('approvals-badge', waitingActions);
     badge('more-badge', waitingPackages + waitingActions);
   } catch { /* a badge is a nicety */ }
 }

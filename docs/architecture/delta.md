@@ -62,13 +62,14 @@ into **topics** (`ThreadStore.cs`, `TopicManager.cs`):
 - After New topic, "What should I cook when my sister visits?" still knew what
   she likes, from the packaged memory.
 
-## Notebook: what Delta knows and remembers
+## Memory: what Delta knows and remembers
 
 Like Cortana's Notebook, everything Delta keeps about you is visible and
-editable in the app (**Notebook** on the chat toolbar, `NotebookPage.cs`).
+editable in the app (**Memory** under More, `NotebookPage.cs`): Facts, Past chats and Habits.
+Your rules are in Settings.
 - **About you** (`ProfileFacts`): lasting facts. ★ **Pinned** ones are
   always in Delta's context; the rest are recalled when relevant (see below).
-  - **Adding:** in the Notebook, or by telling Delta "remember that…" (the
+  - **Adding:** in Memory, or by telling Delta "remember that…" (the
     `remember` tool).
   - **Editing:** tap a fact to edit it; ✕ deletes it.
   - Your names, email and postal addresses and post office aren't facts
@@ -81,24 +82,24 @@ editable in the app (**Notebook** on the chat toolbar, `NotebookPage.cs`).
   - **Keep these facts in About you** promotes the memory's facts.
   - **Forget this memory** deletes the memory *and* the messages it came
     from. The open topic can't be deleted.
-- **How I work** (`lessons`): rules Delta follows in every conversation
-  ("Don't include the weather in the evening wrap-up"). Add them in the
-  Notebook, or say "from now on…" in chat (the `rememberRule` tool). They sit
+- **Your rules** (`lessons`): rules Delta follows in every conversation
+  ("Don't include the weather in the evening wrap-up"). Add them in Settings → Your rules,
+  or say "from now on…" in chat (the `rememberRule` tool). They sit
   in the cached core next to the pinned facts (see below).
 - **Delta suggests:** what Delta learned on its own waits at the top of About
-  you or How I work until you keep it (see
+  you or Your rules until you keep it (see
   [Reflection](#reflection-what-delta-learns-on-its-own-reflectioncs-suggestionscs)).
 - **Safety:** facts Delta extracts from conversations stay inside their memory
   and only reach About you when you promote them, so a bad extraction or a
   prompt injection can't become permanent context. The same goes for
   everything the reflection proposes.
 
-### How the Notebook reaches the model (tiered, so it scales)
+### How Memory reaches the model (tiered, so it scales)
 
-Loading the whole Notebook into every request doesn't scale, so Delta works
+Loading all of Memory into every request doesn't scale, so Delta works
 in tiers (`DeltaAgent.PinnedCore`, `DynamicContextAsync`, `MemoryIndex.cs`):
 1. **Pinned core (always loaded, cached):** About you facts you ★ pin, then
-   the How I work rules (newest first).
+   the Your rules rules (newest first).
    - It sits in the cached prompt prefix (tools → static prompt → core, each
      with a cache breakpoint), so it costs about a tenth of normal input.
    - It's re-cached only when you edit it, and capped at
@@ -707,7 +708,7 @@ They're plain statistics:
 
 - **Duplicates:** several notices about one bill count once.
 - **Noise:** patterns under 30% confidence are dropped.
-- **Where you see them:** **Patterns** in the Notebook (phone and website).
+- **Where you see them:** **Habits** in Memory (phone and website).
   Hiding one stops Delta mentioning it; it still serves as a baseline.
 
 **What the watchtower does with them:**
@@ -816,7 +817,7 @@ person past its date.
 - **Which habits:** an alarm set at the same time every weekday, every day or
   on one weekday, or a home command asked for that regularly (at least 4
   times, confident).
-- **How it's offered:** as a suggestion in How I work, e.g. "Set your alarm
+- **How it's offered:** as a suggestion in Your rules, e.g. "Set your alarm
   every weekday at 6:30 AM".
 - **Keeping it makes a routine that Delta runs** (`RoutineRunner`):
   - An alarm is put on the phone in the 12 hours before it goes off, through
@@ -825,7 +826,7 @@ person past its date.
     can't be set.
   - A home command runs at its time. If Delta was down then, it's skipped
     rather than run late.
-- **Stopping one:** How I work lists the routines; Remove (website) or tap
+- **Stopping one:** Your rules lists the routines; Remove (website) or tap
   (app) stops it.
 - **API:** `GET /api/routines`, `DELETE /api/routines/{id}`.
 
@@ -909,7 +910,7 @@ Delta's prompt says which kind of request goes where:
 - Next-time-you-talk reminders and lists are unchanged (`remindWhenTalking`,
   `addTodo`).
 - **"Remember that…"** is a fact (`remember`); **"from now on…", "always…",
-  "never…"** about how Delta does things is a rule for How I work
+  "never…"** about how Delta does things is a rule for Your rules
   (`rememberRule`).
 - **Checking it:** `Delta.Agent.exe route-check` sends 15 everyday requests
   through the chat model and checks the tool each went to.
@@ -982,9 +983,9 @@ quarantined model):
   Paige mentioned: …".
 - **The morning brief** mentions what was noticed overnight.
 
-**In the Notebook:**
+**In Memory:**
 - **Website:** a People tab.
-- **App:** the People button on the Notebook's toolbar.
+- **App:** the People button on Memory's toolbar.
 - **Each person shows:**
   - What Delta noticed, to Keep or say No to.
   - What's known (add or forget).
@@ -1185,7 +1186,7 @@ documents and photos (table `captures`, files in `<data>\captures`).
     life ("Sam is moving to a new apartment next week") goes in as *now*, with
     a question to ask next time ("How did the move go?") until it
     stops mattering;
-  - **About you:** facts about you are only proposed (Notebook → Delta
+  - **About you:** facts about you are only proposed (Memory → Delta
     suggests), never added, and not when already known or turned down;
   - **Plans** on a set day and time go to Today and Trips;
   - a photo's or scanned page's **visible text** (Claude reads pictures and
@@ -1200,7 +1201,7 @@ documents and photos (table `captures`, files in `<data>\captures`).
   read ("Read: HGC board meeting", with what's for you), and opens the note.
 - **Search** (`CapturePassages`): the text is cut into passages of about 1,200
   characters (whole turns of a transcript, whole paragraphs otherwise),
-  embedded with embeddinggemma like the Notebook (title and text), found by
+  embedded with embeddinggemma like Memory (title and text), found by
   meaning plus a little for matching words (`CaptureMinScore` 0.3), two per
   note at most. Passages saved while Ollama is down are embedded at the next
   search; until then search goes by words.
@@ -1215,7 +1216,7 @@ documents and photos (table `captures`, files in `<data>\captures`).
   - A typed note (a door code) saved, then answered from search, as was a
     question about what someone said in a meeting.
   - A photo of a receipt saved with "save this receipt": its text read, and
-    the balance due put in Loops.
+    the balance due put in To-dos.
   - A 2.7-minute voice note: transcribed on the GPU in under a minute, matched
     to that evening's meeting on the calendar, loops, and something going on
     in someone's life as *now*, with its question.
@@ -1487,7 +1488,7 @@ only for the `mcp:read` scope and never changes anything in Monarch.
     - A card's minimum was taken for another bill paid through that card.
     - That card's last email was older than the 45 days looked at (now 75).
 - **The Money tab** (website `js/money.js`, nav; phone `MoneyPage`, under
-  More). It replaced the Notebook's Spending tab. From top to bottom:
+  More). It replaced Memory's Spending tab. From top to bottom:
   - **Overview:** what's free for the cards now, what's left (or short)
     each month, what's owed on the cards, and about what a month of interest
     costs now. Then what stays in checking and why.
@@ -1883,14 +1884,14 @@ proposes what's worth keeping.
   delivery notices.
 - **Recurring calendar items** (5 weeks back and ahead), and the patterns
   already found (so they aren't restated).
-- **What's known already:** About you, How I work, what's waiting, and
+- **What's known already:** About you, Your rules, what's waiting, and
   everything turned down, so none of it is proposed again.
 
 **What it proposes** (at most 6 facts and 3 rules a night; none while 15 are
 waiting):
 - **Facts** for About you: *person* (someone in your life and who they are),
   *preference*, *default* (how a kind of request usually goes), *fact*.
-- **Rules** for How I work, written as instructions to Delta itself.
+- **Rules** for Your rules, written as instructions to Delta itself.
   - A rule may only come from the chat, corrections or your actions. One
     based on email, texts, contacts or the calendar is dropped in code,
     because anyone can write into those.
@@ -1906,14 +1907,14 @@ waiting):
 - Everything proposed is kept with its embedding for that check.
 
 **Your answer:**
-- **Where:** the Notebook's **Delta suggests** cards (website and app), at
-  the top of About you or How I work: **Keep**, **Edit** (keep it in your
+- **Where:** Memory's **Delta suggests** cards (website and app), at
+  the top of About you or Your rules: **Keep**, **Edit** (keep it in your
   words) or **No**.
 - **In chat:** the morning brief mentions what was learned overnight, and
   "keep them" works there (`mySuggestions`, `answerSuggestions`).
 - **What it records:**
   - Kept facts go to About you with source `suggested:<id>`, and kept rules
-    to How I work.
+    to Your rules.
   - Turning one down is remembered. So is deleting a kept fact or rule later.
   - One left alone for `SuggestionDays` (30) expires and isn't proposed
     again.
@@ -2013,7 +2014,7 @@ else.
   - A time you set yourself is proposed instead of changed.
 - Nothing changes until the phone has reported at least one reaction.
 - Every change Delta makes by itself is announced in the next morning brief,
-  and can be undone in the Notebook. An undone value isn't made again for 90
+  and can be undone in Memory. An undone value isn't made again for 90
   days.
 
 **2. The re-check threshold** (statistics, no model):
@@ -2050,8 +2051,8 @@ measured):
 - **Cost:** about 170k Haiku tokens and 3k Sonnet tokens a trial (job
   `self-tune`).
 
-**Every measurement is kept**, offered or not (`TuningTrials`). The
-Notebook's How I work shows each setting, what changed it and why, an **Undo**
+**Every measurement is kept**, offered or not (`TuningTrials`). What
+it learned (Settings → Advanced) shows each setting, what changed it and why, an **Undo**
 button, and what Delta measured lately. Proposals wait there under **Delta
 suggests** (**Switch** or **Keep it as it is**). They're mentioned in the
 morning brief, and "keep them" works in chat.
@@ -2084,8 +2085,8 @@ morning brief, and "keep them" works in chat.
 Delta serves its own website (`Delta.Agent/wwwroot`, plain HTML, CSS and
 ES modules; no build step) at `https://delta.example.com`:
 - **Layout:** a sidebar on wide screens; on phones, tabs along the bottom as
-  in the app (Today · Chat · Loops · Trips · More, with Shopping, Packages,
-  Money, Notebook and Settings under More). The frame is exactly the visible screen
+  in the app (Today · Chat · To-dos · Trips · More, with Shopping, Packages,
+  Money, Memory and Settings under More). The frame is exactly the visible screen
   and each page scrolls inside it.
 - **The keyboard on phones:** the viewport's `interactive-widget=resizes-content`
   makes Chrome shrink the page for the keyboard; on Safari `app.js` follows
@@ -2104,7 +2105,7 @@ ES modules; no build step) at `https://delta.example.com`:
   cards, each trip's days, and an editor for any booking, plus Add a
   plan), Shopping (the list by store, an add box that reads amounts,
   each item opening in place to change its amount, note or store; usually
-  bought by now; bought lately), Packages, Money, Notebook (memories, list and editor side by side;
+  bought by now; bought lately), Packages, Money, Memory (past chats, list and editor side by side;
   About-you facts), Settings (account, pairing, model, briefs, bridges, mail, usage).
 - **Loading:** each page is its own module, loaded the first time it's
   opened and fetched ahead while idle. The orb (`js/orb.js`, drawing
@@ -2202,7 +2203,7 @@ app's data folder):
   the watch's `ReminderParser`.
 - **On-device models** (`OnDeviceAgent.cs`): a small JSON protocol: the
   model replies `{"answer": …}` or `{"tool": …, "args": …}`, with up to
-  three rounds. Its context is the pinned facts, the Notebook lines that
+  three rounds. Its context is the pinned facts, Memory lines that
   match the question, today's and tomorrow's schedule, and the last
   exchange. `UNKNOWN` means it can't answer from that.
   - **Gemini Nano** (`Platforms/Android/Offline/GeminiNano.cs`, ML Kit
@@ -2415,7 +2416,7 @@ clashed with getters, and the Kotlin `Companion` fields (exposed as
   phone `CallWatcher.cs`):
   - **Saving:** "next time I talk to Mom, ask about her trip" is stored as
     an open loop you owe, with source `whenTalking` and the person
-    resolved through contacts. It shows on the Loops screen under "When
+    resolved through contacts. It shows on the To-dos screen under "When
     talking".
   - **When it fires:** a Delta notification ("Talking with Mom: • ask
     about her trip"), at most once per reminder every 2 hours, as soon as
@@ -2547,8 +2548,8 @@ only a signed-in website session may call it (others get 403).
 
 ## The phone app
 
-**Layout:** a Shell with bottom tabs (`AppShell.cs`): **Today · Chat · Loops ·
-Trips · More**. More opens Shopping, Packages, Money, Notebook, Watch and Settings.
+**Layout:** a Shell with bottom tabs (`AppShell.cs`): **Today · Chat · To-dos ·
+Trips · More**. More opens Approvals, Shopping, Packages, Money, Goals, Health, Notes, Memory, Watch and Settings.
 - **Shopping** (`ShoppingPage.cs`, Delta `GET /api/shopping`): an add box
   that reads amounts ("2 lbs ground beef"). Below it:
   - The list in Delta's groups. Tap the circle when you've got something
@@ -2614,7 +2615,7 @@ Trips · More**. More opens Shopping, Packages, Money, Notebook, Watch and Setti
     - Travel lines open Trips. Waiting and task lines open Loops.
     - Weather lines open the weather app (`weather:`). Delta's own screens
       are `delta://trips`, `delta://loops` and `delta://notebook`.
-  - **Loops tab:** tapping a loop opens its source. A loop without one
+  - **To-dos tab:** tapping a loop opens its source. A loop without one
     shows the menu.
 - **Weather where the phone is:**
   - **Reporting:** the app's background service sends its location
@@ -2632,7 +2633,7 @@ Trips · More**. More opens Shopping, Packages, Money, Notebook, Watch and Setti
     (Home Assistant's home zone, from the default workspace).
   - **The card:** it shows the place. Tapping it opens the weather app
     picked under More → Today screen (default: Pixel Weather).
-- **More** (`MorePage.cs`): Notebook and Watch, then settings sections
+- **More** (`MorePage.cs`): Memory and Watch, then settings sections
   (Connection, Delta's model, Sources, Message bridges, Reminders, Voice),
   with status chips. `SettingsPage.For(services, section)` shows one
   section.
@@ -2745,7 +2746,7 @@ The **chat** (`ChatPage.cs`):
 
 ## Model and cost
 
-- **Choosing the model:** in the app, **Settings → Delta → Delta's model**.
+- **Choosing the model:** in the app, **Settings → Delta's model**.
   - **Choices:** the Claude models (Haiku 5.5, Sonnet 5.5, Opus 5.5) and every
     chat model installed in Ollama on the home server (shown as "Local: …").
   - **Effect:** the switch applies to the next message and is saved in

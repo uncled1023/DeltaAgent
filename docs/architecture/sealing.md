@@ -147,14 +147,14 @@ work item") in speech and on the watch. A reply card with kind `sealed` and
   only ciphertext.
 - Removing a paired device or a signed-in browser unbinds its key. That
   stops the key getting new content but doesn't revoke it. Revoke from
-  Settings → Devices and encryption.
+  Settings → Devices and security.
 - `Delta.Agent.exe reset-encryption` (it asks you to type RESET) forgets
   the owner, every key and every sealed item. Use it only to start over
   when the recovery key is lost.
 
 ## On the clients
 
-- **Settings → Devices and encryption** (phone and website): one entry per
+- **Settings → Devices and security** (phone and website): one entry per
   device or website sign-in, with its key beside it (opens workspace content,
   waiting with its fingerprint, or revoked) and Approve, Revoke, Rename and
   Remove. Keys with no device of their own any more are listed under it, to

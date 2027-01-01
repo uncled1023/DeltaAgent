@@ -243,7 +243,7 @@ public sealed class Bodies(Outbox outbox, ILogger<Bodies> log, TimeProvider? tim
             _asks.RemoveAll(a => now - a > TimeSpan.FromDays(1));
             if (_asks.Count >= MostAsksADay)
             {
-                return (false, "The owner's phone has been asked too often today. If it's them, they can claim this device on Delta's website, under Settings, Devices.");
+                return (false, "The owner's phone has been asked too often today. If it's them, they can claim this device on Delta's website, under Settings, Devices and security.");
             }
             _asks.Add(now);
             body.OwnerAsked = now;

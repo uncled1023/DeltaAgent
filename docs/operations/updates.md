@@ -88,7 +88,7 @@ ends, the old one is put back and started, and that version isn't tried again. N
 hours. Each workspace on the computer checks on its own.
 
 By default a new build waits for your yes. The workspace tells Delta it's waiting (`needs` with kind `update:workspace`),
-which shows in the settings check and alerts you once. Answer from any device under Settings → Workspaces → *name* →
+which shows in the settings check and alerts you once. Answer from any device under Settings → Spaces → *name* →
 Connectors → *name*'s program, using the `update-apply` op, sealed like every setup op. "Update by itself" (`update-mode`)
 skips the yes.
 

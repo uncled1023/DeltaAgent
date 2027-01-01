@@ -79,7 +79,7 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
         id = store.Now(id);
         if (id.Kind == RecordKinds.Shopping ? !MayHide(id.Kind) : !Possible)
         {
-            return new ShareResult(null, "There's nobody to share it with yet: the house needs a workspace, and someone else who may change " + (id.Kind == RecordKinds.Shopping ? "what's bought." : "its lists."));
+            return new ShareResult(null, "There's nobody to share it with yet: the house needs a space, and someone else who may change " + (id.Kind == RecordKinds.Shopping ? "what's bought." : "its lists."));
         }
         if (id.Owner == options.House || store.All().Any(s => s.From == id.ToString()))
         {
@@ -144,7 +144,7 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
         var (status, answer, problem) = await forward.SendAsync(to.Owner, "POST", $"{Page(to)}/let-go", new JsonObject { ["key"] = share.Key }, ct);
         if (problem is not null || status != 200 && !Gone(status, answer))
         {
-            return new ShareResult(null, problem ?? (string?)(answer as JsonObject)?["error"] ?? $"The {to.Owner} workspace wouldn't let go of it.");
+            return new ShareResult(null, problem ?? (string?)(answer as JsonObject)?["error"] ?? $"The {to.Owner} space wouldn't let go of it.");
         }
         store.Remove(share.Key);
         if (until is not null)
@@ -428,7 +428,7 @@ public sealed class Shares(DeltaOptions options, ShareStore store, PictureStore 
             return new ShareResult(null, Moving: true);
         }
         store.Remove(share.Key);
-        return new ShareResult(null, problem ?? (string?)(answer as JsonObject)?["error"] ?? (status == 404 ? "The workspace doesn't know how to do this yet: update it first." : $"It couldn't be done (HTTP {status})."));
+        return new ShareResult(null, problem ?? (string?)(answer as JsonObject)?["error"] ?? (status == 404 ? "The space doesn't know how to do this yet: update it first." : $"It couldn't be done (HTTP {status})."));
     }
 
     private async Task<ShareResult> FinishedAsync(StoredShare share, CancellationToken ct)

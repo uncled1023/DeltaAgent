@@ -40,7 +40,7 @@ public sealed class GarminConnector(DeltaOptions options, HealthStore health) : 
         : HasPython(options) ? "" : "Delta's Python environment isn't set up, so Garmin can't be read. Re-run install-service.ps1 as Administrator.";
 
     /// <summary>
-    /// Headless sign-in or token import driven by Settings → Workspaces → Connectors (passes credentials on stdin, never argv).
+    /// Headless sign-in or token import driven by Settings → Spaces → Connectors (passes credentials on stdin, never argv).
     /// Supports email/password, step-2 MFA resume, or direct <c>oauth1_token.json</c> + <c>oauth2_token.json</c> paste.
     /// </summary>
     public static async Task<GarminLoginResult> LoginAsync(DeltaOptions options, string? email, string? password,

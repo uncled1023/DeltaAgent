@@ -37,7 +37,7 @@ public sealed class PictureDb(string path) : DataContext(path)
     /// <exception cref="InvalidOperationException">In a workspace's process: the picture is Delta's.</exception>
     public static PictureDb Open(DeltaOptions options) => !options.Engine
         ? Ready(new PictureDb(options.DataPath("picture.db")))
-        : throw new InvalidOperationException("A workspace's process has no picture: it's Delta's.");
+        : throw new InvalidOperationException("A space's process has no picture: it's Delta's.");
 }
 
 /// <summary>For <c>dotnet ef migrations</c>: a context on a scratch file, never one of Delta's.</summary>

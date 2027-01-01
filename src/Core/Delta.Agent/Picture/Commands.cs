@@ -434,7 +434,7 @@ public sealed class WorkspaceCommands : IPendingCommands, IItemCommands
         }
         if (!_queue.Has(target.Owner))
         {
-            return (CommandResult.Refused($"No workspace named {target.Owner} is linked."), false);
+            return (CommandResult.Refused($"No space named {target.Owner} is linked."), false);
         }
         if (!CommandApplier.Verbs.TryGetValue(target.Kind, out var verbs) || !verbs.Contains(command.Verb))
         {

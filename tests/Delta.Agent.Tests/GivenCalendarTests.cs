@@ -157,7 +157,7 @@ public sealed class GivenCalendarTests : IDisposable
         async Task<string?> Refused(string calendar, string? person) =>
             (string?)(await setup.RunAsync(Give(("calendar.family", "robin", true), (calendar, person, false)), CancellationToken.None)).Reply["error"];
         Assert.Contains("Sam may not see calendars", await Refused("calendar.robin", "sam"));
-        Assert.Contains("aren't in this workspace", await Refused("calendar.robin", "alex"));
+        Assert.Contains("aren't in this space", await Refused("calendar.robin", "alex"));
         Assert.Contains("no such calendar", await Refused("calendar.secret", "robin"));
         Assert.Empty(instance.Config.Connectors.Given);  // all or none
 

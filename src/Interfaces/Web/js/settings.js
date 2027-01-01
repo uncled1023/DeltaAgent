@@ -1,7 +1,7 @@
 // Settings, as pages (docs/orchestrator.md, "Settings, as pages"): Devices (the account, paired devices and browsers,
 // encryption, what crossed), Workspaces (each one's state, connectors, model, what flows, attention, desks), and Delta (its
 // model, embeddings and budgets, briefs, attention and the caps, the checks across workspaces, usage across every workspace).
-import { api, pageWorkspaces, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, when, words, day, placeholder, breadcrumb, SignedOut } from './ui.js';
+import { api, pageWorkspaces, workspaceTitle, h, icon, button, toast, attempt, confirmDialog, dialog, field, when, words, day, placeholder, breadcrumb, openOrSealed, sealLabel, SignedOut } from './ui.js';
 import * as seal from './seal.js';
 import * as passkeys from './passkeys.js';
 import { cardsNode } from './chat.js';
@@ -35,20 +35,47 @@ const guard = (task, target) => task().catch(e => { if (!(e instanceof SignedOut
 
 const PAGES = {
   you: { title: 'About you' },
-  delta: { title: 'Delta' },
-  learning: { title: 'Learning', under: 'delta' },
   people: { title: 'Your household' },
-  devices: { title: 'Devices' },
+  permissions: { title: 'What Delta may do' },
+  notifications: { title: 'Notifications' },
+  delta: { title: 'Claude and usage' },
+  devices: { title: 'Devices and security' },
+  history: { title: 'History' },
+  advanced: { title: 'Advanced' },
+  desks: { title: 'Desks', under: 'advanced' },
+  learning: { title: 'What it learned', under: 'advanced' },
   setup: { title: 'Set up Delta' },
 };
-let learningPage = null;  // what Delta learned (learning.js), likewise
+// Pages that are modules of their own, loaded the first time they're opened: how each is put in its panel, and shown.
+const OWN = {
+  you: { load: () => import('./you.js') },
+  people: { load: () => import('./people.js') },
+  learning: { load: () => import('./learning.js') },
+  history: { load: () => import('./history.js') },
+  usage: { load: () => import('./usage.js') },
+  permissions: { load: () => import('./actions.js').then(m => m.permissions) },
+  desks: { load: () => import('./notebook.js').then(m => ({ mount: section => section.append(m.desks()), show: () => m.desks() })) },
+};
 let guide = null;  // the set-up guide (setup.js), loaded when first opened
-let youPage = null;  // About you (you.js), loaded when first opened
-let peoplePage = null;  // who else is on this server (people.js), likewise: only for whoever runs it
+
+/** Shows a page that's a module of its own, unless another was opened while it loaded. */
+async function ownPage(key, panel, sub) {
+  const page = OWN[key], on = here.where;
+  try {
+    const m = await (page.loading ??= page.load());
+    if (!page.mounted) { page.mounted = m; m.mount(panel, context); }
+    if (here.where === on) await m.show(sub);
+  } catch (e) {
+    if (e instanceof SignedOut) return;
+    if (!page.mounted) page.loading = null;  // the next visit tries again
+    placeholder(panel, `Couldn't load it: ${e.message}`, 'bad');
+  }
+}
+
 const runsInstall = () => !!context?.session?.me?.runsInstall;
 
 /** A workspace's page, in tabs: each a short view whose cards fill the width. */
-const TABS = [['overview', 'Overview'], ['connectors', 'Connectors'], ['privacy', 'Privacy'], ['model', 'Model and desks'], ['advanced', 'Advanced']];
+const TABS = [['overview', 'Overview'], ['connectors', 'Connections'], ['privacy', 'Privacy'], ['model', 'Model and desks'], ['advanced', 'Advanced']];
 const workspaceHref = (name, tab) => `#settings/workspace/${encodeURIComponent(name)}${tab && tab !== 'overview' ? `/${tab}` : ''}`;
 
 export function mount(section, ctx) {
@@ -122,7 +149,7 @@ export function mount(section, ctx) {
 
   els.pages = {
     // The overview: is everything right, and each workspace at a glance.
-    index: h('div', { class: 'stack' }, els.indexCheck, els.household, h('h2', { class: 'section-label', text: 'Your workspaces' }), els.workspaces, els.wsCode),
+    index: h('div', { class: 'stack' }, els.indexCheck, els.household, h('h2', { class: 'section-label', text: 'Your spaces' }), els.workspaces, els.wsCode),
     devices: grid(...[
       inApp()
         ? card('This computer', els.me,
@@ -134,35 +161,43 @@ export function mount(section, ctx) {
       inApp() ? null : card('Passkeys',
         h('p', { class: 'hint', text: 'Sign in to this website with your fingerprint, face or PIN instead of your password. Your password keeps working.' }), els.passkeys),
       card('Your devices',
-        h('p', { class: 'hint', text: 'Everything that uses Delta: each pairs with it and gets its own key, and each website sign-in is one too. Remove one and it stops working with Delta at once. To open what your workspaces send, a device also needs approving once, by one of your devices that already can (Delta can\'t approve anything).' }),
+        h('p', { class: 'hint', text: 'Everything that uses Delta: each pairs with it and gets its own key, and each website sign-in is one too. Remove one and it stops working with Delta at once. To open what your spaces send, a device also needs approving once, by one of your devices that already can (Delta can\'t approve anything).' }),
         els.devices, ...(inApp() ? onWebsite('Pairing a new device', '#settings/devices') : [button('Pair a new device', { icon: 'add', kind: 'primary', onclick: newCode }), els.code]),
         h('p', { class: 'hint', text: 'On the phone: Settings → Connection → enter the code and tap Pair with Delta. The watch pairs with the phone (Settings → Watch on the phone).' })),
       card('Install Delta on your devices',
-        h('p', { class: 'hint', text: 'Download directly from your Delta server. On Windows, Delta Setup installs the desktop app or the workspace for another computer: you choose where, and they keep themselves up to date after that.' }),
+        h('p', { class: 'hint', text: 'Download directly from your Delta server. On Windows, Delta Setup installs the desktop app or the space for another computer: you choose where, and they keep themselves up to date after that.' }),
         els.downloads),
       els.bodyCard = card('Shared devices',
         h('p', { class: 'hint', text: 'A voice device is used by whoever is in the room, so Delta answers as it would a guest: the house, the weather, general questions, and nothing of yours. Anyone there can add to the shopping list, but not hear what’s on it. Ask it for something of yours and your phone gets a quiet notification with “It’s me”. Tap that, or the button here, and it’s you there until it’s been quiet for 5 minutes.' }),
         els.bodyHouse, els.bodyRules, els.bodies),
       card('Encryption',
-        h('p', { class: 'hint', text: "Workspaces send what they find encrypted for your devices only. Delta passes it on without being able to read it, so Delta's model never sees it. Which devices can open it is in Your devices." }),
+        h('p', { class: 'hint', text: "Spaces send what they find encrypted for your devices only. Delta passes it on without being able to read it, so Delta's model never sees it. Which devices can open it is in Your devices." }),
         els.seal)]),
     workspace: els.wsPage,
     setup: h('div', {}),
     you: h('div', {}),
     people: h('div', { class: 'stack' }),
+    permissions: h('div', {}),
+    history: h('div', {}),
+    desks: h('div', {}),
     learning: h('div', {}),
-    delta: grid(...[
+    delta: h('div', { class: 'stack' }, grid(...[
       card("Delta's model", h('p', { class: 'hint', text: "What Delta thinks with in chat. Claude uses the plan's API credit; Local runs on the home server's GPU." }), els.model, els.modelStatus, els.deltaKey,
         h('h3', { class: 'label', text: 'Budgets' }), els.budgets),
-      card('Usage today', els.usage),
-      card('Briefs and quiet hours',
+      card('Usage today', els.usage)]), els.usagePage = h('div', { class: 'usage-page' })),
+    notifications: grid(...[
+      card('Briefs',
         h('div', { class: 'field-row' }, h('label', { text: 'Morning brief' }), els.morning),
-        h('div', { class: 'field-row' }, h('label', { text: 'Evening wrap-up' }), els.evening), els.briefStatus,
-        h('h3', { class: 'label', text: 'What may buzz you' }),
-        h('p', { class: 'hint', text: 'From every workspace together. How much each one may interrupt is on its own page.' }), els.caps),
-      els.houseCard = card('Where things go', els.house),
-      card('Checks across workspaces', h('p', { class: 'hint', text: 'What Delta checks where your workspaces meet: one schedule, trips, the people in more than one.' }), els.checks),
-      h('details', { class: 'card' }, h('summary', { text: 'Advanced' }), els.embedding)]),
+        h('div', { class: 'field-row' }, h('label', { text: 'Evening wrap-up' }), els.evening), els.briefStatus),
+      card('What may buzz you',
+        h('p', { class: 'hint', text: 'From every space together. How much each one may interrupt is on its own page.' }), els.caps)]),
+    advanced: grid(...[
+      els.houseCard = card('Where the home is', els.house),
+      card('Checks across spaces', h('p', { class: 'hint', text: 'What Delta checks where your spaces meet: one schedule, trips, the people in more than one.' }), els.checks),
+      card('How it learns', h('div', { class: 'rows' },
+        row('people', 'Desks', 'Each looks over one part of your life every day. Change what it goes by.', h('a', { class: 'btn soft small', href: '#settings/desks', text: 'Open' })),
+        row('lightbulb', 'What it learned', 'The weekly tidying, how hard it thinks, and what it learns from.', h('a', { class: 'btn soft small', href: '#settings/learning', text: 'Open' })))),
+      card('Search', els.embedding)]),
   };
   els.nav = h('nav', { class: 'settings-nav', attrs: { 'aria-label': 'Settings' } });
   section.append(h('div', { class: 'settings-shell' }, els.nav, h('div', { class: 'settings-main' }, els.head, els.check, ...Object.values(els.pages))));
@@ -170,10 +205,11 @@ export function mount(section, ctx) {
 
 export function show(rest = []) {
   let [where, name, tab] = rest;
+  const sub = name;
   // Back from a workspace's Monarch sign-in (#settings/monarch-workspace, -declined or -failed): Delta's page, and how it went.
   const back = location.hash.match(/monarch-(\w+)/)?.[1];
   if (back) where = 'delta';
-  if (where === 'learning' || where === 'delta' && name === 'learning') where = 'learning';
+  if (where === 'delta' && name === 'learning') where = 'learning';  // where it was before
   if (where !== 'workspace' || !name) name = null;
   if (where === 'people' && !runsInstall()) where = 'index';
   if (!PAGES[where] && !name) where = 'index';  // the overview (also #settings/workspaces, from before)
@@ -182,7 +218,7 @@ export function show(rest = []) {
   here = { where, name };
   els.nav.parentElement.classList.toggle('guided', where === 'setup');  // the guide, and nothing else to wonder about
   drawNav();
-  api('GET', '/workspaces').then(list => { navList = list; drawNav(); }).catch(() => {});
+  api('GET', '/workspaces').then(list => { navList = list; drawNav(); heading(here.where, here.name); }).catch(() => {});
   heading(where, name);
   loadCheck(where, name).catch(e => { if (!(e instanceof SignedOut)) els.check.replaceChildren(); });
   // Another tab of the workspace already shown: only the tab changes.
@@ -192,27 +228,14 @@ export function show(rest = []) {
   }
   if (where !== 'workspace') shownWorkspace = null;
   if (where !== 'setup') guide?.hide();
-  if (where !== 'learning') learningPage?.hide();
+  for (const [key, page] of Object.entries(OWN)) if (key !== where) page.mounted?.hide?.();
   if (where === 'setup') {
     import('./setup.js').then(m => {
       if (!guide) { guide = m; m.mount(els.pages.setup); }
       if (here.where === 'setup') m.show();
     }).catch(e => placeholder(els.pages.setup, `Couldn't load the guide: ${e.message}`, 'bad'));
-  } else if (where === 'you') {
-    import('./you.js').then(m => {
-      if (!youPage) { youPage = m; m.mount(els.pages.you); }
-      return m.show();
-    }).catch(e => placeholder(els.pages.you, `Couldn't load it: ${e.message}`, 'bad'));
-  } else if (where === 'people') {
-    import('./people.js').then(m => {
-      if (!peoplePage) { peoplePage = m; m.mount(els.pages.people); }
-      if (here.where === 'people') return m.show();
-    }).catch(e => placeholder(els.pages.people, `Couldn't load it: ${e.message}`, 'bad'));
-  } else if (where === 'learning') {
-    import('./learning.js').then(m => {
-      if (!learningPage) { learningPage = m; m.mount(els.pages.learning); }
-      if (here.where === 'learning') return m.show();
-    }).catch(e => placeholder(els.pages.learning, `Couldn't load it: ${e.message}`, 'bad'));
+  } else if (OWN[where]) {
+    ownPage(where, els.pages[where], sub);
   } else if (where === 'devices') {
     devicesPage();
   } else if (where === 'index') {
@@ -225,19 +248,24 @@ export function show(rest = []) {
   } else if (where === 'delta') {
     loadModels().catch(e => { els.modelStatus.textContent = e.message; });
     guard(loadDeltaKey, els.deltaKey);
+    guard(loadDeltaSettings, els.budgets);
+    guard(loadUsage, els.usage);
+    ownPage('usage', els.usagePage);
+  } else if (where === 'notifications') {
     loadBriefs().catch(e => { els.briefStatus.textContent = e.message; });
     guard(loadDeltaSettings, els.caps);
-    guard(loadUsage, els.usage);
+  } else if (where === 'advanced') {
+    guard(loadDeltaSettings, els.checks);
   }
   if (back) {
     toast({ declined: 'Monarch access was declined.',
-      workspace: 'Back from Monarch: the workspace finishes connecting where you started (this tab can be closed).' }[back]
+      workspace: 'Back from Monarch: the space finishes connecting where you started (this tab can be closed).' }[back]
       ?? "Monarch didn't connect. Try again.");
     history.replaceState(null, '', '#settings/delta');
   }
 }
 
-export function hide() { clearInterval(codeTimer); guide?.hide(); learningPage?.hide(); }
+export function hide() { clearInterval(codeTimer); guide?.hide(); for (const page of Object.values(OWN)) page.mounted?.hide?.(); }
 
 function heading(where, name) {
   const steps = [['Settings', '#settings']];
@@ -247,32 +275,39 @@ function heading(where, name) {
     steps.push([PAGES[where].title]);
   }
   const title = where === 'workspace' ? workspaceTitle(name) : where === 'index' ? 'Settings' : PAGES[where].title;
-  els.head.replaceChildren(h('div', { class: 'title-block' }, steps.length > 1 ? breadcrumb(steps) : null, h('h1', { text: title })));
+  const space = where === 'workspace' ? navList.find(w => w.name === name) : null;
+  els.head.replaceChildren(h('div', { class: 'title-block' }, steps.length > 1 ? breadcrumb(steps) : null,
+    h('div', { class: 'title-seal' }, h('h1', { text: title }), space ? sealLabel(space.settings) : null)));
 }
 
-/** The settings sidebar: the overview (with how many things need fixing), each workspace, Delta, devices, the guide. */
+/** The settings sidebar: the overview (with how many things need fixing), you, each space, and Delta. */
 function drawNav() {
   const { where, name } = here;
   const item = (href, label, current, extra) => h('a', { class: 'settings-nav-item', href, attrs: { 'aria-current': current ? 'page' : null } },
-    h('span', { class: 'label', text: label }), extra ?? null);
+    h('span', { class: 'label', text: label }), ...[extra ?? null].flat());
+  const page = (key, href = `#settings/${key}`) => item(href, PAGES[key].title, where === key || PAGES[where]?.under === key);
   const state = w => !w.approved ? ['warn', 'Waiting for approval'] : w.online ? ['ok', 'Connected'] : ['warn', 'Out of touch'];
   els.nav.replaceChildren(...[
     item('#settings', 'Overview', where === 'index', navFixes === null ? null
       : navFixes ? h('span', { class: 'settings-count', text: String(navFixes), attrs: { title: `${navFixes} to fix` } }) : icon('check', 16)),
-    h('div', { class: 'settings-nav-label', text: 'Workspaces' }),
-    ...navList.map(w => item(workspaceHref(w.name), workspaceTitle(w.name), where === 'workspace' && name === w.name,
-      h('span', { class: `dot ${state(w)[0]}`, attrs: { title: state(w)[1] } }))),
-    h('button', { class: 'settings-nav-item add', type: 'button', onclick: () => { location.hash = '#settings'; addWorkspace(); } },
-      icon('add', 16), h('span', { class: 'label', text: 'Add a workspace' })),
-    h('div', { class: 'settings-nav-label', text: 'Delta' }),
-    item('#settings/you', 'About you', where === 'you'),
-    item('#settings/delta', 'Its model, briefs and usage', where === 'delta'),
-    item('#settings/delta/learning', 'What it learned', where === 'learning'),
-    item('#settings/devices', 'Devices and encryption', where === 'devices'),
-    runsInstall() ? item('#settings/people', 'Your household', where === 'people') : null,
+    h('div', { class: 'settings-nav-label', text: 'You' }),
+    page('you'),
+    runsInstall() ? page('people') : null,
     inApp() ? h('button', { class: 'settings-nav-item', type: 'button', onclick: () => tellApp({ type: 'settings' }) },
       h('span', { class: 'label', text: 'This computer' })) : null,
-    item('#settings/setup', 'Set up guide', where === 'setup')].filter(Boolean));  // replaceChildren writes a null as "null"
+    item('#settings/setup', 'Set up guide', where === 'setup'),
+    h('div', { class: 'settings-nav-label', text: 'Spaces' }),
+    ...navList.map(w => item(workspaceHref(w.name), workspaceTitle(w.name), where === 'workspace' && name === w.name,
+      [sealLabel(w.settings), h('span', { class: `dot ${state(w)[0]}`, attrs: { title: state(w)[1] } })])),
+    h('button', { class: 'settings-nav-item add', type: 'button', onclick: () => { location.hash = '#settings'; addWorkspace(); } },
+      icon('add', 16), h('span', { class: 'label', text: 'Add a space' })),
+    h('div', { class: 'settings-nav-label', text: 'Delta' }),
+    page('permissions'),
+    page('notifications'),
+    page('delta'),
+    page('devices'),
+    page('history'),
+    page('advanced')].filter(Boolean));  // replaceChildren writes a null as "null"
 }
 
 // ---- the check: is everything set up right? (SettingsCheck on Delta, and this browser's own approval) -------------
@@ -291,7 +326,7 @@ async function loadCheck(where, name) {
   drawNav();
   if (st?.setUp && !st.approved) {
     found.unshift({ page: 'devices', severity: 'fix', everywhere: true, title: 'This browser isn’t approved',
-      detail: 'Approve it on the phone (Settings → Devices and encryption) to change your workspaces here and see what they send. Until then they show read only.' });
+      detail: 'Approve it on the phone (Settings → Devices and security) to change your spaces here and see what they send. Until then they show read only.' });
   }
   const shownHere = where === 'index' ? found
     : found.filter(f => f.everywhere && where !== 'delta' || (where === 'workspace' ? f.page === 'workspace' && f.workspace === name : f.page === where));
@@ -318,7 +353,7 @@ const devicesPage = () => { guard(loadDevices, els.devices); if (!inApp()) guard
 // What a new device downloads. On Windows that's Delta Setup, which installs the desktop app and the workspace (their own
 // files are what Setup and their updates use, so they aren't listed); the phone app installs itself through Android.
 const INSTALLER_LABELS = {
-  setup: ['computer', 'Delta Setup (Windows)', 'Installs the desktop app, or the workspace for another computer (a work laptop, say). You choose where.'],
+  setup: ['computer', 'Delta Setup (Windows)', 'Installs the desktop app, or the space for another computer (a work laptop, say). You choose where.'],
   phone: ['phone', 'Android phone app', 'Voice assistant, Health Connect sync, wake word, and Garmin watch companion.'],
 };
 
@@ -357,7 +392,7 @@ async function loadDevices() {
   const shown = new Set(devices.map(d => keyOf(d)?.keyId).filter(Boolean));
   const loose = keys.filter(k => k.valid && !shown.has(k.keyId));
   if (loose.length) {
-    els.devices.append(h('h3', { class: 'label', text: 'Other keys that can still open workspace content' }),
+    els.devices.append(h('h3', { class: 'label', text: 'Other keys that can still open space content' }),
       ...loose.map(k => row('lock', k.device?.name ?? k.name, `${k.device ? 'an older key of this device' : 'its device was removed'} · ${k.fingerprint}`,
         st.approved ? button('Revoke', { kind: 'soft small', onclick: () => revokeSeal(k, keys) }) : null)));
   }
@@ -421,15 +456,15 @@ function deviceRow(d, k, st) {
   const sub = `${KIND[d.kind] ?? d.kind}${d.shared ? ' · shared: guests until you claim one' : ''} · ${paired} · ${seen}`;
   // Encryption: only for the user's own devices (a shared one never opens workspace content), once it's set up.
   const sealed = !st?.setUp || d.shared ? null
-    : k?.valid ? ['Opens workspace content', 'ok']
+    : k?.valid ? ['Opens space content', 'ok']
       : k?.revocation ? ['Revoked', 'off']
         : k?.approval ? ['Approval doesn\'t check out', 'bad']
           : k ? ['Waiting for approval', 'warn'] : null;
   const note = !st?.setUp || d.shared ? null
-    : k && !k.valid && !k.revocation ? `To open workspace content, approve it if it shows ${k.fingerprint}.`
+    : k && !k.valid && !k.revocation ? `To open space content, approve it if it shows ${k.fingerprint}.`
       : k?.valid ? `Fingerprint ${k.fingerprint}.`
         : !k ? (d.kind === 'pc' ? 'No key from it yet, so there\'s nothing to approve: open Delta on that computer once and it shows up here to approve.'
-          : d.kind === 'phone' ? 'No key from it yet, so there\'s nothing to approve: open Delta → Settings → Devices and encryption on that phone once.'
+          : d.kind === 'phone' ? 'No key from it yet, so there\'s nothing to approve: open Delta → Settings → Devices and security on that phone once.'
             : 'No key from it yet, so there\'s nothing to approve: open Delta\'s website in that browser once.') : null;
   const actions = [];
   if (sealed) actions.push(pill(...sealed));
@@ -554,10 +589,10 @@ async function loadSeal() {
     parts.push(h('p', { class: 'hint seal-warning', text: 'Delta now shows a different encryption ID than this browser trusted before. Nothing is opened here until that is sorted out: if you reset encryption on the server, sign in again in a private window and approve it, or clear this site\'s data.' }));
   }
   if (st.approved) {
-    parts.push(row('lock', 'This browser', `can see workspace content · ${st.me.fingerprint}`, pill('Approved', 'ok')));
+    parts.push(row('lock', 'This browser', `can see space content · ${st.me.fingerprint}`, pill('Approved', 'ok')));
   } else {
     parts.push(row('lock', 'This browser', `waiting for approval · ${st.me?.fingerprint ?? ''}`, pill('Not approved', 'warn')),
-      h('p', { class: 'hint', text: `Approve it from the phone (Settings → Devices and encryption) or another approved browser, and check that it shows ${st.me?.fingerprint}. Or use your recovery key.` }),
+      h('p', { class: 'hint', text: `Approve it from the phone (Settings → Devices and security) or another approved browser, and check that it shows ${st.me?.fingerprint}. Or use your recovery key.` }),
       button('Use recovery key', { kind: 'soft', onclick: recoverSeal }));
   }
   els.seal.replaceChildren(...parts);
@@ -590,14 +625,14 @@ function showRecovery(recovery) {
 
 async function approveSeal(k) {
   const ok = await confirmDialog(`Approve ${k.device?.name ?? k.name}?`,
-    `Only if that device shows exactly ${k.fingerprint} (on the phone: Settings → Devices and encryption; in a browser: Settings → Devices; in the desktop app: on a work card it can't open yet). Approved, it can see everything your workspaces send.`, { ok: 'It matches: approve' });
+    `Only if that device shows exactly ${k.fingerprint} (on the phone: Settings → Devices and security; in a browser: Settings → Devices and security; in the desktop app: on a work card it can't open yet). Approved, it can see everything your spaces send.`, { ok: 'It matches: approve' });
   if (ok && await attempt("Couldn't approve it", () => seal.approveKey(k))) devicesPage();
 }
 
 async function revokeSeal(k, all) {
   const approvedByIt = all.filter(o => o.valid && o.approval?.by === k.keyId);
   const extra = approvedByIt.length ? ` It approved ${approvedByIt.map(o => o.device?.name ?? o.name).join(', ')}: revoke those too if the device was lost or stolen.` : '';
-  const ok = await confirmDialog(`Revoke ${k.device?.name ?? k.name}?`, `It gets no more workspace content.${extra}`, { ok: 'Revoke', danger: true });
+  const ok = await confirmDialog(`Revoke ${k.device?.name ?? k.name}?`, `It gets no more space content.${extra}`, { ok: 'Revoke', danger: true });
   if (ok && await attempt("Couldn't revoke it", () => seal.revokeKey(k))) devicesPage();
 }
 
@@ -619,9 +654,9 @@ async function recoverSeal() {
 
 const CROSSING = [['busy', 'Nothing: only that it answered'], ['labels', 'A short label'], ['answers', 'A short cleaned answer']];
 const ACTIONS = [['read', 'Read only: answer questions'], ['draft', 'Draft things for you to send'], ['act', 'Act after asking you']];
-const OUT = [['full', 'Open: Delta sees everything'], ['cleaned', 'Sealed: structure and cleaned answers'], ['structure', 'Sealed: structure only (times, kinds, counts)']];
+const OUT = [['full', 'Open: Delta can read what’s in it'], ['cleaned', 'Sealed: Delta sees only an outline, and answers with the private parts taken out'], ['structure', 'Sealed: Delta sees only an outline (times, kinds, counts)']];
 // What may come in from the other workspaces (WorkspaceSettings.InParts). Unset: everything into an Open one, else busy times and How I work.
-const IN = [['busy', 'Your busy times'], ['howIWork', 'How I work'], ['titles', 'Event titles'], ['aboutYou', 'About you'], ['directory', 'The directory (who’s who)'], ['loops', 'Your open loops (to link its own to)'], ['rules', 'How to spot your items (rules learned from the Open workspaces)']];
+const IN = [['busy', 'Your busy times'], ['howIWork', 'Your rules'], ['titles', 'Event titles'], ['aboutYou', 'About you'], ['directory', 'The directory (who’s who)'], ['loops', 'Your open to-dos (to link its own to)'], ['rules', 'How to spot your items (rules learned from the Open spaces)']];
 const incoming = s => s.in ?? ((s.out ?? 'cleaned') === 'full' ? IN.map(i => i[0]) : ['busy', 'howIWork', 'rules']);
 
 /** Delta Host on this server: whether it runs, and the workspaces it runs (none when it isn't installed). */
@@ -638,13 +673,13 @@ async function loadWorkspaces() {
     const state = hosted && hosted.state !== 'running' ? HOSTED[hosted.state] ?? [hosted.state, 'warn']
       : !w.approved ? ['Waiting for approval', 'warn'] : w.online ? ['Online', 'ok'] : ['Out of touch', 'warn'];
     return h('a', { class: 'card ws-tile', href: workspaceHref(w.name) },
-      h('div', { class: 'ws-tile-head' }, h('span', { class: 'row-icon' }, icon('lock', 20)), h('h2', { text: workspaceTitle(w.name) }), pill(...state)),
+      h('div', { class: 'ws-tile-head' }, h('span', { class: 'row-icon' }, icon(openOrSealed(settings).icon, 20)), h('h2', { text: workspaceTitle(w.name) }), sealLabel(settings), pill(...state)),
       h('p', { class: 'secondary', text: flowSummary(settings) }),
       h('p', { class: 'secondary', text: `${ACTIONS.find(a => a[0] === (settings.actions ?? 'read'))?.[1]} · keeps items ${settings.keepDays ? `${settings.keepDays} days` : 'with no limit'}` }),
       h('p', { class: 'hint', text: `${w.online ? 'Connected' : seen(w)}${w.settingsSigned ? '' : ' · on its default settings'}` }));
   });
   tiles.push(h('button', { class: 'card ws-tile add', type: 'button', onclick: addWorkspace },
-    icon('add', 24), h('span', { class: 'title', text: 'Add a workspace' }),
+    icon('add', 24), h('span', { class: 'title', text: 'Add a space' }),
     h('span', { class: 'hint', text: host.running ? 'On this server, or another machine (a work laptop)' : 'On a machine of yours (a work laptop)' })));
   els.workspaces.replaceChildren(...[
     h('div', { class: 'tile-grid' }, tiles),
@@ -659,7 +694,7 @@ function hostSummary(host, can) {
   const rel = host.release;
   const verText = host.version ? `v${host.version}` : '';
   const pieces = [
-    `Runs ${n ? `${n} workspace${n === 1 ? '' : 's'}` : 'no workspaces yet'} on this server${verText ? ` · ${verText}` : ''}`,
+    `Runs ${n ? `${n} space${n === 1 ? '' : 's'}` : 'no spaces yet'} on this server${verText ? ` · ${verText}` : ''}`,
     rel?.repo ? `Releases: ${rel.repo}${rel.hasToken ? ' (private token set)' : ''}` : null,
     rel?.updateAvailable && rel.latestVersion ? `Update available: v${rel.latestVersion}` : (rel?.latestVersion ? `Up to date (latest v${rel.latestVersion})` : null),
     rel?.error ? `Last check: ${rel.error}` : null,
@@ -671,10 +706,10 @@ function hostSummary(host, can) {
   }
   if (can && rel?.updateAvailable && rel.hasServer) {
     actions.push(button(`Update Delta to v${rel.latestVersion}`, { kind: 'primary small', onclick: async () => {
-      const extras = [rel.hasDesktop ? 'Desktop' : null, rel.hasWorkspace ? 'Laptop workspace' : null, rel.hasPhone ? 'Android' : null].filter(Boolean);
+      const extras = [rel.hasDesktop ? 'Desktop' : null, rel.hasWorkspace ? 'Laptop space' : null, rel.hasPhone ? 'Android' : null].filter(Boolean);
       const clientMsg = extras.length ? ` and publishes signed updates for ${extras.join(', ')}` : '';
       const ok = await confirmDialog(`Update Delta to v${rel.latestVersion}?`,
-        `Delta Host downloads v${rel.latestVersion} from ${rel.repo}, verifies SHA-256 checksums, swaps Delta & Delta Host (rolling back automatically if health checks fail), updates hosted workspaces${clientMsg}. Takes 1–2 minutes.`,
+        `Delta Host downloads v${rel.latestVersion} from ${rel.repo}, verifies SHA-256 checksums, swaps Delta & Delta Host (rolling back automatically if health checks fail), updates hosted spaces${clientMsg}. Takes 1–2 minutes.`,
         { ok: `Update to v${rel.latestVersion}` });
       if (ok) {
         toast(`Updating Delta to v${rel.latestVersion}…`);
@@ -695,8 +730,8 @@ function hostSummary(host, can) {
     actions.push(button('Release source', { kind: 'ghost small', onclick: () => configureReleases(rel) }));
   }
   if (can && n) {
-    actions.push(button('Update workspaces', { kind: 'ghost small', onclick: async () => {
-      const ok = await confirmDialog('Update the workspaces on this server?',
+    actions.push(button('Update spaces', { kind: 'ghost small', onclick: async () => {
+      const ok = await confirmDialog('Update the spaces on this server?',
         `Each one stops, gets the app Delta runs now${verText ? ` (${verText})` : ''}, and starts again if it was running. A minute or so.`, { ok: 'Update' });
       if (ok && await attempt("Couldn't update them", () => seal.askHost('update'))) { toast('Updated.'); loadWorkspaces(); }
     } }));
@@ -754,7 +789,7 @@ async function workspacePage(name) {
   const [list, st, host] = await Promise.all([api('GET', '/workspaces'), seal.status().catch(() => null), hostStatus()]);
   if (shownWorkspace !== name) return;
   const w = list.find(x => x.name === name);
-  if (!w) { placeholder(els.wsPage, `There's no ${name} workspace here. It may have been removed.`, 'bad'); return; }
+  if (!w) { placeholder(els.wsPage, `There's no ${name} space here. It may have been removed.`, 'bad'); return; }
   const fp = await seal.workspaceFingerprint(w.name, w.signPub);
   const settings = JSON.parse(w.settings || '{}');
   const can = !!st?.approved;
@@ -769,9 +804,9 @@ async function workspacePage(name) {
   const approval = w.approved ? pill('Approved', 'ok')
     : can ? button('Approve', { kind: 'primary small', onclick: () => approveWorkspace(w, fp) }) : pill('Waiting for approval', 'warn');
   const hosted = host.workspaces.find(x => x.name === name);
-  parts.status.append(row('lock', w.online ? 'Connected' : 'Out of touch', w.online ? flowSummary(settings) : `${seen(w)} · ${flowSummary(settings)}`,
+  parts.status.append(row(w.online ? 'check' : 'warning', w.online ? 'Connected' : 'Out of touch', w.online ? flowSummary(settings) : `${seen(w)} · ${flowSummary(settings)}`,
     pill(w.online ? 'Online' : 'Offline', w.online ? 'ok' : 'warn')));
-  if (!w.approved) parts.status.append(row('lock', 'Its identity', `Approve it only if its machine shows ${fp}`, approval));
+  if (!w.approved) parts.status.append(row('info', 'Its identity', `Approve it only if its machine shows ${fp}`, approval));
   if (!locked) {
     const engineRow = row('bolt', 'Reading', 'Asking…');
     parts.engine = engineRow.querySelector('.sub');
@@ -779,12 +814,12 @@ async function workspacePage(name) {
   }
   if (hosted) parts.status.append(hostedRow(w, hosted, can));
   const lockedNote = () => h('section', { class: 'card' }, h('p', { class: 'hint', text: !can
-    ? 'Shown once this browser is approved (on the phone: Settings → Devices and encryption). They travel encrypted, for the workspace alone.'
+    ? 'Shown once this browser is approved (on the phone: Settings → Devices and security). They travel encrypted, for the space alone.'
     : `Shown once ${title} is approved (on its Overview).` }));
   const goTo = (tab, label) => h('a', { class: 'btn soft small', href: workspaceHref(name, tab), text: label });
   // What Delta sees and does, in a few words (changed on the Privacy tab).
   const sees = h('div', { class: 'rows' },
-    row('lock', flowSummary(settings), (settings.out ?? 'cleaned') === 'full' ? 'Its items reach Delta whole' : 'The rest goes only to your devices, encrypted'),
+    row(openOrSealed(settings).icon, flowSummary(settings), (settings.out ?? 'cleaned') === 'full' ? 'Its items reach Delta whole' : 'The rest goes only to your devices, encrypted'),
     row('bolt', ACTIONS.find(a => a[0] === (settings.actions ?? 'read'))?.[1] ?? '', 'What Delta may do through it'),
     row('history', settings.keepDays ? `Keeps its items ${settings.keepDays} days` : 'Keeps its items with no limit', 'Its encrypted items on Delta'));
   if (locked) parts.connected.append(h('p', { class: 'hint', text: lockedNote().textContent }));
@@ -792,16 +827,16 @@ async function workspacePage(name) {
     name,
     overview: h('div', { class: 'card-grid' },
       card('Status', parts.status),
-      card('Connectors', parts.connected, locked ? null : h('div', {}, goTo('connectors', 'Manage connectors'))),
+      card('Connections', parts.connected, locked ? null : h('div', {}, goTo('connectors', 'Manage connections'))),
       card('What Delta sees and does', sees, h('div', {}, goTo('privacy', 'Change'))),
       card('Attention', parts.attention)),
     connectors: locked ? lockedNote() : h('div', { class: 'stack' }, parts.connectors),
     privacy: h('div', { class: 'card-grid two' },
       card('What Delta sees and does', parts.flow),
-      card('What comes in from your other workspaces', parts.flowIn)),
+      card('What comes in from your other spaces', parts.flowIn)),
     model: locked ? lockedNote() : h('div', { class: 'card-grid two' }, card('Model', parts.model), card('Desks', parts.desks)),
     advanced: h('div', { class: 'card-grid' },
-      card('Its identity', h('div', { class: 'rows' }, row('lock', 'Fingerprint', fp, approval)),
+      card('Its identity', h('div', { class: 'rows' }, row('info', 'Fingerprint', fp, approval)),
         h('p', { class: 'hint', text: `On its machine, its window shows the same (open Delta Workspace from its Start menu; on a server, Delta.Agent.exe workspace --name ${name} status).` })),
       card('What crossed', h('p', { class: 'hint', text: 'Its log, a day at a time: what Delta asked it, and exactly what went back.' }),
         h('div', {}, button('Open its log', { kind: 'soft small', onclick: () => workspaceAudit(w) }))),
@@ -854,7 +889,7 @@ async function workspaceAttention(w, box) {
     if (await attempt("Couldn't save it", () => api('PUT', '/delta/settings', { attention: { [w.name]: level.value } }))) toast('Saved.');
   });
   box.replaceChildren(field(`What ${workspaceTitle(w.name)} may do to get your attention`, level,
-    { hint: `An interrupt is for what can't wait (a flight within hours changed). Nudges go through the caps: ${s.dailyNudgeBudget} a day from every workspace together, none from ${s.quietStart} to ${s.quietEnd}.` }));
+    { hint: `An interrupt is for what can't wait (a flight within hours changed). Nudges go through the caps: ${s.dailyNudgeBudget} a day from every space together, none from ${s.quietStart} to ${s.quietEnd}.` }));
 }
 
 // ---- a workspace's connectors (docs/orchestrator.md, "Connectors") -----------------------------------------------------
@@ -878,7 +913,7 @@ async function workspaceConnectors(w, parts) {
   // One request, sealed for the workspace; its answer, or an error saying why not.
   const ask = async request => {
     const reply = await seal.setup(w.name, request);
-    if (!reply.ok) throw new Error(reply.error ?? 'The workspace refused.');
+    if (!reply.ok) throw new Error(reply.error ?? 'The space refused.');
     return reply;
   };
   // A small form whose Save sends a request; it stays open (with the reason) until the workspace takes it.
@@ -1025,7 +1060,7 @@ async function workspaceConnectors(w, parts) {
       h('p', { class: 'hint', text: `What you type here is encrypted for ${w.name} on this browser; Delta passes it on unread. After a change, ${w.name} restarts to use it.` }), waiting,
       h('div', { class: 'tile-grid' }, ...connected,
         h('button', { class: 'card connector add', type: 'button', onclick: () => addConnector(d) },
-          icon('add', 24), h('span', { class: 'title', text: 'Add a connector' }),
+          icon('add', 24), h('span', { class: 'title', text: 'Add a connection' }),
           h('span', { class: 'hint', text: 'Google Calendar, Garmin Connect, a Google account, iCal calendar, mailbox, Home Assistant, Monarch, message bridges, Google Maps or a local model' }))));
     drawModel(d);
     drawDesks(d);
@@ -1102,7 +1137,7 @@ async function workspaceConnectors(w, parts) {
       { icon: 'home', title: 'Home Assistant', what: 'Your calendars, to-do and shopping lists, who’s home, and running the house.',
         need: 'its address and a long-lived access token (your profile → Security)', has: !!d.homeAssistant, start: () => homeAssistant(null) },
       { icon: 'cloud', title: 'A Google account', what: 'A company’s Google Workspace: Gmail, Calendar, Drive and Docs, read only, read live through Google’s own servers when it answers.',
-        need: 'an OAuth client from Google’s personal mode onboarding (its client ID and secret): a Web application one to sign in from any device, or a Desktop app one to sign in on this workspace’s computer', has: !!d.google, start: () => googleSignIn(d) },
+        need: 'an OAuth client from Google’s personal mode onboarding (its client ID and secret): a Web application one to sign in from any device, or a Desktop app one to sign in on this space’s computer', has: !!d.google, start: () => googleSignIn(d) },
       { icon: 'event', title: 'Google Calendar (read & write)', what: 'Direct personal Google Calendar: read, create, update, RSVP and let Delta block prep and travel time.',
         need: 'a Google Cloud OAuth client (client ID and secret) with the Google Calendar API enabled', has: !!d.googleCalendar, start: () => gcalSignIn(d) },
       { icon: 'walk', title: 'Garmin Connect', what: 'Sleep, HRV, Body Battery, resting HR, stress, steps and workouts for readiness-aware mornings and coaching.',
@@ -1122,7 +1157,7 @@ async function workspaceConnectors(w, parts) {
     ];
     let close;
     const chosen = await dialog({
-      title: `Add a connector to ${workspaceTitle(w.name)}`, wide: true, closer: c => { close = c; },
+      title: `Add a connection to ${workspaceTitle(w.name)}`, wide: true, closer: c => { close = c; },
       body: [h('div', { class: 'picker' }, kinds.map(k => h('button', { class: 'picker-item', type: 'button', disabled: !!k.has, onclick: () => close(k) },
         h('span', { class: 'row-icon' }, icon(k.icon, 20)),
         h('span', { class: 'text' }, h('span', { class: 'title', text: k.has ? `${k.title} (connected)` : k.title }),
@@ -1397,7 +1432,7 @@ async function workspaceConnectors(w, parts) {
       field('Garmin password', password, { hint: `Encrypted for ${w.name} here; used once to mint OAuth tokens and never stored.` }));
     const tokenBox = h('div', { class: 'stack' },
       field('oauth1_token.json', oauth1),
-      field('oauth2_token.json', oauth2, { hint: 'Validated before being kept inside this workspace.' }));
+      field('oauth2_token.json', oauth2, { hint: 'Validated before being kept inside this space.' }));
     const showMode = () => {
       loginBox.hidden = mode.value !== 'login';
       tokenBox.hidden = mode.value !== 'tokens';
@@ -1487,7 +1522,7 @@ async function workspaceConnectors(w, parts) {
     show();
     const reply = await form(existing ? `The ${existing.name} calendar` : 'Add a calendar', [
       field('Name', name, { hint: 'A short name for it: lowercase letters, digits and dashes.' }),
-      field('Secret address in iCal format', url, { hint: 'Google Calendar on a computer → Settings (the gear) → under “Settings for my calendars” the calendar → Integrate calendar → Secret address in iCal format. It works like a password: it’s encrypted for the workspace here and kept only on its machine.' }),
+      field('Secret address in iCal format', url, { hint: 'Google Calendar on a computer → Settings (the gear) → under “Settings for my calendars” the calendar → Integrate calendar → Secret address in iCal format. It works like a password: it’s encrypted for the space here and kept only on its machine.' }),
       owner.node, whoseField, personField,
     ].filter(Boolean), () => ({ op: 'ical-save', for: owner.value(), name: name.value, url: url.value || undefined, whose: whose.value === 'someone' ? person.value : whose.value }));
     if (!redraw(reply)) return;
@@ -1721,7 +1756,7 @@ async function addWorkspace() {
   const onServer = host.running && st?.approved;
   const name = h('input', { maxLength: 32, placeholder: 'e.g. work or club', attrs: { autocapitalize: 'off', spellcheck: 'false', pattern: '[a-z0-9][a-z0-9-]*' } });
   const made = await dialog({
-    title: 'Add a workspace',
+    title: 'Add a space',
     body: [
       field('Its name', name, { hint: 'Lowercase letters, digits and dashes: the --name you install it with. To re-pair one that’s here already, use its name.' }),
       inApp() ? h('p', { class: 'hint', text: (onServer ? 'On this server, Delta Host installs and pairs it for you. ' : host.running ? 'Approve this computer (Devices → Encryption) to have Delta Host create it on this server. ' : '')
@@ -1758,21 +1793,21 @@ async function addWorkspace() {
   }
   if (!made?.code) return;
   const command = `Delta.Agent.exe workspace --name ${made.name} pair --hub ${location.origin}`;
-  showCode(els.wsCode, made.code, made.expires, `the ${made.name} workspace only`,
-    h('p', { class: 'hint', text: `On another computer (a laptop): install the workspace there with Delta Setup (Settings → Devices), open Delta Workspace, and type ${made.name}, ${location.origin} and this code, letters and all.` }),
+  showCode(els.wsCode, made.code, made.expires, `the ${made.name} space only`,
+    h('p', { class: 'hint', text: `On another computer (a laptop): install the space there with Delta Setup (Settings → Devices and security), open Delta Workspace, and type ${made.name}, ${location.origin} and this code, letters and all.` }),
     h('p', { class: 'hint', text: `On a server, after install-workspace.ps1 -Name ${made.name}, run this in the app folder it printed (workspace-app, beside Delta's own), with --hub http://localhost:5180 on Delta's own machine:` }),
     h('code', { class: 'command', text: command }),
     button('Copy the command', { kind: 'soft small', onclick: () => navigator.clipboard.writeText(command).then(() => toast('Copied.')) }),
-    h('p', { class: 'hint', text: 'Then approve it here (or on the phone, Settings → Devices and encryption) once its fingerprint matches what the machine shows.' }));
+    h('p', { class: 'hint', text: 'Then approve it here (or on the phone, Settings → Devices and security) once its fingerprint matches what the machine shows.' }));
   const poll = setInterval(async () => {
     if (els.wsCode.hidden) { clearInterval(poll); return; }
     const list = await api('GET', '/workspaces').catch(() => null);
-    if (list?.some(w => w.name === made.name && w.online)) { clearInterval(poll); els.wsCode.hidden = true; toast(`The ${made.name} workspace connected.`); loadWorkspaces(); }
+    if (list?.some(w => w.name === made.name && w.online)) { clearInterval(poll); els.wsCode.hidden = true; toast(`The ${made.name} space connected.`); loadWorkspaces(); }
   }, 5000);
 }
 
 async function approveWorkspace(w, fp) {
-  const ok = await confirmDialog(`Approve the ${w.name} workspace?`,
+  const ok = await confirmDialog(`Approve the ${w.name} space?`,
     `Only if, on its machine, its window (Delta Workspace) or Delta.Agent.exe workspace --name ${w.name} status shows exactly ${fp}. Approved, it can send content to your devices.`,
     { ok: 'It matches: approve' });
   if (ok && await attempt("Couldn't approve it", () => seal.approveWorkspace(w))) {
@@ -1818,7 +1853,7 @@ function flowSettings(w, current, box, boxIn, can) {
       keepDays: forever.checked ? null : Math.max(1, Math.min(365, parseInt(keep.value, 10) || 30)),
     };
     if (await attempt("Couldn't save them", () => seal.saveWorkspaceSettings(w.name, settings))) {
-      toast('Saved. The workspace picks them up within a few minutes.');
+      toast('Saved. The space picks them up within a few minutes.');
       workspacePage(w.name);
     }
   };
@@ -1847,13 +1882,13 @@ function flowSettings(w, current, box, boxIn, can) {
   ].filter(Boolean));
   boxIn.replaceChildren(...[
     field('For its model', checks(ins), { hint: 'What its own model and checks may use. Letting more in needs this browser’s signature, as any loosening does.' }),
-    field('For its local model only', checks(locals), { hint: 'Only if it has a local model (Connectors). Never reaches the account its cloud model runs on.' }),
+    field('For its local model only', checks(locals), { hint: 'Only if it has a local model (Connections). Never reaches the account its cloud model runs on.' }),
     can ? h('div', {}, button('Save', { kind: 'primary small', onclick: save })) : null,
   ].filter(Boolean));
 }
 
 async function removeWorkspace(w, hosted) {
-  const ok = await confirmDialog(`Remove the ${w.name} workspace?`,
+  const ok = await confirmDialog(`Remove the ${w.name} space?`,
     `Its pairing ends, and Delta forgets its identity, settings and the ${w.sealedItems} item(s) it sent.${hosted ? ' Its service on this server goes too.' : ''} Its own data stays on its machine.`, { ok: 'Remove', danger: true });
   if (!ok) return;
   // Its service first: removed from Delta while still running, it would only be refused.
@@ -1898,13 +1933,13 @@ async function loadDeltaSettings() {
     return i;
   };
   els.embedding.replaceChildren(field('Embedding model', input('text', 'embeddingModel', { attrs: { spellcheck: 'false' } }),
-    { hint: 'The Ollama model every workspace embeds its text with, so what search finds in each compares. A change embeds everything again, in every workspace.' }));
+    { hint: 'The Ollama model every space embeds its text with, so what search finds in each compares. A change embeds everything again, in every space.' }));
   els.budgets.replaceChildren(...[
     s.dailyLimit == null ? null : h('p', { class: 'hint', text: `Whoever runs this server lets you use ${s.dailyLimit.toLocaleString()} tokens a day on Claude, everything together, and you’ve used ${s.usedToday.toLocaleString()} today. Past it, Delta pauses until midnight. These budgets are yours to set within that.` }),
     field('Chat (tokens a day)', input('number', 'dailyTokenBudget', { min: 0, step: 100000 }), { hint: 'Past it, Delta stops answering in chat until midnight.' }),
     field('Guests at shared devices (tokens a day)', input('number', 'guestDailyTokenBudget', { min: 0, step: 50000 }), { hint: 'Past it, guests get no more answers until midnight. Yours go on.' }),
     field('Background reading (tokens a day)', input('number', 'backgroundDailyTokenBudget', { min: 0, step: 100000 }),
-      { hint: 'Delta’s own reading and checks pause until midnight past it. Each workspace has its own, on its own key (its Model and desks tab).' })].filter(Boolean));
+      { hint: 'Delta’s own reading and checks pause until midnight past it. Each space has its own, on its own key (its Model and desks tab).' })].filter(Boolean));
   els.caps.replaceChildren(
     field('Nudges a day', input('number', 'dailyNudgeBudget', { min: 0, max: 20 }), { hint: 'What buzzes for something that can wait. What can’t wait (a flight leaving within hours changed) interrupts apart from these.' }),
     h('div', { class: 'field-row' }, h('label', { text: 'Quiet from' }), input('time', 'quietStart')),
@@ -1960,13 +1995,12 @@ async function loadUsage() {
   }
   // Each workspace reads on its own key, with its own budget.
   if (usage.workspaces?.length) {
-    rows.push(h('h3', { class: 'label', text: 'Workspaces' }));
+    rows.push(h('h3', { class: 'label', text: 'Spaces' }));
     for (const w of usage.workspaces) {
       const sub = w.overBudget ? 'background reading paused until midnight (over its budget)' : 'background reading, on its own key';
-      rows.push(row('lock', workspaceTitle(w.name), sub,
+      rows.push(row(openOrSealed(navList.find(x => x.name === w.name)?.settings).icon, workspaceTitle(w.name), sub,
         pill(`${w.tokensToday.toLocaleString()}${w.budget ? ` of ${w.budget.toLocaleString()}` : ''} tokens`, w.overBudget ? 'warn' : 'ok')));
     }
   }
-  rows.push(h('a', { class: 'btn ghost', href: '#usage' }, icon('chart', 18), h('span', { text: 'Every day, by workspace and model' })));
   els.usage.replaceChildren(...rows);
 }

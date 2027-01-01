@@ -10,7 +10,7 @@ public sealed record SetupResult(JsonObject Reply, bool Restart = false)
 }
 
 /// <summary>
-/// Setting a workspace up from the user's devices (Settings → Workspaces → Connectors on the website), instead of on its
+/// Setting a workspace up from the user's devices (Settings → Spaces → Connectors on the website), instead of on its
 /// machine: its model key and its connectors (Home Assistant, mail). Each request comes sealed for this workspace and signed
 /// by one of the user's approved devices (<see cref="HubLink"/> checks that), so the tokens and passwords in it pass through
 /// Delta unreadable; the answer goes back sealed for the user's devices. Every request is tried before it's saved (a token
@@ -500,7 +500,7 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
         }
         if (!await Monarch().CompleteAsync(state, code, ct))
         {
-            return SetupResult.Failed("That sign-in is too old (or this workspace restarted since). Connect again.");
+            return SetupResult.Failed("That sign-in is too old (or this space restarted since). Connect again.");
         }
         instance.Update(c => c with { Connectors = c.Connectors with { Monarch = true } });
         return new SetupResult(Describe(), Restart: true);
@@ -600,7 +600,7 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
     {
         if (!instance.Config.Connectors.Bridge)
         {
-            return SetupResult.Failed("Connect the message bridge to this workspace first.");
+            return SetupResult.Failed("Connect the message bridge to this space first.");
         }
         await Bridge().PairGoogleMessagesAsync(ct);
         return new SetupResult(new JsonObject { ["ok"] = true, ["status"] = await Bridge().StatusAsync(ct) });
@@ -610,7 +610,7 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
     {
         if (!instance.Config.Connectors.Bridge)
         {
-            return SetupResult.Failed("Connect the message bridge to this workspace first.");
+            return SetupResult.Failed("Connect the message bridge to this space first.");
         }
         if (cookies is not { Count: > 0 })
         {
@@ -1081,7 +1081,7 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
             }
             if (WorkspaceEngine.NameOf(instance, person) is not { } name)
             {
-                return SetupResult.Failed("They aren't in this workspace.");
+                return SetupResult.Failed("They aren't in this space.");
             }
             if (!SeesCalendars(person))
             {
@@ -1330,7 +1330,7 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
         }
         if (foundry.Account && instance.MachineScope)
         {
-            return SetupResult.Failed("This workspace runs as a service, which has no Azure account signed in: use an API key.");
+            return SetupResult.Failed("This space runs as a service, which has no Azure account signed in: use an API key.");
         }
         var key = foundry.Account ? null
             : Text("key") ?? (instance.Config.Foundry?.Resource == resource ? secrets.Get(Delta.Agent.FoundryAccess.KeySecret) : null);
@@ -1364,7 +1364,7 @@ public sealed class WorkspaceSetup(WorkspaceInstance instance, WorkspaceSecrets 
     {
         if (instance.MachineScope)
         {
-            return SetupResult.Failed("This workspace runs as a service, which has no Claude Code settings of its own: type in the Foundry resource instead.");
+            return SetupResult.Failed("This space runs as a service, which has no Claude Code settings of its own: type in the Foundry resource instead.");
         }
         var (found, problem) = Delta.Agent.ClaudeCodeFoundry.Read(claudeCode);
         if (found is null)

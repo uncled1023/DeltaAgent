@@ -4,7 +4,7 @@ using Delta.Sealing;
 namespace Delta.Phone.Sealing;
 
 /// <summary>
-/// Settings → Devices and encryption (docs/sealing.md): every device and website sign-in, each with its encryption key beside
+/// Settings → Devices and security (docs/sealing.md): every device and website sign-in, each with its encryption key beside
 /// it (approve it after comparing fingerprints, revoke it, rename or remove the device); setting end-to-end encryption up
 /// (this phone becomes the first device and shows the recovery key), or approving this phone with the recovery key; and the
 /// workspaces to approve. Workspaces send their content encrypted for the approved devices; Delta can't read it.
@@ -15,7 +15,7 @@ public sealed class EncryptionPage : ContentPage
 
     public EncryptionPage()
     {
-        Title = "Devices and encryption";
+        Title = "Devices and security";
         this.Styled();
         Content = new ScrollView { Content = _layout };
     }
@@ -34,8 +34,8 @@ public sealed class EncryptionPage : ContentPage
             Spacing = 8,
             Children =
             {
-                DeltaTheme.Eyebrow(Icons.Lock, "Workspace content"),
-                DeltaTheme.Secondary("Workspaces (work, for one) send what they find encrypted for your devices only. Delta passes it on without being able to read it, so Delta's model never sees it. It shows here and on the website, and isn't spoken or sent to the watch.", 13),
+                DeltaTheme.Eyebrow(Icons.Lock, "Space content"),
+                DeltaTheme.Secondary("Spaces (work, for one) send what they find encrypted for your devices only. Delta passes it on without being able to read it, so Delta's model never sees it. It shows here and on the website, and isn't spoken or sent to the watch.", 13),
             },
         }));
         if (!PhoneDeviceKey.Supported)
@@ -73,13 +73,13 @@ public sealed class EncryptionPage : ContentPage
             status.Approved ? DeltaTheme.Chip("Approved", DeltaTheme.SuccessSoft, DeltaTheme.Success) : DeltaTheme.Chip("Not approved", DeltaTheme.WarningSoft, DeltaTheme.Warning)));
         if (!status.Approved)
         {
-            main.Children.Add(DeltaTheme.Secondary($"Approve it from an approved browser (Settings → Devices and encryption on Delta's website) and check it shows {status.Me?.Fingerprint}. Or use your recovery key.", 13));
+            main.Children.Add(DeltaTheme.Secondary($"Approve it from an approved browser (Settings → Devices and security on Delta's website) and check it shows {status.Me?.Fingerprint}. Or use your recovery key.", 13));
             main.Children.Add(Button("Use recovery key", false, RecoverAsync));
         }
 
         if (status.Workspaces.Count > 0)
         {
-            _layout.Children.Add(DeltaTheme.SectionLabel("Workspaces"));
+            _layout.Children.Add(DeltaTheme.SectionLabel("Spaces"));
             var spaces = new VerticalStackLayout { Spacing = 10 };
             _layout.Children.Add(DeltaTheme.Card(spaces));
             foreach (var w in status.Workspaces)
@@ -87,7 +87,7 @@ public sealed class EncryptionPage : ContentPage
                 // Worked out here, not taken from Delta: compared with what the workspace's own machine shows.
                 var fingerprint = SealFormat.WorkspaceFingerprint(w.Name, w.SignPub);
                 var approved = status.OwnerPub is { } owner && SealFormat.WorkspaceApproved(w.Name, w.SignPub, w.Approval, status.Valid, owner);
-                spaces.Children.Add(DeltaTheme.Row(Icons.Lock, w.Name, fingerprint,
+                spaces.Children.Add(DeltaTheme.Row(Icons.Work, w.Name, fingerprint,
                     approved ? DeltaTheme.Chip("Approved", DeltaTheme.SuccessSoft, DeltaTheme.Success) : DeltaTheme.Chip("Waiting", DeltaTheme.WarningSoft, DeltaTheme.Warning)));
                 if (status.Approved && !approved)
                 {
@@ -120,7 +120,7 @@ public sealed class EncryptionPage : ContentPage
         _layout.Children.Add(DeltaTheme.SectionLabel("Your devices"));
         var list = new VerticalStackLayout { Spacing = 10 };
         _layout.Children.Add(DeltaTheme.Card(list));
-        list.Children.Add(DeltaTheme.Secondary("Each pairs with Delta, and each website sign-in is one too. To open what your workspaces send, a device also needs approving once, by one already approved: Delta can't approve anything.", 13));
+        list.Children.Add(DeltaTheme.Secondary("Each pairs with Delta, and each website sign-in is one too. To open what your spaces send, a device also needs approving once, by one already approved: Delta can't approve anything.", 13));
         SealKey? KeyOf(long id) => status.Keys.LastOrDefault(k => k.DeviceId == id);
         var shown = new HashSet<string>(StringComparer.Ordinal);
         foreach (var d in devices.OfType<JsonObject>())
@@ -139,7 +139,7 @@ public sealed class EncryptionPage : ContentPage
             var seen = current ? "this phone" : DateTimeOffset.TryParse((string?)d["lastSeen"], out var l) ? $"last used {l.ToLocalTime():MMM d, h:mm tt}" : "not used yet";
             var sub = $"{(kind == "session" ? "browser" : kind == "pc" ? "computer" : kind)}{(shared ? " · shared" : "")} · {(kind == "session" ? "signed in" : "paired")} {paired} · {seen}";
             View? chip = !status.SetUp || shared ? null
-                : k?.Valid == true ? DeltaTheme.Chip("Opens workspace content", DeltaTheme.SuccessSoft, DeltaTheme.Success)
+                : k?.Valid == true ? DeltaTheme.Chip("Opens space content", DeltaTheme.SuccessSoft, DeltaTheme.Success)
                 : k?.Key.Revocation is not null ? DeltaTheme.Chip("Revoked", DeltaTheme.CardAlt, DeltaTheme.TextSecondary)
                 : k?.Key.Approval is not null ? DeltaTheme.Chip("Not valid", DeltaTheme.DangerSoft, DeltaTheme.Danger)
                 : k is not null ? DeltaTheme.Chip("Waiting", DeltaTheme.WarningSoft, DeltaTheme.Warning) : null;
@@ -152,7 +152,7 @@ public sealed class EncryptionPage : ContentPage
             {
                 list.Children.Add(DeltaTheme.Secondary(kind == "pc" ? "No key from it yet, so there's nothing to approve: open Delta on that computer once and it shows up here to approve."
                     : kind == "session" ? "No key from it yet, so there's nothing to approve: open Delta's website in that browser once."
-                    : "No key from it yet, so there's nothing to approve: open Delta → Settings → Devices and encryption on it once.", 12));
+                    : "No key from it yet, so there's nothing to approve: open Delta → Settings → Devices and security on it once.", 12));
             }
             var actions = new HorizontalStackLayout { Spacing = 8 };
             if (status.Approved && k is { Valid: false } && k.Key.Revocation is null)
@@ -175,7 +175,7 @@ public sealed class EncryptionPage : ContentPage
         var loose = status.Keys.Where(k => k.Valid && !k.Mine && !shown.Contains(k.Key.KeyId)).ToList();
         if (loose.Count > 0)
         {
-            list.Children.Add(DeltaTheme.Eyebrow(Icons.Lock, "Other keys that can still open workspace content"));
+            list.Children.Add(DeltaTheme.Eyebrow(Icons.Lock, "Other keys that can still open space content"));
             foreach (var k in loose)
             {
                 list.Children.Add(DeltaTheme.Row(Icons.Lock, k.DeviceName ?? k.Key.Name, $"{(k.DeviceId is null ? "its device was removed" : "an older key of this device")} · {k.Fingerprint}"));
@@ -237,7 +237,7 @@ public sealed class EncryptionPage : ContentPage
     private async Task ApproveAsync(SealKey k)
     {
         if (!await DisplayAlertAsync($"Approve {k.DeviceName ?? k.Key.Name}?",
-                $"Only if that device shows exactly:\n\n{k.Fingerprint}\n\nApproved, it can see everything your workspaces send.", "It matches: approve", "Cancel"))
+                $"Only if that device shows exactly:\n\n{k.Fingerprint}\n\nApproved, it can see everything your spaces send.", "It matches: approve", "Cancel"))
         {
             return;
         }
@@ -246,7 +246,7 @@ public sealed class EncryptionPage : ContentPage
 
     private async Task ApproveWorkspaceAsync(string name, string signPub, string fingerprint)
     {
-        if (await DisplayAlertAsync($"Approve the {name} workspace?",
+        if (await DisplayAlertAsync($"Approve the {name} space?",
                 $"Only if, on its machine, its window (DeltaWorkspace.exe) or `workspace --name {name} status` shows exactly:\n\n{fingerprint}\n\nApproved, it can send content to your devices.",
                 "It matches: approve", "Cancel"))
         {
@@ -258,7 +258,7 @@ public sealed class EncryptionPage : ContentPage
     {
         var approvedByIt = all.Where(o => o.Valid && o.Key.Approval?.By == k.Key.KeyId).Select(o => o.DeviceName ?? o.Key.Name).ToList();
         var extra = approvedByIt.Count > 0 ? $" It approved {string.Join(", ", approvedByIt)}: revoke those too if it was lost or stolen." : "";
-        if (await DisplayAlertAsync($"Revoke {k.DeviceName ?? k.Key.Name}?", $"It gets no more workspace content.{extra}", "Revoke", "Cancel"))
+        if (await DisplayAlertAsync($"Revoke {k.DeviceName ?? k.Key.Name}?", $"It gets no more space content.{extra}", "Revoke", "Cancel"))
         {
             await RunAsync("Couldn't revoke it", () => Sealed.RevokeAsync(k.Key));
         }

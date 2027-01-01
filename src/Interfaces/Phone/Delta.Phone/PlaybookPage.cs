@@ -60,7 +60,7 @@ public sealed class PlaybookPage : ContentPage, IKeepsTyping
         }
         _steps = [.. (playbook is null ? [new JsonObject { ["kind"] = "homeControl" }] : GoalForm.Items(playbook["steps"])).Select(s => new Step(s))];
         _days = [.. ActionForm.Days(playbook?["conditions"]?["days"])];
-        Title = playbook is null ? "New playbook" : "Playbook";
+        Title = playbook is null ? "New routine" : "Routine";
         this.Styled();
         _stack.Children.Add(new LoadingView());
         Content = new ScrollView { Content = _stack };
@@ -128,7 +128,7 @@ public sealed class PlaybookPage : ContentPage, IKeepsTyping
         List<string> places = ["", .. _delta.Places?.List.Select(w => w.Name) ?? []];
         if (p is null && places.Count > 1)
         {
-            _stack.Children.Add(DeltaTheme.Secondary("The workspace whose calendar, house and messages it uses"));
+            _stack.Children.Add(DeltaTheme.Secondary("The space whose calendar, house and messages it uses"));
             _stack.Children.Add(Where(places));
         }
 
@@ -173,7 +173,7 @@ public sealed class PlaybookPage : ContentPage, IKeepsTyping
             ["cooldownMinutes"] = int.TryParse(cooldown.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var every) ? every : 60,
         };
         _opened = _filledIn().ToJsonString();
-        _stack.Children.Add(DeltaTheme.SheetButton(Icons.Check, p is null ? "Add playbook" : "Save", true, async () =>
+        _stack.Children.Add(DeltaTheme.SheetButton(Icons.Check, p is null ? "Add routine" : "Save", true, async () =>
         {
             if (string.IsNullOrWhiteSpace(name.Text) || _filledIn?.Invoke() is not { } body)
             {
@@ -194,7 +194,7 @@ public sealed class PlaybookPage : ContentPage, IKeepsTyping
         _stack.Children.Add(DeltaTheme.SheetButton(Icons.Bolt, "Run now, as it's saved", false, RunAsync));
         _stack.Children.Add(DeltaTheme.SheetButton(Icons.History, "History", false,
             () => Navigation.PushAsync(_history = new HistoryPage(_delta, new ChangeFilter(Kind: "playbook", Item: $"{PlaybookId}", Place: _place), (string?)p["name"] ?? ""))));
-        _stack.Children.Add(DeltaTheme.SheetButton(Icons.Delete, "Delete playbook", false, DeleteAsync));
+        _stack.Children.Add(DeltaTheme.SheetButton(Icons.Delete, "Delete routine", false, DeleteAsync));
         _stack.Children.Add(DeltaTheme.SectionLabel("When it ran"));
         _stack.Children.Add(_runs);
         _ = LoadRunsAsync();

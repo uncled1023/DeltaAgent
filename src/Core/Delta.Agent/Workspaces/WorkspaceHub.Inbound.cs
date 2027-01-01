@@ -64,12 +64,12 @@ public sealed partial class WorkspaceHub
     {
         if (Link(name) is not { AgreePub: not null })
         {
-            return $"The {name} workspace can't receive notes yet (it needs to connect once more).";
+            return $"The {name} space can't receive notes yet (it needs to connect once more).";
         }
         if (envelope.V != SealFormat.Version || envelope.Workspace != name || envelope.Wrap.Key != SealFormat.WorkspaceKeyId(name)
             || !envelope.Ref.StartsWith($"{name}:", StringComparison.Ordinal) || envelope.Ref.Length > 80)
         {
-            return "That isn't sealed for this workspace.";
+            return "That isn't sealed for this space.";
         }
         if (_keys.ValidKeys().FirstOrDefault(k => k.KeyId == envelope.By) is not { } device
             || !SealFormat.Verify(device.SignPub, SealFormat.InboundStatement(envelope), envelope.Signature))
@@ -102,7 +102,7 @@ public sealed partial class WorkspaceHub
 
     /// <summary>Something the workspace sealed for the user's devices outside an answer (a setup request's answer).</summary>
     public string? PutSealed(string name, SealedEnvelope envelope) =>
-        envelope.Workspace != name ? "That isn't this workspace's." : _sealed.Put(envelope, _keys);
+        envelope.Workspace != name ? "That isn't this space's." : _sealed.Put(envelope, _keys);
 
     /// <summary>What's waiting for <paramref name="name"/>, oldest first (old ones and stale uploads are cleared on the way).</summary>
     public IReadOnlyList<InboundItem> Inbound(string name)

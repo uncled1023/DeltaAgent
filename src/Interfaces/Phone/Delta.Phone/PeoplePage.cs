@@ -47,7 +47,7 @@ public sealed class PeoplePage : ContentPage
             return;
         }
         _content.Children.Clear();
-        _content.Children.Add(TripUi.Note("What Delta has learned about the people you deal with, from your texts and email, in every workspace. It uses " +
+        _content.Children.Add(TripUi.Note("What Delta has learned about the people you deal with, from your texts and email, in every space. It uses " +
             "this when you talk to them, when you plan something with them, and for birthdays. Facts it notices wait for your OK."));
         if ((bool?)data?["sharing"] == true)
         {
@@ -405,7 +405,7 @@ public sealed class PersonPage : ContentPage
     {
         if (_where is null)
         {
-            await DisplayAlert(_name.Split(' ')[0], "Only an encrypted workspace knows them: add it there.", "OK");
+            await DisplayAlert(_name.Split(' ')[0], "Only an encrypted space knows them: add it there.", "OK");
             return;
         }
         var text = await DisplayPromptAsync(_name.Split(' ')[0], "Something Delta should remember about them", "Add", "Cancel", maxLength: 200);

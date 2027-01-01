@@ -347,7 +347,7 @@ How each is learned:
   first. The apps get the same JSON shape.
 - **Asking.** A fact Delta isn't sure of comes as a question card ("Is PO Box
   123 yours?") with Yes, Edit and No. It's a glance, never a push: the card
-  waits at the top of About you (and in the Notebook's suggestions) until
+  waits at the top of About you (and in Memory's suggestions) until
   you answer it.
 - **The model.** Its tools read and propose facts in the same shapes. A
   proposal is checked against its type and is never stored as confirmed.
@@ -424,7 +424,7 @@ website.
   Only Delta's process keeps who you are, so an engine's proposals have to
   come through Delta (below).
   - The card "Delta asks" at the top of About you: Yes, Edit (an address in
-    its parts, anything else on one line), No. In the Notebook and the
+    its parts, anything else on one line), No. In Memory and the
     phone they're "Your details" among Delta's suggestions.
   - `GET /api/you` adds `asking`: `[{ id, text, why, source, created,
     detail, line }]`, `detail` being `{ kind, text, address, flag }`.
@@ -445,7 +445,7 @@ website.
   one), or, when it knows it, the user said yes or no to it, set that part
   by hand, or it can't apply, tells the workspace `keep` or `turn-down` (a
   command with one id per answer, sent once). The workspace records it and
-  stops publishing it. A Sealed workspace's stays sealed: the Notebook and
+  stops publishing it. A Sealed workspace's stays sealed: Memory and
   the phone show it from its card (the answer is the card's `Value`), and
   Yes or a changed answer keeps it in who you are through
   `POST /api/suggestions/share`, from the device; never in the workspace

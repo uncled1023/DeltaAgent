@@ -93,7 +93,7 @@ public sealed class BridgeLink(DeltaOptions options, HttpMessageHandler? handler
         if (!response.IsSuccessStatusCode)
         {
             throw new InvalidOperationException((string?)body?["error"] ?? (response.StatusCode == System.Net.HttpStatusCode.NotFound
-                ? "The message bridge here is too old for workspaces (update DeltaBridge)."
+                ? "The message bridge here is too old for spaces (update DeltaBridge)."
                 : $"The message bridge answered {(int)response.StatusCode}."));
         }
         return body ?? [];

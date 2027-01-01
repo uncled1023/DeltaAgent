@@ -23,9 +23,9 @@ Delta serves its own website at its address (`https://delta.example.com`, or
   password of 8 or more characters). This works like Home Assistant's onboarding: whoever reaches it
   first creates the account, so do it right after installing. After that, setup is closed.
 - **Afterwards:** the website asks you to sign in. Each sign-in is a session of its own, listed under
-  **Settings → Devices and encryption**, with the devices, where any of them can be signed out. A session unused for 30 days
+  **Settings → Devices and security**, with the devices, where any of them can be signed out. A session unused for 30 days
   ends.
-- **Passkeys:** at the HTTPS address, **Settings → Devices and encryption → Passkeys** adds one, so you can
+- **Passkeys:** at the HTTPS address, **Settings → Devices and security → Passkeys** adds one, so you can
   sign in with your fingerprint, face or PIN. The password keeps working. See
   [passkeys.md](../architecture/passkeys.md).
 - **Pages:**
@@ -61,7 +61,7 @@ devices can also list, rename and remove devices, and your own phone or tablet c
    secure storage and sends it on every call (`Authorization: Bearer …`). Delta stores only its
    SHA-256 hash, in `delta.db`.
 
-The device appears under **Your devices** (Settings → Devices and encryption, on the website and the phone), with its
+The device appears under **Your devices** (Settings → Devices and security, on the website and the phone), with its
 encryption key beside it: whether it can open what workspaces send, its fingerprint to approve it, **Rename**, and
 **Remove**, which stops its token at once. A computer pairs as "Delta on <its name>"; a name you give it is kept.
 **Unpair this phone** in the app does the same for itself.
@@ -106,14 +106,14 @@ storage on the phone and in the watch app's storage. **Forget** on the phone, or
 
 ## Workspace ↔ Delta
 
-A workspace (docs/workspaces.md) is added under **Settings → Workspaces → Add a workspace**, not with the devices. You give
+A workspace (docs/workspaces.md) is added under **Settings → Spaces → Add a space**, not with the devices. You give
 its name, and the website shows a code made for that workspace only. On a laptop, DeltaWorkspace.exe's window takes it; on a
 server, `Delta.Agent.exe workspace --name <name> pair --hub <url>`. A device's code can't pair a workspace, and a
 workspace's code pairs only the workspace it was made for (not a phone, not another workspace). Delta names the pairing
 after the workspace, and the workspace can register only under that name. A new code for a workspace that's already here
 replaces its old pairing when it connects. Workspaces aren't listed under Your devices. Its token reaches only
 `/api/spoke/*`, and only a workspace's token reaches those. On top of the token, it signs what it sends with its own key, which a device
-approves (Settings → Workspaces, or Encryption on the phone). Removing it on the website ends the pairing and deletes what
+approves (Settings → Spaces, or Encryption on the phone). Removing it on the website ends the pairing and deletes what
 it sent.
 
 ## Encryption keys (workspace content)

@@ -268,7 +268,7 @@ public sealed class WorkspaceTests : IDisposable
 
         // A workspace's code pairs only that workspace: not a phone, not another workspace.
         var code = devices.NewCode("me", "hgc").Code;
-        Assert.Contains("hgc workspace", devices.Pair(code, "Pixel", "phone").Error);
+        Assert.Contains("hgc space", devices.Pair(code, "Pixel", "phone").Error);
         Assert.Contains("not this one", devices.Pair(code, "work", Devices.WorkspaceKind).Error);
         var paired = devices.Pair(code, "hgc", Devices.WorkspaceKind);
         Assert.Equal(Devices.WorkspaceDeviceName("hgc"), paired.Device!.Name);

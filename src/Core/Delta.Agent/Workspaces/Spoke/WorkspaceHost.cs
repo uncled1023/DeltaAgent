@@ -9,7 +9,7 @@ namespace Delta.Workspaces.Spoke;
 /// runs (as the Windows service DeltaWorkspace-&lt;name&gt; when the service manager starts it). The commands set it up on its
 /// own machine:
 /// <list type="bullet">
-/// <item><c>pair --hub https://delta.example.com</c>: asks for the pairing code made for it on Delta's website (Settings → Workspaces) and connects.</item>
+/// <item><c>pair --hub https://delta.example.com</c>: asks for the pairing code made for it on Delta's website (Settings → Spaces) and connects.</item>
 /// <item><c>set-key [--from &lt;file&gt;]</c>: the Anthropic API key this workspace's model runs on.</item>
 /// <item><c>connect-mail &lt;name&gt; &lt;address&gt; [--imap host[:port]] [--password-from &lt;file&gt;]</c>: a mailbox it reads
 /// (IMAP with an app password, checked by signing in).</item>
@@ -78,7 +78,7 @@ public static class WorkspaceHost
         }
         catch (Delta.Agent.Data.Conversion.ConversionException ex)
         {
-            Console.Error.WriteLine($"The {name} workspace's data couldn't be converted, so it didn't start (nothing was changed): {ex.Message}");
+            Console.Error.WriteLine($"The {name} space's data couldn't be converted, so it didn't start (nothing was changed): {ex.Message}");
             throw;
         }
         switch (rest.FirstOrDefault())
@@ -107,7 +107,7 @@ public static class WorkspaceHost
             case "pair":
                 return await PairAsync(instance, secrets, Option("--hub") ?? instance.Config.Hub);
             case "set-key":
-                var key = (Option("--from") is { } keyFile ? File.ReadAllText(keyFile) : ReadSecret($"Anthropic API key for the {name} workspace: ")).Trim();
+                var key = (Option("--from") is { } keyFile ? File.ReadAllText(keyFile) : ReadSecret($"Anthropic API key for the {name} space: ")).Trim();
                 if (key.Length == 0)
                 {
                     Console.WriteLine("Nothing changed.");
@@ -116,11 +116,11 @@ public static class WorkspaceHost
                 secrets.Set(WorkspaceSecrets.Anthropic, key);
                 secrets.Delete(FoundryAccess.KeySecret);
                 instance.Update(c => c with { Foundry = null });
-                Console.WriteLine($"Saved (DPAPI, in {instance.DataDirectory}). Restart the workspace to use it.");
+                Console.WriteLine($"Saved (DPAPI, in {instance.DataDirectory}). Restart the space to use it.");
                 return 0;
             case "set-model" when rest.Count > 1:
                 instance.Update(c => c with { Model = rest[1], CleanerModel = rest.Count > 2 ? rest[2] : c.CleanerModel });
-                Console.WriteLine($"Model {instance.Config.Model}, cleaner {instance.Config.CleanerModel}. Restart the workspace to use them.");
+                Console.WriteLine($"Model {instance.Config.Model}, cleaner {instance.Config.CleanerModel}. Restart the space to use them.");
                 return 0;
             case "status":
                 await StatusAsync(instance, secrets);
@@ -299,7 +299,7 @@ public static class WorkspaceHost
                                 var name = Delta.Agent.SettingsCheck.Title(instance.Name);
                                 await needs.AskAsync("update:workspace", $"{name}: version {ready.Manifest.Version} is ready",
                                     $"{name}'s computer has a new version of its program, checked and signed by your Delta. Put it in from any device: "
-                                    + $"Settings → Workspaces → {name} → Connectors → Update."
+                                    + $"Settings → Spaces → {name} → Connections → Update."
                                     + (updates.NeedsAdmin ? $" Its program is in a folder only an administrator can change, so Windows asks on {name}'s computer first: say go when you're there." : ""));
                             }
                             else
@@ -383,7 +383,7 @@ public static class WorkspaceHost
             Console.Error.WriteLine("Say where Delta is: pair --hub https://delta.example.com");
             return 2;
         }
-        Console.WriteLine($"On Delta's website or the phone: Settings → Add a workspace, named {instance.Name}. Type the code it shows, all of it.");
+        Console.WriteLine($"On Delta's website or the phone: Settings → Add a space, named {instance.Name}. Type the code it shows, all of it.");
         Console.Write("Pairing code: ");
         if (await PairAsync(instance, secrets, hub, Console.ReadLine() ?? "", CancellationToken.None) is { } problem)
         {
@@ -391,12 +391,12 @@ public static class WorkspaceHost
             return 1;
         }
         using var identity = WorkspaceIdentity.Load(secrets);
-        Console.WriteLine($"Paired with {hub} as the \"{instance.Name}\" workspace.");
+        Console.WriteLine($"Paired with {hub} as the \"{instance.Name}\" space.");
         Console.WriteLine($"Its fingerprint: {identity.Fingerprint(instance.Name)}");
         Console.WriteLine("Approve it on Delta's website (Settings → its page) after checking it shows the same fingerprint.");
         if (!secrets.HasModel)
         {
-            Console.WriteLine($"Then set it up on its page: Settings → {instance.Name} (its Claude account under Model and desks, then Connectors).");
+            Console.WriteLine($"Then set it up on its page: Settings → {instance.Name} (its Claude account under Model and desks, then Connections).");
         }
         return 0;
     }
@@ -414,7 +414,7 @@ public static class WorkspaceHost
         }
         if (instance.Config.Hub is null)
         {
-            Console.Error.WriteLine($"Pair the {instance.Name} workspace with your own Delta first.");
+            Console.Error.WriteLine($"Pair the {instance.Name} space with your own Delta first.");
             return 2;
         }
         if (hub is not { Length: > 0 } || !Uri.TryCreate(hub, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
@@ -423,7 +423,7 @@ public static class WorkspaceHost
             return 2;
         }
         name = name is { Length: > 0 } ? name : Delta.Agent.SettingsCheck.Title(member);
-        Console.WriteLine($"On {name}'s own website or phone: Settings → Add a workspace, named {instance.Name}. Type the code it shows, all of it.");
+        Console.WriteLine($"On {name}'s own website or phone: Settings → Add a space, named {instance.Name}. Type the code it shows, all of it.");
         Console.Write("Pairing code: ");
         if (await PairAsync(instance, secrets, hub, Console.ReadLine() ?? "", CancellationToken.None, member, name) is { } problem)
         {
@@ -449,7 +449,7 @@ public static class WorkspaceHost
         if (check is null)
         {
             // The letters after the numbers are what lets this workspace tell the user's encryption ID from one Delta made up.
-            return "that code has no owner check (the letters after its numbers). Make a new one in Settings → Add a workspace.";
+            return "that code has no owner check (the letters after its numbers). Make a new one in Settings → Add a space.";
         }
         using var identity = WorkspaceIdentity.Load(secrets);
         try
@@ -480,7 +480,7 @@ public static class WorkspaceHost
     {
         if (typed is null)
         {
-            Console.WriteLine($"On Delta's website or the phone: Settings → Add a workspace, named {instance.Name}. Type the code it shows.");
+            Console.WriteLine($"On Delta's website or the phone: Settings → Add a space, named {instance.Name}. Type the code it shows.");
             Console.Write("Pairing code: ");
             typed = Console.ReadLine() ?? "";
         }
@@ -495,7 +495,7 @@ public static class WorkspaceHost
             return 1;
         }
         instance.Update(c => c with { OwnerCheck = check });
-        Console.WriteLine("Saved: it trusts the encryption ID Delta shows only when it matches this check (restart the workspace).");
+        Console.WriteLine("Saved: it trusts the encryption ID Delta shows only when it matches this check (restart the space).");
         return 0;
     }
 
@@ -526,7 +526,7 @@ public static class WorkspaceHost
         var connector = new MailConnector(mailbox, address, host, port);
         secrets.Set(connector.Secret, password);
         instance.Update(c => c with { Connectors = c.Connectors with { Mail = [.. c.Connectors.Mail.Where(m => m.Name != mailbox), connector] } });
-        Console.WriteLine($"Signed in to {address}. The {instance.Name} workspace reads it as \"{mailbox}\" (restart it to start).");
+        Console.WriteLine($"Signed in to {address}. The {instance.Name} space reads it as \"{mailbox}\" (restart it to start).");
         return 0;
     }
 
@@ -538,8 +538,8 @@ public static class WorkspaceHost
             Console.Error.WriteLine("connect-ha <url> <calendar>...: Home Assistant's address and calendar entities (calendar.xyz).");
             return 2;
         }
-        Console.WriteLine($"In Home Assistant, make a long-lived access token for the {instance.Name} workspace (your profile → Security),");
-        Console.WriteLine("ideally as a separate, non-admin user: the workspace uses it only to read its calendars.");
+        Console.WriteLine($"In Home Assistant, make a long-lived access token for the {instance.Name} space (your profile → Security),");
+        Console.WriteLine("ideally as a separate, non-admin user: the space uses it only to read its calendars.");
         var token = ReadSecret("Token: ").Trim();
         using var http = new HttpClient { BaseAddress = new Uri(url.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(20) };
         http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
@@ -571,7 +571,7 @@ public static class WorkspaceHost
         using var identity = WorkspaceIdentity.Load(secrets);
         var config = instance.Config;
         var settings = instance.Settings;
-        Console.WriteLine($"Workspace:   {instance.Name} ({instance.DataDirectory})");
+        Console.WriteLine($"Space:       {instance.Name} ({instance.DataDirectory})");
         Console.WriteLine($"Fingerprint: {identity.Fingerprint(instance.Name)}");
         Console.WriteLine($"Delta:       {config.Hub ?? "not paired"}");
         Console.WriteLine($"Model key:   {(!secrets.HasModel ? "not set (set-key)" : config.Foundry is { } f ? $"Microsoft Foundry, {f.Resource}, {(f.ClaudeCode ? "as Claude Code here is set up" : f.Account ? "signed in with this computer's Azure account" : "with a key")}" : "set")}; models {config.Model}, cleaner {config.CleanerModel}");
@@ -585,8 +585,8 @@ public static class WorkspaceHost
         }
         var connectors = config.Connectors;
         Console.WriteLine($"Engine:      {WorkspaceEngine.State(instance, secrets)}");
-        Console.WriteLine($"Mail:        {(connectors.Mail.Count == 0 ? "none (Settings → its page → Connectors on Delta's website)" : string.Join(", ", connectors.Mail.Select(m => $"{m.Name} {m.Address}" + (secrets.Has(m.Secret) ? "" : " (no password)"))))}");
-        Console.WriteLine($"Calendars:   {(connectors.Calendars.Count == 0 ? "none (Settings → its page → Connectors on Delta's website)" : $"{string.Join(", ", connectors.Calendars)} at {connectors.HomeAssistantUrl}" + (secrets.Has(WorkspaceSecrets.HomeAssistant) ? "" : " (no token)"))}");
+        Console.WriteLine($"Mail:        {(connectors.Mail.Count == 0 ? "none (Settings → its page → Connections on Delta's website)" : string.Join(", ", connectors.Mail.Select(m => $"{m.Name} {m.Address}" + (secrets.Has(m.Secret) ? "" : " (no password)"))))}");
+        Console.WriteLine($"Calendars:   {(connectors.Calendars.Count == 0 ? "none (Settings → its page → Connections on Delta's website)" : $"{string.Join(", ", connectors.Calendars)} at {connectors.HomeAssistantUrl}" + (secrets.Has(WorkspaceSecrets.HomeAssistant) ? "" : " (no token)"))}");
         if (config.Hub is { } hub && secrets.Get(WorkspaceSecrets.HubToken) is { } token)
         {
             try
@@ -602,7 +602,7 @@ public static class WorkspaceHost
                 }
                 if (directory.OwnerPub is { } shown && config.OwnerPub is { } trusted && shown != trusted)
                 {
-                    Console.WriteLine("WARNING:     Delta now shows a different encryption ID than this workspace trusts. Nothing is sealed.");
+                    Console.WriteLine("WARNING:     Delta now shows a different encryption ID than this space trusts. Nothing is sealed.");
                 }
             }
             catch (Exception ex) when (ex is HttpRequestException or HubRefusedException)

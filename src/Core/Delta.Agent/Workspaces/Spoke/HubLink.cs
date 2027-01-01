@@ -88,7 +88,7 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
             }
             catch (HubRefusedException ex) when (ex.Status == HttpStatusCode.Unauthorized)
             {
-                Say(ref said, $"Delta doesn't accept this workspace's pairing any more ({ex.Message}). Pair it again.");
+                Say(ref said, $"Delta doesn't accept this space's pairing any more ({ex.Message}). Pair it again.");
                 connection.Drop();
                 _registered = false;
                 await Task.Delay(TimeSpan.FromMinutes(1), ct);
@@ -352,7 +352,7 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
             {
                 answer = Calls is { } calls
                     ? await calls.AnswerAsync(ask, ask.Call.Op == "gather" && !instance.Settings.Open ? await TrustAsync(hub, ct) : SealTrust.None("not needed"), ct)
-                    : Sign(ask, "Its engine isn't running yet (its Connectors), so it has nothing to look in.");
+                    : Sign(ask, "Its engine isn't running yet (its Connections), so it has nothing to look in.");
             }
             else if (Member is not null)
             {
@@ -361,7 +361,7 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
             }
             else if (cloud is null && onHere is null)
             {
-                answer = Sign(ask, "This workspace has no model yet (its Connectors: a model key, or a local model).");
+                answer = Sign(ask, "This space has no model yet (its Connections: a model key, or a local model).");
             }
             else
             {
@@ -373,7 +373,7 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     log.LogError(ex, "Couldn't answer {Ask}.", ask.Id);
-                    answer = Sign(ask, "The workspace couldn't answer that (an error on its side).");
+                    answer = Sign(ask, "The space couldn't answer that (an error on its side).");
                 }
             }
             store.Enqueue(answer);
@@ -662,13 +662,13 @@ public sealed class HubLink(WorkspaceInstance instance, WorkspaceSecrets secrets
         else if (pinned != directory.OwnerPub)
         {
             log.LogError("Delta shows a different encryption ID than this workspace trusted: nothing is sealed until that's sorted out.");
-            return SealTrust.None("Delta shows a different encryption ID than the workspace trusted");
+            return SealTrust.None("Delta shows a different encryption ID than the space trusted");
         }
         _valid = SealFormat.ValidKeys(directory.Keys, pinned);
         var me = directory.Me;
         if (me is null || me.SignPub != identity.SignPub || !SealFormat.WorkspaceApproved(instance.Name, identity.SignPub, me.Approval, _valid, pinned))
         {
-            return SealTrust.None("the workspace isn't approved on a device yet");
+            return SealTrust.None("the space isn't approved on a device yet");
         }
         return _valid.Count == 0 ? SealTrust.None("no device is approved") : new SealTrust(_valid, null);
     }

@@ -180,7 +180,7 @@ public static class GoalsApi
             }
             if (!Picture.ItemId.TryParse(req.Gid.Trim(), out _))
             {
-                return Results.BadRequest(new { error = $"\"{req.Gid}\" isn't an item's id (workspace:kind:id)." });
+                return Results.BadRequest(new { error = $"\"{req.Gid}\" isn't an item's id (space:kind:id)." });
             }
             return goals.Link(id, req.Gid, req.Label ?? "") is null ? NoGoal() : Results.Ok(goals.Get(id));
         });

@@ -82,8 +82,8 @@ public static class SpokeSocket
                 {
                     ["type"] = "error",
                     ["code"] = VersionCode,
-                    ["error"] = $"Delta speaks version {SpokeApi.Version} of the workspace protocol; this workspace speaks {version}. "
-                        + (version > SpokeApi.Version ? "Update Delta." : "Update the workspace (Settings → Overview → Delta Host → Update them)."),
+                    ["error"] = $"Delta speaks version {SpokeApi.Version} of the space protocol; this space speaks {version}. "
+                        + (version > SpokeApi.Version ? "Update Delta." : "Update the space (Settings → Overview → Delta Host → Update them)."),
                 }, cts.Token);
                 await CloseAsync(ws, send, "Another version.", cts.Token);
                 return;
@@ -175,7 +175,7 @@ public static class SpokeSocket
         var cut = false;
         if (api.Device(token) is not { } device)
         {
-            reply = SpokeReply.Error(401, "Delta didn't accept this workspace's pairing (removed, or never paired).");
+            reply = SpokeReply.Error(401, "Delta didn't accept this space's pairing (removed, or never paired).");
             cut = true;
         }
         else

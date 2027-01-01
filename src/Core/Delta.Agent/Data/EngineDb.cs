@@ -144,7 +144,7 @@ public sealed class EngineDb(string path) : LocalDb(path)
     /// <exception cref="InvalidOperationException">In Delta's process, which has no engine and must never read one's data.</exception>
     public static new EngineDb Open(DeltaOptions options) => options.Engine
         ? Ready(new EngineDb(options.DataPath("delta.db")))
-        : throw new InvalidOperationException("Delta's process has no engine: an engine's data is only its workspace's.");
+        : throw new InvalidOperationException("Delta's process has no engine: an engine's data is only its space's.");
 }
 
 /// <summary>For <c>dotnet ef migrations</c>: a context on a scratch file, never one of Delta's.</summary>

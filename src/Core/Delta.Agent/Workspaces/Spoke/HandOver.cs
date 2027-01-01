@@ -75,11 +75,11 @@ public sealed class HandOver(WorkspaceInstance instance, WorkspaceSecrets secret
     {
         if (Target(request) is not var (to, agree))
         {
-            return SetupResult.Failed("Which workspace to hand it to.");
+            return SetupResult.Failed("Which space to hand it to.");
         }
         if (!instance.Settings.Open)
         {
-            return SetupResult.Failed($"The {instance.Name} workspace isn't Open: what's in it stays in it.");
+            return SetupResult.Failed($"The {instance.Name} space isn't Open: what's in it stays in it.");
         }
         if (Read(request) is not { } p)
         {
@@ -202,7 +202,7 @@ public sealed class HandOver(WorkspaceInstance instance, WorkspaceSecrets secret
     {
         if (Target(request) is not var (to, agree))
         {
-            return SetupResult.Failed("Which workspace to put it in.");
+            return SetupResult.Failed("Which space to put it in.");
         }
         return Mine().FirstOrDefault(h => h.Id == (string?)request["id"]) is { } kept && secrets.Get(kept.Secret) is { } text
             && JsonSerializer.Deserialize<Package>(text, Json) is { } p

@@ -5,7 +5,7 @@ import { workspaceTitle, h, button, toast, dialog, confirmDialog, field } from '
 import * as seal from './seal.js';
 
 const KIND = { mail: 'Mailbox', ical: 'Calendar', googleCalendar: 'Google Calendar', google: 'Google account', garmin: 'Garmin Connect', monarch: 'Monarch' };
-export const handedTitle = x => x.kind === 'monarch' ? 'Monarch' : `${KIND[x.kind] ?? 'Connector'}: ${x.title}`;
+export const handedTitle = x => x.kind === 'monarch' ? 'Monarch' : `${KIND[x.kind] ?? 'Connection'}: ${x.title}`;
 
 async function ask(name, request) {
   const reply = await seal.setup(name, request);
@@ -24,7 +24,7 @@ export async function give(from, house, what) {
     title: `Give ${what.title} to someone`,
     body: [
       field('Who', who),
-      h('p', { class: 'hint', text: `${own} stops reading it now. It waits in ${shared}, unread, until they connect it to a workspace of their own (Settings → their workspace). You can take it back until then.` }),
+      h('p', { class: 'hint', text: `${own} stops reading it now. It waits in ${shared}, unread, until they connect it to a space of their own (Settings → their space). You can take it back until then.` }),
       h('p', { class: 'hint', text: `What ${own} already read from it stays there.` }),
       status,
     ],
@@ -38,7 +38,7 @@ export async function give(from, house, what) {
         kept = true;
         status.textContent = `${own} is letting go of it…`;
         await ask(from, { op: 'hand-done', ...it, stamp });
-        toast(`It’s ready for ${who.selectedOptions[0].text}. Tell them: it’s in their Settings, on their own workspace’s page.`);
+        toast(`It’s ready for ${who.selectedOptions[0].text}. Tell them: it’s in their Settings, on their own space’s page.`);
         return true;
       } catch (e) {
         status.textContent = kept ? `It’s ready for them, but ${own} still reads it: ${e.message} Press Give again to finish.` : `Nothing changed. ${e.message}`;

@@ -160,7 +160,7 @@ if (args is ["reset-encryption", ..])
     using var factory = LoggerFactory.Create(_ => { });
     new KeyDirectory(options, factory.CreateLogger<KeyDirectory>()).Reset();
     new SealedStore(options, factory.CreateLogger<SealedStore>()).Clear();
-    Console.WriteLine("Encryption reset. Set it up again from the phone or the website (Settings → Encryption).");
+    Console.WriteLine("Encryption reset. Set it up again from the phone or the website (Settings → Devices and security).");
     return;
 }
 
@@ -747,7 +747,7 @@ api.MapGet("/devices", (Devices devices, HttpContext http) =>
     {
         return AdminOnly();
     }
-    return Results.Ok(devices.List().Where(d => d.Kind != Devices.WorkspaceKind)  // workspaces are under Settings → Workspaces
+    return Results.Ok(devices.List().Where(d => d.Kind != Devices.WorkspaceKind)  // workspaces are under Settings → Spaces
         .Select(d => new { d.Id, d.Name, d.Kind, d.Paired, d.LastSeen, d.PairedBy, shared = d.Who != Who.Owner, current = d.Id == caller.Device!.Id }));
 });
 
@@ -939,7 +939,7 @@ api.MapGet("/sealed/{ref}", (string @ref, KeyDirectory keys, SealedStore sealedS
     }
     if (keys.KeyOf(me.Id) is not { } key || !keys.ValidKeys().Any(k => k.KeyId == key.KeyId))
     {
-        return Results.Json(new { error = "This device isn't approved to see workspace content." }, statusCode: StatusCodes.Status403Forbidden);
+        return Results.Json(new { error = "This device isn't approved to see space content." }, statusCode: StatusCodes.Status403Forbidden);
     }
     // Not there for this device says which: sealed before it was approved (only the devices of then can open it), or gone.
     return sealedStore.Get(@ref, key.KeyId) is { } envelope ? Results.Ok(envelope)
@@ -1083,7 +1083,7 @@ api.MapPost("/workspaces/pairing-code", (WorkspacePairingRequest request, Device
     var name = (request.Name ?? "").Trim();
     if (!WorkspaceHub.NamePattern().IsMatch(name) || name == Delta.Agent.Compartments.Owners.Delta)
     {
-        return Results.BadRequest(new { error = "A workspace's name is lowercase letters, digits and dashes (up to 32), like hgc or work, and not delta." });
+        return Results.BadRequest(new { error = "A space's name is lowercase letters, digits and dashes (up to 32), like hgc or work, and not delta." });
     }
     var (code, expires) = devices.NewCode(caller.Device!.PairedBy, name);
     return Results.Ok(new { code, expires, name });
@@ -1332,7 +1332,7 @@ api.MapPut("/delta/settings", (System.Text.Json.Nodes.JsonObject change, DeltaSe
     // The house has to be somewhere Delta can read: shopping and the lights would have nowhere to go.
     change["houseWorkspace"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var house) && house.Length > 0
         && house != options.DefaultWorkspace && !hub.Linked().Any(l => l.Name == house && l.Open)
-        ? Results.BadRequest(new { error = $"{SettingsCheck.Title(house)} isn't an Open workspace of yours." })
+        ? Results.BadRequest(new { error = $"{SettingsCheck.Title(house)} isn't an Open space of yours." })
     : settings.Change(change) is { } problem ? Results.BadRequest(new { error = problem }) : Results.Ok(settings.Current()));
 
 // Lists that moved to another workspace (the page that moved the home says so): asking for one goes there from now on, not
@@ -1341,7 +1341,7 @@ api.MapPost("/delta/lists/moved", (ListsMoved moved, ListPlaces places, Workspac
 {
     if (moved.Lists is null || !hub.Linked().Any(l => l.Name == moved.To && l.Open))
     {
-        return Results.BadRequest(new { error = "Which lists, and which Open workspace." });
+        return Results.BadRequest(new { error = "Which lists, and which Open space." });
     }
     places.Remember(moved.Lists.Where(l => WorkspaceHub.NamePattern().IsMatch(l)).Distinct().ToDictionary(l => l, l => ((string?)moved.To, l)));
     return Results.NoContent();

@@ -61,22 +61,38 @@ public sealed class SettingsHomePage : ContentPage
                 Spacing = 12,
                 Children =
                 {
-                    DeltaTheme.SectionLabel("Devices"),
-                    Group(
-                        DeltaTheme.Row(Icons.Bolt, "Connection", "Delta's address and pairing", _connectionStatus, () => Section("connection")),
-                        DeltaTheme.Row(Icons.Lock, "Devices and encryption", "Your devices, and which can open workspace content", onTap: () => Navigation.PushAsync(new Sealing.EncryptionPage())),
-                        DeltaTheme.Row(Icons.Refresh, "Reset your password", "For Delta's website, when you've forgotten it", onTap: () => Navigation.PushAsync(new ResetPasswordPage())),
-                        DeltaTheme.Row(Icons.Watch, "Watch", "Pair your watch with this phone", onTap: () => Section("watch"))),
-                    DeltaTheme.SectionLabel("Workspaces"),
+                    DeltaTheme.SectionLabel("Your spaces"),
                     DeltaTheme.Card(_workspaces),
-                    DeltaTheme.SectionLabel("Delta"),
+                    DeltaTheme.SectionLabel("What Delta may do"),
+                    Group(
+                        DeltaTheme.Row(Icons.Bolt, "What Delta may do", "By itself or after asking, its routines, and who it may message",
+                            onTap: () => Navigation.PushAsync(new ActionsPage(_delta, permissions: true))),
+                        DeltaTheme.Row(Icons.Notebook, "Your rules", "What Delta always or never does, and what it does on a schedule",
+                            onTap: () => Navigation.PushAsync(new NotebookPage(_delta, rules: true)))),
+                    DeltaTheme.SectionLabel("Notifications"),
+                    Group(
+                        DeltaTheme.Row(Icons.Alarm, "Briefs", "Morning brief and evening wrap-up times", onTap: () => Section("briefings")),
+                        DeltaTheme.Row(Icons.Bell, "What may buzz you", "Nudges a day, and quiet hours",
+                            onTap: () => Navigation.PushAsync(new DeltaSettingsPage(_delta, "notifications")))),
+                    DeltaTheme.SectionLabel("Claude and usage"),
                     Group(
                         DeltaTheme.Row(Icons.Delta, "Delta's model", "Claude or a local model", onTap: () => Section("delta")),
-                        DeltaTheme.Row(Icons.Health, "Budgets, caps and checks", "Embeddings, budgets, quiet hours, checks across workspaces, usage",
-                            onTap: () => Navigation.PushAsync(new DeltaSettingsPage(_delta))),
+                        DeltaTheme.Row(Icons.Health, "Limits and usage", "How much Delta may use a day, and what it used today",
+                            onTap: () => Navigation.PushAsync(new DeltaSettingsPage(_delta, "usage")))),
+                    DeltaTheme.SectionLabel("Devices and security"),
+                    Group(
+                        DeltaTheme.Row(Icons.Bolt, "Connection", "Delta's address and pairing", _connectionStatus, () => Section("connection")),
+                        DeltaTheme.Row(Icons.Lock, "Devices and security", "Your devices, and which can open what your spaces send", onTap: () => Navigation.PushAsync(new Sealing.EncryptionPage())),
+                        DeltaTheme.Row(Icons.Refresh, "Reset your password", "For Delta's website, when you've forgotten it", onTap: () => Navigation.PushAsync(new ResetPasswordPage())),
+                        DeltaTheme.Row(Icons.Watch, "Watch", "Pair your watch with this phone", onTap: () => Section("watch"))),
+                    DeltaTheme.SectionLabel("History and advanced"),
+                    Group(
+                        DeltaTheme.Row(Icons.History, "History", "What you and Delta changed, and undoing it", onTap: () => Navigation.PushAsync(new HistoryPage(_delta))),
+                        DeltaTheme.Row(Icons.Work, "Desks", "Each looks over one part of your life every day", onTap: () => Navigation.PushAsync(new DesksPage(_delta))),
                         DeltaTheme.Row(Icons.Lightbulb, "What it learned", "The weekly tidying, how hard it thinks, and what it learns from",
                             onTap: () => Navigation.PushAsync(new LearningPage(_delta))),
-                        DeltaTheme.Row(Icons.Alarm, "Briefings", "Morning brief and evening wrap-up times", onTap: () => Section("briefings"))),
+                        DeltaTheme.Row(Icons.Settings, "Advanced", "Where the home is, search, and checks across spaces",
+                            onTap: () => Navigation.PushAsync(new DeltaSettingsPage(_delta, "advanced")))),
                     DeltaTheme.SectionLabel("This phone"),
                     Group(
                         DeltaTheme.Row(Icons.Inbox, "Sources", "Contacts, SMS, texts and voicemail", onTap: () => Section("sources")),
@@ -112,7 +128,7 @@ public sealed class SettingsHomePage : ContentPage
         _workspaces.Children.Clear();
         if (list.Count == 0)
         {
-            _workspaces.Children.Add(DeltaTheme.Secondary(host.Running && approved ? "None yet." : "None yet. Add one on Delta's website (Settings → Workspaces).", 13));
+            _workspaces.Children.Add(DeltaTheme.Secondary(host.Running && approved ? "None yet." : "None yet. Add one on Delta's website (Settings → Spaces).", 13));
         }
         foreach (var w in list)
         {
@@ -129,19 +145,19 @@ public sealed class SettingsHomePage : ContentPage
             {
                 chip = DeltaTheme.Chip(char.ToUpperInvariant(hosted[0]) + hosted[1..], DeltaTheme.WarningSoft, DeltaTheme.Warning);
             }
-            _workspaces.Children.Add(DeltaTheme.Row(Icons.Lock, Workspaces.Name(name),
-                open ? "Open: Delta sees it in full" : "Sealed: what Delta sees is limited", chip, () => Navigation.PushAsync(new Sealing.WorkspacePage(name))));
+            _workspaces.Children.Add(DeltaTheme.Row(open ? Icons.Eye : Icons.Lock, Workspaces.Name(name),
+                open ? "Open: Delta can read what's in it" : "Sealed: Delta sees only an outline", chip, () => Navigation.PushAsync(new Sealing.WorkspacePage(name))));
         }
         // Delta Host, on the server: a workspace added there, and every one updated to Delta's version, signed by this phone.
         if (host.Running && approved)
         {
             _workspaces.Children.Add(DeltaTheme.Divider());
-            _workspaces.Children.Add(DeltaTheme.Row(Icons.Add, "Add a workspace on the server", "Delta Host installs and pairs it. For another machine, use the website.",
+            _workspaces.Children.Add(DeltaTheme.Row(Icons.Add, "Add a space on the server", "Delta Host installs and pairs it. For another machine, use the website.",
                 onTap: AddOnServerAsync));
             if (host.Workspaces.Count > 0 && host.Server)
             {
                 _workspaces.Children.Add(DeltaTheme.Divider());
-                _workspaces.Children.Add(DeltaTheme.Row(Icons.Refresh, "Update the server's workspaces",
+                _workspaces.Children.Add(DeltaTheme.Row(Icons.Refresh, "Update the server's spaces",
                     $"Each gets the app Delta runs now{(host.Version is { } v ? $" ({v})" : "")}", onTap: UpdateOnServerAsync));
             }
         }
@@ -149,7 +165,7 @@ public sealed class SettingsHomePage : ContentPage
 
     private async Task AddOnServerAsync()
     {
-        var name = (await DisplayPromptAsync("Add a workspace", "Its name: lowercase letters, digits and dashes (work, club).", "Create", "Cancel",
+        var name = (await DisplayPromptAsync("Add a space", "Its name: lowercase letters, digits and dashes (work, club).", "Create", "Cancel",
             maxLength: 32, keyboard: Keyboard.Plain))?.Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(name))
         {
@@ -169,7 +185,7 @@ public sealed class SettingsHomePage : ContentPage
 
     private async Task UpdateOnServerAsync()
     {
-        if (!await DisplayAlert("Update the server's workspaces?", "Each one stops, gets the app Delta runs now, and starts again if it was running.", "Update", "Cancel"))
+        if (!await DisplayAlert("Update the server's spaces?", "Each one stops, gets the app Delta runs now, and starts again if it was running.", "Update", "Cancel"))
         {
             return;
         }

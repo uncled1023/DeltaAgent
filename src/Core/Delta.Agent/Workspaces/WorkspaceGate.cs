@@ -42,7 +42,7 @@ public static partial class WorkspaceGate
             foreach (var name in KnownIn(text, known).Where(n => !allowed.Contains(n) && !flagged.Contains(n, StringComparer.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase).Take(5))
             {
-                reasons.Add($"\"{name}\" is a name this workspace knows (in any case), and isn't on the list of names that may cross");
+                reasons.Add($"\"{name}\" is a name this space knows (in any case), and isn't on the list of names that may cross");
             }
         }
         return reasons;

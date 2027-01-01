@@ -102,6 +102,21 @@ export function whereIs(workspace, area, hidden = null) {
   return `Shared with ${and(names)}${out.length ? `, not ${and(out)}` : ''}`;
 }
 
+/**
+ * Whether a space is Open (Delta reads it) or Sealed (only the user's devices do), told apart at a glance and the same way
+ * wherever spaces are listed: an eye or a lock, with the word. Only a Sealed one ever has a lock.
+ */
+export function openOrSealed(settings) {
+  const open = (typeof settings === 'string' ? JSON.parse(settings || '{}') : settings ?? {}).out === 'full';
+  return { open, icon: open ? 'eye' : 'lock', word: open ? 'Open' : 'Sealed', says: open ? 'Open: Delta can read what’s in it' : 'Sealed: Delta sees only an outline. Your own devices read the rest' };
+}
+
+/** That, as a small label. */
+export function sealLabel(settings) {
+  const s = openOrSealed(settings);
+  return h('span', { class: `seal-label ${s.open ? 'open' : 'sealed'}`, attrs: { title: s.says } }, icon(s.icon, 14), s.word);
+}
+
 /** A box for each person, to pick some of them: { node, ids() }. picked: the ids already on. */
 export function peoplePicker(people, picked, onchange = null) {
   const boxes = people.map(p => ({ id: p.id, box: h('input', { type: 'checkbox', checked: picked.includes(p.id), onchange }), name: p.name }));
@@ -146,7 +161,7 @@ export function workspacePicker(onchange, house = false, area = null) {
       box.replaceChildren(current ? h('span', { class: 'hint', text: `In ${workspaceTitle(current)}` }) : '', shared);
       return;
     }
-    const select = h('select', { attrs: { 'aria-label': 'Workspace' } },
+    const select = h('select', { attrs: { 'aria-label': 'Space' } },
       ...places.list.map(p => h('option', { value: p.name, text: `${workspaceTitle(p.name)}${p.online ? '' : ' (out of touch)'}` })));
     select.value = current;
     select.addEventListener('change', () => {
@@ -229,6 +244,7 @@ const PATHS = {
   logout: 'M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z',
   undo: 'M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z',
   lock: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
+  eye: 'M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z',
   block: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9A7.902 7.902 0 0 1 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1A7.902 7.902 0 0 1 20 12c0 4.42-3.58 8-8 8z',
   phone: 'M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10v14z',
   browser: 'M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 14H4V8h16v10z',
@@ -423,10 +439,10 @@ export function itemHref(gid) {
   const [owner, kind, ...rest] = String(gid ?? '').split(':');
   const local = rest.join(':');
   if (!local) return null;
-  if (kind === 'loop') return '#loops';
+  if (kind === 'loop') return '#todos';
   if (kind === 'note') return `#notes/${encodeURIComponent(local)}/${encodeURIComponent(owner)}`;
   if (kind === 'booking') return '#trips';
-  if (kind === 'person') return '#notebook';
+  if (kind === 'person') return '#memory/people';
   if (kind === 'package') return `#packages/${encodeURIComponent(gid)}`;
   return null;
 }
@@ -436,7 +452,7 @@ export function itemHref(gid) {
  * what's offered ("loop", "note", "booking", "person", "package"); exclude leaves out global ids already chosen. Resolves to
  * { gid, kind, owner, title, sub } or undefined.
  */
-export function pickItem({ title, kinds = [], exclude = [], placeholder: hint = 'Search loops, notes, bookings, people, packages' }) {
+export function pickItem({ title, kinds = [], exclude = [], placeholder: hint = 'Search to-dos, notes, bookings, people, packages' }) {
   const taken = new Set(exclude);
   const search = h('input', { type: 'search', attrs: { placeholder: hint, 'aria-label': 'Search', autocomplete: 'off' } });
   const list = h('div', { class: 'list pick-list', attrs: { 'aria-live': 'polite' } });
@@ -515,7 +531,7 @@ export function correctInsight(i) {
         try {
           const r = await noteOnInsight(i, text.value.trim());
           toast(r.specialist ? `Told the ${r.specialist}. It's looking again.`
-            : r.queued ? 'Saved. Its workspace gets it in a moment and looks again.' : "Told it. It's looking again.");
+            : r.queued ? 'Saved. Its space gets it in a moment and looks again.' : "Told it. It's looking again.");
           return 'saved';
         }
         catch (e) { if (!(e instanceof SignedOut)) toast(`Couldn't save it: ${e.message}`); return false; }

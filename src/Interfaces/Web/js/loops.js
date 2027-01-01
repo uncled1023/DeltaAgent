@@ -28,7 +28,7 @@ const WRONG = [
   { reason: 'noAsk', label: 'Nothing was really asked', hint: 'An FYI, a pitch, an ad, small talk', icon: 'info' },
   { reason: 'wrongDirection', label: "It's the other way round", hint: null, icon: 'undo' },
   { reason: 'inTheMoment', label: 'Just in the moment', hint: 'Done then and there; nothing to keep track of', icon: 'bolt' },
-  { reason: 'other', label: 'Something else', hint: "It shouldn't be a loop", icon: 'block' },
+  { reason: 'other', label: 'Something else', hint: "It shouldn't be a to-do", icon: 'block' },
 ];
 const REASON_TEXT = { someoneElse: 'Asked of someone else', noAsk: 'Nothing was really asked', wrongDirection: 'The other way round', inTheMoment: 'Just in the moment', other: 'Not a real item' };
 const madeByDelta = l => !['manual', 'whenTalking'].includes(l.source);
@@ -40,7 +40,7 @@ const act = (l, verb, body) => api('POST', `/items/${encodeURIComponent(l.gid)}/
 
 export function mount(section, ctx) {
   context = ctx;
-  const search = h('input', { type: 'search', placeholder: 'Search', attrs: { 'aria-label': 'Search loops' } });
+  const search = h('input', { type: 'search', placeholder: 'Search', attrs: { 'aria-label': 'Search to-dos' } });
   search.addEventListener('input', () => { query = search.value.trim().toLowerCase(); render(); });
   els = {
     search,
@@ -52,7 +52,7 @@ export function mount(section, ctx) {
   };
   section.append(
     h('header', { class: 'page-head' },
-      h('h1', { text: 'Loops' }),
+      h('h1', { text: 'To-dos' }),
       h('div', { class: 'page-actions' },
         h('label', { class: 'search' }, icon('search', 18), search),
         button('Track something', { icon: 'add', kind: 'primary', onclick: addLoop }))),
@@ -112,7 +112,7 @@ async function load() {
     seal.openCards(all, render);  // a Sealed workspace's, on an approved browser: what and who
     savingLoops();
   } catch (e) {
-    if (!(e instanceof SignedOut)) placeholder(els.list, `Couldn't load loops: ${e.message}`, 'bad');
+    if (!(e instanceof SignedOut)) placeholder(els.list, `Couldn't load to-dos: ${e.message}`, 'bad');
   }
 }
 
@@ -136,7 +136,7 @@ function renderReview() {
   els.review.hidden = closures.length === 0;
   els.review.replaceChildren(
     icon('bolt', 20),
-    h('span', { class: 'grow', text: closures.length === 1 ? 'Delta closed 1 loop it decided isn’t yours.' : `Delta closed ${closures.length} loops it decided aren’t yours.` }),
+    h('span', { class: 'grow', text: closures.length === 1 ? 'Delta closed 1 to-do it decided isn’t yours.' : `Delta closed ${closures.length} to-dos it decided aren’t yours.` }),
     button('Review', { kind: 'soft', onclick: openReview }));
 }
 
@@ -258,7 +258,7 @@ function editor(l) {
     if (what.value.trim() !== l.what) edit.what = what.value.trim();
     if (person !== (l.person === 'someone' ? '' : l.person)) edit.person = person;
     if (direction.value !== l.direction) edit.direction = direction.value;
-    if (!edit.what && edit.what !== undefined) { toast("A loop needs to say what it is."); return; }
+    if (!edit.what && edit.what !== undefined) { toast("A to-do needs to say what it is."); return; }
     if (Object.keys(edit).length) changes.push(act(l, 'edit', edit));
     if (due.value !== (l.due ?? '')) changes.push(act(l, 'due', { due: due.value || null }));
     if (deadline.value !== (l.deadline ?? '')) changes.push(act(l, 'deadline', { deadline: deadline.value || null }));
@@ -442,7 +442,7 @@ function openReview() {
 }
 
 async function remove(l) {
-  if (!await confirmDialog('Delete this loop?', `"${l.what}" is deleted, and Delta won't make it again from the same ${SOURCES[l.source]?.toLowerCase() ?? 'note'}. To just close it, use Done or Won't do instead.`, { ok: 'Delete', danger: true })) return;
+  if (!await confirmDialog('Delete this to-do?', `"${l.what}" is deleted, and Delta won't make it again from the same ${SOURCES[l.source]?.toLowerCase() ?? 'note'}. To just close it, use Done or Won't do instead.`, { ok: 'Delete', danger: true })) return;
   if (await attempt("Couldn't delete it", () => act(l, 'delete'))) {
     all = all.filter(x => x.gid !== l.gid);
     openId = null;

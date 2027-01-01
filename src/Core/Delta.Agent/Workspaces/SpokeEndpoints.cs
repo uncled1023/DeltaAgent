@@ -10,7 +10,7 @@ namespace Delta.Workspaces;
 public static class SpokeEndpoints
 {
     private static readonly IResult SpokesOnly =
-        Results.Json(new { error = "Only a registered workspace can do that." }, statusCode: StatusCodes.Status403Forbidden);
+        Results.Json(new { error = "Only a registered space can do that." }, statusCode: StatusCodes.Status403Forbidden);
 
     public static void MapSpoke(this RouteGroupBuilder api)
     {

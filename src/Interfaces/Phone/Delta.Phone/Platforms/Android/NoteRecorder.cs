@@ -224,13 +224,13 @@ public static class NoteRecorder
     private static async Task SendToWorkspaceAsync(Context context, string path, string workspace, string? note, DateTimeOffset started)
     {
         Changed?.Invoke("sending", null);
-        Notify(context, $"Encrypting the recording for the {workspace} workspace…", null, ongoing: true);
+        Notify(context, $"Encrypting the recording for the {workspace} space…", null, ongoing: true);
         var bytes = await File.ReadAllBytesAsync(path);
         await Sealing.Sealed.SendNoteAsync(workspace, NoteUi.Sent(fileName: Path.GetFileName(path), mediaType: "audio/mp4", note: note, at: started), bytes,
-            new Progress<double>(p => Notify(context, $"Sending the recording to the {workspace} workspace: {p:P0}", null, ongoing: true)));
+            new Progress<double>(p => Notify(context, $"Sending the recording to the {workspace} space: {p:P0}", null, ongoing: true)));
         File.Delete(path);
         File.Delete(path + ".json");
-        Notify(context, "Recording sent", $"Encrypted for the {workspace} workspace, which transcribes and reads it there.", ongoing: false);
+        Notify(context, "Recording sent", $"Encrypted for the {workspace} space, which transcribes and reads it there.", ongoing: false);
         Changed?.Invoke("sent", null);
     }
 

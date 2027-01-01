@@ -10,6 +10,7 @@ New to Delta? Start with the [README](../README.md) for an overview and quick st
 - [Backlog](operations/backlog.md) — Open ideas and future work
 
 ## Architecture & Core
+- [What things are called](architecture/names.md) — The names people see, and the ones the code and these docs use
 - [Delta Agent & API](architecture/delta.md) — Core service, continuous conversation, memory, triage, briefs, sync, offline mode, and HTTP API
 - [Data & Storage](architecture/data.md) — SQLite databases, EF Core migrations, typed facts, and naming conventions
 - [Orchestrator](architecture/orchestrator.md) — Multi-workspace orchestrator architecture ([build plan](architecture/orchestrator-build.md))

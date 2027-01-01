@@ -154,8 +154,8 @@ something.
 Every for-Delta part that leaves is written to an audit log in the workspace,
 with the question that asked for it (for a job, with what Delta sent), and so is
 what comes in (Delta's context, notes from your devices). Each day's log is
-sealed for your devices: on the phone, Settings → Devices and encryption → the workspace →
-What crossed; on the website, Settings → Workspaces → What crossed. Delta keeps
+sealed for your devices: on the phone, Settings → Devices and security → the workspace →
+What crossed; on the website, Settings → Spaces → What crossed. Delta keeps
 it and can't read it.
 
 **Ingress:** questions are cleaned too. Delta asks for what it needs ("free
@@ -164,7 +164,7 @@ Thursday 2–4?"), not the personal reason ("dentist").
 ## Settings per workspace
 
 Each workspace has its own settings, with defaults from a template, shown on
-the website under **Settings → Workspaces**.
+the website under **Settings → Spaces**.
 
 Built so far (`WorkspaceSettings`):
 - What Delta's model sees.
@@ -275,7 +275,7 @@ and only to it:
   Delta has less (it lost some), it asks for everything again; that send's
   first batch says so and replaces what Delta had from the workspace.
 - **The protocol** between hub and spokes:
-  - A spoke pairs with a code made for it by name (Settings → Workspaces →
+  - A spoke pairs with a code made for it by name (Settings → Spaces →
     Add a workspace), as kind `workspace`. That code pairs only that
     workspace, and the pairing can register only under that name. Its token reaches only `/api/spoke/*`, and only a
     workspace's token reaches those (`DeviceAuth`).
@@ -360,7 +360,7 @@ alongside the hub or not, and each instance is separate:
   the other. It makes the folder and its access list, and runs the service as
   its own account. On a laptop, use DeltaWorkspace.exe ("On a laptop", below).
 - **Then, once:**
-  1. On the website: Settings → Workspaces → **Add a workspace**, with its
+  1. On the website: Settings → Spaces → **Add a space**, with its
      name. On the machine: `workspace --name <name> pair --hub https://delta.example.com`
      (on Delta's own machine, `--hub http://localhost:5180`) and type the
      code, letters and all (`123456-ABCDE-FGHJK`). It prints the workspace's
@@ -373,7 +373,7 @@ alongside the hub or not, and each instance is separate:
      from a new code made for it). Delta Host adds the check itself, from the
      owner key it pinned. `status` shows the owner key's fingerprint and
      whether it matches.
-  2. On the phone (Settings → Devices and encryption) or the website (Settings →
+  2. On the phone (Settings → Devices and security) or the website (Settings →
      Workspaces): approve the workspace after checking the fingerprint
      matches.
   3. Then its **Connectors** (same places): its model key, its mailboxes,
@@ -392,7 +392,7 @@ folder of your own, an administrator.
   it in Settings → Apps. Opened before that, it offers Setup. Each workspace's
   data is in `%LOCALAPPDATA%\DeltaWorkspace\<name>`, wherever the program is.
 - **Opened,** it asks for the workspace's name, Delta's address and the code
-  from Settings → Add a workspace. It pairs, and starts the workspace.
+  from Settings → Add a space. It pairs, and starts the workspace.
 - **Opened again,** it shows each workspace there: running or not, approved
   or not, what's next, and its fingerprint to compare when you approve it. It
   also offers **Remove from this computer** (its data and keys too; the
@@ -551,7 +551,7 @@ own `delta.db` (`WorkspaceEngine`):
   Any other tool is refused.
 
 **Connectors are the workspace's own**, set up on the website or the phone
-(Settings → Workspaces → Connectors, or Settings → Devices and encryption → Connectors).
+(Settings → Spaces → Connections, or the space's page → Connections).
 Each request is sealed on the device for the workspace and signed, so the
 passwords, tokens and cookies in it pass through Delta unread
 (`WorkspaceSetup`). The workspace tries it, keeps it, answers sealed for your

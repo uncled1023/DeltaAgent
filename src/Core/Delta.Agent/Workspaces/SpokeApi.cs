@@ -49,7 +49,7 @@ public sealed class SpokeApi(WorkspaceHub hub, Devices devices, WorkspaceCommand
     {
         if (device.Kind != Devices.WorkspaceKind)
         {
-            return SpokeReply.Error(403, "Only a registered workspace can do that.");
+            return SpokeReply.Error(403, "Only a registered space can do that.");
         }
         if (op == "register")
         {
@@ -57,7 +57,7 @@ public sealed class SpokeApi(WorkspaceHub hub, Devices devices, WorkspaceCommand
         }
         if (hub.NameOf(device.Id) is not { } name)
         {
-            return SpokeReply.Error(403, "Only a registered workspace can do that.");
+            return SpokeReply.Error(403, "Only a registered space can do that.");
         }
         try
         {
@@ -91,7 +91,7 @@ public sealed class SpokeApi(WorkspaceHub hub, Devices devices, WorkspaceCommand
         var name = request.Name ?? "";
         if (me.Name != Devices.WorkspaceDeviceName(name))
         {
-            return SpokeReply.Error(400, $"This pairing is for another workspace ({me.Name}).");
+            return SpokeReply.Error(400, $"This pairing is for another space ({me.Name}).");
         }
         var old = hub.Link(name) is { } link && link.DeviceId != me.Id ? link.DeviceId : (long?)null;
         var error = hub.Register(me.Id, name, request.SignPub ?? "", request.At ?? "", request.Sig ?? "", request.AgreePub, request.AgreeSig, takeOver: true,

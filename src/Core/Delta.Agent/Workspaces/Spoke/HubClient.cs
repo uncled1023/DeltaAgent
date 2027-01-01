@@ -39,7 +39,7 @@ public sealed class HubClient : IWorkspaceLink
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("DeltaWorkspace/1");
     }
 
-    /// <summary>Trades a pairing code (made for this workspace on Delta's website, Settings → Workspaces) for its own token.</summary>
+    /// <summary>Trades a pairing code (made for this workspace on Delta's website, Settings → Spaces) for its own token.</summary>
     public static async Task<string> PairAsync(string hub, string code, string name, CancellationToken ct, HttpMessageHandler? handler = null)
     {
         using var http = handler is null ? new HttpClient() : new HttpClient(handler);

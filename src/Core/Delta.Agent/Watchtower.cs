@@ -394,7 +394,7 @@ public sealed partial class Watchtower(DeltaOptions options, Insights insights, 
         var at = theirs.Start.ToOffset(now.Offset);
         var until = theirs.End.ToOffset(now.Offset);
         var question = string.Create(CultureInfo.InvariantCulture,
-            $"One of this workspace's events, {at:dddd MMM d h:mm tt} to {until:h:mm tt}, overlaps another of the user's commitments " +
+            $"One of this space's events, {at:dddd MMM d h:mm tt} to {until:h:mm tt}, overlaps another of the user's commitments " +
             $"(its time, and its title if you may see it, are below). Find yours by its time and say what it is, where, and whether it " +
             $"could move. For Delta: one line with no names or specifics, like \"a Work commitment that ends at 6:30, in town\".");
         var given = new System.Text.Json.Nodes.JsonObject
@@ -561,7 +561,7 @@ public sealed partial class Watchtower(DeltaOptions options, Insights insights, 
             }
             var when = days switch { 0 => "today", 1 => "tomorrow", _ => next.ToString("dddd, MMM d", CultureInfo.InvariantCulture) };
             found.Add(new Insight($"birthday:{Norm(name)}:{next:yyyy}", InsightKind.Birthday, days <= 3 ? InsightSeverity.Soon : InsightSeverity.Fyi,
-                $"{first}'s birthday is {when}", $"Your {relation.Replace('_', ' ')}. Nothing on your lists, loops or calendar mentions {first} yet." +
+                $"{first}'s birthday is {when}", $"Your {relation.Replace('_', ' ')}. Nothing on your lists, to-dos or calendar mentions {first} yet." +
                     (wants?.Invoke(name) is { Count: > 0 } ideas ? $" Gift ideas from what {first} mentioned: {string.Join("; ", ideas.Take(3))}." : ""),
                 days == 0 ? "today" : next.ToString("MMM d", CultureInfo.InvariantCulture), name, link?.Invoke(name)));
         }
@@ -896,7 +896,7 @@ public sealed partial class Watchtower(DeltaOptions options, Insights insights, 
                 return new RoutineIdea(p.Key, p.Kind == "setAlarm" ? RoutineKind.Alarm : RoutineKind.Home, label,
                     TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(p.P.Minutes!.Value)), days,
                     p.Kind == "setAlarm" ? $"Set your alarm {when}" : $"\"{p.Entity}\" {when}",
-                    $"{p.Text} ({p.Support} times lately). Keep it and Delta does it for you; remove it in How I work any time.");
+                    $"{p.Text} ({p.Support} times lately). Keep it and Delta does it for you; remove it in Your rules any time.");
             })];
 
     /// <summary>

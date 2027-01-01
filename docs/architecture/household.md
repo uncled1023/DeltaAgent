@@ -360,7 +360,7 @@ How it works now (H4):
 - With *both*, "done" and "undo" are about the part of whoever says it. With
   *either* or *one person*, anyone can finish it.
 - A Delta leaves what isn't its person's to do out of Today, briefs and
-  reminders (`LoopsView.Others`). The Loops page still shows it, under "Waiting
+  reminders (`LoopsView.Others`). The To-dos page still shows it, under "Waiting
   on", and says whose it is.
 - A notification about a to-do names whoever is still to do it. It's cleared
   from the devices of someone it's no longer for.
@@ -529,7 +529,7 @@ chat (`shareDelivery`, which needs their own words).
 
 ### Sharing people
 
-Someone in a person's own contacts can be shared at home: on the Notebook's
+Someone in a person's own contacts can be shared at home: on Memory's
 People page ("Share from your contacts" for all of them in one list, "Share" on
 one person), or by asking in chat (`sharePerson`, which needs their own words). It's
 picked for each person at home.
@@ -757,7 +757,7 @@ is always in both Deltas' minds; the rest come up when they matter. They're in
 the briefs (pinned ones) and in what the phone knows offline, too.
 
 - What Delta knows about Jordan is in Jordan's own Delta, not in Personal, so
-  these aren't part of moving the home. Jordan picks them in the Notebook, under
+  these aren't part of moving the home. Jordan picks them in Memory, under
   About you. Each is let go of once Household has it.
 - In chat, "remember that the shutoff is behind the stairs" goes to Household
   (`rememberForHouse`). What's about a person, or unclear, stays private.
@@ -847,7 +847,7 @@ would be nearly empty.
     can also be connected by hand, with `workspace --name household pair --member <id> --hub
     <their Delta>` when Household isn't on their Delta's server; `members` lists them and `remove-member <id>` ends one.
   - [x] The two default workspaces: your own things (`DefaultWorkspace`),
-    and the house (`HouseWorkspace`, chosen in Settings → Delta → Where things
+    and the house (`HouseWorkspace`, chosen in Settings → Advanced → Where the home is
     go; until it is, they're one). `WhereThingsGo` says which is whose:
     shopping and home control are the house's, and everything else is the
     person's own and never goes to the house unasked. Nothing moves when it's

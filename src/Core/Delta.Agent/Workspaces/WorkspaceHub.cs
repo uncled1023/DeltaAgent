@@ -152,11 +152,11 @@ public sealed partial class WorkspaceHub : Delta.Agent.Compartments.ICompartment
     {
         if (!NamePattern().IsMatch(name))
         {
-            return "A workspace's name is lowercase letters, digits and dashes (up to 32).";
+            return "A space's name is lowercase letters, digits and dashes (up to 32).";
         }
         if (name == Delta.Agent.Compartments.Owners.Delta)
         {
-            return "\"delta\" is Delta's own: name the workspace something else.";
+            return "\"delta\" is Delta's own: name the space something else.";
         }
         if (!DateTimeOffset.TryParse(at, out var when) || (DateTimeOffset.UtcNow - when).Duration() > TimeSpan.FromMinutes(10))
         {
@@ -172,11 +172,11 @@ public sealed partial class WorkspaceHub : Delta.Agent.Compartments.ICompartment
         }
         if (Link(name) is { } existing && existing.DeviceId != deviceId && !takeOver)
         {
-            return $"\"{name}\" is already another paired workspace. Remove it on Delta's website (Settings → its page → Advanced) first.";
+            return $"\"{name}\" is already another paired space. Remove it on Delta's website (Settings → its page → Advanced) first.";
         }
         if (NameOf(deviceId) is { } other && other != name)
         {
-            return $"This pairing is already the \"{other}\" workspace.";
+            return $"This pairing is already the \"{other}\" space.";
         }
         if (_sealed.Workspace(name) is not { } known || known.SignPub != signPub)
         {
@@ -233,7 +233,7 @@ public sealed partial class WorkspaceHub : Delta.Agent.Compartments.ICompartment
     {
         if (Link(name) is null)
         {
-            return "There's no such workspace.";
+            return "There's no such space.";
         }
         if (WorkspaceSettings.Parse(json) is not { } proposed)
         {
@@ -297,11 +297,11 @@ public sealed partial class WorkspaceHub : Delta.Agent.Compartments.ICompartment
         if (Link(name) is not { } link)
         {
             var known = Links().Select(l => l.Name).ToList();
-            return new WorkspaceAnswer("", null, known.Count == 0 ? "No workspaces are set up." : $"There's no workspace \"{name}\" (there's {string.Join(", ", known)}).");
+            return new WorkspaceAnswer("", null, known.Count == 0 ? "No spaces are set up." : $"There's no space \"{name}\" (there's {string.Join(", ", known)}).");
         }
         if (!Online(name))
         {
-            return new WorkspaceAnswer("", null, $"The {name} workspace isn't connected right now"
+            return new WorkspaceAnswer("", null, $"The {name} space isn't connected right now"
                 + (link.LastSeen is { } seen ? $" (last there {seen.ToLocalTime():ddd MMM d, h:mm tt})." : "."));
         }
         var ask = new PendingAsk(Guid.NewGuid().ToString("N")[..16], question.Trim(), SealFormat.Now(), job, call);
@@ -316,7 +316,7 @@ public sealed partial class WorkspaceHub : Delta.Agent.Compartments.ICompartment
         catch (TimeoutException)
         {
             var waited = wait ?? AnswerWait;
-            return new WorkspaceAnswer("", null, $"The {name} workspace didn't answer within "
+            return new WorkspaceAnswer("", null, $"The {name} space didn't answer within "
                 + (waited.TotalMinutes >= 1 ? $"{waited.TotalMinutes:0} minutes." : $"{waited.TotalSeconds:0} seconds."));
         }
         finally
@@ -403,13 +403,13 @@ public sealed partial class WorkspaceHub : Delta.Agent.Compartments.ICompartment
     {
         if (_sealed.Workspace(name) is not { } ws)
         {
-            return "This workspace isn't registered.";
+            return "This space isn't registered.";
         }
         var forDelta = (answer.ForDelta ?? "").Trim();
         var body = SpokeAnswer.Body(forDelta, answer.Sealed?.Ref, answer.Result);
         if (!SealFormat.Verify(ws.SignPub, SealFormat.SpokeStatement(name, "answer", answer.Id, answer.At, body), answer.Sig))
         {
-            return "The answer isn't signed by the workspace's key.";
+            return "The answer isn't signed by the space's key.";
         }
         if (forDelta.Length > MaxForDelta)
         {
@@ -439,7 +439,7 @@ public sealed partial class WorkspaceHub : Delta.Agent.Compartments.ICompartment
             if (!SettingsOf(name).Open && !StructureOnly(result))
             {
                 _log.LogWarning("Workspace {Name} sent a result with content: refused.", name);
-                return "A Sealed workspace's result may hold only structure (kinds, times, counts, scores).";
+                return "A Sealed space's result may hold only structure (kinds, times, counts, scores).";
             }
         }
         string? @ref = null;

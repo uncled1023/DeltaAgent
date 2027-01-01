@@ -34,8 +34,8 @@ export async function moveHome(from, to) {
 
   const { move, stay } = offer.playbooks;
   const homeHint = [`Lights, locks and sensors, who’s home, and the checks on the house.`,
-    move.length ? `With ${move.length === 1 ? 'this playbook' : 'these playbooks'}: ${move.join(', ')}.` : null,
-    stay.length ? `${stay.length === 1 ? 'This playbook uses' : 'These playbooks use'} the house and your own things too, so ${stay.length === 1 ? 'it stays in' : 'they stay in'} ${own} and can’t use the house from there: ${stay.join(', ')}.` : null,
+    move.length ? `With ${move.length === 1 ? 'this routine' : 'these routines'}: ${move.join(', ')}.` : null,
+    stay.length ? `${stay.length === 1 ? 'This routine uses' : 'These routines use'} the house and your own things too, so ${stay.length === 1 ? 'it stays in' : 'they stay in'} ${own} and can’t use the house from there: ${stay.join(', ')}.` : null,
   ].filter(Boolean).join(' ');
   const status = h('p', { class: 'secondary', attrs: { 'aria-live': 'polite' } });
 
@@ -43,7 +43,7 @@ export async function moveHome(from, to) {
   const left = await dialog({
     title: `What goes to ${house}?`,
     body: [
-      h('p', { class: 'hint', text: `The people you invite see what you pick, as far as you let them. The rest stays yours. Moving something back isn’t possible yet. Facts about the house are picked in the Notebook, under About you.` }),
+      h('p', { class: 'hint', text: `The people you invite see what you pick, as far as you let them. The rest stays yours. Moving something back isn’t possible yet. Facts about the house are picked in Memory, under Facts.` }),
       ...group('The house', [
         offer.home ? pick('home', true, 'Home control', true, homeHint) : null,
         has ? pick('shopping', true, 'The shopping list', true,

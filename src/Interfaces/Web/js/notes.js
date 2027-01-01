@@ -96,7 +96,7 @@ function renderList(list) {
   if (list.length === 0) {
     els.body.replaceChildren(h('div', { class: 'empty notes-empty' },
       h('p', { text: kind ? `No ${KINDS[kind].toLowerCase()}s yet.` : 'Nothing saved yet.' }),
-      h('p', { class: 'hint', text: 'Paste a Zoom transcript or meeting notes, drop a .vtt, PDF, Word file, photo or recording here, or tell Delta "take a note: …" in Chat. Delta reads each one: what you owe goes to Loops, and you can search what was said later.' })));
+      h('p', { class: 'hint', text: 'Paste a Zoom transcript or meeting notes, drop a .vtt, PDF, Word file, photo or recording here, or tell Delta "take a note: …" in Chat. Delta reads each one: what you owe goes to To-dos, and you can search what was said later.' })));
     return;
   }
   els.body.replaceChildren(h('div', { class: 'note-grid' }, ...list.map(card)));
@@ -144,12 +144,12 @@ function addDialog(files) {
   const note = h('input', { maxLength: 500, placeholder: 'e.g. “Book club meeting; I’m the treasurer”' });
   // Where it goes: Delta, or a workspace (sealed here for it: Delta's model never reads it). Filled in once it's known.
   const target = h('select', {}, h('option', { value: '', text: chosenWorkspace() ? `Notes in ${workspaceTitle(chosenWorkspace())}` : 'Notes' }));
-  const targetField = field('Save to', target, { hint: 'A workspace gets it end-to-end encrypted; Delta only passes it on.' });
+  const targetField = field('Save to', target, { hint: 'A space gets it end-to-end encrypted; Delta only passes it on.' });
   targetField.hidden = true;
   (async () => {
     const names = await (await import('./seal.js')).noteTargets().catch(() => []);
     if (!names.length) return;
-    target.append(...names.map(n => h('option', { value: n, text: `The ${n} workspace` })));
+    target.append(...names.map(n => h('option', { value: n, text: `The ${n} space` })));
     targetField.hidden = false;
   })();
   let chosen = [...files];
@@ -231,7 +231,7 @@ async function sendToWorkspace(name, common, text, files, progress, close) {
     if (!sent) return false;
   }
   close();
-  toast(`Sent to the ${name} workspace, encrypted for it. It reads ${sent > 1 ? 'them' : 'it'} there; ask Delta about it any time.`);
+  toast(`Sent to the ${name} space, encrypted for it. It reads ${sent > 1 ? 'them' : 'it'} there; ask Delta about it any time.`);
   return undefined;
 }
 
@@ -308,12 +308,12 @@ function renderNote({ capture: c, text, items }, byMe, hidden) {
 
   if (items.length) {
     parts.push(h('div', { class: 'card' }, h('h2', { text: 'From this' }),
-      h('div', { class: 'note-items' }, ...items.map(l => h('a', { class: `note-item${l.status === 'open' ? '' : ' closed'}`, href: '#loops' },
+      h('div', { class: 'note-items' }, ...items.map(l => h('a', { class: `note-item${l.status === 'open' ? '' : ' closed'}`, href: '#todos' },
         h('span', { class: `pill ${l.direction === 'mine' ? 'warn' : 'off'}`, text: l.direction === 'mine' ? 'You' : l.person }),
         h('span', { class: 'grow', text: l.what }),
         l.due || l.deadline ? h('span', { class: 'hint', text: [l.due, l.deadline ? `deadline ${l.deadline}` : null].filter(Boolean).join(' · ') }) : null,
         l.status !== 'open' ? h('span', { class: 'hint', text: { wontDo: "won't do", notMine: 'not yours' }[l.status] ?? l.status }) : null))),
-      h('p', { class: 'hint', text: 'These are in Loops. Mark them done or not yours there.' })));
+      h('p', { class: 'hint', text: 'These are in To-dos. Mark them done or not yours there.' })));
   }
 
   parts.push(details(c));
@@ -325,7 +325,7 @@ function renderNote({ capture: c, text, items }, byMe, hidden) {
       : !busy(c) && canShare(gid) && !hidden?.text ? button('Share', { icon: 'people', onclick: () => shareItem({ gid, name: c.title || 'This note', note: true }, now => { location.hash = now ? notePage(now) : '#notes'; }) }) : null,
     busy(c) ? null : hideButton(hidden, { gid, name: c.title || 'This note' }, now => { location.hash = now ? notePage(now) : '#notes'; }),
     button('Delete', { icon: 'delete', kind: 'danger-text', onclick: async () => {
-      if (!await confirmDialog('Delete this note?', 'Its text, its file and the open items it made in Loops go too. Items you already acted on stay.', { ok: 'Delete', danger: true })) return;
+      if (!await confirmDialog('Delete this note?', 'Its text, its file and the open items it made in To-dos go too. Items you already acted on stay.', { ok: 'Delete', danger: true })) return;
       if (await attempt("Couldn't delete it", () => call('DELETE', `/captures/${c.id}`))) { toast('Deleted.'); location.hash = '#notes'; }
     } })));
   els.body.replaceChildren(h('div', { class: 'note-page' }, ...parts));

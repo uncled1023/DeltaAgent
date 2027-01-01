@@ -132,7 +132,7 @@ public sealed class Passkeys(DeltaOptions options, Accounts accounts, Outbox out
         }
         log.LogInformation("{User} added a passkey, \"{Name}\", for {Domain}.", making.Username, name, domain);
         outbox.Add(NotificationKind.Alert, "A passkey was added to your Delta account", $"\"{name}\" can now sign in to Delta's website as you. "
-            + "If that wasn't you, remove it on the website (Settings → Devices) and change your password.", "delta-passkey");
+            + "If that wasn't you, remove it on the website (Settings → Devices and security) and change your password.", "delta-passkey");
         return null;
     }
 

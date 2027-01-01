@@ -17,13 +17,13 @@ public static class LearningForm
     /// <summary>What an entry of the log was about.</summary>
     public static readonly (string Key, string Title)[] Kinds =
     [
-        ("suggestion", "Suggestions"), ("insight", "What it noticed"), ("chat", "Answers"), ("loop", "Open loops"), ("notification", "Notifications"),
+        ("suggestion", "Suggestions"), ("insight", "What it noticed"), ("chat", "Answers"), ("loop", "Open to-dos"), ("notification", "Notifications"),
         ("action", "Actions"), ("change", "Changes undone"), ("tool", "Tools that failed"),
     ];
 
     private static readonly Dictionary<string, string> KindNames = new()
     {
-        ["general"] = "Everything else", ["home"] = "The house", ["phone"] = "Your phone", ["memory"] = "What it remembers", ["loops"] = "Open loops",
+        ["general"] = "Everything else", ["home"] = "The house", ["phone"] = "Your phone", ["memory"] = "What it remembers", ["loops"] = "Open to-dos",
         ["messages"] = "Email and texts", ["trips"] = "Trips and travel", ["travel"] = "Travel times", ["notes"] = "Notes and meetings", ["lists"] = "To-do lists",
         ["shopping"] = "The shopping list", ["places"] = "Reminders at places", ["specialists"] = "The desks",
     };

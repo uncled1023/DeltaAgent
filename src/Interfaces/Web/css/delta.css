@@ -74,6 +74,8 @@ p { margin: 0; }
 }
 .nav-more { display: none; border: 0; background: transparent; cursor: pointer; }
 .nav a:hover { background: var(--hover); color: var(--text); }
+.nav-label { margin: 12px 12px 2px; color: var(--muted); font: 700 11px/16px var(--font); letter-spacing: .08em; text-transform: uppercase; }
+.nav-label.line { margin: 8px 12px; border-top: 1px solid var(--border); }
 .nav a[aria-current="page"] { background: var(--chip); color: var(--text); }
 .nav a[aria-current="page"] .i { color: var(--act); }
 .badge { margin-left: auto; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--act); color: var(--act-ink); font: 700 12px/20px var(--font); text-align: center; }
@@ -422,6 +424,11 @@ a.reason { text-decoration: none; }
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .dot.ok { background: var(--success); }
 .dot.warn { background: var(--warning); }
+/* Open or Sealed, the same wherever spaces are listed (openOrSealed). */
+.seal-label { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 10px; font: 700 11px/16px var(--font); }
+.seal-label.open { background: var(--soft); color: var(--strong); }
+.seal-label.sealed { background: var(--field); color: var(--text2); box-shadow: inset 0 0 0 1px var(--border); }
+.title-seal { display: flex; align-items: center; gap: 12px; }
 @media (max-width: 900px) {
   .settings-shell { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .settings-nav { position: static; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; gap: 4px; padding-bottom: 4px; }
@@ -690,7 +697,7 @@ a.event:hover .item-title { text-decoration: underline; }
   .sidebar { order: 2; flex-direction: row; gap: 0; padding: 4px 4px max(4px, env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--border); background: rgba(10, 13, 32, .92); }
   .brand, .sidebar-foot { display: none; }
   .nav { flex-direction: row; width: 100%; }
-  .nav a.in-more { display: none; }
+  .nav a.in-more, .nav-label { display: none; }
   .nav a, .nav-more { display: flex; flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 3px; height: 54px; padding: 0; font-size: 11px; border-radius: 10px; }
   .nav a > span:not(.badge), .nav-more > span:not(.badge) { max-width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; }
   .nav a[aria-current="page"], .nav-more.current { background: transparent; color: var(--act); }

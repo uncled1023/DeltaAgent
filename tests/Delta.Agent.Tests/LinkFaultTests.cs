@@ -405,7 +405,7 @@ public sealed class LinkFaultTests : IDisposable
         await needs.NeedsAsync("google", GoogleWork.SignInAgainTitle("work"), "again");  // the same: not said twice
         var alert = Assert.Single(hub.LinkAlerts());
         Assert.Equal(("work", "WORK: sign in to Google again"), ((string?)alert["workspace"], (string?)alert["title"]));
-        Assert.Contains("Settings → Workspaces → WORK → Connectors → Google → Sign in again", (string?)alert["note"]);
+        Assert.Contains("Settings → Spaces → WORK → Connections → Google → Sign in again", (string?)alert["note"]);
         var pushed = Assert.Single(outbox.Since(since), o => o.Kind == NotificationKind.Alert);
         Assert.Equal("WORK: sign in to Google again", pushed.Title);
 

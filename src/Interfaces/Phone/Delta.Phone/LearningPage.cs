@@ -48,6 +48,8 @@ public sealed class LearningPage : ContentPage
                         DeltaTheme.SectionLabel("What learning may use today"),
                         TripUi.Note("Background reading and learning share a daily budget. Learning pauses first, so there's always some left for what can't wait."),
                         _budget,
+                        DeltaTheme.Card(DeltaTheme.Row(Icons.Settings, "Delta's own settings", "What it tunes about itself, and undoing it",
+                            onTap: () => Navigation.PushAsync(new NotebookPage(_delta, tuning: true)))),
                         DeltaTheme.SectionLabel("What it learns from"),
                         DeltaTheme.Card(DeltaTheme.Row(Icons.History, "What you did with it", "What you kept, turned down, corrected or marked wrong, and what failed",
                             onTap: () => Navigation.PushAsync(new LearningLogPage(_delta)))),
@@ -388,7 +390,7 @@ public sealed class TidyingPage : ContentPage
             }
             else if (state == "waiting")
             {
-                stack.Children.Add(TripUi.Note("Answer it in the Notebook, under How I work."));
+                stack.Children.Add(TripUi.Note("Answer it in Settings, under Your rules."));
             }
             _items.Children.Add(DeltaTheme.Card(stack));
         }

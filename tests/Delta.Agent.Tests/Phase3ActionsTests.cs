@@ -158,7 +158,7 @@ public sealed class Phase3ActionsTests : IDisposable
         Assert.Single(exec.Executed);
         Assert.Equal(ActionKind.CalendarBlock, exec.Executed[0].ActionKind);
         // Outbound SendText was strictly refused inside the Sealed workspace!
-        Assert.Contains("disabled in Sealed workspaces", run.Result);
+        Assert.Contains("disabled in Sealed spaces", run.Result);
 
         // Cooldown prevents re-firing 10 minutes later.
         var tooSoon = await playbooks.FireEventAsync(PlaybookTriggerKind.BeforeEvent,

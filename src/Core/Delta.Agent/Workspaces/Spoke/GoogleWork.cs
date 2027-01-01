@@ -95,7 +95,7 @@ public static class GoogleWork
     {
         var name = Delta.Agent.SettingsCheck.Title(workspace);
         return $"Google stopped taking {name}'s sign-in ({said}), so it can't read its Gmail, Calendar, Drive or Docs. From any device: "
-            + $"Settings → Workspaces → {name} → Connectors → Google → Sign in again.";
+            + $"Settings → Spaces → {name} → Connections → Google → Sign in again.";
     }
 
     /// <summary>Who signed in, from the token's id_token (Google's own answer over TLS, so not checked again).</summary>
@@ -370,7 +370,7 @@ public static class GoogleWebSignIn
     {
         if (!Waiting.TryRemove(state, out var pending) || pending.Workspace != workspace || pending.Until < DateTimeOffset.UtcNow)
         {
-            throw new InvalidOperationException("That sign-in is too old (or this workspace restarted since). Sign in again.");
+            throw new InvalidOperationException("That sign-in is too old (or this space restarted since). Sign in again.");
         }
         return await GoogleSignIn.TradeAsync(client, code, pending.Redirect, pending.Verifier, handler, pending.Scopes);
     }
@@ -387,7 +387,7 @@ public sealed class GoogleTokens(Func<GoogleWork.Client?> client, Func<string?> 
 
     public async Task<string> GetAsync(CancellationToken ct)
     {
-        var lasting = refresh() ?? throw new InvalidOperationException("Not signed in to Google (Connectors → Google).");
+        var lasting = refresh() ?? throw new InvalidOperationException("Not signed in to Google (Connections → Google).");
         if (_now is { } n && n.Refresh == lasting && n.Until > DateTimeOffset.UtcNow.AddMinutes(1))
         {
             return n.Token;
@@ -395,7 +395,7 @@ public sealed class GoogleTokens(Func<GoogleWork.Client?> client, Func<string?> 
         await _gate.WaitAsync(ct);
         try
         {
-            var c = client() ?? throw new InvalidOperationException("Its Google client isn't set (Connectors → Google).");
+            var c = client() ?? throw new InvalidOperationException("Its Google client isn't set (Connections → Google).");
             using var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
             http.Timeout = TimeSpan.FromSeconds(30);
             using var response = await http.PostAsync(GoogleWork.TokenUrl, new FormUrlEncodedContent(new Dictionary<string, string>
@@ -411,7 +411,7 @@ public sealed class GoogleTokens(Func<GoogleWork.Client?> client, Func<string?> 
                 {
                     await refused(said);
                 }
-                throw new InvalidOperationException($"Google's sign-in stopped working ({said}): sign in again (Connectors → Google).");
+                throw new InvalidOperationException($"Google's sign-in stopped working ({said}): sign in again (Connections → Google).");
             }
             var token = JsonNode.Parse(body);
             var access = (string?)token?["access_token"] ?? throw new InvalidOperationException("Google gave no access token.");

@@ -439,5 +439,5 @@ public sealed class Others(DeltaOptions options, PictureStore picture, Owners ow
     private DateTime? Time(JsonObject structure, string key) =>
         (long?)structure[key] is { } ms ? TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(ms), _zone).DateTime : null;
 
-    public static string Name(string owner) => owner.Length == 0 ? "Workspace" : char.ToUpperInvariant(owner[0]) + owner[1..];
+    public static string Name(string owner) => owner.Length == 0 ? "Space" : char.ToUpperInvariant(owner[0]) + owner[1..];
 }

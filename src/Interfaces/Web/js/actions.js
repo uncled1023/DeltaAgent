@@ -1,12 +1,15 @@
-// Actions: what Delta is about to do for you, how far it may go by itself, and the playbooks it follows. Delta and each
-// workspace have their own (ActionsApi.cs); here they're one, each naming where it is. A workspace also has whom it may
-// message and the time it blocked on the calendar.
+// Two pages on what Delta does for you (ActionsApi.cs). Approvals: what it's ready to do once you say yes, and the time it
+// blocked on your calendar. Settings › What Delta may do: how far it may go by itself, the routines it runs, whom it may
+// message, and your rules. Delta and each space have their own; here they're one, each naming where it is.
 import { api, engineApi, h, icon, button, toast, attempt, placeholder, dialog, confirmDialog, field, autogrow, pageWorkspaces, workspaceTitle, when, words, SignedOut } from './ui.js';
 import { historyButton } from './history.js';
 import { TIERS, TIER_NAMES } from './tiers.js';
 
 const HUB = '';  // Delta itself, among the places
-const TABS = [['queue', 'Queue'], ['autonomy', 'Autonomy'], ['playbooks', 'Playbooks'], ['sending', 'Sending'], ['calendar', 'Calendar']];
+const PAGES = {
+  approvals: { label: 'Approvals', href: '#approvals', tabs: [['queue', 'Waiting'], ['calendar', 'Calendar']] },
+  permissions: { label: 'What Delta may do', href: '#settings/permissions', tabs: [['itself', 'By itself'], ['routines', 'Routines'], ['messages', 'Messages'], ['rules', 'Your rules']] },
+};
 const STATUS = { executed: ['Done', 'ok'], undone: ['Undone', 'off'], dismissed: ['Not done', 'off'], expired: ['Expired', 'off'], unsure: ['May have been sent', 'warn'] };
 const KIND_ICON = {
   homeControl: 'home', notify: 'info', todoAdd: 'check', shoppingAdd: 'shopping', phoneAlarm: 'snooze', phoneSetting: 'phone', calendarBlock: 'event',
@@ -17,25 +20,41 @@ const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'
 const capital = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 
 let els, app, tab = 'queue', places = [HUB], missing = [], loading = 0, ticking = 0, openPlaybook = null;
+const built = {};  // each page's own elements; els is the one shown
 
-export function mount(section, shared) {
+function build(page, section, shared) {
+  const { label, href, tabs } = PAGES[page];
   app = shared;
-  els = {
-    tabs: h('nav', { class: 'tabs actions-tabs', attrs: { 'aria-label': 'Actions' } },
-      TABS.map(([key, label]) => h('a', { class: 'tab', href: `#actions/${key}`, dataset: { tab: key }, text: label }))),
+  const own = built[page] = {
+    tabs: h('nav', { class: 'tabs actions-tabs', attrs: { 'aria-label': label } },
+      tabs.map(([key, text]) => h('a', { class: 'tab', href: `${href}/${key}`, dataset: { tab: key }, text }))),
     note: h('p', { class: 'hint tone-warn', hidden: true }),
     body: h('div', { class: 'actions-body' }),
-    create: button('New playbook', { icon: 'add', kind: 'primary', onclick: () => editPlaybook(null) }),
+    create: button('New routine', { icon: 'add', kind: 'primary', onclick: () => editPlaybook(null) }),
   };
-  section.append(h('header', { class: 'page-head' }, h('h1', { text: 'Actions' }), els.create), els.tabs, els.note, els.body);
+  section.classList.add('view-actions');
+  // In Settings the page's name is already above it.
+  section.append(...(page === 'approvals' ? [h('header', { class: 'page-head' }, h('h1', { text: label }))] : []),
+    h('div', { class: 'toolbar' }, own.tabs, own.create), own.note, own.body);
 }
 
-export async function show([which] = []) {
-  const next = TABS.some(([key]) => key === which) ? which : 'queue';
+export const mount = (section, shared) => build('approvals', section, shared);
+export const show = ([which] = []) => open('approvals', which);
+
+/** Settings › What Delta may do. */
+export const permissions = {
+  mount: (section, shared) => build('permissions', section, shared),
+  show: which => open('permissions', which),
+};
+
+async function open(page, which) {
+  const { tabs } = PAGES[page];
+  els = built[page];
+  const next = tabs.some(([key]) => key === which) ? which : tabs[0][0];
   if (next !== tab) els.body.replaceChildren();
   tab = next;
   for (const a of els.tabs.children) { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
-  els.create.hidden = tab !== 'playbooks';
+  els.create.hidden = tab !== 'routines';
   try {
     places = [HUB, ...(await pageWorkspaces(true)).list.map(p => p.name)];
   } catch (e) {
@@ -67,22 +86,30 @@ async function everywhere(path, from, lost) {
   return found.filter(Boolean);
 }
 
-const DRAW = { queue: drawQueue, autonomy: drawAutonomy, playbooks: drawPlaybooks, sending: drawSending, calendar: drawCalendar };
-const PATH = { queue: '/actions', autonomy: '/actions', playbooks: '/playbooks', sending: '/outbox', calendar: '/calendar/blocks' };
+const DRAW = { queue: drawQueue, itself: drawAutonomy, routines: drawPlaybooks, messages: drawSending, calendar: drawCalendar };
+const PATH = { queue: '/actions', itself: '/actions', routines: '/playbooks', messages: '/outbox', calendar: '/calendar/blocks' };
 
 async function load() {
   const mine = ++loading, which = tab, lost = [];
   clearInterval(ticking);
   if (!els.body.childElementCount) placeholder(els.body, 'Loading…');
+  // Your rules, and what runs on a schedule, are kept with what Delta learned (notebook.js).
+  const learned = which === 'rules' || which === 'routines' ? await import('./notebook.js') : null;
+  if (mine !== loading) return;
+  if (which === 'rules') {
+    els.note.hidden = true;
+    els.body.replaceChildren(learned.rules());
+    return;
+  }
   // Delta itself sends nothing and has no calendar of its own.
-  const from = which === 'sending' || which === 'calendar' ? places.filter(p => p !== HUB) : places;
+  const from = which === 'messages' || which === 'calendar' ? places.filter(p => p !== HUB) : places;
   try {
     const found = await everywhere(PATH[which], from, lost);
     if (mine !== loading) return;  // another tab was chosen, or something changed, since
     missing = lost;
     els.note.hidden = !missing.length;
     els.note.textContent = missing.length ? `Out of touch, so not shown: ${missing.map(placeName).join(', ')}.` : '';
-    els.body.replaceChildren(...DRAW[which](found));
+    els.body.replaceChildren(...DRAW[which](found), ...(learned ? [learned.scheduled()] : []));
     if (which === 'queue') startTicking();
   } catch (e) {
     if (mine === loading && !(e instanceof SignedOut)) placeholder(els.body, `Couldn't load: ${e.message}`, 'bad');
@@ -211,7 +238,7 @@ function drawAutonomy(found) {
   for (const f of found) for (const p of f.data.autonomy) all.set(p.pattern, [...(all.get(p.pattern) ?? []), { ...p, place: f.place }]);
   const rows = [...all.values()].sort((a, b) => b.some(p => p.used) - a.some(p => p.used) || a[0].title.localeCompare(b[0].title));
   return [...offers(found), section('What Delta may do by itself',
-    `Delta asks first until you say otherwise. After you approve the same thing ${found[0]?.data.needed ?? 4} times in a row, it offers to do it by itself; undo one, and it asks again. Playbooks have their own setting, and messages are under Sending.`,
+    `Delta asks first until you say otherwise. After you approve the same thing ${found[0]?.data.needed ?? 4} times in a row, it offers to do it by itself; undo one, and it asks again. Routines have their own setting, and messages are under Messages.`,
     rows.map(autonomy), 'Nothing yet.')];
 }
 
@@ -249,8 +276,8 @@ function autonomy(at) {
 
 function drawPlaybooks(found) {
   const all = found.flatMap(f => f.data.playbooks.map(p => ({ ...p, place: f.place }))).sort((a, b) => b.enabled - a.enabled || a.name.localeCompare(b.name));
-  return [section('Playbooks', 'When something happens, Delta does these steps. Make one here, or tell Delta ("when I leave for work, turn everything off").',
-    all.map(playbook), 'No playbooks yet.')];
+  return [section('When something happens', 'Delta does these steps by itself when it does. Make one here, or tell Delta ("when I leave for work, turn everything off").',
+    all.map(playbook), 'No routines yet.')];
 }
 
 const keyOf = p => `${p.place}:${p.id}`;
@@ -286,7 +313,7 @@ function details(p) {
     h('div', { class: 'editor-foot' },
       button('Edit', { icon: 'edit', kind: 'primary', onclick: () => editPlaybook(p) }),
       button('Run now', { icon: 'bolt', kind: 'soft', onclick: () => change("Couldn't run it", p.place, 'POST', `/playbooks/${p.id}/run`, undefined,
-        r => p.tier === 'stage' ? 'Ready. Its steps are in the queue.' : r.status === 'done' ? 'Done.' : "Some of it didn't work: see when it ran.") }),
+        r => p.tier === 'stage' ? 'Ready. Its steps are in Approvals.' : r.status === 'done' ? 'Done.' : "Some of it didn't work: see when it ran.") }),
       historyButton({ kind: 'playbook', item: p.id, name: p.name, place: p.place, onchange: load }),
       button('Delete', { icon: 'delete', kind: 'ghost', onclick: async () => {
         if (await confirmDialog(`Delete "${p.name}"?`, 'You can bring it back from History. To stop it for a while, turn it off.', { ok: 'Delete', danger: true }))
@@ -404,10 +431,10 @@ async function editPlaybook(p) {
   drawTier();
 
   await dialog({
-    title: p ? 'Playbook' : 'New playbook', wide: true,
+    title: p ? 'Routine' : 'New routine', wide: true,
     body: [
       h('div', { class: 'goal-fields' }, field('Name', name, { wide: true }), field("What it's for (optional)", about, { wide: true }),
-        p || places.length < 2 ? null : field('Where', where, { hint: 'The workspace whose calendar, house and messages it uses.' })),
+        p || places.length < 2 ? null : field('Where', where, { hint: 'The space whose calendar, house and messages it uses.' })),
       h('section', { class: 'goal-section' }, h('h3', { class: 'section-title', text: 'When' }), field('What starts it', starts), startHint, startFields),
       h('section', { class: 'goal-section' }, h('h3', { class: 'section-title', text: 'Do' }), stepList, h('div', {}, addStep)),
       h('section', { class: 'goal-section' }, h('h3', { class: 'section-title', text: 'How' }), field('How far it may go', tier), tierHint, quiet.line, home.line,
@@ -415,7 +442,7 @@ async function editPlaybook(p) {
     ],
     actions: [
       { label: 'Cancel', kind: 'ghost', onclick: () => true },
-      { label: p ? 'Save' : 'Add playbook', kind: 'primary', onclick: async () => {
+      { label: p ? 'Save' : 'Add routine', kind: 'primary', onclick: async () => {
         if (!name.value.trim()) { toast('It needs a name.'); return false; }
         const body = { name: name.value.trim(), description: about.value.trim(), triggerKind: starts.value, trigger: trigger.read(), steps: typed(), tier: tier.value,
           conditions: { respectQuietHours: quiet.box.checked, atHomeOnly: home.box.checked, days: days.size ? WEEK.filter(d => days.has(d)) : null },
@@ -434,15 +461,15 @@ async function editPlaybook(p) {
 
 function drawSending(found) {
   const can = found.filter(f => f.data.canSend);
-  if (!can.length) return [h('p', { class: 'empty', text: 'No workspace here can send messages for you.' })];
+  if (!can.length) return [h('p', { class: 'empty', text: 'No space here can send messages for you.' })];
   const allowed = can.flatMap(f => f.data.allowed.map(a => ({ ...a, place: f.place, of: f.data.rules.find(r => r.key.toLowerCase() === a.ruleKey.toLowerCase()) })));
   const log = can.flatMap(f => f.data.log.map(m => ({ ...m, place: f.place }))).sort((a, b) => new Date(b.sentAt) - new Date(a.sentAt)).slice(0, 50);
   const rules = can.flatMap(f => f.data.rules.map(r => ({ ...r, place: f.place })));
   return [
-    section('Who Delta may message by itself', 'Only these, only from their playbook, and always with a minute to stop it. Everything else waits for your tap.',
+    section('Who Delta may message by itself', 'Only these, only from their routine, and always with a minute to stop it. Everything else waits for your tap.',
       allowed.map(allow), 'Nobody. Every message waits for your tap.'),
     rules.length ? h('div', {}, button('Allow someone', { icon: 'add', kind: 'soft', onclick: () => addAllowed(rules) }))
-      : h('p', { class: 'hint', text: 'To allow someone, first make a playbook with a step that sends a message.' }),
+      : h('p', { class: 'hint', text: 'To allow someone, first make a routine with a step that sends a message.' }),
     section('Sent for you', null, log.map(sent), 'Nothing yet.')];
 }
 
@@ -475,7 +502,7 @@ function addAllowed(rules) {
   draw();
   return dialog({
     title: 'Allow someone',
-    body: [field('Who, and from which playbook', pick), shown, field('At most a day', most),
+    body: [field('Who, and from which routine', pick), shown, field('At most a day', most),
       h('p', { class: 'hint', text: 'Delta sends these without asking. You get a notification, with a minute to stop each one.' })],
     actions: [
       { label: 'Cancel', kind: 'ghost', onclick: () => true },
@@ -506,7 +533,7 @@ function sent(m) {
 function drawCalendar(found) {
   const blocks = found.flatMap(f => f.data.blocks.map(b => ({ ...b, place: f.place }))).sort((a, b) => new Date(a.start) - new Date(b.start));
   return [section('Time Delta blocked', 'What Delta put on your Google Calendar, from last week on.', blocks.map(block),
-    found.some(f => f.data.connected) ? 'Nothing now.' : "Google Calendar isn't connected in any workspace. Connect it in a workspace's settings, and what Delta blocks is here.")];
+    found.some(f => f.data.connected) ? 'Nothing now.' : "Google Calendar isn't connected in any space. Connect it in a space's settings, and what Delta blocks is here.")];
 }
 
 function block(b) {

@@ -400,7 +400,7 @@ public sealed class MailOutbox(DeltaOptions options, Actions actions, Outbox out
             return "You turned that off under Sending.";
         }
         return Actions.PlaybookOf(rule) is { } id && db.Playbooks.Find(id) is not { Enabled: true, Removed: false, Tier: AutonomyTier.Autonomous }
-            ? "Its playbook is off, or asks first now." : null;
+            ? "Its routine is off, or asks first now." : null;
     }
 
     // ---- Stage C: Guardrailed Autonomous Send with 60-Second Cancel Window ----------------------------------
@@ -419,11 +419,11 @@ public sealed class MailOutbox(DeltaOptions options, Actions actions, Outbox out
     {
         if (!options.IsOpenWorkspace)
         {
-            return new(false, "Autonomous outbound messaging is disabled in Sealed workspaces.");
+            return new(false, "Autonomous outbound messaging is disabled in Sealed spaces.");
         }
         if (!options.Engine)
         {
-            return new(false, "Autonomous outbound messaging requires a workspace engine.");
+            return new(false, "Autonomous outbound messaging requires a space engine.");
         }
 
         var currentTime = now ?? DateTimeOffset.Now;
@@ -525,7 +525,7 @@ public sealed class MailOutbox(DeltaOptions options, Actions actions, Outbox out
     {
         if (!options.IsOpenWorkspace)
         {
-            throw new InvalidOperationException($"Refused {operation}: outbound messaging is strictly disabled in Sealed workspaces.");
+            throw new InvalidOperationException($"Refused {operation}: outbound messaging is strictly disabled in Sealed spaces.");
         }
     }
 

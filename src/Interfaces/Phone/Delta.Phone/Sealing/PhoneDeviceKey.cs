@@ -50,7 +50,7 @@ public sealed class PhoneDeviceKey : IDeviceKey
 #if ANDROID
         if (!Supported)
         {
-            throw new PlatformNotSupportedException("Workspace content needs Android 12 or later on the phone.");
+            throw new PlatformNotSupportedException("Space content needs Android 12 or later on the phone.");
         }
         if (_current is not null)
         {

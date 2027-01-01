@@ -297,7 +297,7 @@ public sealed class HubSocket : IWorkspaceLink
                 ws.Dispose();
                 if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
-                    throw new HubRefusedException(HttpStatusCode.Unauthorized, "Delta didn't accept this workspace's pairing (removed, or never paired).");
+                    throw new HubRefusedException(HttpStatusCode.Unauthorized, "Delta didn't accept this space's pairing (removed, or never paired).");
                 }
                 if (status is HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed
                     or HttpStatusCode.UpgradeRequired or HttpStatusCode.NotImplemented)

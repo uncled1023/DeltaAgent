@@ -66,7 +66,7 @@ public static class HostEndpoints
             string? code = null, hub = null;
             if (request.Op == "create")
             {
-                // Made for that name, as Settings → Workspaces → Add a workspace makes one: the new workspace pairs with it.
+                // Made for that name, as Settings → Spaces → Add a workspace makes one: the new workspace pairs with it.
                 var by = ((Caller)http.Items[DeviceAuth.CallerKey]!).Device!.PairedBy;
                 code = devices.NewCode(by, request.Name).Code;
                 hub = LocalHub(options.Urls);

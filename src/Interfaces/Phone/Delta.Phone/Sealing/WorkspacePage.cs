@@ -5,7 +5,7 @@ using Delta.Phone.Assistant;
 namespace Delta.Phone.Sealing;
 
 /// <summary>
-/// One workspace's page (Settings → Workspaces, docs/orchestrator.md "Settings, as pages"): its state, connectors, model,
+/// One workspace's page (Settings → Spaces, docs/orchestrator.md "Settings, as pages"): its state, connectors, model,
 /// what flows to and from it, attention, desks, and Remove. The same as the website's. What's set up on the workspace (its
 /// key, model, desks) goes to it sealed from this phone; what flows is signed here.
 /// </summary>
@@ -21,16 +21,16 @@ public sealed class WorkspacePage : ContentPage
 
     // The same choices as the website's (settings.js).
     private static readonly (string Value, string Label)[] Out =
-        [("full", "Everything, in full (Open)"), ("cleaned", "Structure and cleaned answers"), ("structure", "Structure only: times, kinds, counts")];
+        [("full", "Everything in it (Open)"), ("cleaned", "An outline, and answers with the private parts taken out"), ("structure", "Only an outline: times, kinds, counts")];
     private static readonly (string Value, string Label)[] Crossing =
         [("busy", "Nothing: only that it answered"), ("labels", "A short label"), ("answers", "A short cleaned answer")];
     private static readonly (string Value, string Label)[] Actions =
         [("read", "Answer only"), ("draft", "Draft things for you to send"), ("act", "Act after asking you")];
     private static readonly (string Value, string Label)[] In =
     [
-        ("busy", "Your busy times"), ("howIWork", "How I work"), ("titles", "Event titles"), ("aboutYou", "About you"),
-        ("directory", "The directory (who’s who)"), ("loops", "Your open loops (to link its own to)"),
-        ("rules", "How to spot your items (rules learned from the Open workspaces)"),
+        ("busy", "Your busy times"), ("howIWork", "Your rules"), ("titles", "Event titles"), ("aboutYou", "About you"),
+        ("directory", "The directory (who’s who)"), ("loops", "Your open to-dos (to link its own to)"),
+        ("rules", "How to spot your items (rules learned from the Open spaces)"),
     ];
     private static readonly (string Value, string Label)[] Attention =
         [("interrupt", "Interrupt when it can’t wait"), ("nudge", "At most a nudge, within the caps"), ("quiet", "Never buzz: only quietly, in the app")];
@@ -75,7 +75,7 @@ public sealed class WorkspacePage : ContentPage
         }
         if (list.FirstOrDefault(w => w.Name == _name) is not { } w)
         {
-            Show(TripUi.Note($"There's no {Workspaces.Name(_name)} workspace here. It may have been removed."));
+            Show(TripUi.Note($"There's no {Workspaces.Name(_name)} space here. It may have been removed."));
             return;
         }
         // Worked out here, not taken from Delta: compared with what the workspace's own machine shows.
@@ -90,7 +90,7 @@ public sealed class WorkspacePage : ContentPage
         state.Children.Add(DeltaTheme.Row(Icons.Cloud, w.Online ? "Connected" : "Out of touch",
             w.Online ? "connected" : w.LastSeen is { } seen ? $"last there {seen.ToLocalTime():MMM d, h:mm tt}" : "never connected"));
         state.Children.Add(DeltaTheme.Divider());
-        state.Children.Add(DeltaTheme.Row(Icons.Lock, "Its identity", fingerprint, approved
+        state.Children.Add(DeltaTheme.Row(Icons.Info, "Its identity", fingerprint, approved
             ? DeltaTheme.Chip("Approved", DeltaTheme.SuccessSoft, DeltaTheme.Success)
             : DeltaTheme.Chip("Waiting", DeltaTheme.WarningSoft, DeltaTheme.Warning)));
         if (can && !approved)
@@ -109,8 +109,8 @@ public sealed class WorkspacePage : ContentPage
         views.AddRange(Section("State", state));
 
         var ready = can && approved;
-        views.AddRange(Section("Connectors", ready
-            ? DeltaTheme.Row(Icons.Home, "Connectors", "Home Assistant, mail, Monarch, the message bridges, Maps, a local model",
+        views.AddRange(Section("Connections", ready
+            ? DeltaTheme.Row(Icons.Home, "Connections", "Home Assistant, mail, Monarch, the message bridges, Maps, a local model",
                 onTap: () => Navigation.PushAsync(new WorkspaceConnectorsPage(_name)))
             : Why(can)));
         views.AddRange(Section("Model", ready ? _model : Why(can)));
@@ -119,7 +119,7 @@ public sealed class WorkspacePage : ContentPage
         views.AddRange(Section("Desks", ready ? _desks : Why(can)));
         // Removing one is the website's (the account's), like pairing one.
         views.AddRange(Section("Remove",
-            DeltaTheme.Secondary($"On Delta's website: Settings → Workspaces → {Workspaces.Name(_name)} → Remove. Its pairing ends, and Delta forgets its identity, settings and the {w.SealedItems} item(s) it sent. Its own data stays on its machine.", 13)));
+            DeltaTheme.Secondary($"On Delta's website: Settings → Spaces → {Workspaces.Name(_name)} → Remove. Its pairing ends, and Delta forgets its identity, settings and the {w.SealedItems} item(s) it sent. Its own data stays on its machine.", 13)));
         Show([.. views]);
 
         if (!ready)
@@ -224,7 +224,7 @@ public sealed class WorkspacePage : ContentPage
         var reply = await Sealed.SetupAsync(_name, request);
         if (reply["ok"]?.GetValue<bool>() != true)
         {
-            throw new InvalidOperationException((string?)reply["error"] ?? "The workspace refused.");
+            throw new InvalidOperationException((string?)reply["error"] ?? "The space refused.");
         }
         return reply;
     }
@@ -412,18 +412,18 @@ public sealed class WorkspacePage : ContentPage
             c.IsEnabled = can;
         }
 
-        stack.Children.Add(DeltaTheme.Secondary(can ? "Saved with this phone's signature. The workspace takes a change that lets more reach Delta's model only when an approved device signed it."
+        stack.Children.Add(DeltaTheme.Secondary(can ? "Saved with this phone's signature. The space takes a change that lets more reach Delta's model only when an approved device signed it."
             : "Approve this phone under Encryption to change these here.", 12));
         stack.Children.Add(outChoice);
         stack.Children.Add(DeltaTheme.Secondary("Open: its items are as plain to Delta as your own. Otherwise what isn’t structure goes only to your devices, encrypted.", 12));
         stack.Children.Add(crossing);
-        stack.Children.Add(DeltaTheme.SectionLabel("What comes in from your other workspaces"));
+        stack.Children.Add(DeltaTheme.SectionLabel("What comes in from your other spaces"));
         foreach (var i in ins)
         {
             stack.Children.Add(DeltaTheme.SwitchRow(i.Switch, i.Label));
         }
         stack.Children.Add(DeltaTheme.SectionLabel("What may come in for its local model only"));
-        stack.Children.Add(DeltaTheme.Secondary("Only if it has a local model (Connectors). Never reaches the account its cloud model runs on.", 12));
+        stack.Children.Add(DeltaTheme.Secondary("Only if it has a local model (Connections). Never reaches the account its cloud model runs on.", 12));
         foreach (var i in locals)
         {
             stack.Children.Add(DeltaTheme.SwitchRow(i.Switch, i.Label));
@@ -454,7 +454,7 @@ public sealed class WorkspacePage : ContentPage
             try
             {
                 await Sealed.SaveWorkspaceSettingsAsync(_name, settings);
-                await DisplayAlert("What flows", "Saved. The workspace picks them up within a few minutes.", "OK");
+                await DisplayAlert("What flows", "Saved. The space picks them up within a few minutes.", "OK");
                 await LoadAsync();
             }
             catch (Exception ex)
@@ -485,7 +485,7 @@ public sealed class WorkspacePage : ContentPage
             Spacing = 8,
             Children =
             {
-                DeltaTheme.Secondary($"What {Workspaces.Name(_name)} may do to get your attention. An interrupt is for what can't wait (a flight within hours changed). Nudges go through the caps: {(int?)delta["dailyNudgeBudget"]} a day from every workspace together, none from {(string?)delta["quietStart"]} to {(string?)delta["quietEnd"]}.", 12),
+                DeltaTheme.Secondary($"What {Workspaces.Name(_name)} may do to get your attention. An interrupt is for what can't wait (a flight within hours changed). Nudges go through the caps: {(int?)delta["dailyNudgeBudget"]} a day from every space together, none from {(string?)delta["quietStart"]} to {(string?)delta["quietEnd"]}.", 12),
                 level,
             },
         };

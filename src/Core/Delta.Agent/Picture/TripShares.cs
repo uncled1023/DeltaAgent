@@ -112,7 +112,7 @@ public sealed class TripShares(DeltaOptions options, WorkspaceHub hub, EngineFor
     /// <summary>Who else at home may see plans.</summary>
     public List<HousePerson> With => options.HasHouse ? [.. sharing.Among(options.House, Areas.Calendars)] : [];
 
-    private string? WhyNot() => !options.HasHouse ? "The house needs a workspace of its own first."
+    private string? WhyNot() => !options.HasHouse ? "The house needs a space of its own first."
         : With.Count == 0 ? "Nobody else at home may see calendars and plans yet. Whoever runs the server turns that on in Settings, under People." : null;
 
     private HashSet<string> Sources() => [.. hub.Linked().Where(w => w.Open && w.Name != options.House).Select(w => w.Name)];

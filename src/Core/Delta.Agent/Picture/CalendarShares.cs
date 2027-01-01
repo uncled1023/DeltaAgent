@@ -129,7 +129,7 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
     private List<HousePerson> With => options.HasHouse ? [.. sharing.Among(options.House, Areas.Calendars)] : [];
 
     /// <summary>Why nothing more can be shared now; null when it can.</summary>
-    private string? WhyNot() => !options.HasHouse ? "The house needs a workspace of its own first."
+    private string? WhyNot() => !options.HasHouse ? "The house needs a space of its own first."
         : With.Count == 0 ? "Nobody else at home may see calendars yet. Whoever runs the server turns that on in Settings, under People." : null;
 
     private List<string> Sources() => [.. hub.Linked().Where(w => w.Open && w.Name != options.House).Select(w => w.Name)
@@ -171,7 +171,7 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
     {
         var (status, body, problem) = await forward.SendAsync(workspace, "GET", "/api/calendar-source", null, ct);
         return status == 200 && body?["calendars"]?.Deserialize<List<OwnCalendar>>(Web) is { } list ? (list, null)
-            : (null, problem ?? (status == 404 ? "That workspace doesn't know how to do this yet: update it first." : "The calendars can't be read right now."));
+            : (null, problem ?? (status == 404 ? "That space doesn't know how to do this yet: update it first." : "The calendars can't be read right now."));
     }
 
     /// <summary>The user picked who sees what of one workspace's calendars. <c>Moving</c>: it's on its way.</summary>
@@ -179,7 +179,7 @@ public sealed class CalendarShares(DeltaOptions options, WorkspaceHub hub, Engin
     {
         if (request.Workspace is not { } workspace || !Sources().Contains(workspace))
         {
-            return ("That isn't one of your own workspaces.", false);
+            return ("That isn't one of your own spaces.", false);
         }
         var had = All().Where(s => s.Workspace == workspace).ToList();
         var want = (request.Calendars ?? []).SelectMany(c => (c.Levels ?? []).Select(l => (Calendar: c.Id, Person: l.Key, Level: l.Value))).ToList();

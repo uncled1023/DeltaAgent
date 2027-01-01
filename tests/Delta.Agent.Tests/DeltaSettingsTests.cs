@@ -104,7 +104,7 @@ public sealed class DeltaSettingsTests : IDisposable
     public void AHouseThatIsntThereIsSaid()
     {
         var act = new WorkspaceSettings { Out = "full", Actions = "act" };
-        Assert.Contains(SettingsCheck.Find(Facts(Workspace("personal", act)) with { House = "household" }), f => f is { Severity: "fix", Title: "There's no Household workspace" });
+        Assert.Contains(SettingsCheck.Find(Facts(Workspace("personal", act)) with { House = "household" }), f => f is { Severity: "fix", Title: "There's no Household space" });
         Assert.Contains(SettingsCheck.Find(Facts(Workspace("personal", act), Workspace("household", act with { Out = "cleaned" })) with { House = "household" }),
             f => f.Title == "Household isn't Open");
         Assert.Contains(SettingsCheck.Find(Facts(Workspace("personal", act), Workspace("household", act with { Actions = "read" })) with { House = "household" }),
@@ -246,11 +246,11 @@ public sealed class DeltaSettingsTests : IDisposable
     public void WithoutEncryptionOrAPersonalWorkspaceTheCheckSaysSo()
     {
         var found = SettingsCheck.Find(Facts() with { Encryption = false, PhoneApproved = false });
-        Assert.Equal(["Encryption isn't set up", "There are no workspaces yet"], found.Select(f => f.Title));
+        Assert.Equal(["Encryption isn't set up", "There are no spaces yet"], found.Select(f => f.Title));
         found = SettingsCheck.Find(Facts(Workspace("hgc", new WorkspaceSettings())) with { PhoneApproved = false });
-        Assert.Equal(["No phone is approved for encryption", "There's no Personal workspace"], found.Select(f => f.Title));
+        Assert.Equal(["No phone is approved for encryption", "There's no Personal space"], found.Select(f => f.Title));
         // No phone at all is a choice, not a fault: suggested, and after what does need fixing.
         found = SettingsCheck.Find(Facts(Workspace("hgc", new WorkspaceSettings())) with { PhoneApproved = false, HasPhone = false });
-        Assert.Equal([("fix", "There's no Personal workspace"), ("suggest", "Your phone isn't connected")], found.Select(f => (f.Severity, f.Title)));
+        Assert.Equal([("fix", "There's no Personal space"), ("suggest", "Your phone isn't connected")], found.Select(f => (f.Severity, f.Title)));
     }
 }

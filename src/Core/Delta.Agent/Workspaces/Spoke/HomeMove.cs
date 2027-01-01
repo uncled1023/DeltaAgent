@@ -185,11 +185,11 @@ public sealed class HomeMove(WorkspaceInstance instance, WorkspaceSecrets secret
     {
         if ((string?)request["to"] is not { } to || !WorkspaceHub.NamePattern().IsMatch(to) || to == instance.Name || (string?)request["agree"] is not { } agree)
         {
-            return SetupResult.Failed("Which workspace to move it to.");
+            return SetupResult.Failed("Which space to move it to.");
         }
         if (!instance.Settings.Open)
         {
-            return SetupResult.Failed($"The {instance.Name} workspace isn't Open: what's in it stays in it.");
+            return SetupResult.Failed($"The {instance.Name} space isn't Open: what's in it stays in it.");
         }
         var c = instance.Config.Connectors;
         var home = (bool?)request["home"] == true && c.HomeControl;
@@ -480,7 +480,7 @@ public sealed class HomeMove(WorkspaceInstance instance, WorkspaceSecrets secret
         if ((string?)request["to"] is not { } to || !WorkspaceHub.NamePattern().IsMatch(to) || to == instance.Name
             || request["receipt"].Deserialize<Receipt>(Json) is not { } r)
         {
-            return SetupResult.Failed("What was taken, and by which workspace.");
+            return SetupResult.Failed("What was taken, and by which space.");
         }
         Backup(to);
         var left = 0;

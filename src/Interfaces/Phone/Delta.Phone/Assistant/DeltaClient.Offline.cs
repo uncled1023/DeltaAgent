@@ -316,7 +316,7 @@ public sealed partial class DeltaClient : Local.IDeltaChanges
             {
                 Offline.SaveSnapshot(snapshot);
                 OfflineLog.Write($"Offline copy saved: {(snapshot["facts"] as JsonArray)?.Count ?? 0} facts, "
-                    + $"{(snapshot["memories"] as JsonArray)?.Count ?? 0} memories, {(snapshot["loops"] as JsonArray)?.Count ?? 0} loops, "
+                    + $"{(snapshot["memories"] as JsonArray)?.Count ?? 0} memories, {(snapshot["loops"] as JsonArray)?.Count ?? 0} to-dos, "
                     + $"{(snapshot["schedule"]?["days"] as JsonArray)?.Count ?? 0} days of schedule.");
             }
             if (await SendLiveAsync(HttpMethod.Get, "/api/offline/claude", null, ct) is JsonObject claude)

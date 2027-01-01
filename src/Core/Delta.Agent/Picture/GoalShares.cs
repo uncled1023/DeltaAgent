@@ -85,7 +85,7 @@ public sealed class GoalShares(DeltaOptions options, WorkspaceHub hub, EngineFor
     /// <summary>Who else at home may see lists and to-dos, and goals with them.</summary>
     public List<HousePerson> With => options.HasHouse ? [.. sharing.Among(options.House, Areas.Lists)] : [];
 
-    private string? WhyNot() => !options.HasHouse ? "The house needs a workspace of its own first."
+    private string? WhyNot() => !options.HasHouse ? "The house needs a space of its own first."
         : With.Count == 0 ? "Nobody else at home may see lists and to-dos yet. Whoever runs the server turns that on in Settings, under People." : null;
 
     private List<StoredGoalShare> Rows()

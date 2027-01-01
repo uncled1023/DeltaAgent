@@ -6,7 +6,7 @@ namespace Delta.Phone;
 
 /// <summary>
 /// Delta's Notebook (after Cortana's): what Delta knows about you and what it remembers, behind an
-/// "About you / Memories / How I work / Patterns" switch. What Delta learns on its own waits at the top of About you
+/// "Facts / Past chats / Habits" switch; your rules are the same page, opened from Settings. What Delta learns on its own waits at the top of About you
 /// or How I work ("Delta suggests": keep, edit or no) and is used only once kept. How I work: the rules Delta
 /// follows in every conversation; + adds one there. About you: favorites (always in Delta's mind) and everything else
 /// (recalled when relevant), each fact a card; the star favorites or unfavorites it, tapping opens its
@@ -26,8 +26,6 @@ public sealed class NotebookPage : ContentPage
     private readonly Label _patternsLabel = DeltaTheme.SegmentLabel();
     private readonly Border _patternsTab;
     private List<PatternItem> _patterns = [];
-    private readonly Label _howLabel = DeltaTheme.SegmentLabel();
-    private readonly Border _howTab;
     private List<SuggestionItem> _suggestions = [];
     private List<AutoKeptItem> _autoKept = [];
     private List<LessonItem> _lessons = [];
@@ -40,14 +38,17 @@ public sealed class NotebookPage : ContentPage
     private List<NotebookFact> _houseFacts = [];
     private string? _house;
     private List<NotebookMemory> _memories = [];
-    private string _view = "about";
+    private string _view;
     private string? _error;
     private CancellationTokenSource? _searchDelay;
 
-    public NotebookPage(DeltaClient delta)
+    /// <param name="rules">Only how Delta works for you (Settings → Your rules): what it follows, and what it does on a schedule.</param>
+    /// <param name="tuning">Only what Delta tunes about itself (from What it learned).</param>
+    public NotebookPage(DeltaClient delta, bool rules = false, bool tuning = false)
     {
         _delta = delta;
-        Title = "Notebook";
+        _view = tuning ? "tuning" : rules ? "how" : "about";
+        Title = tuning ? "Delta's own settings" : rules ? "Your rules" : "Memory";
         this.Styled();
         ToolbarItems.Add(new ToolbarItem
         {
@@ -55,22 +56,18 @@ public sealed class NotebookPage : ContentPage
             IconImageSource = DeltaTheme.IconSource(Icons.Search, 24, DeltaTheme.TextSecondary),
             Command = new Command(ToggleSearch),
         });
-        // The specialists that look over one part of your life each day, and their briefs.
-        ToolbarItems.Add(new ToolbarItem
-        {
-            Text = "Desks",
-            IconImageSource = DeltaTheme.IconSource(Icons.Work, 24, DeltaTheme.TextSecondary),
-            Command = new Command(async () => await Navigation.PushAsync(new DesksPage(_delta))),
-        });
         // What Delta learned about the people you deal with.
-        ToolbarItems.Add(new ToolbarItem
+        if (!rules && !tuning)
         {
-            Text = "People",
-            IconImageSource = DeltaTheme.IconSource(Icons.People, 24, DeltaTheme.TextSecondary),
-            Command = new Command(async () => await Navigation.PushAsync(new PeoplePage(_delta))),
-        });
+            ToolbarItems.Add(new ToolbarItem
+            {
+                Text = "People",
+                IconImageSource = DeltaTheme.IconSource(Icons.People, 24, DeltaTheme.TextSecondary),
+                Command = new Command(async () => await Navigation.PushAsync(new PeoplePage(_delta))),
+            });
+        }
 
-        _search = new Entry { Placeholder = "Search facts and memories", FontSize = 15, BackgroundColor = Colors.Transparent, VerticalOptions = LayoutOptions.Center }
+        _search = new Entry { Placeholder = rules ? "Search your rules" : "Search facts and past chats", FontSize = 15, BackgroundColor = Colors.Transparent, VerticalOptions = LayoutOptions.Center }
             .Themed(Entry.TextColorProperty, DeltaTheme.Text).Themed(Entry.PlaceholderColorProperty, DeltaTheme.TextMuted);
         _search.TextChanged += (_, _) => SearchSoon();
         var searchRow = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star)], ColumnSpacing = 8 };
@@ -83,13 +80,13 @@ public sealed class NotebookPage : ContentPage
         _aboutTab = DeltaTheme.SegmentTab(_aboutLabel, () => Switch("about"));
         _memoriesTab = DeltaTheme.SegmentTab(_memoriesLabel, () => Switch("memories"));
         _patternsTab = DeltaTheme.SegmentTab(_patternsLabel, () => Switch("patterns"));
-        _howTab = DeltaTheme.SegmentTab(_howLabel, () => Switch("how"));
-        foreach (var label in new[] { _aboutLabel, _memoriesLabel, _howLabel, _patternsLabel })
+        foreach (var label in new[] { _aboutLabel, _memoriesLabel, _patternsLabel })
         {
-            label.FontSize = 13;  // four tabs on a phone's width
+            label.FontSize = 13;
             label.LineBreakMode = LineBreakMode.TailTruncation;
         }
-        var segment = DeltaTheme.Segment(_aboutTab, _memoriesTab, _howTab, _patternsTab);
+        var segment = DeltaTheme.Segment(_aboutTab, _memoriesTab, _patternsTab);
+        segment.IsVisible = !rules && !tuning;
         segment.Margin = new Thickness(16, 10, 16, 6);
 
         var fab = DeltaTheme.ActionButton(Icons.Add, () => _view == "how" ? AddLessonAsync() : AddFactAsync(), 56);
@@ -214,17 +211,15 @@ public sealed class NotebookPage : ContentPage
         DeltaTheme.SetSegment(_aboutTab, _aboutLabel, _view == "about");
         DeltaTheme.SetSegment(_memoriesTab, _memoriesLabel, _view == "memories");
         DeltaTheme.SetSegment(_patternsTab, _patternsLabel, _view == "patterns");
-        DeltaTheme.SetSegment(_howTab, _howLabel, _view == "how");
     }
 
     private void Render()
     {
         var facts = Query.Length == 0 ? _facts : _facts.Where(f => f.Text.Contains(Query, StringComparison.OrdinalIgnoreCase)).ToList();
         // A dot where Delta has something it would like to keep.
-        _aboutLabel.Text = _suggestions.Any(x => !x.IsHowIWork) ? "About you •" : "About you";
-        _memoriesLabel.Text = "Memories";
-        _howLabel.Text = _suggestions.Any(x => x.IsHowIWork) ? "How I work •" : "How I work";
-        _patternsLabel.Text = "Patterns";
+        _aboutLabel.Text = _suggestions.Any(x => !x.IsHowIWork) ? "Facts •" : "Facts";
+        _memoriesLabel.Text = "Past chats";
+        _patternsLabel.Text = "Habits";
         _list.Children.Clear();
         if (_error is not null)
         {
@@ -236,6 +231,11 @@ public sealed class NotebookPage : ContentPage
             RenderPatterns();
             return;
         }
+        if (_view == "tuning")
+        {
+            RenderTuning();
+            return;
+        }
         if (_view == "how")
         {
             RenderHow();
@@ -245,6 +245,12 @@ public sealed class NotebookPage : ContentPage
         {
             var favorites = facts.Where(f => f.Pinned).ToList();
             var others = facts.Where(f => !f.Pinned).ToList();
+            // What Delta suggests about how it works is kept with the rules; that something waits there is said here too.
+            if (_suggestions.Count(x => x.IsHowIWork) is > 0 and var rules)
+            {
+                _list.Children.Add(DeltaTheme.Card(DeltaTheme.Row(Icons.Lightbulb, rules == 1 ? "Delta suggests a rule" : $"Delta suggests {rules} rules",
+                    "For how it works for you", onTap: () => Navigation.PushAsync(new NotebookPage(_delta, rules: true)))));
+            }
             AddSuggested(lessons: false);
             AddAutoKept();
             if (facts.Count == 0)
@@ -275,7 +281,7 @@ public sealed class NotebookPage : ContentPage
         }
         if (_memories.Count == 0)
         {
-            _list.Children.Add(Note(Query.Length > 0 ? "No memories match." : "No memories yet. Topics are filed away when the subject changes or you start a new topic."));
+            _list.Children.Add(Note(Query.Length > 0 ? "No past chats match." : "No past chats yet. Topics are filed away when the subject changes or you start a new topic."));
             return;
         }
         string? group = null;
@@ -320,7 +326,7 @@ public sealed class NotebookPage : ContentPage
         var shown = Query.Length == 0 ? _patterns : _patterns.Where(p => p.Text.Contains(Query, StringComparison.OrdinalIgnoreCase)).ToList();
         if (shown.Count == 0)
         {
-            _list.Children.Add(Note(Query.Length > 0 ? "No patterns match." : "Nothing yet. Patterns show up once Delta has seen something happen a few times."));
+            _list.Children.Add(Note(Query.Length > 0 ? "No habits match." : "Nothing yet. Habits show up once Delta has seen something happen a few times."));
             return;
         }
         _list.Children.Add(Note("What Delta has noticed you do regularly. It uses these to spot what's late, unusual or about to miss a deadline. Tap one to hide it."));
@@ -353,7 +359,7 @@ public sealed class NotebookPage : ContentPage
                     },
                 });
             }
-            _list.Children.Add(DeltaTheme.SectionLabel("Patterns"));
+            _list.Children.Add(DeltaTheme.SectionLabel("Habits"));
         }
         foreach (var p in shown.Where(p => !p.Thin))
         {
@@ -516,7 +522,7 @@ public sealed class NotebookPage : ContentPage
             {
                 buttons.RowDefinitions = [new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto)];
                 buttons.RowSpacing = 8;
-                var everywhere = DeltaTheme.SheetButton(Icons.Check, "Keep in every workspace", false, () => ShareAsync(s, s.Text));
+                var everywhere = DeltaTheme.SheetButton(Icons.Check, "Keep in every space", false, () => ShareAsync(s, s.Text));
                 buttons.Add(everywhere, 0, 1);
                 Grid.SetColumnSpan(everywhere, 3);
             }
@@ -606,7 +612,7 @@ public sealed class NotebookPage : ContentPage
                     close();
                     await AnswerAsync(s, true, text);
                 }),
-                s.Gid is null ? new ContentView() : DeltaTheme.SheetButton(Icons.Check, "Keep in every workspace", false, async () =>
+                s.Gid is null ? new ContentView() : DeltaTheme.SheetButton(Icons.Check, "Keep in every space", false, async () =>
                 {
                     var text = editor.Text?.Trim() ?? "";
                     if (text.Length == 0)
@@ -681,7 +687,6 @@ public sealed class NotebookPage : ContentPage
             _list.Children.Add(card);
         }
         RenderRoutines();
-        RenderTuning();
     }
 
     /// <summary>Routines Delta runs for the user (kept from habits it noticed): tap one to stop it.</summary>
@@ -691,7 +696,7 @@ public sealed class NotebookPage : ContentPage
         {
             return;
         }
-        _list.Children.Add(DeltaTheme.SectionLabel("Routines · tap to stop"));
+        _list.Children.Add(DeltaTheme.SectionLabel("On a schedule · tap to stop"));
         _list.Children.Add(new WorkspacePicker(_delta, () => _ = LoadAsync()));
         foreach (var (id, text, delta) in _routines)
         {
@@ -714,11 +719,10 @@ public sealed class NotebookPage : ContentPage
     /// </summary>
     private void RenderTuning()
     {
-        if (Query.Length > 0 || _tuning.Count == 0)
+        if (_tuning.Count == 0)
         {
             return;
         }
-        _list.Children.Add(DeltaTheme.SectionLabel("Delta's own settings"));
         _list.Children.Add(Note("Delta changes when it sends nudges and briefs by itself (and says so in the brief); anything else it measures first and asks you."));
         _list.Children.Add(DeltaTheme.SheetButton(Icons.Refresh, "Run tuning now", false, RunTuningAsync));
         foreach (var t in _tuning)
@@ -810,7 +814,7 @@ public sealed class NotebookPage : ContentPage
             Spacing = 12,
             Children =
             {
-                DeltaSheet.Title("Add to How I work"),
+                DeltaSheet.Title("Add to Your rules"),
                 DeltaTheme.Field(entry),
                 DeltaTheme.SheetButton(Icons.Add, "Add", true, async () =>
                 {
@@ -900,7 +904,7 @@ public sealed class NotebookPage : ContentPage
     {
         var when = fact.Created == DateTimeOffset.MinValue ? "" : $" · {fact.Created.LocalDateTime:MMM d}";
         return (fact.House is not null ? Workspaces.SharedWith(fact.House, "lists") ?? Workspaces.Name(fact.House)
-            : fact.TopicId is not null ? "Kept from a memory"
+            : fact.TopicId is not null ? "Kept from a chat"
             : fact.SuggestionId is not null ? "You kept this from Delta"
             : fact.SharedFrom is not null ? "Delta noted" : "You added") + when;
     }
@@ -1139,7 +1143,7 @@ public sealed class NotebookPage : ContentPage
             actions.Add(DeltaTheme.SheetButton(Icons.Delete, "Forget", false, async () =>
             {
                 close();
-                if (await DeltaSheet.ConfirmAsync("Forget this memory?", "Delta forgets it, and the conversation it came from is gone for good. The memory itself stays in History until you erase it there.", "Forget", Icons.Delete))
+                if (await DeltaSheet.ConfirmAsync("Forget this chat?", "Delta forgets it, and the conversation it came from is gone for good. What Delta kept of it stays in History until you erase it there.", "Forget", Icons.Delete))
                 {
                     await RunAsync(() => _delta.DeleteMemoryAsync(memory.Id));
                 }
@@ -1224,7 +1228,7 @@ public sealed class NotebookPage : ContentPage
             Spacing = 10,
             Children =
             {
-                DeltaSheet.Title("Edit memory"),
+                DeltaSheet.Title("Edit past chat"),
                 DeltaTheme.Field(title),
                 DeltaTheme.SectionLabel("Summary"),
                 DeltaTheme.Field(summary),

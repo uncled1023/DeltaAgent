@@ -605,7 +605,7 @@ public sealed class GoalPage : ContentPage, IKeepsTyping
     private void PickLink()
     {
         var taken = GoalForm.Items(_goal["links"]).Select(l => (string?)l["targetGid"]).ToHashSet();
-        var search = new Entry { Placeholder = "Search loops, notes, bookings, people", FontSize = 16, ReturnType = ReturnType.Search };
+        var search = new Entry { Placeholder = "Search to-dos, notes, bookings, people", FontSize = 16, ReturnType = ReturnType.Search };
         var list = new VerticalStackLayout { Spacing = 0 };
         var latest = 0;
         DeltaSheet.ShowContent(close =>

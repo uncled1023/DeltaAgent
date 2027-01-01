@@ -83,7 +83,7 @@ async function loadWaiting() {
     els.waiting.hidden = !list.length && !lost.length;
     els.waiting.replaceChildren(...(els.waiting.hidden ? [] : [card('Waiting for you', [...list.slice(0, WAITING).map(waitingRow),
       ...(lost.length ? [h('p', { class: 'hint tone-warn', text: `${lost.join(', ')} didn’t answer, so anything waiting there isn’t shown.` })] : [])],
-    h('a', { class: 'btn ghost small', href: '#actions', text: list.length > WAITING ? `See all ${list.length}` : 'Actions' }))]));
+    h('a', { class: 'btn ghost small', href: '#approvals', text: list.length > WAITING ? `See all ${list.length}` : 'Approvals' }))]));
   }
   // A message counting down is gone within ten seconds of its end.
   const next = list.find(a => a.status === 'pendingSend');
@@ -98,7 +98,7 @@ function waitingRow(a) {
   // What it would do is always said: the title can be as short as "Add calendar block".
   const what = a.summary !== a.title ? a.summary : '', why = a.resultNote || (a.because !== what && a.because !== a.title ? a.because : '');
   const act = going || a.message
-    ? h('a', { class: `btn small ${going ? 'ghost' : 'soft'}`, href: '#actions', text: going ? 'Look' : 'Read it', attrs: { 'aria-label': `${going ? 'Look at' : 'Read'} ${a.title}` } })
+    ? h('a', { class: `btn small ${going ? 'ghost' : 'soft'}`, href: '#approvals', text: going ? 'Look' : 'Read it', attrs: { 'aria-label': `${going ? 'Look at' : 'Read'} ${a.title}` } })
     : button('Do it', { icon: 'check', kind: 'soft small', onclick: async () => {
       if (Date.now() - moved < 600) return;
       let result;
@@ -183,18 +183,18 @@ function render(t) {
   }
   for (const a of t.alerts ?? []) {
     // An alert with a target (a settings section, or a workspace's connectors) is fixed there; others just inform.
-    const target = a.target === 'workspace' ? `delta://settings/workspace/${encodeURIComponent(a.workspace)}` : a.target ? 'delta://settings/delta' : null;
+    const target = a.target === 'workspace' ? `delta://settings/workspace/${encodeURIComponent(a.workspace)}` : a.target ? 'delta://settings' : null;
     top.push(linked(target, 'today-alert',
       icon('warning', 22),
       h('span', { class: 'today-alert-text' }, h('span', { class: 'item-title', text: a.title }),
-        a.note || a.target ? h('span', { class: 'item-sub wrap', text: a.note ?? (a.target === 'workspace' ? 'Fix it in its connectors' : 'Fix it in Settings') }) : null)));
+        a.note || a.target ? h('span', { class: 'item-sub wrap', text: a.note ?? (a.target === 'workspace' ? 'Fix it in its connections' : 'Fix it in Settings') }) : null)));
   }
 
   const main = [];
   if (t.weather) main.push(weatherCard(t.weather));
   if (t.counts) main.push(metrics(t.counts));
   if (t.wellness) {
-    main.push(card('Wellness', [linked('delta://wellness', 'today-row', badge('heart', t.wellness.low ? 'amber' : 'green'),
+    main.push(card('Health', [linked('delta://wellness', 'today-row', badge('heart', t.wellness.low ? 'amber' : 'green'),
       rowText(t.wellness.low ? 'Low recovery today' : 'How you recovered', t.wellness.note))]));
   }
   main.push(els.waiting, upNext(t.events ?? []));
@@ -326,7 +326,7 @@ async function openSchedule() {
 // ---- what needs you ----------------------------------------------------------------------------------------
 
 function metrics(c) {
-  const tile = (n, label, tone) => h('a', { class: `today-metric t-${tone}`, href: '#loops' },
+  const tile = (n, label, tone) => h('a', { class: `today-metric t-${tone}`, href: '#todos' },
     h('span', { class: 'today-metric-value', text: String(n ?? 0) }), h('span', { class: 'secondary', text: label }));
   return h('div', { class: 'today-metrics' }, tile(c.owe, 'You owe', 'amber'), tile(c.waiting, 'Waiting on', 'purple'), tile(c.replies, 'To reply', 'teal'));
 }

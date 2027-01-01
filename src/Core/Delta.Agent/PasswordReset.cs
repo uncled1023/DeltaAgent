@@ -32,7 +32,7 @@ public sealed class PasswordReset(Accounts accounts, Devices devices, KeyDirecto
             return (null, problem);
         }
         Changed(username, $"It was reset on {device.Name}, and every browser was signed out. If that wasn't you, remove {device.Name} "
-            + "under Settings → Devices and encryption and reset it again from your own phone.");
+            + "under Settings → Devices and security and reset it again from your own phone.");
         return (username, null);
     }
 
@@ -57,7 +57,7 @@ public sealed class PasswordReset(Accounts accounts, Devices devices, KeyDirecto
         }
         if (keys.KeyOf(device.Id) is not { } key || keys.ValidKeys().All(k => k.KeyId != key.KeyId))
         {
-            return "This phone isn't approved yet. Approve it under Settings → Devices and encryption, or reset the password from a phone that is.";
+            return "This phone isn't approved yet. Approve it under Settings → Devices and security, or reset the password from a phone that is.";
         }
         if (signature is null || signature.By != key.KeyId
             || !SealFormat.Verify(key.SignPub, SealFormat.PasswordStatement(password, device.Id, signature.At, signature.By), signature.Sig))
@@ -75,6 +75,6 @@ public sealed class PasswordReset(Accounts accounts, Devices devices, KeyDirecto
         // Forgetting a password says nothing about them, so they stay; but the person should know they're there.
         var kept = passkeys.Of(username).Count;
         outbox.Add(NotificationKind.Alert, "Your Delta password was changed", kept == 0 ? message
-            : $"{message} {(kept == 1 ? "Your passkey still works" : $"Your {kept} passkeys still work")}: see Settings → Devices on the website.", "delta-password");
+            : $"{message} {(kept == 1 ? "Your passkey still works" : $"Your {kept} passkeys still work")}: see Settings → Devices and security on the website.", "delta-password");
     }
 }

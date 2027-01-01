@@ -239,7 +239,7 @@ public sealed class NotesPage : ContentPage
         {
             return (true, null);
         }
-        var options = targets.Select(t => $"The {t} workspace").Prepend("Delta").ToArray();
+        var options = targets.Select(t => $"The {t} space").Prepend("Delta").ToArray();
         var choice = await page.DisplayActionSheet("Save to", "Cancel", null, options);
         var index = choice is null ? -1 : Array.IndexOf(options, choice);
         return index < 0 ? (false, null) : (true, index == 0 ? null : targets[index - 1]);
@@ -248,13 +248,13 @@ public sealed class NotesPage : ContentPage
     /// <summary>A note sealed for a workspace: it isn't in Delta's notes, so there's nothing to open here afterwards.</summary>
     private async Task SendAsync(string workspace, Func<Task> send)
     {
-        _content.Children.Insert(0, TripUi.Note($"Encrypting it for the {workspace} workspace and sending…"));
+        _content.Children.Insert(0, TripUi.Note($"Encrypting it for the {workspace} space and sending…"));
         try
         {
             await send();
             await LoadAsync();
-            await DisplayAlertAsync($"Sent to the {workspace} workspace",
-                "It's encrypted for that workspace: Delta only passed it on. The workspace reads it there; ask Delta about it any time.", "OK");
+            await DisplayAlertAsync($"Sent to the {workspace} space",
+                "It's encrypted for that space: Delta only passed it on. The space reads it there; ask Delta about it any time.", "OK");
         }
         catch (Exception ex)
         {
@@ -330,7 +330,7 @@ public sealed class RecordPage : ContentPage
                     _target,
                     _start, _stop, _discard,
                     DeltaTheme.Secondary("It keeps recording with the screen off. When you stop, it goes to Delta, which transcribes it on its own " +
-                        "machine and reads it: what you owe goes to Loops. Let people know you're recording." + (Workspaces.SharedWith(into, "lists") is { } shared ? $" {shared}." : ""), 13),
+                        "machine and reads it: what you owe goes to To-dos. Let people know you're recording." + (Workspaces.SharedWith(into, "lists") is { } shared ? $" {shared}." : ""), 13),
                 },
             },
         };
@@ -345,7 +345,7 @@ public sealed class RecordPage : ContentPage
             _targets = await Sealed.NoteTargetsAsync();
             if (_targets.Count > 0)
             {
-                _target.ItemsSource = _targets.Select(t => $"Save to the {t} workspace (encrypted for it)").Prepend("Save to Delta").ToList();
+                _target.ItemsSource = _targets.Select(t => $"Save to the {t} space (encrypted for it)").Prepend("Save to Delta").ToList();
                 _target.SelectedIndex = 0;
                 _target.IsVisible = true;
             }

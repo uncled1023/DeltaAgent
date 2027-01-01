@@ -588,7 +588,7 @@ public sealed class Curation(DeltaOptions options, ThreadStore thread, Suggestio
     }
 
     private static string SystemPrompt(string user) =>
-        $"You are Delta's weekly memory curator for {user}. Keep {user}'s Notebook clean, accurate, and concise without ever " +
+        $"You are Delta's weekly memory curator for {user}. Keep {user}'s Memory clean, accurate, and concise without ever " +
         "guessing or dropping still-valid facts. Return empty arrays whenever nothing clearly needs cleanup.\n\n" +
         "1. supersedeFacts: ONLY when two active About-you facts directly contradict each other (e.g., an older employer/address/car/plan " +
         "replaced by a newer fact) or one is a strict duplicate of a more complete fact. Never supersede a fact that merely adds new detail.\n" +

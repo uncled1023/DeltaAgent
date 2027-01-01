@@ -403,7 +403,7 @@ async function newConversation() {
     oldestId = null;
     setEmpty();
     setOrb('idle');
-    toast('Filed the last conversation away in the Notebook.');
+    toast('Filed the last conversation away in Memory.');
     load();
   } catch (e) {
     if (!(e instanceof SignedOut)) toast(`Couldn't start a new conversation: ${e.message}`);

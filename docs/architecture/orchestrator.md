@@ -15,7 +15,7 @@ Decided so far (all of it gets built; the order is only for safety):
 - HGC is Open.
 - The model key is a setting on Delta and on each workspace. Personal and
   HGC use the same key as Delta.
-- Into Work by default: your busy times and How I work only. Event titles,
+- Into Work by default: your busy times and Your rules only. Event titles,
   About you and the directory are separate switches.
 - Out of Work by default: busy times, counts and urgency, and person tokens.
   Each can be turned off.
@@ -86,7 +86,7 @@ and puts every job somewhere it's allowed to see everything it needs.
 ### Compartments
 
 Each workspace is a **compartment**. So is Delta's own data: the
-conversation, About you, How I work. A compartment's settings say two things:
+conversation, About you, Your rules. A compartment's settings say two things:
 
 - **What may go out**, and to where: in full, cleaned, as structure only, or
   sealed to your devices.
@@ -99,7 +99,7 @@ conversation, About you, How I work. A compartment's settings say two things:
 | | Out to Delta | In from others |
 | --- | --- | --- |
 | **Open** (Personal, HGC) | in full | from other Open compartments in full; from Sealed ones what they allow out |
-| **Sealed** (Work) | structure, cleaned answers, sealed cards | what you allow: by default your schedule's busy times and How I work |
+| **Sealed** (Work) | structure, cleaned answers, sealed cards | what you allow: by default your schedule's busy times and Your rules |
 
 Every workspace is the same program. Only these settings differ.
 
@@ -310,7 +310,7 @@ Everything you see is assembled from parts, each with its own label:
 | Search | Delta for items; `gather` fans out for passages | Work returns scores (structure) and sealed passages; the device ranks them together |
 | Specialist desks | where their sources are | each desk can run inside a workspace; the review desk on Delta reads Work's cleaned digest |
 | Briefs, the review, notifications | Delta | composite: Work writes its parts, and Delta decides from structure |
-| Reflection (About you, How I work) | Delta | Work runs its own reflection, and its lessons stay Work's (shown on the device). You can share a lesson with all of them |
+| Reflection (About you, Your rules) | Delta | Work runs its own reflection, and its lessons stay Work's (shown on the device). You can share a lesson with all of them |
 | Learning to spot items | Delta tunes on every Open workspace's corrections, and sends rules down | Work starts from those rules and refines them on its own corrections; its rules never go up |
 | Hard joint reasoning (plan my week) | Delta | Work's local model, with more of your context allowed in; or a composite (each side plans its own, and Delta lines them up on structure) |
 
@@ -379,11 +379,11 @@ The rules above are kept by code, not by care:
   as the "rules" part; a Sealed workspace keeps what it has tuned itself.)
 - **Re-checks:** marking something "not for me" re-checks similar items in
   every Open workspace (`recheck`). Work re-checks its own.
-- **About you and How I work** are Delta's, learned from chat, corrections
+- **About you and Your rules** are Delta's, learned from chat, corrections
   and the picture. They flow into each workspace as far as it may receive
   them.
-- **Each workspace reflects on its own.** What it proposes waits in the
-  Notebook (sealed from a Sealed one); kept, it stays with that workspace,
+- **Each workspace reflects on its own.** What it proposes waits in its
+  Memory (sealed from a Sealed one); kept, it stays with that workspace,
   or "keep in every workspace" makes it Delta's too.
 - **Usefulness and muting** are scored by kind (structure), across every
   workspace. A mute can cover every workspace or just one.
@@ -505,7 +505,7 @@ the laptop needs no open port.
 | **records** | workspace → Delta | Changed records, numbered and labelled field by field. Delta confirms up to the number it has. |
 | **resend** | Delta → workspace | Send everything again. |
 | **command** | Delta → workspace | An action on its item: close, snooze, due, answered, touch, recheck, separate, draft, send, give up. |
-| **context** | Delta → workspace | What it may receive: the directory, About you, How I work, learned rules, busy times, Open items for a job. |
+| **context** | Delta → workspace | What it may receive: the directory, About you, Your rules, learned rules, busy times, Open items for a job. |
 | **job** | Delta → workspace | "Work this out with what you have": a conflict detail, its part of a brief, a loop match, a trip's notes. The answer is cleaned + sealed. |
 | **ask** | Delta → workspace | A question from chat, with context it may receive. The answer is cleaned + sealed (built). |
 | **tool** | Delta → workspace | Chat calls a tool, with the user's words (and the attached files, for a tool that keeps them); the answer carries the cards the tool made. Open: the tools its actions allow (read: every tool that only reads; draft: and drafting; act: all). Sealed: `ask`, `gather`, `person`. |
@@ -527,7 +527,7 @@ the laptop needs no open port.
 | Out to Delta: in full, cleaned, structure only | in full | in full | structure + cleaned |
 | Structure that may cross: busy times, counts, person tokens, links | all | all | all (default) |
 | Names that may cross | all | all | coworkers |
-| In from others: directory, About you, How I work, busy times, titles, open loops, the learned rules | all | all | busy times, How I work, the rules |
+| In from others: directory, About you, Your rules, busy times, titles, open loops, the learned rules | all | all | busy times, Your rules, the rules |
 | What it may do: answer, draft, act after asking | act | act | draft |
 | Speak aloud | yes | yes | no |
 | Attention: what may interrupt | | | |
@@ -601,7 +601,7 @@ and what records it feeds.
    Personal (and Household) itself. The phone, connectors and other
    workspaces can wait. See [household.md](household.md), "Setting it up".
 
-**Adding a workspace later:** Settings → Workspaces → Add a workspace.
+**Adding a workspace later:** Settings → Spaces → Add a space.
 1. Name it and choose where it runs.
 2. Approve its fingerprint.
 3. Set Model, Connectors and flow settings. It starts Sealed.

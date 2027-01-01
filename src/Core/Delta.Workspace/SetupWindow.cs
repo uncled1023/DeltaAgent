@@ -71,8 +71,8 @@ internal sealed class SetupWindow : Form
     private void ShowNotInstalled()
     {
         Clear();
-        Say("Install the Delta workspace first", 15, bold: true);
-        Say("Delta Setup installs it on this computer: you choose where, and it keeps it up to date. Then this window opens again to set a workspace up.", color: Quiet);
+        Say("Install the Delta space first", 15, bold: true);
+        Say("Delta Setup installs it on this computer: you choose where, and it keeps it up to date. Then this window opens again to set a space up.", color: Quiet);
         var setup = InstallRecord.FindSetup(Me);
         if (setup is not null)
         {
@@ -106,8 +106,8 @@ internal sealed class SetupWindow : Form
     private void ShowSetup()
     {
         Clear();
-        Say("Set up a workspace on this computer", 15, bold: true);
-        Say("On your phone or Delta's website, go to Settings → Add a workspace. Type the same name here, and the code it shows.", color: Quiet);
+        Say("Set up a space on this computer", 15, bold: true);
+        Say("On your phone or Delta's website, go to Settings → Add a space. Type the same name here, and the code it shows.", color: Quiet);
         var name = Field("Name", "work");
         var hub = Field("Delta's address", "https://delta.example.com");
         var code = Field("Code", "", "123456-ABCDE-FGHJK");

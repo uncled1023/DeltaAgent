@@ -49,7 +49,7 @@ public static class NoteShare
         var what = files.Count == 1 ? files[0].FileName : $"{files.Count} files";
         var items = new List<DeltaSheet.Item>
         {
-            new(Icons.Note, DeltaTheme.Blue, "Save to Notes", "Delta reads it, keeps it, and puts what you owe in Loops", () => SaveAsync(files)),
+            new(Icons.Note, DeltaTheme.Blue, "Save to Notes", "Delta reads it, keeps it, and puts what you owe in To-dos", () => SaveAsync(files)),
         };
         if (askable)
         {

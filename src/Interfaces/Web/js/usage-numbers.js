@@ -6,10 +6,10 @@ export const JOB_NAMES = {
   'topic-check': 'Topics: is it a new one', 'topic-package': 'Topics: summaries', 'topic-categorize': 'Topics: sorting',
   'email-triage': 'Email', 'email-recheck': 'Email, second look', 'email-sent': 'Sent email', 'mail-notices': 'Email notices', 'mail-scans': 'Mail scans',
   texts: 'Texts', 'texts-recheck': 'Texts, second look', ingest: 'Shared with Delta', 'meeting-notes': 'Meeting notes', bookings: 'Bookings', packages: 'Packages',
-  'flight-status': 'Flight status', 'trip-notes': 'Trip notes', 'loop-quotes': 'Loops: quotes', 'loop-review': 'Loops: review', 'loop-merge': 'Loops: merging',
+  'flight-status': 'Flight status', 'trip-notes': 'Trip notes', 'loop-quotes': 'To-dos: quotes', 'loop-review': 'To-dos: review', 'loop-merge': 'To-dos: merging',
   'errand-kinds': 'Errands', 'calendar-kinds': 'Calendar', 'insight-review': 'Insights', watches: 'Watches', reflection: 'Reflection', curation: 'Tidying memories',
   'learning-eval': 'Learning checks', 'self-tune': 'Self-tuning', 'specialist-tune': 'Tuning specialists', 'life-profile': 'Life profile', people: 'People',
-  drafts: 'Drafts', 'workspace-ingress': 'Asking workspaces', 'workspace-answer': "Answering Delta's questions", 'workspace-cleaner': 'Cleaning answers',
+  drafts: 'Drafts', 'workspace-ingress': 'Asking spaces', 'workspace-answer': "Answering Delta's questions", 'workspace-cleaner': 'Cleaning answers',
 };
 export const jobName = job => JOB_NAMES[job.split(':')[0]] ?? job;
 

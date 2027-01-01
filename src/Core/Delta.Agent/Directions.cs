@@ -156,7 +156,7 @@ public sealed partial class Directions(DeltaOptions options, Geo geo, LiveRoutes
             sb.Append(CultureInfo.InvariantCulture, $"- Or walk: {Duration(walk.Minutes)}\n");
         }
         sb.Append(traffic ? $"(Google Maps, {(ahead ? "the traffic expected then" : "live traffic")}, {Clock(now)}.)"
-            : "(OpenStreetMap: no traffic counted, so it may well take longer at busy times. Say so. A Google Maps key in a workspace's connectors adds live traffic.)");
+            : "(OpenStreetMap: no traffic counted, so it may well take longer at busy times. Say so. A Google Maps key in a space's connections adds live traffic.)");
 
         var card = Card(best.Minutes, timing, chip, tone, string.Join(" · ", new[] { Miles(best.Km), best.Via.Length > 0 ? $"via {best.Via}" : "" }.Where(x => x.Length > 0)),
             traffic ? $"Google Maps{(ahead ? "" : ", live traffic")}" : "OpenStreetMap", now);

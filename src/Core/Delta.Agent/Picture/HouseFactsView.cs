@@ -44,7 +44,7 @@ public sealed class HouseFactsView(DeltaOptions options, PictureStore picture, M
     {
         if (!options.HasHouse)
         {
-            return new MoveResult([], "The house has no workspace of its own yet.");
+            return new MoveResult([], "The house has no space of its own yet.");
         }
         var moved = new List<long>();
         foreach (var fact in thread.ProfileFacts().Where(f => ids.Contains(f.Id)).ToList())
@@ -53,7 +53,7 @@ public sealed class HouseFactsView(DeltaOptions options, PictureStore picture, M
                 new JsonObject { ["text"] = fact.Text, ["pinned"] = fact.Pinned }, ct);
             if (problem is not null || status is < 200 or >= 300)
             {
-                return new MoveResult(moved, problem ?? (string?)(body as JsonObject)?["error"] ?? $"The house's workspace answered {status}.");
+                return new MoveResult(moved, problem ?? (string?)(body as JsonObject)?["error"] ?? $"The house's space answered {status}.");
             }
             if (thread.ProfileFacts().FirstOrDefault(f => f.Id == fact.Id) is { } now && now.Text != fact.Text)
             {

@@ -160,7 +160,7 @@ public sealed class CalendarReader(HomeAssistant ha, DeltaOptions options, IShar
             var name = id[DeltaOptions.IcalPrefix.Length..];
             if (!options.IcalCalendars.TryGetValue(name, out var secret) || options.ReadSecret(secret) is not { } address)
             {
-                throw new HttpRequestException($"The {name} calendar's address isn't set (its workspace's Connectors).");
+                throw new HttpRequestException($"The {name} calendar's address isn't set (its space's Connections).");
             }
             var feed = await IcalFeeds.GetAsync(address, ct, http);
             list.AddRange(feed.Events(from, to, _zone, id, options.MyAddresses()));

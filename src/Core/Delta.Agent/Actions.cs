@@ -62,7 +62,7 @@ public enum ActionKind
 [Microsoft.EntityFrameworkCore.Index(nameof(Key))]
 [Microsoft.EntityFrameworkCore.Index(nameof(Status), nameof(ExecuteAt))]
 [Logged("action", "Action", nameof(Title), Quiet = [nameof(ExecuteAt), nameof(DecidedAt), nameof(UndoPayloadJson)],
-    Fixed = "What an action did is undone on the Actions page, while it still can be.")]
+    Fixed = "What an action did is undone in Approvals, while it still can be.")]
 public sealed class ProposedAction
 {
     public long Id { get; set; }

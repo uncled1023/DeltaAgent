@@ -139,7 +139,7 @@ public sealed class WorkspaceLinkTests : IDisposable
         // Not registered yet: only a registered workspace's messages are taken.
         var refused = await Assert.ThrowsAsync<HubRefusedException>(() => hub.SettingsAsync(CancellationToken.None));
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
-        Assert.Equal("Only a registered workspace can do that.", refused.Message);
+        Assert.Equal("Only a registered space can do that.", refused.Message);
 
         // An answer that isn't signed by the workspace: refused with Delta's reason.
         using var identity = WorkspaceIdentity.Load(_secrets);

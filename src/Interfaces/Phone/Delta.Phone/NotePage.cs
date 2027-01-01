@@ -165,7 +165,7 @@ public sealed class NotePage : ContentPage
                 list.Children.Add(DeltaTheme.Row(mine ? Icons.Loops : Icons.Waiting, (string?)i["what"] ?? "", sub,
                     onTap: () => AppShell.GoToTabAsync("loops")));
             }
-            _content.Children.Add(DeltaTheme.SectionLabel("Put in Loops"));
+            _content.Children.Add(DeltaTheme.SectionLabel("Put in To-dos"));
             _content.Children.Add(DeltaTheme.Card(list));
         }
 
@@ -279,7 +279,7 @@ public sealed class NotePage : ContentPage
         }
         _content.Children.Add(DeltaTheme.SheetButton(Icons.Delete, "Delete", false, async () =>
         {
-            if (await DeltaSheet.ConfirmAsync("Delete this note?", "Its text, its file and the open items it put in Loops go too. Items you already acted on stay.",
+            if (await DeltaSheet.ConfirmAsync("Delete this note?", "Its text, its file and the open items it put in To-dos go too. Items you already acted on stay.",
                     "Delete", Icons.Delete))
             {
                 await _delta.DeleteNoteAsync(_id, _workspace);

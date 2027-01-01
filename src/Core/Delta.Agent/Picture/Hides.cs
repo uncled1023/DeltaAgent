@@ -202,7 +202,7 @@ public sealed class Hides(DeltaOptions options, PictureStore picture, SharingVie
             JsonSerializer.SerializeToNode(new HideRequest(id.Kind, id.Local, (string?)r?.Content?[id.Kind == RecordKinds.Loop ? "what" : "title"], start, ask.From, ask.Until, ask.Show), JsonSerializerOptions.Web), ct);
         if (problem is not null || status != 200)
         {
-            return problem ?? (string?)(answer as JsonObject)?["error"] ?? (status == 404 ? "The workspace doesn't know how to do this yet: update it first." : $"It couldn't be done (HTTP {status}).");
+            return problem ?? (string?)(answer as JsonObject)?["error"] ?? (status == 404 ? "The space doesn't know how to do this yet: update it first." : $"It couldn't be done (HTTP {status}).");
         }
         // The pages say so as it is now, not a moment later.
         bool Shown() => picture.Get(id)?.Structure["hidden"] is not JsonObject h ? ask.Show

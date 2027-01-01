@@ -1,4 +1,4 @@
-// Settings › Delta › Learning: what Delta does with what it learned, and what the user can change about it. The weekly tidying
+// Settings › Advanced › What it learned: what Delta does with what it learned, and what the user can change about it. The weekly tidying
 // (each workspace tidies its own memory, Delta its own, all together here) and bringing back what it set aside; how hard Delta
 // thinks about each kind of question; the words it knows its tools by; its learning budget; and the log of what the user did
 // with what it produced, which is what it learns from (LearningApi.cs).
@@ -22,6 +22,7 @@ export function mount(section) {
     runs: h('div', { class: 'list' }), run: h('div', { class: 'row-actions' }),
     routing: h('div', {}), phrases: h('div', {}), budget: h('div', {}),
     kind: h('select', { attrs: { 'aria-label': 'What it was about' } }), log: h('div', {}),
+    tuning: h('div', {}),
     more: button('Show earlier', { kind: 'soft', onclick: () => busy(els.more, showLog(true)) }),
   };
   els.kind.append(h('option', { value: '', text: 'Everything' }), ...Object.entries(KINDS).map(([k, label]) => h('option', { value: k, text: label })));
@@ -32,7 +33,7 @@ export function mount(section) {
     card('How hard it thinks', 'Delta starts most questions quickly and thinks longer about money. Where its answers keep going wrong it steps up by itself, and back down once they go well. Choose for a kind of question and Delta keeps to that.', els.routing),
     card('Words it knows its tools by', 'When Delta had to look for a tool, it remembers the words you used, so the next time it has the tool ready.', els.phrases),
     card('What learning may use today', 'Background reading and learning share a daily budget. Learning pauses first, so there’s always some left for what can’t wait.', els.budget),
-    card('What you did with it', 'What Delta learns from: what you kept, turned down, corrected, undid or marked wrong, and what failed.', els.kind, els.log, h('div', {}, els.more))));
+    card('What you did with it', 'What Delta learns from: what you kept, turned down, corrected, undid or marked wrong, and what failed.', els.kind, els.log, h('div', {}, els.more)), els.tuning));
 }
 
 export async function show() {
@@ -45,6 +46,7 @@ export async function show() {
   loadTidying();
   loadRouting();
   showLog();
+  els.tuning.replaceChildren((await import('./notebook.js')).tuned());
 }
 
 export function hide() { clearTimeout(checking); }
@@ -115,7 +117,7 @@ function run(r) {
 
 const STATES = { setAside: ['Set aside', 'off'], restored: ['Back in use', 'ok'], gone: ['Deleted since', 'off'], waiting: ['Waiting for you', 'warn'],
   kept: ['You kept it', 'ok'], turnedDown: ['You turned it down', 'off'], removed: ['You kept it, then deleted it', 'off'], expired: ['Never answered', 'off'] };
-const WHAT = { fact: () => 'About you', note: i => `Told the ${i.whose ?? ''} desk`.replace('  ', ' '), person: i => `About ${i.whose ?? 'someone'}`, lesson: () => 'Rules that say the same, as one' };
+const WHAT = { fact: () => 'A fact about you', note: i => `Told the ${i.whose ?? ''} desk`.replace('  ', ' '), person: i => `About ${i.whose ?? 'someone'}`, lesson: () => 'Rules that say the same, as one' };
 
 async function inside(r, body) {
   if (!body.childElementCount) placeholder(body, 'Loading…');
@@ -134,7 +136,7 @@ async function inside(r, body) {
       i.why ? h('div', { class: 'sub', text: `Why: ${i.why}` }) : null),
     h('div', { class: 'row-actions' }, pill(...STATES[i.state]),
       i.back ? restoreButton(r, i, body) : null,
-      i.state === 'waiting' ? h('a', { href: '#notebook/how', text: 'Answer it' }) : null))));
+      i.state === 'waiting' ? h('a', { href: '#settings/permissions/rules', text: 'Answer it' }) : null))));
 }
 
 function restoreButton(r, i, body) {
@@ -156,12 +158,12 @@ function drawBudget(answers) {
       h('div', { class: 'learning-bar', attrs: { role: 'img', 'aria-label': `${Math.round(share * 100)}% of today’s budget used; learning pauses at ${Math.round(stop * 100)}%` } },
         h('span', { class: paused ? 'over' : '', style: `width:${share * 100}%` }), h('i', { style: `left:${stop * 100}%` })),
       h('p', { class: 'hint', text: `${b.used.toLocaleString()} of ${b.all.toLocaleString()} tokens used. Learning pauses at ${b.learning.toLocaleString()}.` }));
-  }), h('p', { class: 'hint' }, 'Delta’s own budget is in ', h('a', { href: '#settings/delta', text: 'Delta’s settings' }), '; each workspace has its own.'));
+  }), h('p', { class: 'hint' }, 'Delta’s own budget is in ', h('a', { href: '#settings/delta', text: 'Claude and usage' }), '; each space has its own.'));
 }
 
 // ---- how hard it thinks, and the words -----------------------------------------------------------------------
 
-const TITLES = { general: 'Everything else', home: 'The house', phone: 'Your phone', memory: 'What it remembers', loops: 'Open loops', messages: 'Email and texts', trips: 'Trips and travel',
+const TITLES = { general: 'Everything else', home: 'The house', phone: 'Your phone', memory: 'What it remembers', loops: 'Open to-dos', messages: 'Email and texts', trips: 'Trips and travel',
   notes: 'Notes and meetings', lists: 'To-do lists', shopping: 'The shopping list', places: 'Reminders at places', specialists: 'The desks' };
 const kindTitle = k => TITLES[k] ?? capital(words(k));
 const EFFORTS = [['low', 'Quick'], ['medium', 'Some thought'], ['high', 'Thinks it through']];
@@ -252,8 +254,8 @@ function drawPhrases() {
 
 // ---- what the user did ----------------------------------------------------------------------------------------
 
-const KINDS = { suggestion: 'Suggestions', insight: 'What it noticed', chat: 'Answers', loop: 'Open loops', notification: 'Notifications', action: 'Actions', change: 'Changes undone', tool: 'Tools that failed' };
-const ONE = { suggestion: 'Suggestion', insight: 'Noticed', chat: 'Answer', loop: 'Open loop', notification: 'Notification', action: 'Action', change: 'Change', tool: 'Tool' };
+const KINDS = { suggestion: 'Suggestions', insight: 'What it noticed', chat: 'Answers', loop: 'Open to-dos', notification: 'Notifications', action: 'Actions', change: 'Changes undone', tool: 'Tools that failed' };
+const ONE = { suggestion: 'Suggestion', insight: 'Noticed', chat: 'Answer', loop: 'Open to-do', notification: 'Notification', action: 'Action', change: 'Change', tool: 'Tool' };
 // What happened, where its own name doesn't say it.
 const SIGNALS = { wontDo: 'Won’t do', notMine: 'Not yours', undo: 'Undone', notUseful: 'Not useful', autoKept: 'Kept by itself', dismiss: 'Dismissed', mute: 'Muted', acted: 'Used', correction: 'Corrected',
   thumbsUp: 'Marked right', thumbsDown: 'Marked wrong', cutoff: 'Cut off', error: 'Broke', softError: 'Failed', none: 'Not opened', untracked: 'Unknown' };

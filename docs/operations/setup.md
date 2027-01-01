@@ -110,7 +110,7 @@ Every data source lives inside a workspace with its own database, secrets, and m
 
 ### Option A: Delta-managed workspace (installed alongside Delta Core)
 
-For workspaces whose data can live on your Delta host, create them directly from the web UI or phone (**Settings → Add a workspace → Create on this server**). `DeltaHost` provisions an isolated `DeltaWorkspace-<name>` service and its ACL-locked folder alongside the Delta core automatically.
+For workspaces whose data can live on your Delta host, create them directly from the web UI or phone (**Settings → Add a space → Create on this server**). `DeltaHost` provisions an isolated `DeltaWorkspace-<name>` service and its ACL-locked folder alongside the Delta core automatically.
 
 To install a Delta-managed workspace manually from PowerShell (as Administrator):
 
@@ -128,9 +128,9 @@ Then pair it once from the host:
 
 Run a sealed workspace directly on another device—such as a work laptop, a desktop PC, or another system—that has access to the data and credentials for that workspace, so sensitive data never leaves that machine unencrypted:
 
-1. On that computer, get `DeltaSetup.exe` from the [latest release](https://github.com/uncled1023/DeltaAgent/releases/latest) or Delta's website (**Settings → Devices**).
+1. On that computer, get `DeltaSetup.exe` from the [latest release](https://github.com/uncled1023/DeltaAgent/releases/latest) or Delta's website (**Settings → Devices and security**).
 2. Run it, tick **Workspace for another computer** and choose its folder. In a folder of your own it needs no administrator. The workspace's window opens when it's installed.
-3. Generate a pairing code on Delta's website (**Settings → Add a workspace**), enter it in the workspace setup window, approve the fingerprint on your device, and configure its model key and connectors.
+3. Generate a pairing code on Delta's website (**Settings → Add a space**), enter it in the workspace setup window, approve the fingerprint on your device, and configure its model key and connectors.
 
 ---
 
@@ -147,7 +147,7 @@ Delta's web interface (`src/Interfaces/Web/`) is bundled directly into `Delta.Ag
 
 Delta's Windows desktop app hovers over your screen and opens a chat panel on click or `Ctrl+Alt+Space` (see [desktop.md](../interfaces/desktop.md)).
 
-1. On that computer, get `DeltaSetup.exe` from the [latest release](https://github.com/uncled1023/DeltaAgent/releases/latest) or Delta's website (**Settings → Devices**).
+1. On that computer, get `DeltaSetup.exe` from the [latest release](https://github.com/uncled1023/DeltaAgent/releases/latest) or Delta's website (**Settings → Devices and security**).
 2. Run it, tick **Desktop app** and choose its folder. Delta starts when it's installed, and with Windows after that.
 3. On Delta's website, go to **Settings → Pair a new device**, then enter your Delta address and the 6-digit code in the desktop panel.
 

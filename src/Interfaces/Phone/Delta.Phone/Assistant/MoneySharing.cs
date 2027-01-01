@@ -43,7 +43,7 @@ public static class MoneySharing
             var who = with.Count > 0 ? $"Shared with {Workspaces.And(with)}" : "Shared at home, where nobody else may see Money now";
             list.Add((w, picked.Count > 0 ? $"{who}: {Workspaces.And(picked)}" : "None of your accounts are shared at home", string.Join(" ", new[]
             {
-                picked.Count > 0 && (string?)sharing!["problem"] is { Length: > 0 } problem ? $"Not up to date there: {problem}" : (bool?)sharing!["moving"] == true ? "On its way…" : null,
+                picked.Count > 0 && (string?)sharing!["problem"] is { Length: > 0 } problem ? $"Not up to date there: {problem}" : (bool?)sharing!["moving"] == true ? "On its wayâ€¦" : null,
                 twins.Count > 0 ? $"Another account is called {Workspaces.And(twins)} too, so its transactions aren't shared until one is renamed in Monarch." : null,
                 picked.Count > 0 ? "Tap to change it." : $"Tap to pick what {Workspaces.And(with)} can see. Everything else stays yours.",
             }.OfType<string>())));

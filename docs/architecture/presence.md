@@ -84,7 +84,7 @@ On a shared body you become known by:
 | The shopping list | add only | yes | yes |
 | Other shared lists, the house's calendar | no | yes | yes |
 | A conversation and memory of their own | forgotten afterwards | kept, theirs | kept |
-| Your workspaces, About you, How I work, desks | no | no | yes |
+| Your workspaces, About you, Your rules, desks | no | no | yes |
 | Locks, doors, the alarm | no | if you allow it | yes |
 
 **What may be shown or said** is the narrowest of three things: what the
@@ -123,10 +123,10 @@ can't use up yours.
 - **Claiming** (`Bodies.cs`): when a guest asks for something of yours, your
   phone gets a quiet notification with "It's me". It isn't one of the 3 a day,
   comes at most every 10 minutes per device and 10 times a day. Or use
-  Settings → Devices → Shared devices on the website. Tap, then ask again.
+  Settings → Devices and security → Shared devices on the website. Tap, then ask again.
 - **A claim is for that one device** and ends after 5 quiet minutes, or when
   Delta restarts. Until then, anyone in that room is you.
-- **Always mine** (Settings → Devices → Shared devices): a voice device in a
+- **Always mine** (Settings → Devices and security → Shared devices): a voice device in a
   private room can be yours for good. Kept in `settings.json`; anyone who
   talks to it there is you.
 - **Only you are home** (`AtHome.cs`): then a voice device is yours without a

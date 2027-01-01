@@ -249,7 +249,7 @@ public sealed class Attention : Job
                 Mark(r.Id.ToString(), now, AttentionHow.TooOld);
                 continue;
             }
-            // As much as the user lets this workspace interrupt (Settings → Workspaces → Attention).
+            // As much as the user lets this workspace interrupt (Settings → Spaces → Attention).
             var channel = Cap((string?)r.Structure["channel"] ?? "note", _options.WorkspaceAttention.GetValueOrDefault(r.Owner));
             var title = (string?)r.Content?["title"] ?? (r.Card is { } card ? $"[[{card}]]" : $"{Name(r.Owner)} has something for you");
             var detail = (string?)r.Content?["detail"] ?? (r.Card is not null ? $"In {Name(r.Owner)}." : "Open it in the app.");
@@ -344,7 +344,7 @@ public sealed class Attention : Job
         _ => channel,
     };
 
-    private static string Name(string owner) => owner.Length == 0 ? "A workspace" : char.ToUpperInvariant(owner[0]) + owner[1..];
+    private static string Name(string owner) => owner.Length == 0 ? "A space" : char.ToUpperInvariant(owner[0]) + owner[1..];
 
     private bool AlsoTheirs(PictureRecord r)
     {

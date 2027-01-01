@@ -82,7 +82,7 @@ public sealed class ModelSelection
         }
         var foundry = _options.Foundry;
         var key = (foundry is null ? _secrets.AnthropicApiKey : foundry.Account || foundry.ClaudeCode ? "" : _options.ReadSecret(FoundryAccess.KeySecret))
-            ?? throw new InvalidOperationException("Delta has no model key yet: add it on the website, Settings → Delta → Delta's model.");
+            ?? throw new InvalidOperationException("Delta has no model key yet: add it on the website, Settings → Claude and usage.");
         // Set up as this computer's Claude Code is: made again when its settings change.
         var now = foundry is { ClaudeCode: true } ? ClaudeCodeFoundry.Read().Found : null;
         lock (_gate)

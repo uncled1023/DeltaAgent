@@ -19,7 +19,7 @@ const placeName = place => place === 'delta' ? 'Delta' : workspaceTitle(place);
 // Told apart by colour on this page's surface, colour blindness included; a ninth and on are counted together as Other.
 const COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'], OTHER = '#8b91b5';
 const SPLIT = {
-  place: { label: 'Workspace', of: r => r.place, name: placeName, first: ['delta'] },
+  place: { label: 'Space', of: r => r.place, name: placeName, first: ['delta'] },
   model: { label: 'Model', of: r => r.model, name: modelName, first: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'] },
   effort: { label: 'Effort', of: r => r.effort, name: e => EFFORTS[e] ?? e, first: ['low', 'medium', 'high', 'default', 'none', 'unknown'] },
   engine: { label: 'Engine', of: r => r.engine, name: e => ENGINES[e] ?? e, first: ['claude', 'ollama'] },
@@ -40,10 +40,11 @@ export function mount(section) {
     before: button('Earlier', { icon: 'chevron', kind: 'ghost', iconOnly: true, onclick: () => move(-1) }),
     after: button('Later', { icon: 'chevron', kind: 'ghost', iconOnly: true, onclick: () => move(1) }),
     steps: h('div', { class: 'tabs', attrs: { role: 'group', 'aria-label': 'A bar for each' } }),
-    place: h('select', { onchange: () => { place = els.place.value; render(); }, attrs: { 'aria-label': 'Workspace' } }),
+    place: h('select', { onchange: () => { place = els.place.value; render(); }, attrs: { 'aria-label': 'Space' } }),
     body: h('div', { class: 'usage-body' }),
   };
-  section.append(h('header', { class: 'page-head' }, h('h1', { text: 'Usage' }), els.place),
+  section.classList.add('view-usage');
+  section.append(h('header', { class: 'page-head' }, h('h2', { text: 'Usage over time' }), els.place),
     h('div', { class: 'usage-filters' }, els.ranges, h('div', { class: 'usage-dates' }, els.before, els.from, h('span', { text: 'to' }), els.to, els.after), els.steps),
     els.body);
 }
@@ -145,7 +146,7 @@ function controls() {
 function render() {
   const ids = report.places.map(p => p.id);
   if (!ids.includes(place)) place = '';
-  els.place.replaceChildren(h('option', { value: '', text: 'Delta and every workspace' }), ...ids.map(id => h('option', { value: id, text: placeName(id) })));
+  els.place.replaceChildren(h('option', { value: '', text: 'Delta and every space' }), ...ids.map(id => h('option', { value: id, text: placeName(id) })));
   els.place.value = place;
   els.place.hidden = ids.length < 2;
 
@@ -167,7 +168,7 @@ function render() {
 /** What the numbers leave out. */
 function notes(rows, sum) {
   const said = [], silent = report.places.filter(p => !p.reported && (!place || p.id === place)).map(p => placeName(p.id));
-  if (silent.length) said.push(`Nothing has come from ${silent.join(', ')} yet: a workspace sends its usage once it's updated and has used a model.`);
+  if (silent.length) said.push(`Nothing has come from ${silent.join(', ')} yet: a space sends its usage once it's updated and has used a model.`);
   if (sum.unpriced) {
     const which = [...new Set(rows.filter(r => r.figures.unpriced).map(r => modelName(r.model)))];
     said.push(`The cost leaves out ${count(sum.unpriced)} tokens on ${which.join(', ')}: Delta doesn't know the price.`);

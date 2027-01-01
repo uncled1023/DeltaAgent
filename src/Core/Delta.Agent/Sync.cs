@@ -265,7 +265,7 @@ public sealed class Sync
         }
         if (EngineKinds.Contains(op.Kind) && Place(op, d) is { } place)
         {
-            return _forward is null ? new SyncResult(op.Id, SyncStatus.Invalid, "Delta has no workspace to send it to")
+            return _forward is null ? new SyncResult(op.Id, SyncStatus.Invalid, "Delta has no space to send it to")
                 : await ForwardAsync(op, at, place.Data, place.Workspace, ct);
         }
         return await ApplyLocalAsync(op, at, d, ct);

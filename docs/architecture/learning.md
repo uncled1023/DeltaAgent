@@ -18,7 +18,7 @@ patterns** in your life, and **get better at its own job** over time.
 - **Built:** step 4, reflection: suggested facts and lessons (sections 2 and
   5b), in
   [delta.md](delta.md#reflection-what-delta-learns-on-its-own-reflectioncs-suggestionscs).
-  Lessons are called rules in the app (the Notebook's How I work).
+  Lessons are called rules in the app (Your rules (Settings)).
 - **Built:** step 5, measured self-tuning (section 5c), in
   [delta.md](delta.md#self-tuning-delta-measures-and-adjusts-itself-selftuningcs-tuningcs).
   What's tuned today: when nudges and briefs are sent, the re-check threshold,
@@ -59,7 +59,7 @@ patterns** in your life, and **get better at its own job** over time.
 ```
 
 Everything below is a piece of that loop. **Nothing Delta learns becomes
-permanent context without your OK.** That's the same rule the Notebook uses
+permanent context without your OK.** That's the same rule Memory uses
 today, so a bad guess or a prompt injection can't settle in.
 
 ## 1. Feedback: record what happened (the foundation)
@@ -71,7 +71,7 @@ subject_id, signal, detail)`.
 |---|---|
 | loop `notMine`, `wontDo`, `done`, reopened | Loops screen (already stored, just not used) |
 | notification opened, dismissed, ignored for 12 h | the app reports Android notification taps and dismisses (`POST /api/feedback`) |
-| insight 👍 / 👎 / "don't tell me this again" | buttons on the notification and in the Notebook |
+| insight 👍 / 👎 / "don't tell me this again" | buttons on the notification and in Memory |
 | chat correction ("no, I meant…", rephrasing within 60 s, undoing an action) | the topic checker, which already reads each exchange, also flags corrections |
 | tool error, empty result, "I couldn't find…" answers | `DeltaAgent`, at answer time |
 
@@ -86,7 +86,7 @@ topics, episodes and feedback. It proposes Notebook entries:
 - **People:** a new name that keeps coming up, a relationship it inferred
   ("Caleb seems to be a coworker at HGC").
 
-The proposals land in a **Suggested** section of the Notebook with the
+The proposals land in a **Suggested** section of Memory with the
 evidence behind each one: ✓ adds it to About you, ✕ rejects it, and the
 rejection is remembered so it isn't proposed again. Facts from your own
 words in chat can be accepted from the morning brief ("I learned 2 things
@@ -150,7 +150,7 @@ Patterns are used three ways:
 2. As **suggestions**: "you set a 6:30 alarm every weekday; want it set
    automatically?" Accepting creates the routine. Delta never acts on a
    pattern without asking first.
-3. In the Notebook, under **Patterns**: visible, editable, deletable, like
+3. In Memory, under **Habits**: visible, editable, deletable, like
    facts.
 
 ## 5. Improve itself: lessons, gated by measurement
@@ -173,7 +173,7 @@ Three levels, from safest to boldest:
   errors, re-asks and dismissed nudges.
 - It writes short **lessons** ("When Jordan says 'the lights', he means the
   living room", "Don't include weather in the evening brief"). They're stored
-  in a `lessons` table and shown in the Notebook as **How I work**.
+  in a `lessons` table and shown in Settings as **Your rules**.
 - Approved lessons sit in the cached prompt prefix next to the pinned core,
   with their own cap. Editing them re-caches.
 

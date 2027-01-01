@@ -25,7 +25,7 @@ off if you use the computer that way.
 
 1. `src/Interfaces/Desktop/build.ps1` makes `src/Interfaces/Desktop/dist/Delta.exe`: one file, about 48 MB, with .NET in it (`-Small`: a few MB, for a
    computer that has the .NET 10 Desktop Runtime).
-2. Install it with Delta Setup (`DeltaSetup.exe`, from the release or Delta's website: Settings → Devices). Setup asks
+2. Install it with Delta Setup (`DeltaSetup.exe`, from the release or Delta's website: Settings → Devices and security). Setup asks
    where (`%LocalAppData%\Delta` to start with), adds it to the Start menu and to starting with Windows, and records it in
    Settings → Apps. In a folder only an administrator can change (`Program Files`), Windows asks first, and again each
    time it updates. Delta.exe started before it's installed says so and offers Setup, or runs from where it is

@@ -427,7 +427,7 @@ public sealed class Playbooks(DeltaOptions options, Actions actions, MailOutbox?
             // Strict workspace boundary: Sealed workspaces NEVER send outbound messages.
             if (isOutbound && !options.IsOpenWorkspace)
             {
-                results.Add($"Step {i + 1} ({step.Title}): refused (outbound messaging disabled in Sealed workspaces)");
+                results.Add($"Step {i + 1} ({step.Title}): refused (outbound messaging disabled in Sealed spaces)");
                 anyFailed = true;
                 continue;
             }

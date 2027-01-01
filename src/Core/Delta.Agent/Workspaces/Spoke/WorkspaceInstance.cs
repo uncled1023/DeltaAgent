@@ -82,7 +82,7 @@ public sealed record WorkspaceConfig
     /// <summary>The desks it runs (specialists by name: finance, people, travel, review), on its own data; none until chosen.</summary>
     [JsonPropertyName("desks")] public List<string> Desks { get; init; } = [];
 
-    /// <summary>Its background reading's daily token budget on its own key (Settings → Workspaces → Model); null: Delta's.</summary>
+    /// <summary>Its background reading's daily token budget on its own key (Settings → Spaces → Model); null: Delta's.</summary>
     [JsonPropertyName("budget")] public long? Budget { get; init; }
 }
 
@@ -283,7 +283,7 @@ public sealed class WorkspaceInstance
         }
         if (!WorkspaceHub.NamePattern().IsMatch(name))
         {
-            throw new ArgumentException("A workspace's name is lowercase letters, digits and dashes (up to 32).");
+            throw new ArgumentException("A space's name is lowercase letters, digits and dashes (up to 32).");
         }
         Name = name;
         DataDirectory = dataDirectory;
@@ -504,7 +504,7 @@ public sealed class WorkspaceSecrets(WorkspaceInstance instance)
         }
         catch (CryptographicException ex)
         {
-            throw new InvalidOperationException($"Couldn't open {Path.GetFileName(path)}: it was saved by another account or for another workspace. Set it again.", ex);
+            throw new InvalidOperationException($"Couldn't open {Path.GetFileName(path)}: it was saved by another account or for another space. Set it again.", ex);
         }
     }
 

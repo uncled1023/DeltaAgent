@@ -192,7 +192,7 @@ internal static class ServiceInstaller
         EnsureService(DeltaService, $"\"{exe}\"", "Delta personal assistant",
             "Delta: personal assistant agent (Claude + Home Assistant). Listens on port 5180.", $"NT SERVICE\\{DeltaService}");
         EnsureService(HostService, $"\"{exe}\" host", "Delta Host",
-            "Delta Host: runs Delta's workspaces and server updates on requests signed by your approved devices.", null);
+            "Delta Host: runs Delta's spaces and server updates on requests signed by your approved devices.", null);
 
         // Apply least-privilege folder ACLs matching install-service.ps1.
         log("Setting least-privilege folder permissions...");

@@ -18,7 +18,7 @@ public sealed record PairResult(PairedDevice? Device, string? Token, string? Err
 /// <summary>
 /// The devices allowed to use Delta. A device (the phone app...) pairs once with a short-lived code and gets
 /// its own random token; Delta keeps only the token's hash. Codes come only from Delta's website, signed in
-/// with the admin account (Settings → Pair a new device; a workspace: Settings → Workspaces → Add a workspace). The website's own sign-ins are kept here too, as
+/// with the admin account (Settings → Pair a new device; a workspace: Settings → Spaces → Add a workspace). The website's own sign-ins are kept here too, as
 /// <see cref="SessionKind"/> devices: they're what may pair, see and remove devices. Removing a device stops
 /// its token at once. Delta is the only thing that talks to Home Assistant and the other services: devices
 /// never hold those credentials.
@@ -116,7 +116,7 @@ public sealed class Devices
 
     /// <summary>A new six-digit code, valid for <see cref="CodeLifetime"/> and good for one device, or for one workspace.</summary>
     /// <param name="createdBy">Who asked for it: "server" or the name of the paired device.</param>
-    /// <param name="workspace">For a workspace (Settings → Workspaces): only that workspace can pair with it, and only it.</param>
+    /// <param name="workspace">For a workspace (Settings → Spaces): only that workspace can pair with it, and only it.</param>
     public (string Code, DateTimeOffset Expires) NewCode(string createdBy, string? workspace = null)
     {
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6", CultureInfo.InvariantCulture);
@@ -167,17 +167,17 @@ public sealed class Devices
             // A workspace pairs only with a code made for it by name, and a device only with a device's code (the code stays usable).
             if (workspace is null && kind == WorkspaceKind)
             {
-                return new PairResult(null, null, "That's a code for a device. Make one for the workspace: Settings → Add a workspace.");
+                return new PairResult(null, null, "That's a code for a device. Make one for the space: Settings → Add a space.");
             }
             if (workspace is not null)
             {
                 if (kind != WorkspaceKind)
                 {
-                    return new PairResult(null, null, $"That code is for the {workspace} workspace. Make one for a device: Settings → Devices and encryption → Pair a new device.");
+                    return new PairResult(null, null, $"That code is for the {workspace} space. Make one for a device: Settings → Devices and security → Pair a new device.");
                 }
                 if (name != workspace && name != WorkspaceDeviceName(workspace))
                 {
-                    return new PairResult(null, null, $"That code is for the {workspace} workspace, not this one. Make one for this workspace by its name.");
+                    return new PairResult(null, null, $"That code is for the {workspace} space, not this one. Make one for this space by its name.");
                 }
                 name = WorkspaceDeviceName(workspace);
             }

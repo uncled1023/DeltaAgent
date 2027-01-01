@@ -12,7 +12,7 @@
 
 **Delta** is a self-hosted personal assistant built on .NET 10. It runs on your own Windows server, thinks with **Claude** (plus local/on-device models when offline), and acts on your home through **Home Assistant**.
 
-Instead of juggling separate chat threads and apps, you and Delta share **one continuous conversation** across every surface. Delta remembers what matters in a structured Notebook, triages email and texts into open loops, watches your calendar, packages, trips, and finances, speaks first when something needs attention, and isolates work/personal data in **end-to-end encrypted workspaces**.
+Instead of juggling separate chat threads and apps, you and Delta share **one continuous conversation** across every surface. Delta remembers what matters in its Memory, triages email and texts into open loops, watches your calendar, packages, trips, and finances, speaks first when something needs attention, and isolates work/personal data in **end-to-end encrypted workspaces**.
 
 <p align="center">
   <img src="docs/media/delta-orb.gif" alt="Delta's shape-shifting neural-network orb cycling through At rest, Ready, Listening, Thinking, Answering, Done, and Needs you" width="440" />
@@ -24,7 +24,7 @@ Instead of juggling separate chat threads and apps, you and Delta share **one co
 
 ### Web UI — Today & Chat
 
-| Today (Daily Brief, Weather, Loops, Trips & Packages) | Chat (Smart Home Tools, Packages & Draft Cards) |
+| Today (Daily Brief, Weather, To-dos, Trips & Packages) | Chat (Smart Home Tools, Packages & Draft Cards) |
 | :---: | :---: |
 | <img src="docs/media/web-today.png" alt="Delta Web Today dashboard" /> | <img src="docs/media/web-chat.png" alt="Delta Web Chat with smart home tools, package card, and drafted email" /> |
 
@@ -72,10 +72,10 @@ Only Delta (and your isolated workspaces) hold service credentials. Client devic
 
 ### Continuous Conversation, Memory & Daily Life
 - **One continuous thread, automatically organized into topics** — older turns roll into searchable memories while keeping active context sharp.
-- **Notebook & Facts** — remembers preferences, people, addresses, and standing instructions, and learns from your corrections over time.
-- **Email & message triage into Open Loops** — reads IMAP mailboxes plus Google Messages & Messenger (via `MessageBridge`), tracks what you're waiting on, and closes loops automatically when replies arrive.
+- **Memory** — remembers preferences, people, addresses, and standing instructions, and learns from your corrections over time.
+- **Email & message triage into to-dos** — reads IMAP mailboxes plus Google Messages & Messenger (via `MessageBridge`), tracks what you're waiting on, and closes them automatically when replies arrive.
 - **Proactive intelligence & Specialist desks** — a background *Watchtower* and specialized desks (`finance`, `people`, `travel`, `review`) surface daily briefs, schedule conflicts, travel updates, due dates, and follow-ups before you miss them.
-- **Everyday views** — Today dashboard, Chat, Loops, Trips, Notes (including audio recording & transcription), Shopping list, Packages (carrier tracking), Money (Monarch sync), and Notebook.
+- **Everyday views** — Today dashboard, Chat, To-dos, Approvals, Trips, Notes (including audio recording & transcription), Shopping list, Packages (carrier tracking), Money (Monarch sync), Goals, Health, and Memory.
 
 ### Workspaces & End-to-End Encryption (Sealing)
 - **Strict data isolation** — separate *Personal*, *Work*, and organization workspaces each run in their own process, data folder, and model account (e.g., personal Anthropic key vs. company Claude via Microsoft Foundry).
@@ -83,8 +83,8 @@ Only Delta (and your isolated workspaces) hold service credentials. Client devic
 - **Delta-managed or run anywhere** — run workspaces alongside Delta Core (managed automatically by **Delta Host** from the web UI or phone), or run a standalone workspace (`DeltaWorkspace.exe`) directly on any other machine (a laptop, desktop, or separate system) that has access to that workspace's data—keeping sealed data and credentials local with no admin rights required.
 
 ### Multi-Device Interfaces
-- **Web UI** (`src/Interfaces/Web/`) — full dark-themed browser app served by Delta itself (Today, Chat, Loops, Trips, Settings, device pairing, and encryption management).
-- **Android Phone App** (`src/Interfaces/Phone/`) — .NET MAUI app with Chat, Today, Loops, Trips, Android home-screen widget, Delta as the phone's voice assistant, **Room Mode** (hands-free shared device with guest awareness), custom **"Hey Delta"** on-device wake word (ONNX Runtime + server-side voice retraining), and **full offline fallback** (direct Claude when away from home, or Gemini Nano / Gemma on-device with automatic sync & merge later).
+- **Web UI** (`src/Interfaces/Web/`) — full dark-themed browser app served by Delta itself (Today, Chat, To-dos, Trips, Settings, device pairing, and encryption management).
+- **Android Phone App** (`src/Interfaces/Phone/`) — .NET MAUI app with Chat, Today, To-dos, Trips, Android home-screen widget, Delta as the phone's voice assistant, **Room Mode** (hands-free shared device with guest awareness), custom **"Hey Delta"** on-device wake word (ONNX Runtime + server-side voice retraining), and **full offline fallback** (direct Claude when away from home, or Gemini Nano / Gemma on-device with automatic sync & merge later).
 - **Windows Desktop App** (`src/Interfaces/Desktop/`) — lightweight floating orb over your windows with a global hotkey (`Ctrl+Alt+Space`), WebView2 chat panel, screenshot/file paste, and push-to-talk speech recognition.
 - **Garmin Watch App** (`src/Interfaces/Watch/`) — Connect IQ app for Forerunner 955 / Solar with quick questions, glance view, notes/reminders, history, and signed phone ↔ watch messaging.
 

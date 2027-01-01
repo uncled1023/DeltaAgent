@@ -321,7 +321,7 @@ public sealed class OfflineTests : IDisposable
         }
         _store.SaveSnapshot(snapshot);
         var answer = (await Rules("what do I owe Greta"))!.Text;
-        Assert.Equal("You owe Greta Lindqvist 6 things: Task 5, Task 4 and Task 3, and 3 more on the Loops tab.", answer);
+        Assert.Equal("You owe Greta Lindqvist 6 things: Task 5, Task 4 and Task 3, and 3 more on the To-dos tab.", answer);
     }
 
     // ---- local tools -----------------------------------------------------------------------

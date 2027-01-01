@@ -199,7 +199,7 @@ public sealed class WorkspaceCalls(WorkspaceInstance instance, WorkspaceIdentity
                     (result, problem) = await routes.AnswerDirectionsAsync(call.Input, ct);
                     break;
                 case "route" or "directions" when !settings.Open:
-                    problem = $"The {instance.Name} workspace is Sealed: its connectors are its own.";
+                    problem = $"The {instance.Name} space is Sealed: its connections are its own.";
                     break;
                 case "route" or "directions":
                     problem = "Its engine isn't running, so it has no Maps key to use.";

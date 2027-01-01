@@ -162,7 +162,7 @@ public sealed class DeltaSettings
                     // The default's name says so too: the house isn't apart from it (kept, so it overrides appsettings').
                     HouseWorkspace = change.ContainsKey("houseWorkspace")
                         ? (string?)change["houseWorkspace"] is not { Length: > 0 } house ? _options.DefaultWorkspace
-                            : Delta.Workspaces.WorkspaceHub.NamePattern().IsMatch(house) ? house : throw new ArgumentException("houseWorkspace must be a workspace's name")
+                            : Delta.Workspaces.WorkspaceHub.NamePattern().IsMatch(house) ? house : throw new ArgumentException("houseWorkspace must be a space's name")
                         : s.HouseWorkspace,
                     UsedBy = change.ContainsKey("usedBy")
                         ? (string?)change["usedBy"] is Solo or Household ? (string?)change["usedBy"] : throw new ArgumentException($"usedBy must be {Solo} or {Household}")

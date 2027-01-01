@@ -12,7 +12,7 @@ The examples use Jordan, who runs the install, and Robin, Jordan's partner
 
 ## What people see
 
-- **Adding one:** Settings → Devices and encryption → Passkeys → **Add a
+- **Adding one:** Settings → Devices and security → Passkeys → **Add a
   passkey**. Delta asks for the current password, then the browser asks for
   the fingerprint, face or PIN.
 - **Signing in:** a **Use a passkey** button on the sign-in page. The browser

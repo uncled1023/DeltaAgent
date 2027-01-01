@@ -34,7 +34,7 @@ Then it:
   program and the files it carries, its settings and the desks), which is copied in. Workspaces already set up stop
   first and start again from the new folder (`start-all`). Each workspace's data stays in
   `%LocalAppData%\DeltaWorkspace\<name>`, wherever the program is. With none set up yet, its window opens to set one up.
-- **Delta's website** gets every part published (signed with Delta's update key) under Settings → Devices. A new Windows
+- **Delta's website** gets every part published (signed with Delta's update key) under Settings → Devices and security. A new Windows
   computer downloads **Delta Setup** from there, and a phone downloads the Android app.
 
 Without a window: `DeltaSetup.exe --silent --desktop --desktop-dir "<folder>" --workspace --workspace-dir "<folder>"`.

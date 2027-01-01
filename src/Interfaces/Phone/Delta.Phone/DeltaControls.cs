@@ -188,7 +188,7 @@ public sealed class WorkspacePicker : ContentView
         var names = places.List.Select(p => p.Name).ToList();
         var picker = new Picker
         {
-            Title = "Workspace",
+            Title = "Space",
             ItemsSource = places.List.Select(p => $"In {Title(p.Name)}{(p.Online ? "" : " (out of touch)")}").ToList(),
             SelectedIndex = Math.Max(0, names.IndexOf(chosen ?? "")),
             FontSize = 14,

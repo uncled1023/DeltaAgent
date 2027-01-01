@@ -78,7 +78,7 @@ public sealed class DesksPage : ContentPage
         if (off.Count > 0)
         {
             _content.Children.Add(DeltaTheme.SectionLabel("Not on"));
-            _content.Children.Add(TripUi.Note(string.Join("\n", off) + "\nTurn one on in the workspace's settings, on Delta's website."));
+            _content.Children.Add(TripUi.Note(string.Join("\n", off) + "\nTurn one on in the space's settings, on Delta's website."));
         }
     }
 }

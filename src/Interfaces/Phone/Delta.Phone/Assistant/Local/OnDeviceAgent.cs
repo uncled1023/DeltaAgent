@@ -100,7 +100,7 @@ public sealed partial class OnDeviceAgent(IOnDeviceModel model, LocalTools tools
               .Append(string.Join(", ", t.Parameters.Select(p => p.Required ? p.Name : p.Name + "?")))
               .Append("): ").Append(t.Description).Append('\n');
         }
-        sb.Append("Use a tool to change anything (lists, reminders, alarms, timers, the Notebook, loops); never claim you did something ")
+        sb.Append("Use a tool to change anything (lists, reminders, alarms, timers, Memory, to-dos); never claim you did something ")
           .Append("without calling its tool. Times are local; dates are YYYY-MM-DD, times HH:MM (24-hour).\n")
           .Append("Only state facts from the Context or a tool result. If you can't answer from them (news, weather, general knowledge ")
           .Append($"you're unsure of, anything else), reply {{\"answer\": \"{Unknown}\"}}.\n")

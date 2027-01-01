@@ -45,7 +45,7 @@ public sealed class LoopsPage : ContentPage
     public LoopsPage(DeltaClient delta)
     {
         _delta = delta;
-        Title = "Loops";
+        Title = "To-dos";
         Shell.SetNavBarIsVisible(this, false);
         SystemBars.PadBelowStatusBar(this);
         this.Styled();
@@ -68,11 +68,11 @@ public sealed class LoopsPage : ContentPage
             return Task.CompletedTask;
         });
         var header = new Grid { Padding = new Thickness(20, 14, 10, 0), ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)] };
-        header.Add(new Label { Text = "Loops", FontSize = 26, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center }
+        header.Add(new Label { Text = "To-dos", FontSize = 26, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center }
             .Themed(Label.TextColorProperty, DeltaTheme.Text), 0, 0);
         header.Add(searchButton, 1, 0);
 
-        _search = new Entry { Placeholder = "Search people and loops", FontSize = 15, BackgroundColor = Colors.Transparent, VerticalOptions = LayoutOptions.Center }
+        _search = new Entry { Placeholder = "Search people and to-dos", FontSize = 15, BackgroundColor = Colors.Transparent, VerticalOptions = LayoutOptions.Center }
             .Themed(Entry.TextColorProperty, DeltaTheme.Text).Themed(Entry.PlaceholderColorProperty, DeltaTheme.TextMuted);
         _search.TextChanged += (_, _) => Render();
         var searchRow = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star)], ColumnSpacing = 8 };
@@ -803,7 +803,7 @@ public sealed class LoopsPage : ContentPage
                 () => SetStatusAsync(item, "notMine", "wrongDirection")),
             new(Icons.Bolt, DeltaTheme.Amber, "Just in the moment", "Done then and there; nothing to keep track of",
                 () => SetStatusAsync(item, "notMine", "inTheMoment")),
-            new(Icons.Block, DeltaTheme.Gray, "Something else", "It shouldn't be a loop", () => SetStatusAsync(item, "notMine", "other")),
+            new(Icons.Block, DeltaTheme.Gray, "Something else", "It shouldn't be a to-do", () => SetStatusAsync(item, "notMine", "other")),
         ]);
     }
 

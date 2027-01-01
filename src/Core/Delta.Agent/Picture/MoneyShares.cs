@@ -88,7 +88,7 @@ public sealed class MoneyShares(DeltaOptions options, WorkspaceHub hub, EngineFo
     private List<HousePerson> With => options.HasHouse ? sharing.Among(options.House, Areas.Money) : [];
 
     /// <summary>Why nothing more can be shared now; null when it can.</summary>
-    private string? WhyNot() => !options.HasHouse ? "The house needs a workspace of its own first."
+    private string? WhyNot() => !options.HasHouse ? "The house needs a space of its own first."
         : With.Count == 0 ? "Nobody else at home may see Money yet. Turn it on for them in Settings, under People."
         : !sharing.MayChange(options.House, Areas.Money) ? "You may see Money at home, but not change it." : null;
 
@@ -139,7 +139,7 @@ public sealed class MoneyShares(DeltaOptions options, WorkspaceHub hub, EngineFo
     {
         if (request.Workspace is not { } workspace || !Sources().Contains(workspace))
         {
-            return ("That isn't one of your own workspaces.", false);
+            return ("That isn't one of your own spaces.", false);
         }
         var had = All().Where(s => s.Workspace == workspace).ToList();
         var want = (request.Accounts ?? []).Where(a => a is { Length: > 0 }).Concat(request.Budget ? [""] : []).Distinct().ToList();
@@ -253,7 +253,7 @@ public sealed class MoneyShares(DeltaOptions options, WorkspaceHub hub, EngineFo
         var (status, answer, problem) = await forward.SendAsync(options.House, "PUT", MemberAccess.SharedMoneyPage, sent, ct);
         if (status != 200)
         {
-            _problem = problem ?? (string?)(answer as JsonObject)?["error"] ?? (status == 404 ? "The house's workspace doesn't know how to do this yet: update it first." : $"The house wouldn't take it (HTTP {status}).");
+            _problem = problem ?? (string?)(answer as JsonObject)?["error"] ?? (status == 404 ? "The house's space doesn't know how to do this yet: update it first." : $"The house wouldn't take it (HTTP {status}).");
             log.LogInformation("Shared accounts aren't up to date at home: {Why}", _problem);
             return;
         }

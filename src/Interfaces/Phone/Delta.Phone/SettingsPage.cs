@@ -222,7 +222,7 @@ public sealed class SettingsPage : ContentPage
                 Hint("Home network address (fallback)"), Field(_deltaUrl),
                 Caption("Pairing"),
                 _pairStatus,
-                Hint("Get a code on Delta's website (sign in, then Settings → Pair a new device). It's good for 10 minutes. Your devices are under Settings → Devices and encryption, here and on the website."),
+                Hint("Get a code on Delta's website (sign in, then Settings → Pair a new device). It's good for 10 minutes. Your devices are under Settings → Devices and security, here and on the website."),
                 Field(_pairCode), _pair, _unpair,
                 _roomHint, _roomSetup,
             ]),
@@ -257,7 +257,7 @@ public sealed class SettingsPage : ContentPage
                 DeltaTheme.SwitchRow(_callReminders, "Also during calls: show their reminders when a call with them rings or you dial"),
                 _callStatus,
             ]),
-            ["briefings"] = ("Briefings", [
+            ["briefings"] = ("Briefs", [
                 Caption("Morning brief"),
                 Hint("Your day: a short read on Today, and the full brief as a notification (and on your watch)."),
                 Field(_morningBrief),
@@ -272,7 +272,7 @@ public sealed class SettingsPage : ContentPage
                 _weatherApp,
             ]),
             ["offline"] = ("Offline", [
-                Hint("When the phone can't reach Delta, it still answers and makes changes. Changes (Notebook, loops, lists, reminders) and what it answered wait on the phone and sync, merged with anything that changed on the server, as soon as Delta is back. Questions it couldn't answer aren't kept."),
+                Hint("When the phone can't reach Delta, it still answers and makes changes. Changes (Memory, to-dos, lists, reminders) and what it answered wait on the phone and sync, merged with anything that changed on the server, as soon as Delta is back. Questions it couldn't answer aren't kept."),
                 _offlineStatus, _syncNow,
                 Caption("With internet (Delta down or unreachable)"),
                 Hint("The phone asks Claude itself, with web search. Delta hands the phone its key when they sync; the usage counts toward Delta's daily budget."),

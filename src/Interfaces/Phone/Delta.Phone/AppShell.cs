@@ -31,7 +31,7 @@ public sealed class AppShell : Shell
         var tabs = new TabBar();
         tabs.Items.Add(Tab<TodayPage>("Today", Icons.Today, HomeRoute));
         tabs.Items.Add(Tab<ChatPage>("Chat", Icons.Chat, "chat"));
-        tabs.Items.Add(Tab<LoopsPage>("Loops", Icons.Loops, "loops"));
+        tabs.Items.Add(Tab<LoopsPage>("To-dos", Icons.Loops, "loops"));
         tabs.Items.Add(Tab<TripsPage>("Trips", Icons.Trips, "trips"));
         tabs.Items.Add(new ShellContent
         {
@@ -155,17 +155,16 @@ public sealed class AppShell : Shell
         Task Open(Func<Page> page) => CurrentPage?.Navigation.PushAsync(page()) ?? Task.CompletedTask;
         DeltaSheet.Show("More",
         [
-            new(Icons.Note, DeltaTheme.Blue, "Notes", "Meetings, conversations, notes, documents and photos you saved", () => Open(() => new NotesPage(_services.GetRequiredService<DeltaClient>()))),
+            new(Icons.Bolt, DeltaTheme.Amber, "Approvals", "What Delta is ready to do, once you say yes", () => Open(() => new ActionsPage(_services.GetRequiredService<DeltaClient>()))),
             new(Icons.Shopping, DeltaTheme.Pink, "Shopping", "The list by store, what you usually buy by now", () => Open(() => new ShoppingPage(_services.GetRequiredService<DeltaClient>()))),
             new(Icons.Shipping, DeltaTheme.Amber, "Packages", "On the way, at the post office, today's mail", () => Open(() => new PackagesPage(_services.GetRequiredService<DeltaClient>()))),
             new(Icons.Money, DeltaTheme.Green, "Money", "Cash plan, cards, promotions, what recurs", () => Open(() => new MoneyPage(_services.GetRequiredService<DeltaClient>()))),
             new(Icons.Goals, DeltaTheme.Blue, "Goals", "What you're working toward, and Delta's picture of right now", () => Open(() => new GoalsPage(_services.GetRequiredService<DeltaClient>()))),
-            new(Icons.Bolt, DeltaTheme.Amber, "Actions", "What waits for your tap, what Delta may do by itself, playbooks", () => Open(() => new ActionsPage(_services.GetRequiredService<DeltaClient>()))),
-            new(Icons.Health, DeltaTheme.Pink, "Wellness", "How you slept and recovered, trends, workouts", () => Open(() => new WellnessPage(_services.GetRequiredService<DeltaClient>()))),
-            new(Icons.Notebook, DeltaTheme.Purple, "Notebook", "What Delta knows and remembers", () => Open(() => _services.GetRequiredService<NotebookPage>())),
-            new(Icons.History, DeltaTheme.Teal, "History", "What you and Delta changed, and undoing it", () => Open(() => new HistoryPage(_services.GetRequiredService<DeltaClient>()))),
+            new(Icons.Health, DeltaTheme.Pink, "Health", "How you slept and recovered, trends, workouts", () => Open(() => new WellnessPage(_services.GetRequiredService<DeltaClient>()))),
+            new(Icons.Note, DeltaTheme.Blue, "Notes", "Meetings, conversations, notes, documents and photos you saved", () => Open(() => new NotesPage(_services.GetRequiredService<DeltaClient>()))),
+            new(Icons.Notebook, DeltaTheme.Purple, "Memory", "What Delta knows: past chats, facts, people, habits", () => Open(() => _services.GetRequiredService<NotebookPage>())),
             new(Icons.Watch, DeltaTheme.Teal, "Watch", "Connection and log", () => Open(() => _services.GetRequiredService<MainPage>())),
-            new(Icons.Settings, DeltaTheme.Gray, "Settings", "Connection, model, sources, reminders and more", () => Open(() => _services.GetRequiredService<SettingsHomePage>())),
+            new(Icons.Settings, DeltaTheme.Gray, "Settings", "Your spaces, what Delta may do, notifications, history and more", () => Open(() => _services.GetRequiredService<SettingsHomePage>())),
         ]);
     }
 

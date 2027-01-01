@@ -33,7 +33,7 @@ public static class Databases
     {
         if (!options.Engine)
         {
-            throw new InvalidOperationException("An engine's databases are made ready by its workspace's process.");
+            throw new InvalidOperationException("An engine's databases are made ready by its space's process.");
         }
         var done = new List<string>();
         Convert(options.DataPath("delta.db"), p => new EngineDb(p), OldTables.Engine, done);
